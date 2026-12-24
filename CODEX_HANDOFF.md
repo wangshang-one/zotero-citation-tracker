@@ -16,34 +16,38 @@ cut off and when.
   delivery 2b-1, the cycle of the client (the commit that last changed `sync.ts`).
 - **Nothing of it reaches the user.** The store is on only in `npm run test:tracker-store`,
   `test:sync` and `npm run build:store`, and nothing has run on a hosted project.
+- **The alert rule changed first, as a delivery of its own** (the commit that last changed
+  `recordCheck`): a check stores when it saw a work and never the alert flag. A computer
+  that held the start of a paper without its citations would have marked the whole
+  baseline unread on every computer, for good. The design is in
+  [the plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#read-state-belongs-to-the-citing-work),
+  its records in `package3\` (Part A of `design.md`).
 - **Outside the tree: the design and the tests of delivery 2b-2** (`client.md`, `tests-2b2\` and
   the patches `tests-2b2-present-files.patch` and `tests-2b2-client.patch`, which apply to the
   present tree). Section 17.14 of `client.md` is final (one wait for the whole service when
   OpenAlex cannot be reached), confirmed by a Claude Opus in three rounds
-  (`opus-confirm-17-14*.md`). The tests pass with a stub, and all 32 planted faults fail them.
-  Their review (`opus-review-tests-17-14.md`, with a decision on each finding) had one blocking
-  finding, a request that never ends after `Retry-After`; the commit before this handoff fixes it.
+  (`opus-confirm-17-14*.md`). The tests are reviewed (`opus-review-tests-17-14.md`), and so
+  are the four cases that this review asked for (`opus-review-tests-four.md`); nothing blocks.
 
 **Next step:**
 
-1. A fresh context of the kind that wrote the tests adds the four cases that the review asks
-   for: N1 (a 404 ends the wait, not the pause for a refused key), N2 (a restart keeps the
-   marks, a stop ends them), N7 (a `Retry-After` longer than the wait: the later one holds),
-   N9 (at most 3 requests in one attempt). Another context checks them.
-2. Put the tests and both patches into the tree. Then the code, by a fresh Claude Opus (high)
-   that wrote no test: the brief is ready (`brief-code-2b2.md`). Then the faults in a copy of
-   the real code, the confirmation of the work (a new context with the earlier answers
-   verbatim) and one independent review in parallel, the final checks, commit and push.
-3. Beside the code the design of package 3's server part can begin (roadmap). It writes nothing
-   in this tree. Only if both are to be written at once does it need a branch, in a second
-   full clone: the claim refuses a linked worktree.
+1. Put the tests and both patches into the tree.
+2. Then the code, by a fresh Claude Opus (high) that wrote no test: the brief is ready
+   (`brief-code-2b2.md`). Then the faults in a copy of the real code, the confirmation of the
+   work (a new context with the earlier answers verbatim) and one independent review in
+   parallel, the final checks, commit and push.
+3. Package 3 is designed (`package3\design.md`, Part B; a Claude Opus agreed to the
+   direction, `opus-round3.md`). Its text is confirmed together with its tests, and the plan
+   and the roadmap change with it. It writes nothing in this tree before 2b-2 is delivered.
 4. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18
-   and of sections 17.7 to 17.14 of `client.md`. A review of 2b-1 by another model than the
-   author's, as needed: tests and work were last reviewed by fresh contexts of Claude Opus.
+   and of sections 17.7 to 17.14 of `client.md`, and of `package3\design.md`. A review of
+   2b-1 and of the alert rule by another model than the author's, as needed: tests and work
+   were last reviewed by fresh contexts of Claude Opus.
 5. The failure of an opening shows in the tests only as "Tracker store opening failed"; the
-   test should print its cause. Seen once under load (`trackerStoreRecovery`, "a write: a
-   failure stops the store"); alone it passed three times.
-   Realtime cannot run here. Its messages come through a seam that is marked so, and are seen
+   test should print its cause. Seen twice under load (`trackerStoreRecovery`), and once
+   "Tracker database lock wait expired" (`trackerStoreGate`, the wait is 1.5 s); alone both
+   files pass.
+6. Realtime cannot run here. Its messages come through a seam that is marked so, and are seen
    for the first time in package 4. The rate of double OpenAlex requests is reported.
 
 After 2b come packages 3 and 4, both in the roadmap. Package 4 needs the user, who has to
@@ -84,7 +88,7 @@ free a project place in Supabase; ask in time.
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-24, 16:20): Claude usable (week 75 %, reset 2026-12-25 14:00), but Fable at
+Families (2026-12-24, 19:00): Claude usable (week 77 %, reset 2026-12-25 14:00), but Fable at
 100 % until then; Codex not usable (7d 100 %, reset 2026-12-29 12:48; no credits).
 
 ## Waits for the user

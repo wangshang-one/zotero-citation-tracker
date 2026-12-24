@@ -274,6 +274,12 @@ export class LocalTrackerStore implements TrackerStore {
         const baselineCreated = !prior?.startedAt;
         if (baselineCreated && !check.complete)
           throw new StoreInputError("Incomplete first check");
+        const start = prior?.startedAt ?? check.at;
+        // Always after the start, also with a clock that is behind: the time alone
+        // makes the work an alert.
+        const found = new Date(
+          Math.max(Date.parse(check.at), Date.parse(start) + 1),
+        ).toISOString();
         const stamp = await this.stamp();
         const known = new Set<string>();
         let after = "";
@@ -329,12 +335,13 @@ export class LocalTrackerStore implements TrackerStore {
             }
             if (!known.has(work.id) && !seen.has(work.id)) {
               newWorks.push(work.id);
-              const isQuiet = baselineCreated || quiet.has(work.id);
               (batch.relationships ??= []).push({
                 paper: check.paper,
                 work: work.id,
-                firstSeen: isQuiet ? (prior?.startedAt ?? check.at) : check.at,
-                alert: !isQuiet,
+                firstSeen:
+                  baselineCreated || quiet.has(work.id) ? start : found,
+                // Not a conclusion of this check: the baseline may not be here yet.
+                alert: false,
               });
             }
             seen.add(work.id);
@@ -342,7 +349,7 @@ export class LocalTrackerStore implements TrackerStore {
           await yieldThread();
         }
         const paper: PaperRecord = { path: check.paper };
-        if (baselineCreated) paper.startedAt = check.at;
+        if (baselineCreated) paper.startedAt = start;
         if (check.complete) {
           const missing: string[] = [];
           let visited = 0;

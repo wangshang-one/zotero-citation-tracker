@@ -1682,11 +1682,11 @@ describe("tracker store recovery", function () {
           value,
           stamp: { sequence: Date.parse(at[index]), writer },
         });
-        const found = (index: number, work: string, alert: boolean) => ({
+        const found = (index: number, work: string) => ({
           paper: PAPER_A,
           work,
           firstSeen: at[index],
-          alert,
+          alert: false,
         });
         const monitoring = { seed: "W9001", startedAt: at[0] };
         const last = own(1, { at: at[1], totalCount: 3, missing: ["W2"] });
@@ -1699,12 +1699,12 @@ describe("tracker store recovery", function () {
                 lastCheck: own(0, { at: at[0], totalCount: 2, missing: [] }),
               },
             ],
-            relationships: [found(0, "W1", false), found(0, "W2", false)],
+            relationships: [found(0, "W1"), found(0, "W2")],
             works: [{ id: "W1", facts: own(0, PREPRINT) }],
           },
           {
             papers: [{ path: PAPER_A, seed: "W9001", lastCheck: last }],
-            relationships: [found(1, "W3", true), found(1, "W4", true)],
+            relationships: [found(1, "W3"), found(1, "W4")],
             works: [
               { id: "W1", facts: own(1, JOURNAL) },
               { id: "W3", facts: own(1, UNRELATED) },
@@ -1712,7 +1712,7 @@ describe("tracker store recovery", function () {
           },
           {
             papers: [{ path: PAPER_A, seed: "W9001" }],
-            relationships: [found(2, "W5", true)],
+            relationships: [found(2, "W5")],
             works: [{ id: "W5", facts: own(2, PREPRINT) }],
           },
         ];
@@ -2086,6 +2086,49 @@ describe("tracker store recovery", function () {
       assert.deepEqual(state.outbox, outbox, "each under its own ID");
       await assertSettled(joined.env, opened.store, state);
     });
+
+    // The copy has a paper's start and one find, the log another find. With the
+    // start pulled after the copy, nothing on this computer holds it.
+    for (const copied of [true, false])
+      it(`keeps the finds of checks with a clock behind the start, which was pulled ${copied ? "before the copy" : "after it and has to be pulled again"}`, async function () {
+        const env = await environment();
+        const store = await openStore(env);
+        const start = {
+          papers: [{ path: PAPER_A, seed: "W9001", startedAt: iso(START) }],
+        };
+        env.time = START - 6 * MINUTE;
+        if (copied) {
+          await store.apply(start);
+          await store.recordCheck(check(env, PAPER_A, ["W1"]));
+        }
+        await store.renewCopy();
+        if (!copied) {
+          await store.apply(start);
+          await store.recordCheck(check(env, PAPER_A, ["W1"]));
+        }
+        env.time += MINUTE;
+        await store.recordCheck(check(env, PAPER_A, ["W1", "W2"]));
+        assert.lengthOf((await readLog(env)).entries, copied ? 1 : 2);
+        const before = await recordsOf(store);
+        assert.deepEqual(
+          before.relationships,
+          ["W1", "W2"].map((work) => ({
+            paper: PAPER_A,
+            work,
+            firstSeen: iso(START + 1),
+            alert: false,
+          })),
+        );
+        assert.deepEqual(await unreadOf(store, PAPER_A), ["W1", "W2"]);
+        await closeIntoOneFile(env, store);
+        await damagePages(pathOf(env, "database"));
+        const choice = expectChoice(await open(env), "damaged");
+        assert.isTrue(offered(choice).complete);
+        const rebuilt = (await restore(choice)).store;
+        if (!copied) await rebuilt.apply(start);
+        assert.deepEqual(await unreadOf(rebuilt, PAPER_A), ["W1", "W2"]);
+        await assertSettled(env, rebuilt, before);
+      });
 
     it("right after the move of a library recovers the new paths", async function () {
       const env = await environment();

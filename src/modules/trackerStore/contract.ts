@@ -193,7 +193,9 @@ export interface RelationshipRecord {
   work: WorkId;
   /** The earliest wins. */
   firstSeen: Timestamp;
-  /** Found by a check after the baseline. Merged by OR. */
+  /** Unread at the import, whose first seen is the start of monitoring. Only the
+   * import sets it: a check stores when it saw the work, because the baseline may
+   * come later and could not take a flag back. Merged by OR. */
   alert: boolean;
 }
 
@@ -387,10 +389,13 @@ export interface TrackerStore {
   write(change: StoreChange): Promise<void>;
   /**
    * A paper without `startedAt` gets its baseline from its first complete check:
-   * seed, start and first seen are the check's, and its works are quiet. Later
-   * checks add alerts, first seen at the check. Only a complete
-   * check replaces the last complete check. An incomplete check of a paper
-   * without a baseline is a `StoreInputError`. Facts are written only where
+   * seed, start and first seen are the check's, and its works are quiet. What a
+   * later check finds is first seen at the check, or 1 ms after the start where
+   * this clock is not past it. That time makes it an alert, and `alert` stays
+   * false: when the baseline of that start comes later and holds the work, the work
+   * is quiet.
+   * Only a complete check replaces the last complete check. An incomplete check of
+   * a paper without a baseline is a `StoreInputError`. Facts are written only where
    * they differ from the stored ones. The log and the outbox name the seed with
    * the paper in every batch that holds its row or relationships of it, also
    * when the store knows the seed: relationships carry none, and the server has

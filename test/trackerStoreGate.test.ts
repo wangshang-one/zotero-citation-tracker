@@ -767,7 +767,7 @@ class Scribe {
           paper,
           work,
           firstSeen: at,
-          alert: true,
+          alert: false,
         })),
       }),
     );

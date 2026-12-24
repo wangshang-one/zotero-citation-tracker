@@ -173,7 +173,7 @@ both.
 
 | Record                                  | Holds                                                                                                                                                                           | Merge                                                                                               |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Relationship (paper, work)              | first seen; `alert`, set by a check that found it after the baseline                                                                                                            | union; earliest; `alert` by OR                                                                      |
+| Relationship (paper, work)              | first seen; `alert`, set only by the import, for what was unread                                                                                                                | union; earliest; `alert` by OR                                                                      |
 | Last complete check, in the paper's row | its stamp, time and total count, and the IDs of the known works it did not return, usually none                                                                                 | as a whole, by stamp; on a full tie the shorter list, then by value                                 |
 | Work (OpenAlex ID)                      | the user's mark, read or unread, with a stamp, or none; the facts a list shows and the version rule compares (title, first author, publication date, source, DOI), with a stamp | mark and facts merge separately, each by stamp; unread wins a full tie, facts then compare by value |
 
@@ -185,8 +185,14 @@ the bytes of their canonical JSON, the same in TypeScript and SQL.
 
 **Alert and listed** are computed, never written back. A relationship is an alert
 when its flag is set or when its first seen is later than the paper's earliest
-start of monitoring. It is listed unless the paper's last complete check names it
-as not returned. A newer check therefore always prevails over an older one that
+start of monitoring. A check stores only when it saw a work, never the flag: starts
+and citations travel in different rows, papers first, so a computer can hold the start
+without the baseline, and a flag would keep the whole baseline unread on every
+computer. What a check finds is first seen at the check, or 1 ms after the start where
+the clock is not past it, because an earlier time would never show. When the baseline
+arrives, first seen falls to the start and the work is quiet. The flag is for the
+import, whose first seen is the start. A relationship is listed unless the paper's last
+complete check names it as not returned. A newer check therefore always prevails over an older one that
 arrives later, and a work the checking computer did not know yet stays listed.
 
 **Unread.** A relationship is unread when it is an alert, is listed, and the
@@ -231,7 +237,35 @@ start of monitoring as first seen.
 
 A relationship that two computers found at their own starts takes the earlier time
 and stays quiet. One that only the later start found is an alert, so a citation
-published while the computers could not reach each other is not lost.
+published while the computers could not reach each other is not lost. One that the
+earliest start had in its baseline is quiet, also when a later start found it by a
+check: it was there when monitoring began.
+
+Accepted, with the reason:
+
+- Until the citations arrive, a computer that holds only the start shows what it checks
+  as unread; one with a later start of its own shows its baseline so when the earlier
+  start arrives first. Both heal with the rest of the rows. A mark clicked meanwhile
+  stays. If the other computer never finishes its upload, they stay alerts: that
+  baseline is lost.
+- A last check written from a partly held list cannot name as missing what that computer
+  does not hold. Such works are listed again until the next complete check by a computer
+  that holds the list: it errs towards showing.
+- A work that one computer found by a check is quiet when another holds it quietly at the
+  same or an earlier start, also after Mark as Unread. That happens with an import that
+  missed the last old synchronization and holds the work as read, whether from a baseline,
+  a click or a return to the list, and with the exception for the first result page, which
+  is inferred from counts and can take a late citation for an old one.
+- Two independent starts, and the clock of the later one is behind by more than their
+  distance: its start counts as the earliest, so a work that appeared between the two is
+  quiet everywhere, also when the other computer had found it. It is in the list.
+- A paper under the exception for the first result page that had no complete check since:
+  a computer that holds only its start stores all its citations as found now, and only the
+  known ones become quiet again. The dry run of the import counts such papers.
+- A store rebuilt without a start that it had only pulled shows these alerts after the
+  next pull.
+- After a start in the last millisecond of the year 9999 no later time can be stored: a
+  check that finds a work is refused as an input error.
 
 **Unread count.** It counts unread cards. The transaction that changes a mark, a
 fact, a relationship, a start of monitoring or a last complete check recounts
@@ -255,15 +289,19 @@ the version rule.
   offered for it.
 - Every relationship starts as listed, and works without cached facts have no
   version until a check brings them; the next complete check corrects both.
-- The conversion clears no reminder. The v2 data stays as it is, and v2 clients
-  can no longer write after the switch.
+- The conversion clears no reminder on the computer that runs it. One that imports later
+  without the last old synchronization can clear what a check of another computer found
+  (accepted above), because its read rows are first seen at the start. The v2 data stays
+  as it is, and v2 clients can no longer write after the switch.
 
 **Critical cases to test:** C marked read in the list of A and found later for B
 is read there (the last part of the existing test "without suppressing later
 relationships" asserts the opposite and is reversed); a baseline read is never
-taken for a mark; baseline on one computer and alert on another give an alert in
-either order; a citation found only by the later of two independent starts; a
-corrected fact that breaks a pair; the conversion creates no mark; series,
+taken for a mark; a work in the baseline of one computer that a check of another found
+is quiet when the baseline belongs to the earliest start and an alert when it belongs to
+a later one, in either order; after a check on a computer that held the start without
+the baseline, no baseline work stays an alert; a citation found only by the later of two
+independent starts; a corrected fact that breaks a pair; the conversion creates no mark; series,
 generic titles, a missing author or date and the exact three-year limit; an
 incomplete check changes nothing that is listed; an older check that arrives
 after a newer one; every arrival order of marks, facts and relationships on
@@ -313,9 +351,9 @@ objections.
 - **Restore** brings back the user's decisions (marks, monitored) of one device and
   time window. The client reads the old values from the history, the user confirms,
   and the store writes them as its own new changes, which spread through normal
-  sync; the server writes nothing by itself. Alert, first seen, start and the list
-  of works not returned have no way back by a push, because they merge by OR, by
-  the earliest or as a whole; the history keeps them.
+  sync; the server writes nothing by itself. The import's flag, first seen, start and
+  the list of works not returned have no way back by a push, because they merge by OR,
+  by the earliest or as a whole; the history keeps them.
 
 ### Sync protocol
 
@@ -485,7 +523,9 @@ hosted sync the first and last are left out.
 2. **Local.** The rows come from both the local components and the canonical v2
    state, because the canonical one is empty before the first hosted sync and the
    local one lacks papers whose items are gone from this computer. Where they differ,
-   unread and monitored win: that can cost a click, not a reminder. A pending
+   unread and monitored win: that can cost a click, not a reminder, on this computer; the
+   exception is a second one that imports later without the last old synchronization
+   (see [the read state](#read-state-belongs-to-the-citing-work)). A pending
    recovery, a history without an item, an unknown library or two histories of one item
    with different seeds stop the import, and nothing is changed. The new store is built in a folder
    beside its final place and read back, and a second reading of the old state that

@@ -558,6 +558,77 @@ describe("tracker store", function () {
       await assertCounts(store);
     });
 
+    // Fails when a check stores that a work is an alert, which no baseline that comes
+    // later could take back, or dates it before the start when this clock is behind.
+    it("stores of a later find only when it was seen, always after the start, which makes it an unread alert", async function () {
+      for (const [after, seen] of [
+        [-6 * MINUTE, START + 1],
+        [0, START + 1],
+        [1, START + 1],
+        [2, START + 2],
+        [MINUTE, START + MINUTE],
+      ]) {
+        const label = `a check ${after} ms after the start`;
+        const { env, store } = await newStore();
+        // Another computer's start, whose citations have not come yet.
+        await store.apply({
+          papers: [{ path: PAPER_A, seed: "W9001", startedAt: iso(START) }],
+        });
+        env.time = START + after;
+        const outcome = await store.recordCheck(
+          check(env, PAPER_A, ["W1", "W2", "W3"], { quiet: ["W3"] }),
+        );
+        assert.equal(outcome.unreadCount, 2, label);
+        const found = (work: string, time: number) => ({
+          paper: PAPER_A,
+          work,
+          firstSeen: iso(time),
+          alert: false,
+        });
+        assert.deepEqual(
+          (await recordsOf(store)).relationships,
+          [found("W1", seen), found("W2", seen), found("W3", START)],
+          label,
+        );
+        assert.deepInclude(
+          await store.paper(PAPER_A),
+          {
+            startedAt: iso(START),
+            lastCheck: { at: iso(env.time), totalCount: 3 },
+          },
+          `${label}: the check keeps its own time`,
+        );
+        for (const [work, alert] of [
+          ["W1", true],
+          ["W2", true],
+          ["W3", false],
+        ] as const)
+          assert.include(
+            await card(store, PAPER_A, work),
+            { alert, unread: alert },
+            `${label}: ${work}`,
+          );
+        await assertCounts(store);
+
+        for (const [read, unread] of [
+          [true, ["W2"]],
+          [false, ["W1", "W2"]],
+        ] as const) {
+          assert.isTrue(
+            await store.mark({ paper: PAPER_A, work: "W1", read }),
+            `${label}: marked, read ${read}`,
+          );
+          assert.deepEqual(await unreadOf(store, PAPER_A), [...unread], label);
+          await assertCounts(store);
+        }
+
+        // The baseline comes, and with it W1 as a work of the start.
+        await store.apply({ relationships: [found("W1", START)] });
+        assert.deepEqual(await unreadOf(store, PAPER_A), ["W2"], label);
+        await assertCounts(store);
+      }
+    });
+
     it("writes facts only where they differ", async function () {
       const { env, store } = await newStore();
       await store.setAccount(ACCOUNT);
@@ -913,7 +984,7 @@ describe("tracker store", function () {
         },
         {
           papers: [paper({ startedAt: iso(START) })],
-          relationships: [found("W1", later, true)],
+          relationships: [found("W1", later, false)],
         },
       );
       assert.deepEqual(await unreadOf(store, PAPER_A), ["W1"]);
@@ -942,7 +1013,7 @@ describe("tracker store", function () {
       );
     });
 
-    it("stores the alert of either side with the earliest time, also for a work first seen at the start of monitoring", async function () {
+    it("stores the flag of either side with the earliest time, also for a work first seen at the start of monitoring, and lets the baseline of that start take back what a check found", async function () {
       // Nothing but the flag tells these rows from a baseline.
       const expected = [found("W1", iso(START), true)];
       const both = await appliedBothWays(
@@ -963,19 +1034,25 @@ describe("tracker store", function () {
       await quiet.store.apply({
         relationships: [found("W1", iso(START), true)],
       });
-      const alerted = await newStore();
-      await findAlerts(alerted.store, alerted.env, PAPER_A, ["W1"]);
-      await alerted.store.apply({
+      // A check stores no flag, so the time alone decides.
+      const checked = await newStore();
+      await findAlerts(checked.store, checked.env, PAPER_A, ["W1"]);
+      assert.equal((await checked.store.paper(PAPER_A))!.unreadCount, 1);
+      await checked.store.apply({
         relationships: [found("W1", iso(START), false)],
       });
-      for (const { env, store } of [quiet, alerted]) {
+      const cases: [typeof quiet, RelationshipRecord[], string[]][] = [
+        [quiet, expected, ["W1"]],
+        [checked, [found("W1", iso(START), false)], []],
+      ];
+      for (const [{ env, store }, rows, unread] of cases) {
         assert.equal((await store.paper(PAPER_A))!.startedAt, iso(START));
         await assertCounts(store);
         await store.close();
         const again = await openStore(env);
-        assert.deepEqual((await recordsOf(again)).relationships, expected);
-        assert.deepEqual(await unreadOf(again, PAPER_A), ["W1"]);
-        assert.equal((await again.paper(PAPER_A))!.unreadCount, 1);
+        assert.deepEqual((await recordsOf(again)).relationships, rows);
+        assert.deepEqual(await unreadOf(again, PAPER_A), unread);
+        assert.equal((await again.paper(PAPER_A))!.unreadCount, unread.length);
       }
     });
 
@@ -1649,6 +1726,13 @@ describe("tracker store", function () {
           },
         ],
         relationships: [
+          // The flag of an import: a check stores none.
+          {
+            paper: LOCAL_PAPER,
+            work: "W2",
+            firstSeen: iso(START + MINUTE),
+            alert: true,
+          },
           { paper: moved, work: "W2", firstSeen: iso(START), alert: false },
           { paper: moved, work: "W3", firstSeen: iso(START), alert: true },
         ],
@@ -1704,7 +1788,7 @@ describe("tracker store", function () {
             paper: moved,
             work: "W1",
             firstSeen: iso(START + MINUTE),
-            alert: true,
+            alert: false,
           },
           { paper: moved, work: "W2", firstSeen: iso(START), alert: true },
           { paper: moved, work: "W3", firstSeen: iso(START), alert: true },
