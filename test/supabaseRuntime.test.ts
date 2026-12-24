@@ -4,6 +4,7 @@ import {
   configureAndSignInHostedSync,
   hostedSyncConnection,
   hostedSyncIsSignedIn,
+  hostedSyncUser,
   signOutHostedSync,
   stopHostedSyncSessionRuntime,
 } from "../src/modules/supabaseRuntime";
@@ -80,6 +81,27 @@ describe("hosted runtime identity boundaries", function () {
     const guard = captureHostedSyncSessionGuard();
     setPref("supabaseEmail", "replacement@example.com");
     assert.throws(() => guard.throwIfCancelled(), SyncOperationCancelledError);
+  });
+
+  // Fault: the user of one project, named with the e-mail or beside the project of another,
+  // on the page that puts the data of this computer into an account for good.
+  it("names who is signed in only while the preferences are those of the session", async function () {
+    assert.isNull(hostedSyncUser());
+    await signIn();
+    const user = { id: session.userId, email: config.supabaseEmail };
+    assert.deepEqual(hostedSyncUser(), user);
+    for (const [key, other] of [
+      ["supabaseProjectUrl", "https://another-project.supabase.co"],
+      ["supabasePublishableKey", "sb_publishable_of_another_project"],
+      ["supabaseEmail", "replacement@example.com"],
+    ] as const) {
+      setPref(key, other);
+      assert.isNull(hostedSyncUser(), key);
+      setPref(key, config[key]);
+      assert.deepEqual(hostedSyncUser(), user, key);
+    }
+    await signOutHostedSync();
+    assert.isNull(hostedSyncUser());
   });
 
   it("invalidates at sign-out request time, before credential removal finishes", async function () {

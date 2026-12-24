@@ -170,6 +170,17 @@ export function hostedSyncIsSignedIn(): boolean {
   }
 }
 
+/** Who is signed in, as long as the preferences name the account of the session. */
+export function hostedSyncUser(): { id: string; email: string } | null {
+  const session = runtime?.session.currentSession;
+  const config = configuration();
+  return session &&
+    !transitioning &&
+    runtime?.signature === JSON.stringify(config)
+    ? { id: session.userId, email: config.email }
+    : null;
+}
+
 export async function configureAndSignInHostedSync(
   projectUrl: string,
   publishableKey: string,

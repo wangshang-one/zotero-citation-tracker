@@ -46,6 +46,7 @@
     .citationtracker-device-detail { display: block; color:
     var(--fill-secondary, #666); } .citationtracker-device-actions { display:
     grid; grid-template-columns: repeat(2, 110px); margin-top: 4px; }
+    .citationtracker-old-sync[hidden] { display: none; }
   </html:style>
 
   <groupbox aria-labelledby="citationtracker-check-title">
@@ -237,9 +238,54 @@
           spellcheck="false"
         />
       </html:label>
+      <vbox id="citationtracker-store-sync" hidden="true">
+        <html:p
+          id="citationtracker-store-sync-status"
+          class="citationtracker-note"
+          aria-live="polite"
+        ></html:p>
+        <html:p
+          id="citationtracker-store-sync-merge"
+          class="citationtracker-note"
+        ></html:p>
+        <hbox class="citationtracker-button-row citationtracker-actions">
+          <button
+            id="citationtracker-store-sync-action"
+            aria-describedby="citationtracker-store-sync-merge"
+          />
+          <button
+            id="citationtracker-store-sync-now"
+            data-l10n-id="store-sync-now"
+          />
+          <button
+            id="citationtracker-store-sync-again"
+            data-l10n-id="store-sync-again"
+          />
+          <button
+            id="citationtracker-store-sync-copy-sql"
+            data-l10n-id="store-sync-copy-sql"
+            aria-describedby="citationtracker-store-sync-copy-sql-note"
+          />
+        </hbox>
+        <html:p
+          id="citationtracker-store-sync-copy-sql-note"
+          class="citationtracker-note"
+          aria-live="polite"
+        ></html:p>
+        <html:p
+          id="citationtracker-store-sync-conflicts-note"
+          class="citationtracker-note"
+          data-l10n-id="store-sync-conflicts-note"
+        ></html:p>
+        <html:ul
+          id="citationtracker-store-sync-conflicts"
+          class="citationtracker-sync-result-list"
+        ></html:ul>
+      </vbox>
       <hbox class="citationtracker-button-row citationtracker-actions">
         <button
           id="citationtracker-supabase-sign-in"
+          class="citationtracker-old-sync"
           data-l10n-id="pref-supabase-sign-in"
         />
         <button
@@ -249,13 +295,14 @@
         />
         <button
           id="citationtracker-check-sync-configuration"
+          class="citationtracker-old-sync"
           data-l10n-id="pref-sync-configuration-check"
           disabled="true"
         />
       </hbox>
       <html:div
         id="citationtracker-sync-configuration-status"
-        class="citationtracker-note citationtracker-sync-status"
+        class="citationtracker-old-sync citationtracker-note citationtracker-sync-status"
         aria-live="polite"
       ></html:div>
       <hbox class="citationtracker-mode-row" align="center">
@@ -272,9 +319,27 @@
           <radio value="automatic" data-l10n-id="pref-automatic-sync-enabled" />
         </radiogroup>
       </hbox>
+      <vbox id="citationtracker-store-sync-notes" hidden="true">
+        <html:p
+          class="citationtracker-note"
+          data-l10n-id="store-sync-note-manual"
+        ></html:p>
+        <html:p
+          class="citationtracker-note"
+          data-l10n-id="store-sync-note-no-account"
+        ></html:p>
+        <html:p
+          class="citationtracker-note"
+          data-l10n-id="store-sync-note-lost-computer"
+        ></html:p>
+        <html:p
+          class="citationtracker-note"
+          data-l10n-id="store-sync-note-earlier-reads"
+        ></html:p>
+      </vbox>
       <vbox
         id="citationtracker-manual-sync-options"
-        class="citationtracker-mode-options"
+        class="citationtracker-old-sync citationtracker-mode-options"
       >
         <hbox class="citationtracker-button-row">
           <button
@@ -286,7 +351,7 @@
       </vbox>
       <vbox
         id="citationtracker-automatic-sync-options"
-        class="citationtracker-mode-options"
+        class="citationtracker-old-sync citationtracker-mode-options"
         hidden="true"
       >
         <html:label
@@ -311,14 +376,14 @@
       </vbox>
       <html:div
         id="citationtracker-manual-sync-status"
-        class="citationtracker-note citationtracker-sync-status citationtracker-status-value"
+        class="citationtracker-old-sync citationtracker-note citationtracker-sync-status citationtracker-status-value"
         aria-live="polite"
       ></html:div>
       <html:h3
-        class="citationtracker-subheading"
+        class="citationtracker-old-sync citationtracker-subheading"
         data-l10n-id="pref-sync-devices-heading"
       ></html:h3>
-      <hbox class="citationtracker-button-row">
+      <hbox class="citationtracker-old-sync citationtracker-button-row">
         <button
           id="citationtracker-refresh-sync-devices"
           data-l10n-id="pref-sync-devices-refresh"
@@ -327,12 +392,12 @@
       </hbox>
       <html:div
         id="citationtracker-sync-devices-status"
-        class="citationtracker-note citationtracker-sync-status"
+        class="citationtracker-old-sync citationtracker-note citationtracker-sync-status"
         aria-live="polite"
       ></html:div>
       <html:div
         id="citationtracker-sync-devices-list"
-        class="citationtracker-device-list"
+        class="citationtracker-old-sync citationtracker-device-list"
       ></html:div>
     </vbox>
   </groupbox>

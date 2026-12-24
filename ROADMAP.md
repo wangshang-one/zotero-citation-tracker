@@ -120,32 +120,36 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **State.** Stage 1 is built: the store, the import of the old state, and the lists,
   checks, Map and read interface on it. It stands behind a build switch that is off in
   every build the user gets (`src/utils/trackerStoreSwitch.ts`). Of stage 2 the server's
-  part (package 1) and the client (package 2: what it needs from both sides, its cycle,
-  and when it runs) are built.
+  part (package 1), the client (package 2: what it needs from both sides, its cycle,
+  and when it runs) and of package 3 the settings, the question about an import that cannot
+  be made and the notice after the update (delivery 3a) are built.
   Nothing has run on a hosted project.
 - **Remaining, in this order:**
   1. **Package 3, the cutover, built and tested on generated data only,** the current step,
-     in [the handoff](CODEX_HANDOFF.md): the final v2
-     merge and the first push; the fence that
-     refuses clients of v2, with the account's sync schema version; the device list with
-     renaming and retiring; the restore of overwritten decisions, with the function that
-     reads the history; the settings page with the button that links a computer. The page
-     shows the states the client only reports until then: another account or document, a
-     refused input, `differs`, and papers that two computers bound to different OpenAlex
-     works. For the last the user needs a way out; as the server never replaces a
-     binding, it can only end on the server's. The cutover drops the failures of checks
+     in [the handoff](CODEX_HANDOFF.md). What remains is delivery 3b, two tools that the user
+     runs before the version is published: a comparison that shows whether each computer
+     holds what all of them had after the last synchronizations of v2, and a dry run of the
+     import on a copy of a real state, which also shows papers that two computers bound to
+     different OpenAlex works. The cutover drops the failures of checks
      that v2 kept because of a refused OpenAlex key: v2 keeps them without the pause that
-     ends them in the store build.
+     ends them in the store build. The fence against clients of v2, the device list, the
+     restore of overwritten decisions and a way out for two bindings are not built; the
+     [plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md) says why.
   2. **Package 4, the hosted measurements,** in a scratch project: PostgreSQL 16 or
      newer, the default rights, Realtime with the policy (its real messages are seen here
      for the first time), the statement timeout, the speed, compression and egress, the
      number of Realtime messages (also when a channel drops as soon as it has subscribed:
-     each connection asks for a cycle), and time and memory of the final v2 merge on the real
+     each connection asks for a cycle), the answers of the sign-in service to an expired, a
+     used and a revoked session and to a wrong password (the tests hold them after its
+     source, not recorded), and time and memory of the final v2 merge on the real
      account (it stalled at 44 MiB before). CI runs `test:tracker-store` from here on;
      until then these tests run on this computer only. Nothing reaches the user before
      this package.
   3. **The switch.** The cutover on the user's real account, the build switch on, and the
-     delivery to the user. No real data moves before package 4 is done.
+     delivery to the user. No real data moves before package 4 is done. Before it, in an
+     isolated Zotero: an installed update shows that the old version of the plugin has ended
+     before the new one starts, and the settings, the questions and **Open Settings** are
+     looked at on a screen.
   4. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
      and the hosted tables go only when the user confirms it.
 - **Before it is called validated,** go through the scenarios of the

@@ -1060,6 +1060,25 @@ async function startTrackerStore(
   return result.kind === "running";
 }
 
+let preferencePaneID: string | undefined;
+
+/** Where synchronization was set up before and the running store is not linked, the
+ * user is asked once per start. */
+async function offerToSynchronize(): Promise<void> {
+  const { trackerRuntime } = await import("./modules/trackerStore/runtime");
+  const runtime = trackerRuntime();
+  if (!runtime) return;
+  const { offerSynchronization, productionSyncNotice } =
+    await import("./modules/trackerStore/syncNotice");
+  await offerSynchronization(
+    productionSyncNotice(
+      () => runtime.account(),
+      () =>
+        void Zotero.Utilities.Internal.openPreferences(preferencePaneID ?? ""),
+    ),
+  );
+}
+
 /**
  * Starts the plugin. `environment` replaces the store's production
  * environment; only the tracker-store tests pass one, to run the store start
@@ -1135,18 +1154,19 @@ export async function startRuntime(
     runtimeLifecycle.run(
       generation,
       async () => {
-        const preferencePaneID = await Zotero.PreferencePanes.register({
+        const paneID = await Zotero.PreferencePanes.register({
           pluginID: addon.data.config.addonID,
           label: addon.data.config.addonName,
           src: `${rootURI}content/preferences.xhtml`,
           image: `${rootURI}content/icons/citation-tracker.png`,
         });
         if (!runtimeLifecycle.isCurrent(generation)) {
-          Zotero.PreferencePanes.unregister(preferencePaneID);
+          Zotero.PreferencePanes.unregister(paneID);
           return;
         }
+        preferencePaneID = paneID;
         runtimeLifecycle.addCleanup(() =>
-          Zotero.PreferencePanes.unregister(preferencePaneID),
+          Zotero.PreferencePanes.unregister(paneID),
         );
       },
       (error) => Zotero.logError(error as Error),
@@ -1243,6 +1263,11 @@ export async function startRuntime(
       } catch (error) {
         Zotero.logError(error as Error);
       }
+      // Tested inline as above, so that no build for users holds the notice.
+      if (typeof __trackerStore__ !== "boolean" || __trackerStore__)
+        runtimeLifecycle.run(generation, offerToSynchronize, (error) =>
+          Zotero.logError(error as Error),
+        );
     }
   } catch (error) {
     const stoppingSync = stopSyncOperationRuntime();

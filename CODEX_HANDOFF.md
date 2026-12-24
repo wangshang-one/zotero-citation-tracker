@@ -1,6 +1,6 @@
 # Citation Tracker handoff
 
-Updated 2026-12-24. Only the current item and its next step. What comes later, the
+Updated 2026-12-25. Only the current item and its next step. What comes later, the
 decisions of the user and the open acceptances are in [the roadmap](ROADMAP.md). Commit ids
 from before 2026-12-24 belong to the history before the repository was started anew; it is
 kept on the user's computer (`publication\` and `history-rewrite\` of the records).
@@ -14,29 +14,32 @@ computer, a click arrives within seconds, and nothing is lost whatever is
 cut off and when.
 
 - **Done:** stage 1, the server (package 1, `e089769`), and package 2, the client: delivery 2a
-  (`1ae5cc3`), 2b-1, the cycle of the client, and 2b-2.
+  (`1ae5cc3`), 2b-1, the cycle of the client, and 2b-2, when it runs (`efd7926`).
 - **Nothing of it reaches the user.** The store is on only in `npm run test:tracker-store`,
   `test:sync` and `npm run build:store`, and nothing has run on a hosted project.
-- **Delivery 2b-2, when the client runs,** is built (the commit that last changed
-  `syncSchedule.ts`): the schedule of the cycles, the notices, and the checks that ask one
-  question for the time of each paper. Its design is in
-  [the plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md), its details in sections 6, 8, 14 and 17
-  of `client.md`, its findings in `findings-2b2-work.md`.
+- **Delivery 3a of package 3** is built (the commit that last changed
+  `preferenceTrackerSyncController.ts`): the settings that link a computer, the question
+  about an import that cannot be made, and the notice after the update. Its design is in
+  [the plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md) ("The settings", "Migration without
+  loss") and in `package3\design.md`, Part C; its findings in `package3\findings-3a.md`, all
+  closed. One part reaches users with the next version: a refused sign-in now says to sign in
+  again ([changelog](CHANGELOG.md)). Nobody has seen the page or the questions on a screen.
 
-**Next step: package 3, delivery 3a** (the cutover on generated data only). The design is
-confirmed (`package3\design.md`, Part C is the interface).
+**Next step: package 3, delivery 3b** (on generated data and copies only).
 
-1. The tests, by a fresh context that writes no code: the brief is ready
-   (`package3\brief-tests-3a.md`); bring its base commit up to date first. Then their review,
-   the code by another context, the faults in a copy, the confirmation of the work and one
-   independent review, the final checks, commit and push. The plan and the roadmap change
-   with it.
-2. The interface of delivery 3b, two tools that the user runs before a version is published.
-3. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
-   of sections 17.7 to 17.14 of `client.md` with their work, and of `package3\design.md`. A
-   review of 2b and of the alert rule by another model than the author's, as needed: tests and
+1. The interface of two tools that the user runs before a version is published: a comparison
+   that shows whether each computer holds what all of them had after the last synchronizations
+   of v2, and a dry run of the import on a copy of a real state. What they are for stands in
+   `package3\design.md`, Part B. The participant of the discussion confirms it; then tests,
+   their review, code, faults, confirmation and review as in 3a.
+2. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
+   of sections 17.7 to 17.14 of `client.md` with their work, and of `package3\design.md` with
+   the work of 3a. A
+   review of 2b, 3a and the alert rule by another model than the author's, as needed: tests and
    work were reviewed by fresh contexts of Claude Opus, as the user allowed for the
    conversation of 2026-12-24.
+3. `node test/trackerStore/runtimeArchitecture.mjs` fails since before 3a, because its list of
+   exports is old, and no script calls it: bring it up to date or drop it.
 4. The failure of an opening shows in the tests only as "Tracker store opening failed"; the
    test should print its cause. Seen twice under load (`trackerStoreRecovery`), and once
    "Tracker database lock wait expired" (`trackerStoreGate`, the wait is 1.5 s); alone both
@@ -53,7 +56,7 @@ free a project place in Supabase; ask in time.
 - The repository starts with one commit of 2026-12-24.
 - The repository is public, and 0.21.0 is published (2026-12-24); Zotero's own update brought it
   to a computer of the user ([changelog](CHANGELOG.md)). `public-release` is done.
-- Three defects of 0.21.0 are fixed since and not published ([changelog](CHANGELOG.md),
+- Defects of 0.21.0 are fixed since and not published ([changelog](CHANGELOG.md),
   Unreleased). Until a next version **Check Now** gets the checks going again.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.
@@ -83,7 +86,7 @@ free a project place in Supabase; ask in time.
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-24, 22:20): Claude usable (week 78 %, reset 2026-12-25 14:00), but Fable at
+Families (2026-12-25): Claude usable (week 82 %, reset 2026-12-25 14:00), but Fable at
 100 % until then; Codex not usable (7d 100 %, reset 2026-12-29 12:48; no credits).
 
 ## Waits for the user

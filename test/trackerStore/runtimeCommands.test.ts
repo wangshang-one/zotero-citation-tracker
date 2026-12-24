@@ -280,7 +280,9 @@ describe("store-mode commands", function () {
     await assertFresh(f, runtime);
   });
 
-  it("the preferences caller does not offer v2 import/export or hosted session and sync commands", async function () {
+  // What the page offers of the old synchronization: runtimeSyncNotice.test.ts, on the
+  // page itself.
+  it("the preferences caller does not offer v2 import/export", async function () {
     const f = await fixture();
     await running(f);
     // A detached settings surface with the actual command IDs. Keep every
@@ -307,24 +309,12 @@ describe("store-mode commands", function () {
       root.append(box);
       return box;
     };
-    const hosted = group("sync");
     const developer = group("sync-tools");
-    const ids = [
-      "export-sync-data",
-      "import-sync-data",
-      "apply-sync-import",
-      "supabase-sign-in",
-      "sync-now",
-      "sync-mode",
-      "automatic-sync-frequency",
-    ];
+    const ids = ["export-sync-data", "import-sync-data", "apply-sync-import"];
     for (const id of ids) {
       const button = doc.createElement("button");
       button.id = "citationtracker-" + id;
-      (id.includes("import") || id.includes("export")
-        ? developer
-        : hosted
-      ).append(button);
+      developer.append(button);
     }
     const events = doc.createElement("div");
     const window = {

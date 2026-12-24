@@ -32,3 +32,5 @@ pref("syncMode", "manual");
 pref("automaticSyncIntervalMinutes", 15);
 pref("automaticSyncRecoveryState", "");
 pref("trackerSyncMemory", "");
+pref("trackerSyncAccount", "");
+pref("trackerSyncDeclined", false);

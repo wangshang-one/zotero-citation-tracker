@@ -37,7 +37,10 @@ const retained = forbidden.filter((marker) =>
   scripts.some((entry) => entry.getData().toString("utf8").includes(marker)),
 );
 
-function check(file, rejected) {
+const setup = "content/citation_tracker_sync.sql";
+const sql = readFileSync("supabase/sync/citation_tracker_sync.sql");
+
+function check(file, rejected, reasons = markers) {
   const result = spawnSync(process.execPath, [checker, file], {
     encoding: "utf8",
   });
@@ -45,7 +48,7 @@ function check(file, rejected) {
   if (rejected) {
     assert.notEqual(result.status, 0, "checker accepted contaminated XPI");
     assert.ok(
-      markers.some((marker) => result.stderr.includes(marker)),
+      reasons.some((reason) => result.stderr.includes(reason)),
       "checker must identify the store code",
     );
   } else assert.equal(result.status, 0, result.stderr);
@@ -55,6 +58,10 @@ if (mode === "store") {
   assert.ok(
     markers.some((marker) => retained.includes(marker)),
     "switched-on XPI must contain store code",
+  );
+  assert.ok(
+    xpi.getEntry(setup)?.getData().equals(sql),
+    "switched-on XPI must contain the setup of the server as it is",
   );
   check(artifact, true);
 } else {
@@ -69,6 +76,10 @@ if (mode === "store") {
     xpi.updateFile(main, Buffer.from(bytes + "\n/* " + markers[0] + " */\n"));
     xpi.writeZip(contaminated);
     check(contaminated, true);
+    const withSetup = new AdmZip(artifact);
+    withSetup.addFile(setup, sql);
+    withSetup.writeZip(contaminated);
+    check(contaminated, true, [setup]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

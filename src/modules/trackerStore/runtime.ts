@@ -27,11 +27,13 @@ import type {
 } from "./contract";
 import { StoreStoppedError } from "./contract";
 import { importLegacyState } from "./legacyImport";
-import type { LegacyState } from "./legacyImportContract";
+import type { ImportOutcome, LegacyState } from "./legacyImportContract";
 import { localChanges } from "./localTrackerStore";
 import { openTrackerStore } from "./openTrackerStore";
 import { readDeviceId } from "./deviceMarker";
+import { askUser } from "./question";
 import type { TrackerSync } from "./scheduleContract";
+import type { ImportAnswer, ImportQuestion } from "./settingsContract";
 import { defaultStoreEnvironment } from "./storeEnvironment";
 import { synchronizeTracker } from "./syncProduction";
 import type {
@@ -684,22 +686,51 @@ async function start(
     }
   };
 
-  // 1. The import, with the old state read only when it converts.
-  let outcome;
-  try {
-    outcome = await importLegacyState(environment.importer, () =>
-      environment.loadLegacyState(),
-    );
-  } catch (error) {
-    Zotero.logError(error as Error);
-    if (!current.stopping)
-      notify({ kind: "import-failed", outcome: { kind: "failed", error } });
-    return inertStart("import-failed");
-  }
-  if (outcome.kind === "already-running") return inertStart(outcome.kind);
-  if (outcome.kind !== "imported" && outcome.kind !== "present") {
-    notify({ kind: "import-failed", outcome });
-    return inertStart(outcome.kind);
+  // 1. The import, with the old state read only when it converts, and the user's
+  // answer when it cannot be made.
+  let load = () => environment.loadLegacyState();
+  for (;;) {
+    let outcome: ImportOutcome | undefined;
+    let failure: unknown;
+    let unreadable = false;
+    try {
+      outcome = await importLegacyState(environment.importer, async () => {
+        try {
+          return await load();
+        } catch (error) {
+          unreadable = true;
+          throw error;
+        }
+      });
+    } catch (error) {
+      Zotero.logError(error as Error);
+      failure = error;
+    }
+    if (outcome?.kind === "imported" || outcome?.kind === "present") break;
+    if (outcome?.kind === "already-running") return inertStart(outcome.kind);
+    const question: ImportQuestion | undefined = unreadable
+      ? { kind: "unreadable", error: failure }
+      : outcome?.kind === "refused" || outcome?.kind === "different"
+        ? outcome
+        : undefined;
+    if (question && environment.chooseImport && !current.stopping) {
+      const answer = await Promise.race([
+        askAboutImport(environment, question),
+        current.stop,
+      ]);
+      // A shutdown comes before an answer that was given at the same time.
+      if (current.stopping || answer === "stop") return inertStart("stopping");
+      if (answer === "cancel") return inertStart("cancelled");
+      if (answer === "without") load = async () => withoutLegacyState();
+      continue;
+    }
+    if (outcome) notify({ kind: "import-failed", outcome });
+    else if (!current.stopping)
+      notify({
+        kind: "import-failed",
+        outcome: { kind: "failed", error: failure },
+      });
+    return inertStart(outcome?.kind ?? "import-failed");
   }
   if (current.stopping) return inertStart("stopping");
 
@@ -782,6 +813,19 @@ async function start(
   return { kind: "running", runtime };
 }
 
+/** A question that fails is no answer, and gives nothing up. */
+async function askAboutImport(
+  environment: RuntimeEnvironment,
+  question: ImportQuestion,
+): Promise<ImportAnswer> {
+  try {
+    return await environment.chooseImport!(question);
+  } catch (error) {
+    Zotero.logError(error as Error);
+    return "cancel";
+  }
+}
+
 /**
  * The move of the rows of the local user library to the account's path, when
  * Zotero now reports a signed-in user library and rows still carry the local
@@ -851,19 +895,13 @@ export async function loadTrackerLegacyState(
   root: string,
   worker: LocalStateWorkerLoadClient,
 ): Promise<LegacyState> {
-  const libraries = libraryPaths();
   if (
     !(await IOUtils.exists(root)) &&
     !LOCAL_STATE_COMPONENT_KEYS.some((key) =>
       Services.prefs.prefHasUserValue(`${config.prefsPrefix}.${key}`),
     )
   )
-    return {
-      payload: emptyPayload(),
-      generationId: null,
-      revision: 0,
-      libraries,
-    };
+    return withoutLegacyState();
   const loaded = await readCurrentLocalStateWithWorker(
     root,
     zoteroLocalStateGenerationIo,
@@ -874,7 +912,17 @@ export async function loadTrackerLegacyState(
     payload: loaded.payload,
     generationId: loaded.generation.manifest.generationId,
     revision: loaded.generation.manifest.revision,
-    libraries,
+    libraries: libraryPaths(),
+  };
+}
+
+/** The old state of a computer that has none, or whose user gives it up. */
+function withoutLegacyState(): LegacyState {
+  return {
+    payload: emptyPayload(),
+    generationId: null,
+    revision: 0,
+    libraries: libraryPaths(),
   };
 }
 
@@ -926,6 +974,7 @@ export function productionRuntimeEnvironment(): {
       },
       loadLegacyState: () => loadTrackerLegacyState(root, worker),
       choose: async (opening) => chooseRecovery(opening),
+      chooseImport: async (question) => chooseImport(question, root),
       notify: showNotice,
       synchronize: synchronizeTracker,
     },
@@ -957,30 +1006,46 @@ function chooseRecovery(
       lines.push(getString("tracker-store-choice-incomplete"));
   }
   lines.push(getString("tracker-store-choice-empty-warning"));
-  const prompt = Services.prompt;
-  const string = prompt.BUTTON_TITLE_IS_STRING!;
-  // Buttons: 0 restore (when possible), 1 cancel, 2 start empty.
-  const flags =
-    (restorable ? prompt.BUTTON_POS_0! * string : 0) |
-    (prompt.BUTTON_POS_1! * string) |
-    (prompt.BUTTON_POS_2! * string) |
-    prompt.BUTTON_POS_1_DEFAULT!;
-  const index = prompt.confirmEx(
-    Zotero.getMainWindow() as unknown as mozIDOMWindowProxy,
-    config.addonName,
-    lines.join("\n\n"),
-    flags,
+  const index = askUser(lines.join("\n\n"), [
     restorable ? getString("tracker-store-choice-restore") : "",
     getString("action-cancel"),
     getString("tracker-store-choice-empty"),
-    "",
-    { value: false },
-  );
+  ]);
   return index === 0 && restorable
     ? "restore"
     : index === 2
       ? "empty"
       : "cancel";
+}
+
+/** Cancel is the default of both questions: what is given up here is not offered again. */
+function chooseImport(question: ImportQuestion, folder: string): ImportAnswer {
+  if (question.kind === "refused") Zotero.logError(question.error);
+  if (question.kind === "different")
+    Zotero.logError(new Error(question.differences.join("; ")));
+  // What ends this state is a synchronization that only the old version has.
+  const retry = !(
+    question.kind === "refused" && question.reason === "recovery-pending"
+  );
+  const cancel = getString("action-cancel");
+  const without = getString("tracker-store-import-without");
+  const button = askUser(
+    [
+      getString(
+        retry
+          ? "tracker-store-import-question"
+          : "tracker-store-import-question-no-retry",
+      ),
+      getString("tracker-store-import-after-cancel"),
+      getString("tracker-store-import-after-without", { args: { folder } }),
+    ].join("\n\n"),
+    [retry ? getString("tracker-store-import-retry") : "", cancel, without],
+  );
+  if (button === 0 && retry) return "retry";
+  return button === 2 &&
+    askUser(getString("tracker-store-import-confirm"), [without, cancel]) === 0
+    ? "without"
+    : "cancel";
 }
 
 function showNotice(notice: RuntimeNotice): void {

@@ -38,14 +38,15 @@ transport and storage shape change.
   papers.
 - **Support.** The local transactional store and outbox, the server merge RPCs,
   the change-cursor pull, the Realtime notice, resumable catch-up, migration,
-  the comparison of two sides, server-side history and its restore.
+  the comparison of two sides, server-side history, the settings that link the store.
 - **Edges**, each handled by a simple fail-closed response: Realtime drops (the
   startup and periodic pulls catch up); an RPC fails (the outbox keeps the
   change and retries); the Supabase project is paused (sync stops and says so,
   local work continues); two computers check one paper at once (the union merge
   absorbs it, at the cost of a duplicate request); corrupt server data (apply
-  nothing, stop); an old client after migration (the server refuses its writes
-  and the user is told to update).
+  nothing, stop); an old client after migration (what it writes to the v2
+  tables is also in its own files, and those are what its import reads when it is
+  updated); an import that cannot be made (the user is asked).
 
 The root cause of the stalls, the size limit and the egress is "whole": every
 local commit rewrites all state components, and every sync downloads every
@@ -87,8 +88,8 @@ every snapshot.
   a machine-local marker outside the data directory and the profile (the
   operating system's local application-data folder). The database does not hold
   it, so a copied data directory takes the identity of the computer it is opened
-  on. It serves the device list, retirement and restore; the server records with
-  every push which device sent it.
+  on. The server records with every push which device sent it; nothing else is kept
+  per device, and there is no device list.
 - **Previous copy and change log.** A pull returns only what reached the server,
   and sync is optional, so the computer keeps its own second record of every
   acknowledged change. Beside the database lie one copy, written by SQLite
@@ -274,7 +275,7 @@ alerts, so the cost follows the alerts. A changed fact recounts the old and the
 new versions. All counts are rebuilt after the first pull and after a change of
 the version rule.
 
-**Conversion**, once, on one computer; the others pull the result:
+**Conversion**, once on every computer, of its own old state; the link unites them:
 
 - Stored unread becomes an alert without a mark.
 - Stored read becomes a quiet baseline relationship without a mark. The old data
@@ -292,7 +293,7 @@ the version rule.
 - The conversion clears no reminder on the computer that runs it. One that imports later
   without the last old synchronization can clear what a check of another computer found
   (accepted above), because its read rows are first seen at the start. The v2 data stays
-  as it is, and v2 clients can no longer write after the switch.
+  as it is.
 
 **Critical cases to test:** C marked read in the list of A and found later for B
 is read there (the last part of the existing test "without suppressing later
@@ -320,8 +321,8 @@ objections.
 
 ### Server shape
 
-- One account-wide dataset replaces per-device snapshots: accounts (lineage,
-  the account change counter, and from the cutover on the sync schema version),
+- One account-wide dataset replaces per-device snapshots: accounts (lineage and
+  the account change counter),
   the batches that changed something with their device and time, monitored
   collections, papers, citation relationships (paper, citing work) and citing
   works, each row of the last four with a server change revision. Short integer
@@ -348,10 +349,10 @@ objections.
   them, and the next check writes them again. A seed binding is never overwritten.
   Half a year of heavy use (90,000 overwritten values) takes about 7 MB. The
   Supabase Free plan has no restorable backup, so the design does not rely on one.
-- **Restore** brings back the user's decisions (marks, monitored) of one device and
-  time window. The client reads the old values from the history, the user confirms,
-  and the store writes them as its own new changes, which spread through normal
-  sync; the server writes nothing by itself. The import's flag, first seen, start and
+- **Restore** is not built; it comes with the first real mass mistake. A function that
+  reads the history is additive: the client reads the old decisions (marks, monitored) of
+  one device and time window, the user confirms, and the store writes them as its own new
+  changes, which spread through normal sync. The import's flag, first seen, start and
   the list of works not returned have no way back by a push, because they merge by OR,
   by the earliest or as a whole; the history keeps them.
 
@@ -406,7 +407,7 @@ anew, because it can outlive the store that held the other seed.
 
 The notices are open while somebody is also signed in. They tell the change
 of the account row only, not its insertion or deletion. The saved session is restored
-when the first cycle needs it, or for the user who wants to link. The runtime ends the
+when the first cycle needs it, or when the settings open. The runtime ends the
 synchronization before it closes the store to writes. A cycle too many costs one
 request, a missed one waits for the next; so nothing here needs to be kept.
 
@@ -426,6 +427,20 @@ After such a refusal the client reads its account row: with the linked document 
 store joins again; with any other the cycle ends, and so does every later one until
 the user links again. The client never makes an account by itself. When the change of the link fails, the store
 is asked which account it holds, because the failure can come after the commit.
+
+**The settings** show one line that says first what the user does, and one button for it.
+On "manual" the line never claims that all is up to date, because nothing looks for new
+changes before the next synchronization. They name whose account it is before the first
+link, and lock the fields while somebody is signed in. The first link merges this
+computer's data into the account, which cannot be taken back, and sets synchronization to
+automatic directly before it, so that a Zotero that ends meanwhile goes on by itself.
+While the store is linked a sign-in never links; another account is linked only after a
+question that names both. A session that the project refuses (HTTP 400, 401, 403 or 422 to
+a request for a token) is over, and the user signs in again; a failure that passes (409,
+429, 5xx, no connection) keeps it. A computer whose v2 synchronization was set up and
+whose store is not linked is asked about it once per start, until the user links or
+declines. Leaving an account without another one is not offered: signing out stops
+everything. A lost computer is shut out by the password and the sessions of the project.
 
 **Refusals.** What the server or the store refuses is neither acknowledged nor applied,
 and a status names the reason; without a window, because a message from the background
@@ -483,9 +498,9 @@ fixtures of the merge exclude these.
   ends exactly between the two, the status shows a difference and the user links again. In
   the other order it could join again for ever.
 - A computer that holds another seed for a paper than the server goes on checking its own
-  work, and that list stays on this computer. A way out for the user
-  comes with the settings page; as the server never replaces a seed, it can only end on
-  the server's.
+  work, and that list stays on this computer. The settings name these papers. A way out
+  is not built; as the server never replaces a seed, it can only end on the server's. The
+  dry run before publishing shows whether there are such papers.
 - When the store fails between the log and the commit of a link, nobody can say which
   account it holds until the next start, which takes the link from the log.
 - The first check of a paper with 50,000 citations holds the main thread once for about
@@ -581,11 +596,12 @@ to 450,000 a month, against 2 million). The hosted step measures them.
 
 ### Migration without loss
 
-The order at the cutover is: final v2 merge, import, conversion, push. Without
+The order at the cutover is: final v2 merge, import, conversion, link and push. Without
 hosted sync the first and last are left out.
 
-1. **Final v2 merge.** One computer runs the existing v2 transaction a last time in
-   its worker, on the JSON store.
+1. **Final v2 merge.** Before the new version is published, every computer that can be
+   reached runs the existing v2 synchronization a last time, twice round, so that each
+   holds what all of them had. For other users the release notes say so.
 2. **Local.** The rows come from both the local components and the canonical v2
    state, because the canonical one is empty before the first hosted sync and the
    local one lacks papers whose items are gone from this computer. Where they differ,
@@ -593,7 +609,11 @@ hosted sync the first and last are left out.
    exception is a second one that imports later without the last old synchronization
    (see [the read state](#read-state-belongs-to-the-citing-work)). A pending
    recovery, a history without an item, an unknown library or two histories of one item
-   with different seeds stop the import, and nothing is changed. The new store is built in a folder
+   with different seeds stop the import, and nothing is changed. So do differences in the
+   comparison below and an old state that cannot be read. The start then asks: try again
+   (not for a pending recovery, which only the old version can end), start without this
+   computer's old data, after a second question, or cancel, the default, which leaves the
+   plugin off until the next start asks again. The old files stay in each case. The new store is built in a folder
    beside its final place and read back, and a second reading of the old state that
    shares no code with the conversion compares both: the same relationships, targets,
    seeds, coverage and check times, every stored unread and no other as unread, and no
@@ -604,21 +624,21 @@ hosted sync the first and last are left out.
    The JSON generations stay untouched and are deleted later, on the user's
    confirmation. The finished import is recorded in the store's folder and beside the
    generations, so that a missing
-   database is never taken for a first start and old JSON is never imported again
-   by itself; the plugin offers it with its date.
+   database is never taken for a first start and old JSON is never imported again.
+   For that reason the old code is never published again after this version.
    A computer whose store is already in place keeps it; JSON of another computer or
    profile is not merged into it, and stays where it is.
    The rebuilding of all seven components in temporary tables, planned earlier, was
    dropped on 2026-12-21 by Claude Opus 5.5 (lead) and Codex Sol, both at high effort,
    after independent first answers: it proves that the old files were read, not that the
    new store is right, and the old files stay anyway.
-3. **Server.** The computer pushes the converted state into the new tables in
-   idempotent batches, verifies with the comparison of two sides, and sets the account's
-   sync schema to the new version. From then on the v2 snapshot RPCs refuse, so old
-   clients fail loudly. The v2 tables stay readable until every device has migrated
-   and are removed only by explicit confirmed maintenance.
-4. An offline device that returns after migration imports its remaining local
-   changes through the new path.
+3. **Server.** Each computer pushes its converted state into the new tables when its user
+   links it, in any order, in idempotent batches, and verifies with the comparison of two
+   sides. The v2 tables stay as they are and are removed only by explicit confirmed
+   maintenance. Old clients are not refused, because they cannot reach the new rows. A
+   later incompatible format gets new function names.
+4. An offline device that returns after migration imports its old state and links in the
+   same way.
 
 ## Stages and completion criteria
 
@@ -708,11 +728,13 @@ switched on, may hold the window for about 1 s at that size (0.1 s at the size o
 
 ### Stage 2: server schema and sync
 
-The new tables, apply and pull RPCs, history and restore, the Realtime notice,
+The new tables, apply and pull RPCs, the history, the Realtime notice,
 the identical TypeScript and SQL merge with shared fixtures, the comparison of two
-sides and the server migration with the v2 fence. Done when multi-device tests
+sides, the settings, the question about an import that cannot be made and the notice
+after the update. Done when multi-device tests
 pass: concurrent edits, cloned identity, interrupted catch-up, missed notices,
-profile deletion and restore, the duplicate-request rate, the comparison bringing back a
+a deleted profile, a link cut at each step, two accounts on one computer, old states linked
+in any order, the duplicate-request rate, the comparison bringing back a
 pulled row that is missing below the cursor (a database combined with a WAL of another
 time can lack one, and the opening does not see it), and convergence within seconds.
 

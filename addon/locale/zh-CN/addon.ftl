@@ -394,3 +394,16 @@ map-unread-pending = { $label }（读取中…）
 map-unread-unavailable = { $label }（不可用）
 tracker-store-unresolved-targets = 有 { $count } 个所选项目没有文库路径，因此没有做任何更改。
 result-version-label = 另一个版本：{ $work }
+
+# The question about an import that cannot be made, and the notice after a start.
+tracker-store-import-question = 请选择“重试”；如果不确定，请选择“取消”：更新前的数据未能接收过来。
+tracker-store-import-question-no-retry = 如果不确定，请选择“取消”：更新前的数据未能接收过来，因为之前的版本留下了一次未完成的恢复，而此版本无法完成它。
+tracker-store-import-after-cancel = 选择“取消”不会改变任何内容。Zotero Citation Tracker 暂不运行，下次启动时会再次询问；以后的版本也许能接收这些数据。
+tracker-store-import-after-without = 选择“不带旧数据启动”后，只存在于这台电脑上的监控文献、列表和提醒将不再出现，以后的版本也不会恢复它们。其他电脑已同步的内容，会在你到设置中关联这台电脑后回来。旧文件保留在 { $folder }。
+tracker-store-import-confirm = 确定永久放弃更新前的数据并启动吗？选择“取消”，以后的版本仍有机会接收这些数据；继续之后不会再次提供。
+tracker-store-import-retry = 重试
+tracker-store-import-without = 不带旧数据启动
+tracker-sync-notice = 在设置中重新开始之前，这台电脑不再同步。现在就打开设置，或选择“以后”，下次启动时再询问。
+tracker-sync-notice-settings = 打开设置
+tracker-sync-notice-later = 以后
+tracker-sync-notice-never = 这台电脑不同步

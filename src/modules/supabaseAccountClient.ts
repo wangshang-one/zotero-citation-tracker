@@ -31,13 +31,7 @@ export class SupabaseAccountClient {
         "Email and password are required.",
       );
     }
-    const payload = await this.transport.requestJson(
-      "POST",
-      "/auth/v1/token?grant_type=password",
-      { email: email.trim(), password },
-      false,
-    );
-    return parseSession(payload, this.now());
+    return this.requestSession("password", { email: email.trim(), password });
   }
 
   async refreshSession(refreshToken: string): Promise<SupabaseSyncSession> {
@@ -47,13 +41,43 @@ export class SupabaseAccountClient {
         "A refresh token is required.",
       );
     }
-    const payload = await this.transport.requestJson(
-      "POST",
-      "/auth/v1/token?grant_type=refresh_token",
-      { refresh_token: refreshToken },
-      false,
-    );
-    return parseSession(payload, this.now());
+    return this.requestSession("refresh_token", {
+      refresh_token: refreshToken,
+    });
+  }
+
+  /**
+   * Supabase answers a wrong password, and a session that has expired, was used or was
+   * revoked, with 400 or 422 and not with 401. Both mean that the user has to sign in.
+   */
+  private async requestSession(
+    grant: "password" | "refresh_token",
+    body: object,
+  ): Promise<SupabaseSyncSession> {
+    try {
+      const payload = await this.transport.requestJson(
+        "POST",
+        `/auth/v1/token?grant_type=${grant}`,
+        body,
+        false,
+      );
+      return parseSession(payload, this.now());
+    } catch (error) {
+      if (
+        error instanceof SupabaseSyncError &&
+        (error.status === 400 || error.status === 422)
+      )
+        throw new SupabaseSyncError(
+          "authentication",
+          error.message,
+          error.status,
+          error.databaseCode,
+          error.operation,
+          error,
+          error.details,
+        );
+      throw error;
+    }
   }
 
   async checkContract(

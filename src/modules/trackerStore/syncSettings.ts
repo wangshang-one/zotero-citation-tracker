@@ -1,0 +1,127 @@
+/**
+ * What the settings of the synchronization show for a state (settingsContract.ts). The
+ * order of the rows decides: where two apply, the first is the one that the user can do
+ * something about.
+ */
+import type {
+  SyncSettingsAction,
+  SyncSettingsMessage,
+  SyncSettingsState,
+  SyncSettingsView,
+} from "./settingsContract";
+
+type Row = [message: SyncSettingsMessage, action?: SyncSettingsAction];
+
+function row(state: SyncSettingsState): Row {
+  const { linked, signedIn, linkedEmail, status } = state;
+  if (!state.client || status.problem === "store" || linked === "failed")
+    return [{ id: "store-sync-stopped" }];
+  if (state.acting || state.session === "restoring" || linked === "unknown")
+    return [{ id: "store-sync-working" }];
+  const unreachable = state.session === "unreachable";
+  if (!signedIn)
+    return linked
+      ? [
+          {
+            id: unreachable
+              ? "store-sync-sign-in-again-unreachable"
+              : "store-sync-sign-in-again",
+          },
+          "sign-in",
+        ]
+      : [
+          {
+            id: unreachable
+              ? "store-sync-not-linked-unreachable"
+              : "store-sync-not-linked",
+          },
+          "sign-in-and-link",
+        ];
+  const { email } = signedIn;
+  if (!linked) return [{ id: "store-sync-signed-in", args: { email } }, "link"];
+  if (signedIn.id !== linked.id)
+    return [
+      linkedEmail && linkedEmail !== email
+        ? { id: "store-sync-other-user", args: { email, linked: linkedEmail } }
+        : { id: "store-sync-other-user-unknown", args: { email } },
+      "link-other",
+    ];
+  switch (status.problem) {
+    case "signed-out":
+    case "other-account":
+      // The cycle that follows a sign-in ends it.
+      if (status.running) break;
+      return [{ id: "store-sync-session-refused" }];
+    case "other-document":
+      return [{ id: "store-sync-other-document" }];
+    case "no-functions":
+      return [{ id: "store-sync-no-functions" }];
+    case "refused-input":
+    case "refused-page":
+      return [{ id: "store-sync-refused" }];
+    case "offline":
+    case "server":
+      return [
+        {
+          id: state.automatic
+            ? "store-sync-no-answer"
+            : "store-sync-no-answer-manual",
+        },
+      ];
+  }
+  if (status.differs) return [{ id: "store-sync-differs" }];
+  if (status.running) return [{ id: "store-sync-running" }];
+  // On manual nothing looks at the outbox before the next cycle, so the page cannot say
+  // that all is up to date.
+  const { automatic } = state;
+  if (status.lastSuccess === null)
+    return [
+      { id: automatic ? "store-sync-not-yet" : "store-sync-manual-not-yet" },
+    ];
+  const time = new Date(status.lastSuccess).toLocaleString();
+  return [
+    {
+      id: automatic ? "store-sync-up-to-date" : "store-sync-manual",
+      args: { time },
+    },
+  ];
+}
+
+export function syncSettingsView(state: SyncSettingsState): SyncSettingsView {
+  const { linked, signedIn, status } = state;
+  const [message, action = null] = row(state);
+  const stopped = message.id === "store-sync-stopped";
+  const failure = stopped ? null : state.failure;
+  // Nothing can be done before it is known who is signed in and what is linked.
+  const shown =
+    state.acting || state.session === "restoring" || linked === "unknown"
+      ? "disabled"
+      : "shown";
+  const isLinked = linked !== null && typeof linked === "object";
+  const linkedUser = isLinked && signedIn?.id === linked.id;
+  return {
+    message: failure ? { id: `store-sync-failure-${failure}` } : message,
+    notLinked: failure !== null && state.failedLink,
+    action,
+    syncNow: !isLinked
+      ? "hidden"
+      : linkedUser || (!signedIn && state.session === "unreachable")
+        ? shown
+        : "disabled",
+    again:
+      linkedUser &&
+      (status.problem === "other-document" ||
+        status.differs ||
+        status.conflicts.length > 0)
+        ? shown
+        : "hidden",
+    copySql:
+      linked === null ||
+      status.problem === "no-functions" ||
+      failure === "no-functions"
+        ? shown
+        : "hidden",
+    signOut: signedIn ? shown : "disabled",
+    conflicts: status.conflicts,
+  };
+}

@@ -17,12 +17,24 @@ const forbidden = [
   "citation-tracker-changes",
   ".importing",
   "citation_tracker_sync_",
+  "store-sync-",
 ];
+// prefs.js names them in every build; no other script of a build for users does.
+const preferences = ["trackerSyncAccount", "trackerSyncDeclined"];
 
 const build = ".scaffold/build";
 
+/** The setup of the server is only in a build with the switch. */
+const setups = [];
+
 /** Every script of a packaged XPI: what the user installs. */
 function packagedScripts(file) {
+  setups.push(
+    ...new AdmZip(file)
+      .getEntries()
+      .filter((entry) => entry.entryName.endsWith(".sql"))
+      .map((entry) => `${file}!/${entry.entryName}`),
+  );
   return new AdmZip(file)
     .getEntries()
     .filter((entry) => !entry.isDirectory && entry.entryName.endsWith(".js"))
@@ -41,7 +53,13 @@ function packagedScripts(file) {
 async function scripts() {
   const named = process.argv.slice(2);
   if (named.length) return named.flatMap(packagedScripts);
-  const folder = path.join(build, "addon/content/scripts");
+  const addon = path.join(build, "addon");
+  setups.push(
+    ...(await readdir(addon, { recursive: true }))
+      .filter((name) => name.endsWith(".sql"))
+      .map((name) => path.join(addon, name)),
+  );
+  const folder = path.join(addon, "content/scripts");
   const bundles = await Promise.all(
     (await readdir(folder))
       .filter((name) => name.endsWith(".js"))
@@ -58,8 +76,11 @@ async function scripts() {
 
 const retained = [];
 for (const script of await scripts())
-  for (const value of forbidden)
+  for (const value of script.name.endsWith("prefs.js")
+    ? forbidden
+    : [...forbidden, ...preferences])
     if (script.text.includes(value)) retained.push(`${value} (${script.name})`);
+retained.push(...setups);
 if (retained.length) {
   throw new Error(
     `Production bundle retained test-only legacy preference code or tracker store code: ${retained.join(

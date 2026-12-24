@@ -14,8 +14,15 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   after the update.
 - **When OpenAlex asks to wait,** a check ends and says so, and an automatic one is repeated
   later. Until now it could stay under way for as long as OpenAlex asked.
+- **An expired or revoked sign-in of the synchronization** now says that you have to sign in
+  again. Until now the synchronization stopped and said only that the service had rejected
+  the request, and the useless sign-in was kept.
 
-Validation: `test/openalex.test.ts` takes the errors of real requests (a refused connection,
+Validation: `test/supabaseSession.test.ts` gives the answers of Supabase to a sign-in that
+has expired, was used or was revoked, and to a wrong password, through real requests to an
+address on this computer; they are written after the source of its service, not recorded.
+Without the change these cases fail. A 409, 429 or 503 keeps the sign-in.
+`test/openalex.test.ts` takes the errors of real requests (a refused connection,
 no answer in time, a refusal with a status, 429 and 503 with a time to wait),
 `test/automaticCheckRecovery.test.ts` the start with a kept failure. Without the change the
 refused connection, the refusal, both times to wait and the start with a failure of one paper

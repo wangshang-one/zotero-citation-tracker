@@ -117,10 +117,10 @@ export function registerPrefsScripts(window: Window): void {
   );
   let openAlexChecksInFlight = 0;
   if (trackerStoreEnabled()) {
-    // Under the tracker store switch hosted v2 sync, its sign-in, manual and
-    // automatic sync and the v2 import and export are not offered: their
-    // groups are hidden and their controllers are not registered.
-    for (const group of ["sync", "sync-storage", "sync-tools"]) {
+    // Under the tracker store switch hosted v2 sync and the v2 import and
+    // export are not offered: their controllers are not registered, and the
+    // synchronization of the store has the group of the connection.
+    for (const group of ["sync-storage", "sync-tools"]) {
       const title = doc.getElementById(`citationtracker-${group}-title`);
       const box =
         doc.querySelector(
@@ -128,6 +128,13 @@ export function registerPrefsScripts(window: Window): void {
         ) ?? title?.parentElement;
       box?.setAttribute("hidden", "true");
     }
+    // Tested inline, so that no build for users holds the new page.
+    if (typeof __trackerStore__ !== "boolean" || __trackerStore__)
+      void import("./preferenceTrackerSyncController")
+        .then(({ registerTrackerSyncSettings }) => {
+          if (!window.closed) registerTrackerSyncSettings(window);
+        })
+        .catch(reportPreferenceError);
   } else {
     const developerTools = registerPreferenceDeveloperToolsController(window);
     registerPreferenceHostedSyncController(window, {

@@ -415,3 +415,16 @@ tracker-store-unresolved-targets =
        *[other] { $count } selected targets have no library path, so nothing was changed.
     }
 result-version-label = Another version: { $work }
+
+# The question about an import that cannot be made, and the notice after a start.
+tracker-store-import-question = Choose Try Again, or Cancel if you are not sure: your data from before the update could not be taken over.
+tracker-store-import-question-no-retry = Choose Cancel if you are not sure: your data from before the update could not be taken over, because the earlier version left a recovery unfinished and this version cannot finish it.
+tracker-store-import-after-cancel = After Cancel nothing is changed. Zotero Citation Tracker stays off and asks again at the next start, and a later version may be able to take the data over.
+tracker-store-import-after-without = After Start Without, monitored papers, lists and reminders that only this computer has no longer appear, also with a later version. What your other computers have synchronized comes back when you link this computer in the settings. The old files stay in { $folder }.
+tracker-store-import-confirm = Start without your earlier data for good? Choose Cancel to keep the chance that a later version takes it over. It is not offered again after this.
+tracker-store-import-retry = Try Again
+tracker-store-import-without = Start Without
+tracker-sync-notice = This computer no longer synchronizes until you start it in the settings. Open them now, or choose Later to be asked again at the next start.
+tracker-sync-notice-settings = Open Settings
+tracker-sync-notice-later = Later
+tracker-sync-notice-never = Not on This Computer

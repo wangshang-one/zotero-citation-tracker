@@ -1,0 +1,911 @@
+/**
+ * The page of the synchronization on the plugin's own XHTML. The client, the session and
+ * the clipboard are made up here, so that a case can hold an act at any moment;
+ * test/trackerSync/settings.test.ts has the same page on the real ones.
+ */
+import { assert } from "chai";
+import type { HostedSyncSessionState } from "../src/modules/supabaseRuntime";
+import {
+  SupabaseSyncError,
+  type SupabaseSyncErrorKind,
+} from "../src/modules/supabaseSyncTypes";
+import { registerPreferenceTrackerSyncController } from "../src/modules/preferenceTrackerSyncController";
+import { registerPrefsScripts } from "../src/modules/preferenceScript";
+import type { StoreAccount } from "../src/modules/trackerStore/contract";
+import type { TrackerSync } from "../src/modules/trackerStore/scheduleContract";
+import type {
+  SignedInUser,
+  SyncSettingsFailure,
+  TrackerSyncControllerOptions,
+} from "../src/modules/trackerStore/settingsContract";
+import type {
+  SyncProblem,
+  SyncStatus,
+} from "../src/modules/trackerStore/syncContract";
+import { setPref } from "../src/utils/prefs";
+import { KeptPrefs, SettingsPage, watchForSecrets } from "./settingsPage";
+import { realDelay } from "./testClock";
+import { a, deferred, fakeItem } from "./trackerStore/fixtures";
+import { PAPER_A, PAPER_B } from "./trackerStoreFixtures";
+
+const X = { id: "x", email: "x@example.com" };
+const Y = { id: "y", email: "y@example.com" };
+const PASSWORD = "correct horse 7391";
+const FIELDS = {
+  url: "https://project.test",
+  key: "sb_publishable_for_the_tests_only",
+  password: PASSWORD,
+};
+
+/** A sign-in keeps the account that it was for. */
+const keep = (url: string, key: string, email: string) => {
+  setPref("supabaseProjectUrl", url);
+  setPref("supabasePublishableKey", key);
+  setPref("supabaseEmail", email);
+};
+/** What the fields say for this user. */
+const accountOf = ({ email }: SignedInUser) => ({
+  url: FIELDS.url,
+  key: FIELDS.key,
+  email,
+});
+
+/** The plugin around the page: one store, its client and one session. */
+class Plugin {
+  linked: StoreAccount | null = null;
+  user: SignedInUser | null = null;
+  /** The user of the saved session, which is restored when the page opens. */
+  saved: SignedInUser | null = null;
+  /** Everything that would reach the project, in its order. */
+  readonly calls: string[] = [];
+  readonly questions: string[] = [];
+  readonly copied: string[] = [];
+  answer = false;
+  /** Waited for in the act of this name; a rejection is its failure. */
+  readonly held = new Map<string, Promise<void>>();
+  /** What the client tells when the act "join" fails. */
+  refused: SyncProblem = "offline";
+  private state: SyncStatus = {
+    linked: null,
+    running: false,
+    problem: null,
+    differs: false,
+    conflicts: [],
+    pending: false,
+    lastSuccess: null,
+    ended: 0,
+  };
+  private readonly statusListeners = new Set<(status: SyncStatus) => void>();
+  private readonly sessionListeners = new Set<
+    (state: HostedSyncSessionState) => void
+  >();
+  private restoring = false;
+
+  constructor(change: Partial<Pick<Plugin, "linked" | "user" | "saved">> = {}) {
+    Object.assign(this, change);
+    const user = this.user ?? this.saved;
+    if (user) keep(FIELDS.url, FIELDS.key, user.email);
+  }
+
+  private async act(name: string): Promise<void> {
+    this.calls.push(name);
+    await this.held.get(name);
+  }
+
+  tell(change: Partial<SyncStatus>): void {
+    this.state = { ...this.state, ...change };
+    for (const listener of [...this.statusListeners]) listener(this.state);
+  }
+
+  signIn(user: SignedInUser | null): void {
+    this.user = user;
+    this.tellSession();
+  }
+
+  private tellSession(): void {
+    for (const listener of [...this.sessionListeners])
+      listener(this.sessionState());
+  }
+
+  private readonly sessionState = (): HostedSyncSessionState =>
+    this.restoring ? "restoring" : this.user ? "signed-in" : "signed-out";
+
+  /** The store is linked; the first cycle has not ended. */
+  link(): void {
+    this.linked = { id: this.user!.id, documentId: `of ${this.user!.id}` };
+    this.tell({ linked: true, running: true });
+  }
+
+  cycleEnds(problem: SyncStatus["problem"] = null): void {
+    this.tell({
+      running: false,
+      problem,
+      ended: this.state.ended + 1,
+      ...(!problem && { lastSuccess: 1_800_000_000_000 }),
+    });
+  }
+
+  get listeners(): number {
+    return this.statusListeners.size + this.sessionListeners.size;
+  }
+
+  options(): TrackerSyncControllerOptions {
+    const tracker = {
+      sync: {
+        status: undefined,
+        subscribe: (listener: (status: SyncStatus) => void) => {
+          this.statusListeners.add(listener);
+          return () => void this.statusListeners.delete(listener);
+        },
+        link: async () => {
+          this.tell({ running: true });
+          try {
+            await this.act("join");
+          } catch (error) {
+            this.cycleEnds(this.refused);
+            throw error;
+          }
+          this.link();
+          await this.held.get("cycle");
+          this.cycleEnds();
+        },
+        unlink: () => this.act("unlink"),
+        syncNow: () => this.act("client.syncNow"),
+        stop: () => {},
+      },
+      schedule: {
+        syncNow: () => this.act("syncNow"),
+        beforeChecks: async () => {},
+        stop: () => {},
+      },
+      restoreSession: async () => {
+        this.restoring = true;
+        this.tellSession();
+        try {
+          await this.act("restore");
+          this.user ??= this.saved;
+        } finally {
+          this.restoring = false;
+          this.tellSession();
+        }
+      },
+      stop: () => {},
+    };
+    Object.defineProperty(tracker.sync, "status", { get: () => this.state });
+    return {
+      sync: () => tracker as unknown as TrackerSync,
+      account: async () => this.linked,
+      session: {
+        getHostedSyncSessionState: this.sessionState,
+        subscribeHostedSyncSessionState: (listener) => {
+          this.sessionListeners.add(listener);
+          return () => void this.sessionListeners.delete(listener);
+        },
+        configureAndSignInHostedSync: async (url, key, email, password) => {
+          // The errors of the real one.
+          if (!email.trim()) throw new Error("An email address is required.");
+          if (!password)
+            throw new SupabaseSyncError("configuration", "Password required.");
+          assert.equal(password, PASSWORD);
+          await this.act("sign-in");
+          keep(url, key, email);
+          this.signIn(email === X.email ? X : Y);
+        },
+        signOutHostedSync: async () => {
+          // The real one forgets the session before it removes the saved one.
+          this.user = null;
+          await this.act("sign-out").finally(() => this.tellSession());
+        },
+        hostedSyncUser: () => this.user,
+      },
+      confirm: (text) => {
+        this.questions.push(text);
+        return this.answer;
+      },
+      setupSql: async () => {
+        await this.held.get("setupSql");
+        return "-- the setup";
+      },
+      copy: (text) => void this.copied.push(text),
+    };
+  }
+}
+
+/** What only the text of an error says. */
+const DETAIL = "relation 5518 of the server";
+const failed = (error: Error = new Error(DETAIL)) => {
+  const refused = Promise.reject(error);
+  refused.catch(() => {});
+  return refused;
+};
+const ofKind = (kind: SupabaseSyncErrorKind, code?: string) =>
+  new SupabaseSyncError(kind, DETAIL, undefined, code);
+
+/** Until everything that a click began has gone as far as it can. */
+const settle = async () => {
+  for (let n = 0; n < 4; n++) await realDelay(5);
+};
+
+describe("the page of the synchronization", function () {
+  let prefs: KeptPrefs;
+  let page: SettingsPage;
+  let plugin: Plugin;
+
+  beforeEach(function () {
+    prefs = new KeptPrefs({
+      supabaseProjectUrl: "",
+      supabasePublishableKey: "",
+      supabaseEmail: "",
+      syncMode: "manual",
+      trackerSyncAccount: "",
+    });
+  });
+
+  afterEach(function () {
+    page?.leave();
+    prefs.restore();
+  });
+
+  const open = async (of: Plugin) => {
+    plugin = of;
+    page = await SettingsPage.open((window) =>
+      registerPreferenceTrackerSyncController(window, plugin.options()),
+    );
+    await settle();
+  };
+  const linkedTo = (user: SignedInUser) => ({
+    id: user.id,
+    documentId: `of ${user.id}`,
+  });
+
+  // C6.2. Faults: a page that waits for an operation on "manual", where nothing asks the
+  // store; one that links or sends because it was opened.
+  it("offers the button on manual with a store that nothing has asked yet, and does nothing by itself", async function () {
+    await open(new Plugin());
+    page.assertLine({ id: "store-sync-not-linked" });
+    assert.equal(page.action, "sign-in-and-link");
+    page.chooseMode("automatic");
+    await settle();
+    assert.equal(prefs.get("syncMode"), "automatic", "before any sign-in");
+    assert.deepEqual(plugin.calls, ["restore"]);
+    prefs.set("syncMode", "manual");
+    page.leave();
+
+    await open(new Plugin({ user: X }));
+    assert.equal(page.action, "link");
+    assert.deepEqual(plugin.calls, ["restore"]);
+  });
+
+  // Fault: a user who puts the data of this computer into an account for good and was not
+  // told, also in place of another account.
+  it("says beside each button that links what this means", async function () {
+    for (const [state, action, says] of [
+      [{}, "sign-in-and-link", true],
+      [{ user: X }, "link", true],
+      [{ user: Y, linked: linkedTo(X) }, "link-other", true],
+      [{ linked: linkedTo(X) }, "sign-in", false],
+      [{ user: X, linked: linkedTo(X) }, null, false],
+    ] as const) {
+      await open(new Plugin(state));
+      assert.equal(page.action, action);
+      assert.equal(page.merge !== "", says, `${action}`);
+      page.leave();
+    }
+  });
+
+  // C6.3. Faults: a page that links the account of a saved session while its fields show
+  // another one; fields that nobody fills again when the session comes back later, or a
+  // password that stays in them then.
+  it("shows whose account it links, and lets nobody type another beside it", async function () {
+    const signedIn = (user: SignedInUser, what: string) => {
+      page.assertLine(
+        { id: "store-sync-signed-in", args: { email: user.email } },
+        what,
+      );
+      assert.deepEqual(page.fields, accountOf(user), what);
+      assert.isTrue(page.locked, what);
+      assert.equal(page.action, "link", what);
+    };
+    const restoring = deferred();
+    const waiting = new Plugin({ saved: Y });
+    waiting.held.set("restore", restoring.promise);
+    await open(waiting);
+    assert.isTrue(page.locked, "while the session is restored");
+    restoring.resolve();
+    await settle();
+    signedIn(Y, "the saved session");
+    page.click("signOut");
+    await settle();
+    assert.isFalse(page.locked, "signed out");
+    page.fill({ ...FIELDS, email: X.email });
+    page.click("action");
+    await settle();
+    assert.deepEqual(plugin.linked, linkedTo(X));
+    assert.deepEqual(page.fields, accountOf(X));
+    assert.isTrue(page.locked);
+    page.leave();
+
+    // Offline first: the user types, and then a cycle brings the session back.
+    const offline = new Plugin({ saved: Y });
+    offline.held.set("restore", failed(ofKind("network")));
+    await open(offline);
+    page.assertLine({ id: "store-sync-not-linked-unreachable" });
+    page.fill({
+      url: "https://another.test",
+      key: "sb_publishable_of_another_project",
+      email: X.email,
+      password: PASSWORD,
+    });
+    plugin.signIn(Y);
+    await settle();
+    signedIn(Y, "the session came back");
+    assert.equal(page.password, "", "nobody can take it out of a locked field");
+    const joining = deferred();
+    plugin.held.set("join", joining.promise);
+    page.click("action");
+    await settle();
+    assert.isTrue(page.locked, "during the act");
+    joining.resolve();
+    await settle();
+    assert.deepEqual(plugin.linked, linkedTo(Y));
+  });
+
+  // Faults: an act that overtakes the restoring of the session; a page without a button
+  // for a computer that is offline.
+  it("waits for the session, and goes on when it cannot be restored", async function () {
+    const restoring = deferred();
+    const waiting = new Plugin({ linked: linkedTo(X) });
+    waiting.held.set("restore", restoring.promise);
+    await open(waiting);
+    page.assertLine({ id: "store-sync-working" });
+    assert.isEmpty(page.offered);
+    restoring.reject(ofKind("network"));
+    await settle();
+    const unreachable = { id: "store-sync-sign-in-again-unreachable" } as const;
+    page.assertLine(unreachable);
+    page.click("now");
+    await settle();
+    assert.deepEqual(plugin.calls, ["restore", "syncNow"]);
+    plugin.cycleEnds("offline");
+    await settle();
+    page.assertLine(unreachable, "still");
+    // The project answers again, and refuses the session: "try again" ends nothing now.
+    plugin.cycleEnds("signed-out");
+    await settle();
+    page.assertLine({ id: "store-sync-sign-in-again" });
+    assert.equal(page.action, "sign-in");
+    assert.equal(page.button("now"), "disabled");
+    page.leave();
+
+    const offline = new Plugin();
+    offline.held.set("restore", failed(ofKind("server")));
+    await open(offline);
+    page.assertLine({ id: "store-sync-not-linked-unreachable" });
+    assert.equal(page.action, "sign-in-and-link");
+  });
+
+  // C6.5. Fault: a session that is over, told as a project that cannot be reached.
+  it("asks for a sign-in when the project refuses the saved session", async function () {
+    for (const kind of ["authentication", "authorization"] as const)
+      for (const linked of [linkedTo(X), null]) {
+        const over = new Plugin({ linked });
+        over.held.set("restore", failed(ofKind(kind)));
+        await open(over);
+        page.assertLine({
+          id: linked ? "store-sync-sign-in-again" : "store-sync-not-linked",
+        });
+        assert.isFalse(page.locked);
+        page.leave();
+      }
+  });
+
+  // Faults: "automatic" only after the link, so that a Zotero that ends in between never
+  // goes on; a second click.
+  it("signs in and links with one click, and is automatic before the store is linked", async function () {
+    const [signingIn, joining, cycle] = [deferred(), deferred(), deferred()];
+    await open(new Plugin());
+    plugin.held
+      .set("sign-in", signingIn.promise)
+      .set("join", joining.promise)
+      .set("cycle", cycle.promise);
+    page.fill({ ...FIELDS, email: X.email });
+    page.click("action");
+    await settle();
+    page.assertLine({ id: "store-sync-working" });
+    assert.isEmpty(page.offered, "during the act");
+    assert.isTrue(page.locked);
+    assert.equal(prefs.get("syncMode"), "manual", "nobody is signed in yet");
+    signingIn.resolve();
+    await settle();
+    assert.deepEqual(plugin.calls, ["restore", "sign-in", "join"]);
+    assert.isEmpty(page.offered, "between its two parts");
+    assert.isNull(plugin.linked);
+    assert.equal(prefs.get("syncMode"), "automatic", "before the link");
+    joining.resolve();
+    await settle();
+    assert.equal(page.mode, "automatic");
+    cycle.resolve();
+    await settle();
+    page.assertLine({
+      id: "store-sync-up-to-date",
+      args: { time: new Date(1_800_000_000_000).toLocaleString() },
+    });
+    assert.isNull(page.action);
+    assert.equal(prefs.get("syncMode"), "automatic");
+  });
+
+  // Fault: an act that ends with its window, before it has linked the store.
+  for (const part of ["sign-in", "join", "cycle"])
+    it(`finishes the act when the page is closed before the end of: ${part}`, async function () {
+      const holding = deferred();
+      await open(new Plugin());
+      plugin.held.set(part, holding.promise);
+      page.fill({ ...FIELDS, email: X.email });
+      page.click("action");
+      await settle();
+      page.close();
+      holding.resolve();
+      await settle();
+      assert.deepEqual(plugin.calls, ["restore", "sign-in", "join"]);
+      assert.deepEqual(plugin.linked, linkedTo(X));
+      assert.equal(prefs.get("syncMode"), "automatic");
+      assert.equal(plugin.listeners, 0, "nothing listens any more");
+    });
+
+  // C6.3. Faults: a sign-in that links; one that nothing follows, so that an old problem
+  // stays on the page of a computer on manual.
+  it("signs in on a linked store without linking, whoever it is", async function () {
+    for (const user of [X, Y]) {
+      await open(new Plugin({ linked: linkedTo(X) }));
+      assert.equal(page.action, "sign-in");
+      page.fill({ ...FIELDS, email: user.email });
+      page.click("action");
+      await settle();
+      assert.deepEqual(plugin.calls, ["restore", "sign-in", "syncNow"]);
+      assert.deepEqual(plugin.linked, linkedTo(X));
+      assert.equal(prefs.get("syncMode"), "manual");
+      page.leave();
+    }
+  });
+
+  // C6.3. Faults: linking in spite of a "no"; a question that does not say whose data
+  // goes where; "automatic" for a user who chose manual.
+  it("links another account only after a yes to a question that names both", async function () {
+    prefs.set("trackerSyncAccount", JSON.stringify(X));
+    await open(new Plugin({ linked: linkedTo(X), user: Y }));
+    page.assertLine({
+      id: "store-sync-other-user",
+      args: { email: Y.email, linked: X.email },
+    });
+    assert.equal(page.action, "link-other");
+    page.click("action");
+    await settle();
+    assert.lengthOf(plugin.questions, 1);
+    for (const { email } of [X, Y]) assert.include(plugin.questions[0], email);
+    assert.deepEqual(plugin.calls, ["restore"]);
+    assert.deepEqual(plugin.linked, linkedTo(X));
+    assert.equal(page.action, "link-other", "the way on stays");
+
+    plugin.answer = true;
+    page.click("action");
+    await settle();
+    assert.deepEqual(plugin.calls, ["restore", "join"]);
+    assert.deepEqual(plugin.linked, linkedTo(Y));
+    assert.equal(prefs.get("syncMode"), "manual", "the choice stays");
+  });
+
+  // Fault: the e-mail that was kept for an earlier link, shown for this one.
+  it("names the linked account only when it is sure of it", async function () {
+    prefs.set("trackerSyncAccount", JSON.stringify({ ...X, id: "earlier" }));
+    await open(new Plugin({ linked: linkedTo(X), user: Y }));
+    const unknown = {
+      id: "store-sync-other-user-unknown",
+      args: { email: Y.email },
+    } as const;
+    page.assertLine(unknown);
+    page.click("action");
+    await settle();
+    assert.include(plugin.questions[0], Y.email);
+    assert.notInclude(plugin.questions[0], X.email);
+    // The linked user signs in: from now on the page knows.
+    plugin.signIn(X);
+    await settle();
+    plugin.signIn(Y);
+    await settle();
+    page.assertLine({
+      id: "store-sync-other-user",
+      args: { email: Y.email, linked: X.email },
+    });
+    page.leave();
+    prefs.set("trackerSyncAccount", "{");
+    await open(new Plugin({ linked: linkedTo(X), user: Y }));
+    page.assertLine(unknown);
+  });
+
+  // Fault: "signed in as x, linked to x", for a user whose e-mail is in two projects.
+  it("says another account when both have the same e-mail", async function () {
+    const before = { ...X, id: "in the project before" };
+    prefs.set("trackerSyncAccount", JSON.stringify(before));
+    await open(new Plugin({ linked: linkedTo(before), user: X }));
+    page.assertLine({
+      id: "store-sync-other-user-unknown",
+      args: { email: X.email },
+    });
+    page.click("action");
+    await settle();
+    const [question] = plugin.questions;
+    assert.lengthOf(question.split(X.email), 2, "the e-mail stands there once");
+    page.leave();
+    // The same question as when nothing is known of the linked account.
+    prefs.set("trackerSyncAccount", "");
+    await open(new Plugin({ linked: linkedTo(before), user: X }));
+    page.click("action");
+    await settle();
+    assert.deepEqual(plugin.questions, [question]);
+  });
+
+  // Faults: Synchronize Everything Again that only runs a cycle, or that takes the
+  // choice manual away; Sign Out that changes it.
+  it("begins again, synchronizes and signs out without touching the choice of the user", async function () {
+    await open(new Plugin({ linked: linkedTo(X), user: X }));
+    plugin.tell({ linked: true, differs: true });
+    await settle();
+    page.assertLine({ id: "store-sync-differs" });
+    page.click("again");
+    await settle();
+    page.click("now");
+    await settle();
+    page.click("signOut");
+    await settle();
+    assert.deepEqual(plugin.calls, ["restore", "join", "syncNow", "sign-out"]);
+    assert.equal(prefs.get("syncMode"), "manual");
+    page.chooseMode("automatic");
+    assert.equal(prefs.get("syncMode"), "automatic");
+    await settle();
+    plugin.signIn(X);
+    await settle();
+    page.click("signOut");
+    await settle();
+    assert.equal(prefs.get("syncMode"), "automatic");
+    page.assertLine({ id: "store-sync-sign-in-again" });
+  });
+
+  // Faults: a reason that the next retry wipes away, or that never goes; a refused act
+  // that leaves the page without its button.
+  it("shows why an act was refused until the next act or a cycle that ends well", async function () {
+    await open(new Plugin({ user: X }));
+    const usual = {
+      id: "store-sync-signed-in",
+      args: { email: X.email },
+    } as const;
+    page.assertLine(usual);
+    const holding = deferred();
+    plugin.held.set("join", failed(ofKind("network")));
+    page.click("action");
+    await settle();
+    page.assertRefused("no-answer", "link");
+    assert.equal(page.action, "link", "the same button ends it");
+    assert.equal(prefs.get("syncMode"), "automatic", "it sends nothing yet");
+    plugin.tell({ running: true });
+    plugin.cycleEnds("offline");
+    await settle();
+    page.assertRefused("no-answer", "link", "after another failure");
+    plugin.held.set("join", holding.promise);
+    page.click("action");
+    await settle();
+    page.assertLine({ id: "store-sync-working" });
+    holding.reject(ofKind("network"));
+    await settle();
+    page.assertRefused("no-answer", "link");
+    plugin.cycleEnds();
+    await settle();
+    page.assertLine(usual);
+  });
+
+  // C6.5. Faults: a reason that sends the user to the wrong place, as "check the address"
+  // for a project without the functions, or "check the password" offline, because the
+  // session had ended before; the text of an error on the page; "it was not linked" for a
+  // sign-in on a linked computer.
+  it("gives each refused act the reason with its step, and no text of an error", async function () {
+    const always: [Error, SyncSettingsFailure][] = [
+      [ofKind("authentication"), "sign-in"],
+      [ofKind("authorization"), "sign-in"],
+      [ofKind("configuration"), "address"],
+      [ofKind("network"), "no-answer"],
+      [ofKind("server"), "no-answer"],
+      [ofKind("response"), "other"],
+      [ofKind("conflict"), "other"],
+      [new Error(DETAIL), "other"],
+    ];
+    const joining: typeof always = [
+      ...always,
+      [ofKind("configuration", "PGRST202"), "no-functions"],
+      [ofKind("configuration", "PGRST205"), "no-functions"],
+      // The client's own failure, of a session that ended before the request.
+      [Object.assign(new Error(DETAIL), { problem: "signed-out" }), "sign-in"],
+    ];
+    const refuse = async (
+      act: string,
+      error: Error,
+      reason: SyncSettingsFailure,
+      links: "link" | "no link",
+    ) => {
+      const what = `${act}: ${error}, ${JSON.stringify(error)}`;
+      const { action } = page;
+      plugin.refused = "problem" in error ? "signed-out" : "server";
+      plugin.held.set(act, failed(error));
+      page.click("action");
+      await settle();
+      page.assertRefused(reason, links, what);
+      assert.notInclude(page.text, DETAIL, what);
+      assert.equal(page.action, action, what);
+      if (reason === "no-functions")
+        assert.equal(page.button("copySql"), "shown", what);
+    };
+    const watch = watchForSecrets();
+    try {
+      await open(new Plugin());
+      page.fill({ ...FIELDS, email: X.email });
+      for (const [error, reason] of always)
+        await refuse("sign-in", error, reason, "link");
+      assert.isNotEmpty(watch.holds(DETAIL), "the log has the details");
+      assert.equal(prefs.get("syncMode"), "manual");
+      page.leave();
+
+      await open(new Plugin({ linked: linkedTo(X) }));
+      plugin.tell({ linked: true, problem: "signed-out" });
+      page.fill({ ...FIELDS, email: X.email });
+      for (const [error, reason] of always)
+        await refuse("sign-in", error, reason, "no link");
+      page.leave();
+
+      await open(new Plugin({ user: X }));
+      for (const [error, reason] of joining)
+        await refuse("join", error, reason, "link");
+      assert.isNull(plugin.linked);
+      page.leave();
+
+      await open(new Plugin({ user: Y, linked: linkedTo(X) }));
+      plugin.answer = true;
+      for (const [error, reason] of joining)
+        await refuse("join", error, reason, "link");
+      assert.deepEqual(plugin.linked, linkedTo(X));
+    } finally {
+      watch.end();
+    }
+  });
+
+  // C6.5. Fault: "the link was not made" after an act that was not to link, because the
+  // button beside it links, or because an earlier act was.
+  for (const act of ["copySql", "signOut"] as const)
+    it(`does not say that a link was not made when this fails: ${act}`, async function () {
+      await open(new Plugin({ user: X }));
+      plugin.held
+        .set("join", failed(ofKind("network")))
+        .set("setupSql", failed())
+        .set("sign-out", failed());
+      page.click(act);
+      await settle();
+      page.assertRefused("other", "no link");
+      page.leave();
+
+      await open(new Plugin({ user: X }));
+      plugin.held
+        .set("join", failed(ofKind("network")))
+        .set("setupSql", failed())
+        .set("sign-out", failed());
+      page.click("action");
+      await settle();
+      page.assertRefused("no-answer", "link");
+      page.click(act);
+      await settle();
+      page.assertRefused("other", "no link", "after a refused link");
+    });
+
+  // C3. Faults: a copy that nothing tells of, so that the user does not know what to do
+  // next; one that is told although it failed; a word that the next cycle wipes away, or
+  // that never goes.
+  it("says that the setup SQL is copied, until the next act", async function () {
+    await open(new Plugin({ user: X }));
+    assert.isFalse(page.copied);
+    plugin.held.set("setupSql", failed());
+    page.click("copySql");
+    await settle();
+    assert.isFalse(page.copied, "after a copy that failed");
+    assert.isEmpty(plugin.copied);
+
+    plugin.held.delete("setupSql");
+    page.click("copySql");
+    await settle();
+    assert.deepEqual(plugin.copied, ["-- the setup"]);
+    assert.isTrue(page.copied);
+    plugin.cycleEnds("offline");
+    await settle();
+    assert.isTrue(page.copied, "nothing has been done since");
+    plugin.held.set("join", failed(ofKind("network")));
+    page.click("action");
+    await settle();
+    assert.equal(page.button("copySql"), "shown");
+    assert.isFalse(page.copied, "after the next act");
+  });
+
+  // C3. Fault: "it did not work" beside the word that the text is copied.
+  it("takes the reason of a failed copy away when a copy works", async function () {
+    await open(new Plugin({ user: X }));
+    const { line } = page;
+    plugin.held.set("setupSql", failed());
+    page.click("copySql");
+    await settle();
+    assert.notEqual(page.line, line, "the reason");
+    plugin.held.delete("setupSql");
+    page.click("copySql");
+    await settle();
+    assert.equal(page.line, line);
+    assert.isTrue(page.copied);
+  });
+
+  // C3. Fault: a copy that takes away the steps which the user is following with it.
+  it("keeps the steps for a project without the functions when a copy works", async function () {
+    await open(new Plugin({ user: X }));
+    plugin.held.set("join", failed(ofKind("configuration", "PGRST202")));
+    page.click("action");
+    await settle();
+    page.assertRefused("no-functions", "link");
+    page.click("copySql");
+    await settle();
+    page.assertRefused("no-functions", "link", "after the copy");
+    assert.isTrue(page.copied);
+  });
+
+  // C6.5. Fault: an empty field that is told as a wrong address, or as an unknown failure.
+  it("asks for the e-mail and the password when one is missing", async function () {
+    for (const linked of [null, linkedTo(X)])
+      for (const missing of [{ email: "" }, { password: "" }]) {
+        await open(new Plugin({ linked }));
+        page.fill({ ...FIELDS, email: X.email, ...missing });
+        page.click("action");
+        await settle();
+        page.assertRefused("sign-in", linked ? "no link" : "link");
+        assert.deepEqual(plugin.calls, ["restore"], "nothing is sent");
+        page.leave();
+      }
+  });
+
+  // Fault: "this computer was not linked" on one that is, because the first cycle failed
+  // or the store told of its link too late.
+  it("tells what the cycle met when the link took effect", async function () {
+    for (const rejects of [false, true]) {
+      await open(new Plugin({ user: X }));
+      const cycle = deferred();
+      plugin.held.set("cycle", cycle.promise);
+      page.click("action");
+      await settle();
+      if (rejects) cycle.reject(ofKind("network"));
+      else cycle.resolve();
+      await settle();
+      plugin.cycleEnds("offline");
+      await settle();
+      page.assertLine({ id: "store-sync-no-answer" }, `rejects: ${rejects}`);
+      assert.deepEqual(plugin.linked, linkedTo(X));
+      page.leave();
+      prefs.set("syncMode", "manual");
+    }
+    // Beginning again joins as well, on a computer that is linked already.
+    await open(new Plugin({ linked: linkedTo(X), user: X }));
+    plugin.tell({ linked: true, differs: true });
+    plugin.held.set("join", failed(ofKind("network")));
+    await settle();
+    page.click("again");
+    await settle();
+    page.assertLine({ id: "store-sync-no-answer-manual" });
+    assert.equal(prefs.get("syncMode"), "manual", "the choice stays");
+  });
+
+  // C6.5. Faults: a password that stays in the field, in a preference or in the log; one
+  // that the user has to type again after a typing error in the address.
+  it("empties the password after every sign-in that succeeded and keeps it nowhere", async function () {
+    const watch = watchForSecrets();
+    try {
+      await open(new Plugin());
+      plugin.held.set("sign-in", failed(ofKind("authentication")));
+      page.fill({ ...FIELDS, email: X.email });
+      page.click("action");
+      await settle();
+      assert.equal(page.password, PASSWORD, "after a failed sign-in");
+      assert.equal(page.action, "sign-in-and-link");
+
+      plugin.held.set("sign-in", Promise.resolve());
+      plugin.held.set("join", failed());
+      page.click("action");
+      await settle();
+      assert.equal(page.action, "link", "the sign-in stands");
+      assert.equal(page.password, "", "although the link failed");
+      page.leave();
+
+      await open(new Plugin({ linked: linkedTo(X) }));
+      page.fill({ ...FIELDS, email: X.email });
+      page.click("action");
+      await settle();
+      assert.equal(page.password, "", "after a sign-in on a linked store");
+      assert.isEmpty(watch.holds(PASSWORD));
+    } finally {
+      watch.end();
+    }
+  });
+
+  // Faults: a page that shows the state of its opening; papers that are named by a key
+  // although Zotero has them, or that are left out because it has not; the SQL that the
+  // user cannot get at when the project lacks it.
+  it("follows the client, lists the papers with another work by title and gives the SQL", async function () {
+    const { getByLibraryAndKey } = Zotero.Items;
+    const { getPathLibrary } = Zotero.URI;
+    Zotero.Items.getByLibraryAndKey = ((_: number, key: string) =>
+      key === a.key &&
+      fakeItem({ ...a, title: "On citations" })) as typeof getByLibraryAndKey;
+    Zotero.URI.getPathLibrary = ((path: string) =>
+      path === "users/7" && {
+        libraryID: 1,
+        libraryType: "user",
+      }) as unknown as typeof getPathLibrary;
+    try {
+      await open(new Plugin({ linked: linkedTo(X), user: X }));
+      page.assertLine({ id: "store-sync-manual-not-yet" });
+      assert.isFalse(page.visible("store-sync-conflicts"));
+      // A deleted paper, and one of a library that this computer does not have.
+      const missing = [PAPER_B, "groups/9/items/CCCC3333"];
+      plugin.tell({ linked: true, conflicts: [PAPER_A, ...missing] });
+      await settle();
+      const list = page.element("store-sync-conflicts");
+      assert.isTrue(page.visible("store-sync-conflicts"));
+      assert.deepEqual(
+        [...list.children].map(({ textContent }) => textContent),
+        ["On citations", ...missing],
+      );
+      assert.equal(page.button("again"), "shown");
+      assert.equal(page.button("copySql"), "hidden");
+
+      plugin.cycleEnds("no-functions");
+      await settle();
+      page.assertLine({ id: "store-sync-no-functions" });
+      page.click("copySql");
+      await settle();
+      assert.deepEqual(plugin.copied, ["-- the setup"]);
+    } finally {
+      Zotero.Items.getByLibraryAndKey = getByLibraryAndKey;
+      Zotero.URI.getPathLibrary = getPathLibrary;
+    }
+  });
+
+  // Fault: a page without a client, or whose store does not answer, that offers to link.
+  it("offers nothing when the store has stopped", async function () {
+    plugin = new Plugin({ user: X });
+    const options = plugin.options();
+    for (const broken of [
+      { ...options, sync: () => undefined },
+      { ...options, account: () => Promise.reject(new Error("stopped")) },
+    ]) {
+      page = await SettingsPage.open((window) =>
+        registerPreferenceTrackerSyncController(window, broken),
+      );
+      await settle();
+      page.assertLine({ id: "store-sync-stopped" });
+      assert.isNull(page.action);
+      page.leave();
+    }
+  });
+
+  // C6.11. Fault: a build for users that shows a part nothing stands behind.
+  it("stays the present page without the switch", async function () {
+    page = await SettingsPage.open(registerPrefsScripts);
+    await settle();
+    assert.isFalse(page.visible("store-sync"));
+    for (const present of [
+      "supabase-sign-in",
+      "check-sync-configuration",
+      "sync-now",
+      "refresh-sync-devices",
+      "refresh-statistics",
+    ])
+      assert.isTrue(page.visible(present), present);
+  });
+});

@@ -58,6 +58,7 @@ import type {
   ImportOutcome,
   LegacyState,
 } from "./legacyImportContract";
+import type { ChooseImport } from "./settingsContract";
 
 /** What the runtime needs from outside. Tests replace all of it. */
 export interface RuntimeEnvironment {
@@ -80,6 +81,12 @@ export interface RuntimeEnvironment {
   choose(
     opening: Extract<StoreOpening, { kind: "choice" }>,
   ): Promise<"restore" | "empty" | "cancel">;
+  /**
+   * Asks the user about an import that is `refused` or `different`, or whose old
+   * state cannot be read. A question that rejects counts as `cancel`; at shutdown
+   * a later answer is ignored. Without this function only `notify` tells of it.
+   */
+  chooseImport?: ChooseImport;
   /** One message to the user. */
   notify(message: RuntimeNotice): void;
   /**
@@ -113,9 +120,12 @@ export type RuntimeNotice =
 /**
  * `startTrackerRuntime`, in this order:
  * 1. `importLegacyState(importer, ...)` with the old state handed over lazily.
- *    `refused`, `different`, `unrecorded-store`, a rejection: `inert`, nothing
- *    opened or written, `notify(import-failed)`. `already-running`: `inert`,
- *    quiet (another load of the plugin is starting).
+ *    `refused`, `different` or an old state that cannot be read: `chooseImport`,
+ *    then the import again (`retry`), the import of the empty old state
+ *    (`without`) or `inert` with nothing opened or written (`cancel`).
+ *    `unrecorded-store` and any other rejection: `inert`, nothing opened or
+ *    written, `notify(import-failed)`. `already-running`: `inert`, quiet
+ *    (another load of the plugin is starting).
  * 2. For `imported` or `present`: `openTrackerStore(store, { expectExisting:
  *    true })`. `stopped: already-open`: `inert`, quiet. Other `stopped`:
  *    `inert` with `notify(store-stopped)`. `choice`: `choose`, then the

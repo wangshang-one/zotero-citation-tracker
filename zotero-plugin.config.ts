@@ -1,4 +1,5 @@
 import {
+  copyFileSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -175,6 +176,16 @@ export default defineConfig({
     },
     prefs: {
       prefix: pkg.config.prefsPrefix,
+    },
+    hooks: {
+      // The settings of the tracker store give the user the setup of the server.
+      "build:copyAssets": () => {
+        if (trackerStore)
+          copyFileSync(
+            "supabase/sync/citation_tracker_sync.sql",
+            ".scaffold/build/addon/content/citation_tracker_sync.sql",
+          );
+      },
     },
     esbuildOptions: [
       {

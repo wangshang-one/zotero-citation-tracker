@@ -5,12 +5,22 @@ import {
   type SupabaseRefreshTokenStore,
 } from "../src/modules/supabaseSession";
 import {
+  SupabaseSyncClient,
   SupabaseSyncError,
   type SupabaseSyncSession,
 } from "../src/modules/supabaseSyncClient";
+import { type AuthAnswer, AuthService, OVER, refusal } from "./settingsPage";
 
 const PROJECT_URL = "https://example.supabase.co";
 const EMAIL = "person@example.com";
+/** Answers that end a session, each with its name. */
+const REFUSED: [string, AuthAnswer][] = [
+  ...OVER.map((code): [string, AuthAnswer] => [code, refusal(code)]),
+  [
+    "a 422",
+    { status: 422, body: { code: 422, error_code: "validation_failed" } },
+  ],
+];
 
 describe("SupabaseSessionManager", function () {
   for (const operation of ["sign-in", "restore", "refresh"] as const) {
@@ -196,6 +206,107 @@ describe("SupabaseSessionManager", function () {
 
     assert.isFalse(store.tokens.has(key(EMAIL)));
     assert.isFalse(manager.isSignedIn);
+  });
+
+  describe("with the answers of the auth service", function () {
+    let request: typeof Zotero.HTTP.request;
+    let service: AuthService;
+    let answer: AuthAnswer;
+    let store: MemoryTokenStore;
+    let client: SupabaseSyncClient;
+    let manager: SupabaseSessionManager;
+
+    beforeEach(function () {
+      answer = {
+        status: 200,
+        body: {
+          access_token: "access",
+          refresh_token: "refresh",
+          expires_at: 2_000_000_000,
+          user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+        },
+      };
+      service = new AuthService(() => answer);
+      ({ request } = Zotero.HTTP);
+      // Only the address changes: the options are those of the plugin.
+      Zotero.HTTP.request = ((method, url, options) =>
+        request.call(
+          Zotero.HTTP,
+          method,
+          service.address(String(url)),
+          options,
+        )) as typeof request;
+      store = new MemoryTokenStore();
+      client = new SupabaseSyncClient({
+        projectUrl: PROJECT_URL,
+        publishableKey: "sb_publishable_for_the_tests_only",
+      });
+      manager = new SupabaseSessionManager(PROJECT_URL, client, store);
+    });
+
+    afterEach(function () {
+      Zotero.HTTP.request = request;
+      service.close();
+    });
+
+    const kindOf = (operation: Promise<unknown>) =>
+      operation.then(
+        () => null,
+        (error: unknown) => (error as SupabaseSyncError).kind,
+      );
+
+    // Fault: a session that is over and is kept, because the service says so with 400 and
+    // not with 401. Every later start then fails, and nobody is told to sign in again.
+    for (const [name, refused] of REFUSED)
+      it(`ends a session that is refused: ${name}`, async function () {
+        for (const renew of [
+          () => manager.restore(EMAIL),
+          () => manager.getAccessToken(true),
+        ]) {
+          const good = answer;
+          await manager.signIn(EMAIL, "password");
+          assert.equal(store.tokens.get(key(EMAIL)), "refresh");
+          answer = refused;
+          assert.equal(await kindOf(renew()), "authentication");
+          assert.isFalse(manager.isSignedIn);
+          assert.isFalse(store.tokens.has(key(EMAIL)));
+          answer = good;
+        }
+      });
+
+    // Fault: a user who must sign in again after each failure that passes by itself.
+    for (const [status, kind] of [
+      [409, "conflict"],
+      [429, "server"],
+      [503, "server"],
+    ] as const)
+      it(`keeps the session after a ${status}`, async function () {
+        const good = answer;
+        await manager.signIn(EMAIL, "password");
+        answer = { status, body: { code: status, msg: "Later" } };
+        assert.equal(await kindOf(manager.getAccessToken(true)), kind);
+        assert.isTrue(manager.isSignedIn);
+        assert.equal(await kindOf(manager.restore(EMAIL)), kind);
+        assert.equal(store.tokens.get(key(EMAIL)), "refresh");
+        answer = good;
+        assert.isTrue(await manager.restore(EMAIL));
+      });
+
+    // Fault: a refused request for data that is told as a session that is over.
+    it("takes a 400 for the end of a session only from a request for a token", async function () {
+      answer = { status: 400, body: { code: "22000", message: "Refused" } };
+      assert.equal(await kindOf(client.checkContract("access")), "response");
+    });
+
+    // Fault: a wrong password that is told as a fault of the service.
+    it("takes a refused password for a sign-in that failed", async function () {
+      answer = refusal("invalid_credentials");
+      assert.equal(
+        await kindOf(manager.signIn(EMAIL, "wrong")),
+        "authentication",
+      );
+      assert.isFalse(manager.isSignedIn);
+    });
   });
 });
 
