@@ -6,6 +6,50 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+## 0.21.0 - 2026-12-24
+
+The first version from the public repository. From here on Zotero updates the plugin by
+itself. It needs Zotero 10.
+
+- **Maps.** Light travels along the lines from the cited work to the work that cites it;
+  the **Lines** menu in the corner offers a comet, a light point or arrows. The switch
+  **In Library | All** shows only the works that you have saved, each in its place.
+  **Arrange by Citations** puts works that cite each other together. Unread works glow
+  less and breathe more visibly.
+- **Item list and collections.** Unread numbers are plain text in Zotero's own font and
+  size, and the other states have one family of symbols. A solid dot in the collections
+  marks unread citations. Colours follow a selected row.
+- **Citations Center and sidebar.** Text follows Zotero's font size. Selectors, buttons and
+  scrollbars are Zotero's own. A filter begins at the top of its list, and updates in the
+  background no longer move the list that you are reading. Buttons whose fill was missing
+  in the light theme of Zotero 10 show it again.
+- **Checks.** Monitored papers of a group library that was not opened since the start of
+  Zotero are checked and counted. Replacing the OpenAlex key no longer leaves a failure at
+  a paper.
+- **Notifications** on Windows no longer take the focus from the window in which you are
+  typing.
+- **Synchronization** (optional, off until you set up a Supabase project of your own). A
+  sync that the service asks to wait ends at once and is repeated, and no longer stands
+  still. The settings tell more exactly why cleaning up retired devices did not work, and
+  the device list leaves those devices out.
+- **Reading by other programs.** With the companion plugin and your consent, an assistant
+  can read the state of the tracker through an MCP server. It changes nothing.
+- The licences of the included packages come with the installation file.
+- For developers: the new local store and its synchronization are in the source, and no
+  build for users switches them on.
+
+Validation: Release 0.21.0 (2026-12-24, Zotero 10.0.11): on the commit before this one
+CI passed lint, the build and all 1,397 tests of the default suite.
+Lint, typecheck and the production build passed again on the release files; the
+installation file and the update manifest name this version, and both licence files are
+in it. The parts were tested when they were made, as told below. Not covered: macOS, two
+real devices on one account, and an update by Zotero itself, which this version is the
+first to allow.
+
+<!-- github-release-notes-end -->
+
+The notes and results of the single changes, the newest first:
+
 - When the sync service asks to wait (it answers "too many requests" or "unavailable"),
   the request now ends at once and the automatic sync repeats it by its own steps.
   Before, Zotero itself repeated it in the background for as long as the service asked,

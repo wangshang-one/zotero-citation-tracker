@@ -16,22 +16,18 @@ cut off and when.
   delivery 2b-1, the cycle of the client (the commit that last changed `sync.ts`).
 - **Nothing of it reaches the user.** The store is on only in `npm run test:tracker-store`,
   `test:sync` and `npm run build:store`, and nothing has run on a hosted project.
-- **Written, outside the tree: the tests of delivery 2b-2** (`tests-2b2\` and the two patches
-  `tests-2b2-*.patch`, against the content of the commit of 2b-1). Reviewed twice in fresh
-  Claude Opus contexts; the second review (`opus-review-tests-2b2-again.md`) has one blocking
-  finding, G1: on "manual" a linked computer asks OpenAlex again for papers just checked.
-  Section 17.12 of `client.md` answers it; its tests (`brief-tests-17-12.md`) were given to
-  Claude Opus high on 2026-12-24.
+- **Outside the tree: the design and the tests of delivery 2b-2** (`client.md`, `tests-2b2\` and
+  the two patches `tests-2b2-*.patch`). The question "when is a paper asked for" was answered
+  anew without the earlier design; section 17.13 of `client.md` is the result, confirmed by a
+  fresh Claude Opus (`opus-confirm-17-13.md`).
 
 **Next step:**
 
-1. The third review of the tests (`opus-review-tests-17-12.md`) blocks on the same need, so
-   the question "when is a paper asked for" was answered anew without the earlier design
-   (`opus-problem-checks.md`). Compare it with 17.5 and 17.9 to 17.12 of `client.md`, write the
-   corrected section, have the tests changed and reviewed, then the code of 2b-2.
+1. The tests are being fitted to 17.13 (`brief-tests-17-13.md`, Claude Opus high, 2026-12-24).
+   Then their review in a fresh context, then the code of 2b-2 by a context that wrote no test.
 2. In parallel `public-release` ([roadmap](ROADMAP.md#public-release)).
 3. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18
-   and of sections 17.7 to 17.12 of `client.md`. A review of 2b-1 by another model than the
+   and of sections 17.7 to 17.13 of `client.md`. A review of 2b-1 by another model than the
    author's, as needed: tests and work were last reviewed by fresh contexts of Claude Opus.
 4. The failure of an opening shows in the tests only as "Tracker store opening failed"; the
    test should print its cause. Seen once under load (`trackerStoreRecovery`, "a write: a
@@ -46,7 +42,8 @@ free a project place in Supabase; ask in time.
 
 - The repository starts with one commit of 2026-12-24.
 - The last published version is 0.20.1 (2026-10-01). Everything after it is unreleased and
-  stands under [Unreleased](CHANGELOG.md#unreleased). No release is prepared.
+  stands under 0.21.0 in the [changelog](CHANGELOG.md), which is prepared and not published:
+  the tag follows when the repository is public.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.
 

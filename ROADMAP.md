@@ -183,11 +183,11 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Version.** It goes on from 0.20.1, because an installed copy takes only a higher number:
   the first public release is 0.21.0. `1.0.0` waits for the first version that is no longer
   a preview.
-- **Remaining, in this order.** The new repository is checked in a fresh clone; the user
-  deletes the old one; the new one becomes public, with issues and projects off and
-  workflows of outsiders only after approval; then the release, whose notes come from the
-  long section `Unreleased` of the changelog (the release checklist says how older evidence
-  is kept out of them); then the update on a second computer. The address of the update
+- **Done on 2026-12-24.** The new repository was checked in a fresh clone, the user deleted
+  the old one, and 0.21.0 is prepared.
+- **Remaining, in this order.** The user confirms that no old clone is left on any computer;
+  the repository becomes public, with issues and projects off and
+  workflows of outsiders only after approval; then the tag of 0.21.0; then the update on a second computer. The address of the update
   names this repository already (`updateURL` in `zotero-plugin.config.ts`).
 - The release does not wait for `storage-sync`: the code of it is switched off in the
   installation file.
