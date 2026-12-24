@@ -101,14 +101,19 @@ create table public.citation_tracker_sync_history (
   old jsonb
 );
 
+-- `where` leaves out no row. It keeps a push from these indexes: when the statistics do
+-- not know an account yet, PostgreSQL expects one row of it, takes an index on the
+-- account for as good as the primary key and reads the whole account for every pushed
+-- row. A query uses such an index only when it says `revision > 0` itself.
 create index citation_tracker_sync_collections_revision
-  on public.citation_tracker_sync_collections (account, revision);
+  on public.citation_tracker_sync_collections (account, revision) where revision > 0;
 create index citation_tracker_sync_papers_revision
-  on public.citation_tracker_sync_papers (account, revision);
+  on public.citation_tracker_sync_papers (account, revision) where revision > 0;
+create index citation_tracker_sync_works_revision
+  on public.citation_tracker_sync_works (account, revision) where revision > 0;
+-- Whole, because the deletion of an account has no other way to its relationships.
 create index citation_tracker_sync_relationships_revision
   on public.citation_tracker_sync_relationships (account, revision);
-create index citation_tracker_sync_works_revision
-  on public.citation_tracker_sync_works (account, revision);
 
 alter table public.citation_tracker_sync_accounts enable row level security;
 alter table public.citation_tracker_sync_batches enable row level security;
@@ -808,11 +813,11 @@ begin
   from (
     select revision from (
       (select revision from public.citation_tracker_sync_collections
-        where account = v_account.id and revision > p_after
+        where account = v_account.id and revision > 0 and revision > p_after
         order by revision limit p_limit)
       union all
       (select revision from public.citation_tracker_sync_papers
-        where account = v_account.id and revision > p_after
+        where account = v_account.id and revision > 0 and revision > p_after
         order by revision limit p_limit)
       union all
       (select revision from public.citation_tracker_sync_relationships
@@ -820,7 +825,7 @@ begin
         order by revision limit p_limit)
       union all
       (select revision from public.citation_tracker_sync_works
-        where account = v_account.id and revision > p_after
+        where account = v_account.id and revision > 0 and revision > p_after
         order by revision limit p_limit)
     ) following
     order by revision limit p_limit
@@ -838,7 +843,8 @@ begin
             to_jsonb(monitored), monitored_sequence, monitored_writer)
           order by revision), '[]')
         from public.citation_tracker_sync_collections
-        where account = v_account.id and revision > p_after and revision <= v_next),
+        where account = v_account.id and revision > 0
+          and revision > p_after and revision <= v_next),
       'papers', (
         select coalesce(jsonb_agg(
           jsonb_strip_nulls(jsonb_build_object(
@@ -855,7 +861,7 @@ begin
         from public.citation_tracker_sync_papers
         where id in (
           select id from public.citation_tracker_sync_papers
-          where account = v_account.id
+          where account = v_account.id and revision > 0
             and revision > p_after and revision <= v_next
           union
           select paper from public.citation_tracker_sync_relationships
@@ -882,7 +888,7 @@ begin
             public.citation_tracker_sync_facts(w), w.facts_sequence, w.facts_writer)
           order by w.revision), '[]')
         from public.citation_tracker_sync_works w
-        where w.account = v_account.id
+        where w.account = v_account.id and w.revision > 0
           and w.revision > p_after and w.revision <= v_next)));
 end;
 $function$;
@@ -894,6 +900,9 @@ language plpgsql
 stable
 security definer
 set search_path = ''
+-- Else a connection that has summed up a large account reads the tables whole for a
+-- small one as well.
+set plan_cache_mode = force_custom_plan
 as $function$
 declare
   v_account public.citation_tracker_sync_accounts;

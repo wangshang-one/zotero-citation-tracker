@@ -35,6 +35,7 @@ A local Zotero executable is needed for native tests, not for documentation chec
 | npm run test:status-centering -- --exit-on-finish    | Retained routing; historical numeric-ring suite intentionally skipped |
 | npm run test:server                                  | Synchronization server on a throwaway PostgreSQL 17, without Zotero   |
 | npm run test:sync                                    | Synchronization client in Zotero against the server on PostgreSQL 17  |
+| npm run measure:hosted                               | Synchronization on a real Supabase scratch project, by the user       |
 | node scripts/test-startup-shutdown.mjs               | Isolated production-hook lifecycle regression                         |
 | node scripts/test-tracker-read-facade.mjs            | Read-facade probe; consult root README for companion option           |
 | npm run export:local                                 | Final local installation export after validation                      |
@@ -102,7 +103,45 @@ program) and ZOTERO_PLUGIN_ZOTERO_BIN_PATH. No other run takes these files. Afte
 names of files for some of them; --seed <number> converge for one sequence of random
 changes, as a failure prints it; size for the measurement with 640,000 relationships,
 which runs only by its name, takes about 40 minutes and writes size.txt beside its
-log.
+log. probe, too, runs only by its name: it is the measurement of the next section on a
+server with the time limits of Supabase, with a made-up sign-in service and Realtime.
+SYNC_TEST_RELATIONSHIPS=640000 gives it the size of the real run; its report is
+probe-report.json beside its log.
+
+### The synchronization on a real Supabase project
+
+Only a real project can show its time limit, its notices, its rights and its sign-in.
+npm run measure:hosted measures them with the product's own code in a Zotero of its own;
+it never opens the user's profile. It runs by hand, against a new, empty project that is
+deleted afterwards, because it fills the database (about 0.25 GB) and signs its user out
+everywhere. Never use the project with which somebody synchronizes.
+
+1. Make a new project at supabase.com. The free plan has two active ones; only where no
+   place is left, pause another one first. Under Authentication > Users add a user with an
+   invented address and a password of its own, and with Auto Confirm User on.
+2. node scripts/measure-hosted.mjs sql | Set-Clipboard copies the SQL (without the pipe
+   it prints it). Paste it into the SQL Editor and run it. It is the product's file, a
+   check of the rights and one function that only the measurement calls. It ends with
+   "Everything is set up", or says what is missing. It changes nothing in a project that
+   has the tables of format v2.
+3. npm run measure:hosted opens Zotero's main window and one that asks. Fill in the
+   project's address and publishable key, both in its API settings, and the user. A
+   project without that function is refused before anything is written. Leave both windows
+   open and not minimised, and the computer awake, for about two hours; the terminal and
+   the window show how far it is.
+4. At the end the terminal names the report (npm may print a notice after it). Delete the
+   project. Ctrl+C stops the run early; the report then has what was measured so far.
+
+The report has names of cases, numbers and codes of errors, and never the address, the
+key, the e-mail or the password (test/trackerSync/probeReport.ts). `ok` is as expected,
+`change` a result that changes the product, `not measured` a question that got no answer,
+for one because the server was away. `rejections` also counts breaks of the connection,
+as after the cut; only `refusal` shows that the server refused. Zotero's profile, its
+records and its output go at the end of the run, or at the start of the next one if this
+one was killed. A second run on the same project goes on with the rows that are there; its
+report says `used`, and on a full project it has no times of the filling.
+npm run measure:hosted -- rehearsal goes the same way without a project; it needs the
+variables of test:sync.
 
 Build/export includes npm run typecheck for both src and test. A bare tsc does
 not replace it. TypeScript build metadata lives under .scaffold/cache/typescript/.

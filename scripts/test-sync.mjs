@@ -4,7 +4,8 @@
 //   npm run test:sync [-- [--jobs <n>] [--seed <number>] <test file or group> ...]
 // CITATION_TRACKER_PG_BIN names the bin folder of PostgreSQL 17,
 // CITATION_TRACKER_POSTGREST the executable of PostgREST and
-// ZOTERO_PLUGIN_ZOTERO_BIN_PATH that of Zotero. `size` runs only by its name.
+// ZOTERO_PLUGIN_ZOTERO_BIN_PATH that of Zotero. `size` and `probe` run only by their
+// names; SYNC_TEST_RELATIONSHIPS gives both another amount of rows.
 // `--seed` repeats one run of the random changes in `converge`.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -14,8 +15,9 @@ import { Services } from "./sync-server/services.mjs";
 import { chosenGroups } from "./test-parallel/plan.mjs";
 import { fail, jobsFrom, runTests } from "./test-parallel/run.mjs";
 
-/** Measurements with 640,000 relationships. A single one may take an hour. */
-const BY_NAME = ["size"];
+/** The measurements. A single one may take an hour. `probe` has the time limits of a
+ * Supabase project, and `npm run measure:hosted` runs it on a real one. */
+const BY_NAME = ["size", "probe"];
 /** More need more memory than they save time. */
 const MOST = 12;
 
@@ -32,8 +34,10 @@ if (values.seed) process.env.SYNC_TEST_SEED = values.seed;
 await runTests({
   command: "test:sync",
   jobs: jobsFrom(values.jobs, MOST),
-  services: new Services(),
-  ...(positionals.includes("size") && { caseLimit: 61 * 60_000 }),
+  services: new Services({ probe: positionals.includes("probe") }),
+  ...(BY_NAME.some((name) => positionals.includes(name)) && {
+    caseLimit: 61 * 60_000,
+  }),
   choose: (testFiles) => {
     const all = testFiles(join("test", "trackerSync"));
     const sync = positionals.length

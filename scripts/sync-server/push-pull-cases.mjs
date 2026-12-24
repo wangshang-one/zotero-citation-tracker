@@ -12,6 +12,7 @@ import {
   paperPath,
   refused,
   sample,
+  Server,
   size,
 } from "./client.mjs";
 import { casesFile, shared } from "./merge-cases.mjs";
@@ -35,6 +36,29 @@ const both = (one, two) => mergeAll([one, two]);
 /** An answer of `pull` or `summary` in one form, whatever the order of its rows. */
 const comparable = ({ batch, ...rest }) =>
   canonicalJson({ ...rest, rows: batch && lines(batch) });
+
+const samples = (from, count) =>
+  mergeAll(Array.from({ length: count }, (_, i) => sample(from + i)));
+
+/** How many stored rows of each kind this call reads. It leaves nothing. */
+async function rowsRead({ first }, call) {
+  const counts = () =>
+    first.json(
+      `select json_object_agg(relname, seq_tup_read + coalesce(idx_tup_fetch, 0))
+       from pg_stat_xact_user_tables where schemaname = 'public'`,
+    );
+  // The view also holds what this connection has not reported yet of its
+  // earlier transactions, so the count before the call is taken off.
+  await first.run("begin");
+  const before = await counts();
+  await call();
+  const after = await counts();
+  await first.run("rollback");
+  return KINDS.map((kind) => {
+    const table = `citation_tracker_sync_${kind}`;
+    return [kind, after[table] - before[table]];
+  });
+}
 
 /** The keys of the rows of a batch. */
 const keysOf = (batch) =>
@@ -192,8 +216,6 @@ export default [
     "S2: a push of known rows reads as many stored rows as it brings, not all",
     async (server) => {
       const user = await server.user();
-      const samples = (from, count) =>
-        mergeAll(Array.from({ length: count }, (_, i) => sample(from + i)));
       const [stored, pushed] = [2500, 10];
       // Every push on one connection, which keeps the plans of the first ones,
       // when the tables were small.
@@ -203,21 +225,9 @@ export default [
       const tooMany = [];
       for (const statistics of ["as they are", "fresh"]) {
         if (statistics === "fresh") await server.admin.run("analyze");
-        const counts = () =>
-          server.first.json(
-            `select json_object_agg(relname, seq_tup_read + coalesce(idx_tup_fetch, 0))
-             from pg_stat_xact_user_tables where schemaname = 'public'`,
-          );
-        // The view also holds what this connection has not reported yet of its
-        // earlier transactions, so the count before the push is taken off.
-        await server.first.run("begin");
-        const before = await counts();
-        await user.push(known);
-        const after = await counts();
-        await server.first.run("rollback");
-        for (const kind of KINDS) {
-          const table = `citation_tracker_sync_${kind}`;
-          const rows = after[table] - before[table];
+        for (const [kind, rows] of await rowsRead(server, () =>
+          user.push(known),
+        )) {
           // Several statements of a push may look up the same row.
           if (!(rows >= pushed && rows <= 10 * pushed))
             tooMany.push(`${kind}: ${rows} rows, statistics ${statistics}`);
@@ -227,6 +237,73 @@ export default [
         tooMany,
         [],
         `for ${pushed} pushed rows of each kind among ${stored} stored ones, 10 to ${10 * pushed} are expected; read were\n      ${tooMany.join("\n      ")}`,
+      );
+    },
+  ],
+  [
+    "S2, S3: a push and a page of a new account read as few rows as those of a known one",
+    async ({ cluster, file }) => {
+      // In a database of its own, where only this case renews the statistics.
+      await cluster.createDatabase("accounts");
+      await cluster.applyFile("accounts", file);
+      const server = await new Server(cluster, "accounts").open();
+      const { admin } = server;
+      for (const kind of KINDS)
+        await admin.run(
+          `alter table public.citation_tracker_sync_${kind} set (autovacuum_enabled = false)`,
+        );
+      const [stored, asked] = [1250, 10];
+      const tooMany = [];
+      const reads = async (user, when) => {
+        const middle = Math.floor((await user.push({})) / 2);
+        const calls = {
+          "a push of known rows": () => user.push(samples(1, asked)),
+          "a push of new rows": () => user.push(samples(stored + 1, asked)),
+          "a page": () =>
+            user.call("pull", {
+              p_document: user.document,
+              p_after: middle,
+              p_limit: asked,
+            }),
+        };
+        for (const [name, call] of Object.entries(calls)) {
+          const read = await rowsRead(server, call);
+          assert.ok(
+            read.some(([, rows]) => rows >= asked),
+            `${name}, ${when}: nothing was counted`,
+          );
+          for (const [kind, rows] of read)
+            if (rows > 10 * asked)
+              tooMany.push(`${name}, ${when}: ${rows} ${kind}`);
+        }
+      };
+
+      const known = await server.user();
+      for (const from of [1, 1251]) await known.push(samples(from, 1250));
+      await admin.run("analyze");
+      const user = await server.user();
+      await user.push(samples(1, stored));
+      await reads(user, "statistics from before the account");
+
+      await admin.run("analyze");
+      await admin.run(
+        `delete from public.citation_tracker_sync_accounts where user_id = '${user.id}'`,
+      );
+      await user.join();
+      await user.push(samples(1, stored));
+      await reads(user, "the account deleted and made again");
+
+      const small = await server.user();
+      await small.push(samples(1, 1));
+      await admin.run("analyze");
+      await small.push(samples(1, stored));
+      await reads(small, "statistics from when the account had one row");
+      for (const session of ["admin", "holder", "first", "second", "third"])
+        await server[session].close();
+      assert.deepEqual(
+        tooMany,
+        [],
+        `for ${asked} rows of each kind at most ${10 * asked} are expected; read were\n      ${tooMany.join("\n      ")}`,
       );
     },
   ],

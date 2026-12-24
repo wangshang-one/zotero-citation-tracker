@@ -123,10 +123,11 @@ The packages inside stage 2 and the places of all other items are the lead's.
   part (package 1), the client (package 2: what it needs from both sides, its cycle,
   and when it runs) and package 3 (the settings, the question about an import that cannot
   be made and the notice after the update) are built.
-  Nothing has run on a hosted project.
+  Nothing has run on a hosted project; the measurement for it is built and rehearsed here.
 - **Remaining, in this order:**
   1. **Package 4, the hosted measurements,** the current step, in
-     [the handoff](CODEX_HANDOFF.md), in a scratch project: PostgreSQL 16 or
+     [the handoff](CODEX_HANDOFF.md), in a scratch project
+     ([the steps](doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project)): PostgreSQL 16 or
      newer, the default rights, Realtime with the policy (its real messages are seen here
      for the first time), the statement timeout, the speed, compression and egress, the
      delay of a notice and whether one is lost right after connecting (the client waits since

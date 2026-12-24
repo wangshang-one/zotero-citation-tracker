@@ -122,6 +122,10 @@ function testing(record) {
  * with their files in that folder and gives the variables the tests need, `stop()`
  * ends them, also after a failure or an abort. `caseLimit` is longer than any case
  * may take, in milliseconds.
+ *
+ * A `secret` run knows something that must not stay or be seen (measure-hosted.mjs):
+ * its results go with the copy, the terminal shows of a failure the name only, and
+ * otherwise what the tests write for it into `<record>.txt`.
  */
 export async function runTests({
   command,
@@ -129,6 +133,7 @@ export async function runTests({
   choose,
   services,
   caseLimit = 15 * MINUTE,
+  secret = false,
 }) {
   if (!existsSync(process.env.ZOTERO_PLUGIN_ZOTERO_BIN_PATH ?? ""))
     fail("Set ZOTERO_PLUGIN_ZOTERO_BIN_PATH to the Zotero executable.");
@@ -177,12 +182,9 @@ export async function runTests({
       (file) => file.match(/^(.+)\.test\.ts$/)?.[1] ?? [],
     );
   const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
-  const results = join(
-    root,
-    ".scaffold",
-    "logs",
-    `${command.replace(":", "-")}-${stamp}`,
-  );
+  const results = secret
+    ? join(base, "results")
+    : join(root, ".scaffold", "logs", `${command.replace(":", "-")}-${stamp}`);
   let variables = {};
 
   /** One Zotero from its start to its end. Answers the exit code or "hung". */
@@ -220,7 +222,16 @@ export async function runTests({
       let size = 0;
       let since = Date.now();
       let hung = false;
+      const told = record.replace(/jsonl$/, "txt");
+      let shown = 0;
+      const show = () => {
+        if (!secret || !existsSync(told)) return;
+        const lines = readFileSync(told, "utf8").split("\n").slice(0, -1);
+        for (const line of lines.slice(shown)) console.log(line);
+        shown = lines.length;
+      };
       const timer = setInterval(() => {
+        show();
         const now = statSync(record).size;
         if (now !== size) since = Date.now();
         size = now;
@@ -232,6 +243,7 @@ export async function runTests({
       }, 1000);
       child.on("close", (code) => {
         clearInterval(timer);
+        show();
         running.delete(child);
         done(hung ? "hung" : code);
       });
@@ -272,7 +284,9 @@ export async function runTests({
     // Then the scaffold or the build says why.
     if (!statSync(record).size) console.log(readFileSync(log, "utf8"));
     for (const { name, reason, expected, actual } of result.failures) {
-      console.log(`     ${name}\n       ${reason}`);
+      console.log(`     ${name}`);
+      if (secret) continue;
+      console.log(`       ${reason}`);
       if (expected !== actual)
         console.log(`       Expected: ${expected}\n       Actual:   ${actual}`);
     }
@@ -334,8 +348,8 @@ export async function runTests({
     console.log(
       `${sum("passed")} passed, ${sum("failed")} failed, ${sum("pending")} pending in ${done.length} groups, ${Math.round((Date.now() - began) / 1000)} s`,
     );
-    console.log(`Logs: ${relative(process.cwd(), results)}`);
-    if (failed.length)
+    if (!secret) console.log(`Logs: ${relative(process.cwd(), results)}`);
+    if (failed.length && !secret)
       console.log(
         `FAILED: ${failed.map((group) => group.label).join(", ")}. Run one again alone: npm run ${command} -- ${failed[0].label}`,
       );

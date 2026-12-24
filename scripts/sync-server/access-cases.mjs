@@ -16,6 +16,7 @@ import {
   User,
   validateBatch,
 } from "./client.mjs";
+import probeCases from "./probe-cases.mjs";
 
 const values = JSON.parse(
   await readFile(join(root, "test/fixtures/syncValueCases.json"), "utf8"),
@@ -371,4 +372,5 @@ export default [
       assert.deepEqual(await server.state(), state, "nothing was written");
     },
   ],
+  ...probeCases,
 ];

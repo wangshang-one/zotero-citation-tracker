@@ -32,6 +32,7 @@ export class Socket {
   binaryType = "blob";
   readyState = 0;
   readonly joined: Joined[] = [];
+  private readonly listeners: ((event: { data: string }) => void)[] = [];
   private answers: (() => void)[] = [];
 
   constructor(
@@ -49,16 +50,17 @@ export class Socket {
   send(text: string): void {
     if (this.server.silent) return;
     const [join, reference, topic, event, payload] = JSON.parse(text) as Frame;
-    const accept = (response: object) =>
+    const reply = (status: string, response: object) =>
       this.server.soon(() =>
         this.deliver([
           join,
           reference,
           topic,
           "phx_reply",
-          { status: "ok", response },
+          { status, response },
         ]),
       );
+    const accept = (response: object) => reply("ok", response);
     if (event === "phx_join") {
       const { config, access_token: accessToken } = payload as {
         config: {
@@ -67,6 +69,11 @@ export class Socket {
         };
         access_token: unknown;
       };
+      const { refuses } = this.server;
+      if (refuses) {
+        reply("error", { reason: refuses });
+        return;
+      }
       const changes = config.postgres_changes ?? [];
       this.joined.push({ topic, accessToken, changes });
       this.answers.push(() => {
@@ -78,10 +85,9 @@ export class Socket {
         });
         const { drops } = this.server;
         if (drops === "connection") this.server.soon(() => this.lose());
-        if (drops === "channel")
-          this.server.soon(() =>
-            this.deliver([join, null, topic, "phx_error", {}]),
-          );
+        const fail = () => this.deliver([join, null, topic, "phx_error", {}]);
+        this.failChannel = fail;
+        if (drops === "channel") this.server.soon(fail);
       });
       const waits =
         this.server.slowSubscription && config.postgres_changes_options?.wait;
@@ -89,19 +95,26 @@ export class Socket {
     } else if (event === "heartbeat" || event === "phx_leave") accept({});
   }
 
+  /** The service gives up the channel; the connection stays. */
+  failChannel = (): void => {};
+
+  addEventListener(_: string, listener: (event: { data: string }) => void) {
+    this.listeners.push(listener);
+  }
+
   /** Accepts what wants to join. */
   answer(): void {
     for (const give of this.answers.splice(0)) give();
   }
 
-  close(): void {
+  close(code = 1000): void {
     if (this.readyState === 3) return;
     if (this.server.silent) {
       this.readyState = 2;
       return;
     }
     this.readyState = 3;
-    this.server.soon(() => this.onclose?.({ code: 1000, wasClean: true }));
+    this.server.soon(() => this.onclose?.({ code, wasClean: true }));
   }
 
   /** The connection breaks. */
@@ -140,7 +153,9 @@ export class Socket {
   }
 
   private deliver(frame: Frame): void {
-    this.onmessage?.({ data: JSON.stringify(frame) });
+    const event = { data: JSON.stringify(frame) };
+    for (const listener of this.listeners) listener(event);
+    this.onmessage?.(event);
   }
 }
 
@@ -148,6 +163,8 @@ export class RealtimeServer {
   readonly sockets: Socket[] = [];
   /** Lets those who want to join wait for `Socket.answer`. */
   holdJoins = false;
+  /** Refuses whoever wants to join, with this reason. */
+  refuses: string | undefined;
   /** The changes of the table come only after a while. As the service does it, a client
    * that wants to wait for them is accepted then (`Socket.answer`), any other at once. */
   slowSubscription = false;

@@ -14,7 +14,9 @@ import { Buffer } from "node:buffer";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, URL } from "node:url";
 import { promisify } from "node:util";
+import { gzipSync } from "node:zlib";
 import { Cluster } from "./cluster.mjs";
+import { setupSql } from "./probe-setup.mjs";
 
 const run = promisify(execFile);
 const file = fileURLToPath(
@@ -36,6 +38,15 @@ const DATABASES = {
      set default_transaction_isolation = 'serializable'`,
   ],
 };
+
+/** For the probe: what the user pastes, in a project with one user, and the time limits
+ * of a Supabase project. PostgREST reads them when it starts. */
+const probed = (pasted) => [
+  "insert into auth.users(id) values (gen_random_uuid())",
+  pasted,
+  "alter role authenticated set statement_timeout = '8s'",
+  "alter role anon set statement_timeout = '3s'",
+];
 
 /** Ends what a killed runner left in the folder of its test run: the PostgreSQL and
  * the PostgRESTs that have something in it as their argument. The name of the
@@ -79,6 +90,7 @@ async function freePort() {
 const base64url = (value) => Buffer.from(value).toString("base64url");
 
 export class Services {
+  #probe;
   #cluster;
   #postgrests = [];
   #control;
@@ -87,6 +99,10 @@ export class Services {
   #own = new Map();
   #secret = randomBytes(32).toString("hex");
   #key = randomBytes(16).toString("hex");
+
+  constructor({ probe = false } = {}) {
+    this.#probe = probe;
+  }
 
   /** Resolves to the variable that the tests read. */
   async start(folder) {
@@ -98,11 +114,17 @@ export class Services {
       );
     this.#cluster = await Cluster.start({ parent: folder });
     const hosts = {};
-    for (const [name, steps] of Object.entries(DATABASES)) {
+    const databases = { ...DATABASES };
+    if (this.#probe) {
+      const pasted = join(folder, "pasted.sql");
+      await writeFile(pasted, setupSql());
+      databases.sync = probed(pasted);
+    }
+    for (const [name, steps] of Object.entries(databases)) {
       await this.#cluster.createDatabase(name);
       const admin = await this.#cluster.connect(name);
       for (const step of steps)
-        if (step === file) await this.#cluster.applyFile(name, step);
+        if (step.endsWith(".sql")) await this.#cluster.applyFile(name, step);
         else await admin.run(step);
       await admin.close();
       hosts[name] = await this.#postgrest(
@@ -179,7 +201,9 @@ export class Services {
     }
   }
 
-  /** The service of the tests: POST a JSON object, get `{ value }` or `{ error }`. */
+  /** The service of the tests: POST a JSON object, get `{ value }` or `{ error }`, and
+   * for `{ zipped }` its value, compressed as the gateway of a project does it, and for
+   * `{ status, after }` that status, with `after` as its Retry-After. */
   async #listen() {
     this.#control = createServer((request, response) => {
       if (request.headers["x-key"] !== this.#key) {
@@ -190,13 +214,23 @@ export class Services {
       request.on("data", (part) => parts.push(part));
       request.on("end", async () => {
         let answer;
+        response.setHeader("Content-Type", "application/json");
         try {
           const body = JSON.parse(Buffer.concat(parts).toString("utf8"));
+          if (body.status) {
+            if (body.after) response.setHeader("Retry-After", body.after);
+            response.writeHead(body.status).end("{}");
+            return;
+          }
+          if (body.zipped) {
+            response.setHeader("Content-Encoding", "gzip");
+            response.end(gzipSync(JSON.stringify(body.zipped)));
+            return;
+          }
           answer = { value: (await this.#answer(body)) ?? null };
         } catch (error) {
           answer = { error: error.message };
         }
-        response.setHeader("Content-Type", "application/json");
         response.end(JSON.stringify(answer));
       });
     });

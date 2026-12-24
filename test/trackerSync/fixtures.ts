@@ -80,19 +80,28 @@ function running(): NonNullable<typeof services> {
   return services;
 }
 
+/** Where the PostgREST of this host listens. */
+export const hostAddress = (host: Host): string =>
+  `http://127.0.0.1:${running().hosts[host]}`;
+
 /** The runner's own service: SQL as the administrator, and tokens. */
-async function control<T>(body: object): Promise<T> {
+function askControl(body: object): Promise<XMLHttpRequest> {
   const { control: port, key } = running();
-  const { response } = (await Zotero.HTTP.request(
-    "POST",
-    `http://127.0.0.1:${port}/`,
-    {
-      body: JSON.stringify(body),
-      headers: { "Content-Type": "application/json", "x-key": key },
-      responseType: "json",
-      timeout: 0,
-    },
-  )) as unknown as { response: { value: T; error?: string } };
+  return Zotero.HTTP.request("POST", `http://127.0.0.1:${port}/`, {
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json", "x-key": key },
+    responseType: "json",
+    timeout: 0,
+    // As the client's requests.
+    errorDelayMax: 0,
+    ...{ noRetryOnThrottle: true },
+  });
+}
+
+async function control<T>(body: object): Promise<T> {
+  const { response } = (await askControl(body)) as unknown as {
+    response: { value: T; error?: string };
+  };
   if (response.error) throw new Error(`The test's own SQL: ${response.error}`);
   return response.value;
 }
@@ -100,6 +109,17 @@ async function control<T>(body: object): Promise<T> {
 /** One statement in the tables of `sync`; a single value, read as JSON. */
 export const sql = <T = unknown>(text: string): Promise<T> =>
   control<T>({ sql: text });
+
+/** Fails as a request whose answer has this status, and this many seconds in its
+ * `Retry-After`. */
+export async function answered(status: number, after?: number): Promise<never> {
+  await askControl({ status, after });
+  throw new Error(`The status ${status} is no failure.`);
+}
+
+/** The same answer, compressed as the gateway of a project does it. */
+export const zipped = ({ response }: XMLHttpRequest) =>
+  askControl({ zipped: response as object });
 
 const uuid = (): string => Services.uuid.generateUUID().toString().slice(1, -1);
 
@@ -149,7 +169,7 @@ export class Account {
   private async call<T>(name: string, body: object): Promise<T> {
     const { response } = (await Zotero.HTTP.request(
       "POST",
-      `http://127.0.0.1:${running().hosts.sync}/rpc/citation_tracker_sync_${name}`,
+      `${hostAddress("sync")}/rpc/citation_tracker_sync_${name}`,
       {
         body: JSON.stringify(body),
         headers: {
@@ -407,7 +427,7 @@ export async function lostConnection(): Promise<never> {
     try {
       await Zotero.HTTP.request(
         "GET",
-        `http://127.0.0.1:${running().hosts.closed}/`,
+        `${hostAddress("closed")}/`,
         // As the client's requests, whose failed ones refuse to be read as text.
         { errorDelayMax: 0, responseType: "json" },
       );
@@ -429,6 +449,8 @@ export class Computer {
   token?: (renew: boolean) => Promise<string | null>;
   /** The preference, as text. */
   memory: string | null = null;
+  /** The way to a project in place of `user`, `host` and the test's own request. */
+  project?: Pick<StoreSyncEnvironment, "connection" | "request">;
   /** The limit of every request in milliseconds, in place of the client's. */
   limit?: number;
   /** Leaves the texts of requests and answers out of `calls`: at size, reading them
@@ -540,7 +562,11 @@ export class Computer {
       deviceId: this.deviceId,
       now: () => this.files.time,
       connection: (renew = false) =>
-        through("connection", () => this.connection(renew)),
+        through("connection", () =>
+          this.project
+            ? this.project.connection(renew)
+            : this.connection(renew),
+        ),
       kept: {
         load: () =>
           this.memory === null ? null : (JSON.parse(this.memory) as SyncMemory),
@@ -549,7 +575,10 @@ export class Computer {
           if (!session.killed) this.memory = JSON.stringify(memory);
         },
       },
-      request: (...values) => this.request(point, ...values),
+      request: (...values) =>
+        this.project
+          ? this.project.request(...values)
+          : this.request(point, ...values),
     };
   }
 
@@ -604,7 +633,7 @@ export class Computer {
     try {
       answer = await Zotero.HTTP.request(
         method,
-        `http://127.0.0.1:${running().hosts[this.host]}/${path}${search}`,
+        `${hostAddress(this.host)}/${path}${search}`,
         { ...options, body: text, timeout: this.limit ?? options.timeout },
       );
     } catch (error) {

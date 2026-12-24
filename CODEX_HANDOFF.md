@@ -32,11 +32,15 @@ cut off and when.
 
 1. The design is `package4\design.md` (risk normal; confirmed by a participant in a fresh
    context, Codex and Fable missing). Delivery 4a, two faults of the notices, is built
-   (`src/modules/realtimeChannel.ts`); no version with it is published before 4b has seen
-   it on the hosted service. Next is 4b: a probe that runs as a group of `test:sync` against
-   the local server, and as `npm run measure:hosted` against the scratch project, with the
-   SQL that the user pastes. The hosted run waits for the place in Supabase; the user types
-   the password, and no model reads the connection.
+   (`97559b8`); no version with it is published before the hosted run has seen it. Delivery
+   4b, the measurement, is built and was rehearsed here with 640,000 relationships
+   (`package4\probe-640000-final-report.json`): `npm run measure:hosted`,
+   [the steps](doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project).
+   **It waits for the user,** who makes the scratch project and types the four values; no
+   model reads them. About two hours. The user sends the path of the report.
+   Then judge it by the table of the design. One lost notice alone can also be a fetch that
+   got no answer: look at that before the product is changed. Record the numbers in the plan
+   (capacity, egress), and the answers of the sign-in service in its tests.
 2. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
    of sections 17.7 to 17.14 of `client.md` with their work, and of `package3\design.md` with
    the work of 3a. A
