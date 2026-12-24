@@ -30,9 +30,10 @@
 
 - **A clone from before 2026-12-24 is never pushed from.** Its address now names this public
   repository, and a branch or tag pushed from it would publish the earlier history, which cannot be
-  taken back. Such a clone, on any computer, is deleted and cloned again. A clone is new when
-  `git rev-list --max-parents=0 HEAD` prints one commit whose message begins with
-  "Citation Tracker 0.20.1 and the work after it".
+  taken back. Such a clone, on any computer, is deleted and cloned again; fetching and
+  resetting it is not enough, because its old tags and branches stay. A clone is new when
+  `git log --all --max-parents=0 --format=%s` prints this one line and no other:
+  `Citation Tracker 0.20.1 and the work after it`.
 
 - Version numbers must be continuous. Only a `release: prepare <version>` commit
   may change the version in `package.json` and `package-lock.json`, and the new
