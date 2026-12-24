@@ -210,6 +210,88 @@ describe("a table over Realtime", function () {
     assert.deepEqual(calls, ["connected"]);
   });
 
+  // Fault: "connected" closes the gap before the subscription by a cycle, so when it
+  // comes before the server listens to the table, a change in between waits for the
+  // regular cycle.
+  it("is connected only when the server listens to the table", async function () {
+    server.slowSubscription = true;
+    create();
+    channel.start();
+    await clock.pass(10 * SECOND);
+    assert.lengthOf(server.last.joined, 1);
+    assert.deepEqual(calls, []);
+    server.last.answer();
+    await clock.settle();
+    assert.deepEqual(calls, ["connected"]);
+  });
+
+  // Fault: each return counts as a success and the library makes its own at once, so
+  // that a connection which drops after every join asks for a cycle each second.
+  for (const drops of ["connection", "channel"] as const)
+    it(`takes growing steps when the ${drops} drops after every join`, async function () {
+      // The library asks too, without a new token.
+      const renewed = () =>
+        asked.filter(([, renew]) => renew).map(([at]) => at);
+      server.drops = drops;
+      create();
+      channel.start();
+      await clock.pass(30 * SECOND);
+      assert.lengthOf(calls, 3, "connections in half a minute");
+      await clock.pass(570 * SECOND);
+      assert.deepEqual(renewed(), [5, 20, 80, 380]);
+      assert.deepEqual(calls, Array(5).fill("connected"));
+      assert.lengthOf(server.sockets, 5, "none by the library itself");
+      assert.lengthOf(
+        server.sockets.flatMap(({ joined }) => joined),
+        5,
+      );
+
+      // The step of 300 s that is under way, then a connection that lasts.
+      server.drops = undefined;
+      await clock.pass(200 * SECOND);
+      assert.lengthOf(calls, 6);
+      calls = [];
+      asked = [];
+      server.last.lose();
+      await clock.pass(3 * SECOND);
+      assert.deepEqual(calls, ["connected"], "back at once");
+      assert.deepEqual(renewed(), [], "by the library itself");
+
+      await clock.pass(100 * SECOND);
+      server.drops = drops;
+      server.last.lose();
+      await clock.pass(20 * SECOND);
+      assert.lengthOf(renewed(), 1, "the steps begin anew: 15 s, not 300");
+    });
+
+  // Fault: the library notices a silent network by its heartbeat and makes a connection
+  // of its own after ours was given up. Nobody listens to it and no stop reaches it.
+  it("leaves no connection behind when the network goes silent", async function () {
+    create();
+    channel.start();
+    await clock.settle();
+    server.silent = true;
+    // It asks after 25 s and gives up after 25 more: before the minute.
+    await clock.pass(52 * SECOND);
+    server.silent = false;
+    assert.lengthOf(server.sockets, 1);
+    await clock.pass(10 * SECOND);
+    assert.deepEqual(
+      asked.filter(([, renew]) => renew).map(([at]) => Math.round(at)),
+      [55],
+    );
+    assert.lengthOf(server.sockets, 2);
+    assert.deepEqual(calls, ["connected", "connected"]);
+
+    // The same when it is stopped while the library still says goodbye, at 105 s.
+    server.silent = true;
+    await clock.pass(43.3 * SECOND);
+    channel.stop();
+    server.silent = false;
+    await clock.pass(600 * SECOND);
+    assert.lengthOf(server.sockets, 2);
+  });
+
   // Fault: a user who has to sign in again, or who has turned it off, is asked for ever.
   it("does not connect again when that cannot help or is not wanted", async function () {
     let wanted = true;

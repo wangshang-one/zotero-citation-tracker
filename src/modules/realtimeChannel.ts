@@ -15,6 +15,8 @@ import type {
 } from "./trackerStore/scheduleContract";
 
 const RECONNECT_DELAYS_MS = [5_000, 15_000, 60_000, 300_000];
+/** A connection that breaks earlier counts as a failure. */
+const LASTS_AFTER_MS = 60_000;
 
 /** The steps after failures, here and between the cycles of the synchronization. */
 export function realtimeReconnectDelayMs(attempt: number): number {
@@ -50,6 +52,10 @@ function zoteroWebSocketTransport(): WebSocketLikeConstructor {
   throw new TransportUnavailableError();
 }
 
+/** In place of the connection that the library still wants to make for one that was
+ * given up: nobody would listen to it, and no stop would reach it. */
+const closedSocket = () => ({ readyState: 3, send() {}, close() {} });
+
 const logged = (error: unknown) => Zotero.logError(error as Error);
 
 export function createRealtimeChannel(
@@ -60,6 +66,8 @@ export function createRealtimeChannel(
   let client: RealtimeClient | undefined;
   let channel: RealtimeChannel | undefined;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Runs while the present connection has not lasted yet. */
+  let youngTimer: ReturnType<typeof setTimeout> | undefined;
   let attempt = 0;
 
   function clearReconnectTimer(): void {
@@ -67,7 +75,13 @@ export function createRealtimeChannel(
     reconnectTimer = undefined;
   }
 
+  function clearYoungTimer(): void {
+    if (youngTimer) clearTimeout(youngTimer);
+    youngTimer = undefined;
+  }
+
   function disposeConnection(): void {
+    clearYoungTimer();
     const [oldChannel, oldClient] = [channel, client];
     channel = undefined;
     client = undefined;
@@ -94,13 +108,18 @@ export function createRealtimeChannel(
     try {
       const connection = await options.connection(renew);
       if (mine !== version) return;
+      const Transport = zoteroWebSocketTransport();
       const opened = new RealtimeClient(
         `${connection.projectUrl.replace(/\/$/, "")}/realtime/v1`,
         {
           params: { apikey: connection.publishableKey },
           // Bundled modules execute in Zotero's privileged sandbox, where the
           // SDK cannot reliably discover a DOM WebSocket from globalThis.
-          transport: zoteroWebSocketTransport(),
+          transport: function (address: string, protocols?: string[]) {
+            return mine === version
+              ? new Transport(address, protocols)
+              : closedSocket();
+          } as unknown as WebSocketLikeConstructor,
           worker: false,
           accessToken: async () => {
             if (mine !== version) return null;
@@ -119,22 +138,32 @@ export function createRealtimeChannel(
         return;
       }
       client = opened;
-      channel = opened.channel(options.name()).on(
-        "postgres_changes",
-        {
-          event: options.event as "*",
-          schema: "public",
-          table: options.table,
-        },
-        (payload) => {
-          if (mine === version) options.message(payload);
-        },
-      );
+      channel = opened
+        .channel(options.name(), {
+          // Else "subscribed" can come before the server listens to the table, and
+          // what `connected` reads would not cover the changes in between.
+          config: { postgres_changes_options: { wait: true } },
+        })
+        .on(
+          "postgres_changes",
+          {
+            event: options.event as "*",
+            schema: "public",
+            table: options.table,
+          },
+          (payload) => {
+            if (mine === version) options.message(payload);
+          },
+        );
       channel.subscribe((status, error) => {
         if (mine !== version) return;
         if (status === REALTIME_SUBSCRIBE_STATES.SUBSCRIBED) {
           clearReconnectTimer();
-          attempt = 0;
+          clearYoungTimer();
+          youngTimer = setTimeout(() => {
+            youngTimer = undefined;
+            attempt = 0;
+          }, LASTS_AFTER_MS);
           options.status?.("connected");
           options.connected();
           return;
@@ -152,7 +181,13 @@ export function createRealtimeChannel(
             error || new Error(`Supabase Realtime subscription ${status}.`),
           );
         }
-        scheduleReconnect(mine);
+        if (mine !== version) return;
+        if (youngTimer) {
+          // The library would join again after a second, each time anew.
+          version++;
+          disposeConnection();
+        }
+        scheduleReconnect(version);
       });
     } catch (error) {
       if (mine !== version) return;

@@ -30,10 +30,13 @@ cut off and when.
 
 **Next step: package 4.**
 
-1. What the hosted runs measure and record, and the scripts for them, tried on the local
-   server first: the list is in the roadmap and in stage 0 of
-   [the plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md). The runs wait for the place in
-   Supabase; the user types the password, and no model reads the connection.
+1. The design is `package4\design.md` (risk normal; confirmed by a participant in a fresh
+   context, Codex and Fable missing). Delivery 4a, two faults of the notices, is built
+   (`src/modules/realtimeChannel.ts`); no version with it is published before 4b has seen
+   it on the hosted service. Next is 4b: a probe that runs as a group of `test:sync` against
+   the local server, and as `npm run measure:hosted` against the scratch project, with the
+   SQL that the user pastes. The hosted run waits for the place in Supabase; the user types
+   the password, and no model reads the connection.
 2. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
    of sections 17.7 to 17.14 of `client.md` with their work, and of `package3\design.md` with
    the work of 3a. A
@@ -45,7 +48,8 @@ cut off and when.
 4. The failure of an opening shows in the tests only as "Tracker store opening failed"; the
    test should print its cause. Seen twice under load (`trackerStoreRecovery`), and once
    "Tracker database lock wait expired" (`trackerStoreGate`, the wait is 1.5 s); alone both
-   files pass.
+   files pass. `runtimeMonitoredSet` (S2) counts every request of Zotero and failed once on
+   Zotero's own download of the retraction list; it should count the plugin's only.
 5. Realtime cannot run here. Its messages come through a seam that is marked so, and are seen
    for the first time in package 4. The rate of double OpenAlex requests is reported
    (`checksMany`: 7 of 500 papers on two computers that start at once).

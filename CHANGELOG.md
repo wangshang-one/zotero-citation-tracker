@@ -17,6 +17,9 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 - **An expired or revoked sign-in of the synchronization** now says that you have to sign in
   again. Until now the synchronization stopped and said only that the service had rejected
   the request, and the useless sign-in was kept.
+- **Automatic synchronization over Realtime** no longer misses a change of another computer
+  that comes just after connecting, and a connection that drops again and again is made
+  anew after 5 seconds, then 15, 60 and 300, not every second.
 
 Validation: `test/supabaseSession.test.ts` gives the answers of Supabase to a sign-in that
 has expired, was used or was revoked, and to a wrong password, through real requests to an
@@ -27,6 +30,10 @@ no answer in time, a refusal with a status, 429 and 503 with a time to wait),
 `test/automaticCheckRecovery.test.ts` the start with a kept failure. Without the change the
 refused connection, the refusal, both times to wait and the start with a failure of one paper
 fail.
+`test/realtimeChannel.test.ts` lets a made-up Realtime service, below the real library, take
+its time before it listens to the table and drop every connection. Without the change the
+client is connected too early and connects 31 times in half a minute. Supabase's own service
+has not been seen with it; no version with it is published before that.
 
 ## 0.21.0 - 2026-12-24
 

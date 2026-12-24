@@ -47,6 +47,7 @@ export class Socket {
   }
 
   send(text: string): void {
+    if (this.server.silent) return;
     const [join, reference, topic, event, payload] = JSON.parse(text) as Frame;
     const accept = (response: object) =>
       this.server.soon(() =>
@@ -60,20 +61,31 @@ export class Socket {
       );
     if (event === "phx_join") {
       const { config, access_token: accessToken } = payload as {
-        config: { postgres_changes?: Joined["changes"] };
+        config: {
+          postgres_changes?: Joined["changes"];
+          postgres_changes_options?: { wait?: boolean };
+        };
         access_token: unknown;
       };
       const changes = config.postgres_changes ?? [];
       this.joined.push({ topic, accessToken, changes });
-      this.answers.push(() =>
+      this.answers.push(() => {
         accept({
           postgres_changes: changes.map((change, index) => ({
             id: index + 1,
             ...change,
           })),
-        }),
-      );
-      if (!this.server.holdJoins) this.answer();
+        });
+        const { drops } = this.server;
+        if (drops === "connection") this.server.soon(() => this.lose());
+        if (drops === "channel")
+          this.server.soon(() =>
+            this.deliver([join, null, topic, "phx_error", {}]),
+          );
+      });
+      const waits =
+        this.server.slowSubscription && config.postgres_changes_options?.wait;
+      if (!this.server.holdJoins && !waits) this.answer();
     } else if (event === "heartbeat" || event === "phx_leave") accept({});
   }
 
@@ -84,6 +96,10 @@ export class Socket {
 
   close(): void {
     if (this.readyState === 3) return;
+    if (this.server.silent) {
+      this.readyState = 2;
+      return;
+    }
     this.readyState = 3;
     this.server.soon(() => this.onclose?.({ code: 1000, wasClean: true }));
   }
@@ -132,6 +148,13 @@ export class RealtimeServer {
   readonly sockets: Socket[] = [];
   /** Lets those who want to join wait for `Socket.answer`. */
   holdJoins = false;
+  /** The changes of the table come only after a while. As the service does it, a client
+   * that wants to wait for them is accepted then (`Socket.answer`), any other at once. */
+  slowSubscription = false;
+  /** Breaks off as soon as somebody has joined: the whole connection, or the channel. */
+  drops: "connection" | "channel" | undefined;
+  /** The network swallows everything: no answer to a heartbeat, none to a goodbye. */
+  silent = false;
   private underWay = 0;
   private readonly restore: () => void;
 

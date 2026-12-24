@@ -129,8 +129,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
      [the handoff](CODEX_HANDOFF.md), in a scratch project: PostgreSQL 16 or
      newer, the default rights, Realtime with the policy (its real messages are seen here
      for the first time), the statement timeout, the speed, compression and egress, the
-     number of Realtime messages (also when a channel drops as soon as it has subscribed:
-     each connection asks for a cycle), the answers of the sign-in service to an expired, a
+     delay of a notice and whether one is lost right after connecting (the client waits since
+     2026-12-25 until the server listens; no version with this is published before it has
+     been seen here), the answers of the sign-in service to an expired, a
      used and a revoked session and to a wrong password (the tests hold them after its
      source, not recorded), and time and memory of the final v2 merge on the real
      account (it stalled at 44 MiB before). CI runs `test:tracker-store` from here on;
@@ -162,8 +163,10 @@ The packages inside stage 2 and the places of all other items are the lead's.
   folder in the data directory; whether an account-wide lease against double OpenAlex
   requests is needed (only if 2b measures a material rate). Codex Sol was missing for
   the specifications of the server and the client (participation reduced).
-- **Waits for** the user before package 4: a free project place in Supabase
-  (`supabase-place`).
+- **Waits for** the user before the hosted runs of package 4: a free project place in
+  Supabase (`supabase-place`). Pausing the other project is enough: a paused project does
+  not count, keeps its data and can be resumed for a year (Supabase's documentation, read
+  2026-12-25).
 - **Ends when** the criteria of stages 2 and 3 in the plan are met and the user works
   with it on two computers.
 - **Function:** core.

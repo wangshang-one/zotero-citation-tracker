@@ -396,7 +396,9 @@ anew, because it can outlive the store that held the other seed.
 
 - 10 s after the start; 300 ms after the last change made here, at the latest 2 s after
   the first; at a notice at once, and whenever the notices are connected (again), which
-  closes the gap before the subscription; 15 minutes after the last cycle.
+  closes the gap before the subscription, because the client counts as connected only when
+  the server listens to the table; 15 minutes after the last cycle. A connection that
+  breaks within a minute is a failure and is made again in the steps below.
 - After a failure the next cycle comes after 5, 15 and 60 s, then every 5 minutes.
   Changes and notices ask for none meanwhile, because the retry carries them; for those
   that come while the retry runs another cycle follows at once when it succeeds. The user's
