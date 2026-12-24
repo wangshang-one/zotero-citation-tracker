@@ -1,0 +1,95 @@
+{
+  "generatedAt": "2026-09-06T12:35:30.498Z",
+  "zotero": "10.0.1",
+  "gecko": "140.14.0",
+  "papers": 146,
+  "works": 146000,
+  "groups": {
+    "envelope": "0d2f7af87c908f463d22656ac7c5a8982024543121adfa79ea57046d6d2d8de3",
+    "rawPayload": "aa0f016ec1a0fcbc8c2a782601f3007ed4698fc92e322e18f38c7fab7d4cb2de"
+  },
+  "scenarios": [
+    {
+      "scope": "outer",
+      "elapsedMs": 254.85250000000087,
+      "heapBaselineMiB": 196.41830444335938,
+      "heapPeakMiB": 1078.7291870117188,
+      "heapIncreaseMiB": 882.3108825683594,
+      "heapAfterMiB": 390.1575012207031,
+      "residentPeakMiB": 971.4375,
+      "residentUniquePeakMiB": 887.09375,
+      "gcHeapPeakMiB": 40
+    },
+    {
+      "scope": "local",
+      "elapsedMs": 263.04019999999946,
+      "heapBaselineMiB": 197.5842742919922,
+      "heapPeakMiB": 1079.86083984375,
+      "heapIncreaseMiB": 882.2765655517578,
+      "heapAfterMiB": 396.7538604736328,
+      "residentPeakMiB": 882.67578125,
+      "residentUniquePeakMiB": 818.35546875,
+      "gcHeapPeakMiB": 39
+    },
+    {
+      "scope": "canonical",
+      "elapsedMs": 1458.7486,
+      "heapBaselineMiB": 197.7648162841797,
+      "heapPeakMiB": 1078.742431640625,
+      "heapIncreaseMiB": 880.9776153564453,
+      "heapAfterMiB": 196.63436889648438,
+      "residentPeakMiB": 913.25390625,
+      "residentUniquePeakMiB": 847,
+      "gcHeapPeakMiB": 41
+    },
+    {
+      "scope": "full",
+      "elapsedMs": 1919.6459000000004,
+      "heapBaselineMiB": 197.76174926757812,
+      "heapPeakMiB": 1080.0264434814453,
+      "heapIncreaseMiB": 882.2646942138672,
+      "heapAfterMiB": 197.8909149169922,
+      "residentPeakMiB": 915.3359375,
+      "residentUniquePeakMiB": 853.96484375,
+      "gcHeapPeakMiB": 39
+    },
+    {
+      "scope": "payload-local",
+      "elapsedMs": 78.00799999999981,
+      "heapBaselineMiB": 197.60064697265625,
+      "heapPeakMiB": 203.196044921875,
+      "heapIncreaseMiB": 5.59539794921875,
+      "heapAfterMiB": 203.02638244628906,
+      "residentPeakMiB": 383.26171875,
+      "residentUniquePeakMiB": 287.58984375,
+      "gcHeapPeakMiB": 40
+    },
+    {
+      "scope": "payload-canonical",
+      "elapsedMs": 1633.9908000000005,
+      "heapBaselineMiB": 197.60804748535156,
+      "heapPeakMiB": 318.85791015625,
+      "heapIncreaseMiB": 121.24986267089844,
+      "heapAfterMiB": 220.70388793945312,
+      "residentPeakMiB": 564.01953125,
+      "residentUniquePeakMiB": 469.6171875,
+      "gcHeapPeakMiB": 39
+    },
+    {
+      "scope": "payload-full",
+      "elapsedMs": 1648.374499999999,
+      "heapBaselineMiB": 197.6492462158203,
+      "heapPeakMiB": 319.89288330078125,
+      "heapIncreaseMiB": 122.24363708496094,
+      "heapAfterMiB": 239.89996337890625,
+      "residentPeakMiB": 585.546875,
+      "residentUniquePeakMiB": 490.07421875,
+      "gcHeapPeakMiB": 39
+    }
+  ],
+  "interpretation": {
+    "benchmark": false,
+    "minimizedBeforeMeasurement": true,
+    "conclusion": "The double-encoded envelope dominates transient heap; raw component validation does not."
+  }
+}

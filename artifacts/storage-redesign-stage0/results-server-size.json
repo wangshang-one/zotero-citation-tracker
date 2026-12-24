@@ -1,0 +1,327 @@
+{
+  "scales": [
+    {
+      "total": 415000,
+      "pushOrder": "by paper",
+      "empty": 8443571,
+      "rows": 415000,
+      "loaded": {
+        "database": 68122291,
+        "tables": {
+          "papers": {
+            "heap": 917504,
+            "indexes": 581632,
+            "total": 1531904
+          },
+          "citations": {
+            "heap": 31776768,
+            "indexes": 26206208,
+            "total": 58007552
+          }
+        }
+      },
+      "byWork": {
+        "works": 307100,
+        "relationships": 58007552,
+        "compactWorks": 45375488,
+        "worksWithText": 85663744
+      },
+      "samePushedAgain": {
+        "database": 68171443,
+        "rowsRewritten": 0,
+        "historyRows": 0
+      },
+      "catchUpBytes": {
+        "arrays": {
+          "raw": 17247480,
+          "gzip": 6624520
+        },
+        "objects": {
+          "raw": 34262480,
+          "gzip": 7354688
+        }
+      },
+      "afterHalfYear": {
+        "database": 97138355,
+        "tables": {
+          "batches": {
+            "heap": 212992,
+            "indexes": 262144,
+            "total": 499712
+          },
+          "papers": {
+            "heap": 1826816,
+            "indexes": 1359872,
+            "total": 3227648
+          },
+          "citations": {
+            "heap": 39993344,
+            "indexes": 37888000,
+            "total": 77914112
+          },
+          "history": {
+            "heap": 6144000,
+            "indexes": 663552,
+            "total": 6832128
+          }
+        }
+      },
+      "historyRows": 90000,
+      "afterEverythingRewritten": {
+        "database": 179992243,
+        "tables": {
+          "batches": {
+            "heap": 557056,
+            "indexes": 655360,
+            "total": 1236992
+          },
+          "papers": {
+            "heap": 1826816,
+            "indexes": 1359872,
+            "total": 3227648
+          },
+          "citations": {
+            "heap": 64471040,
+            "indexes": 59645952,
+            "total": 124149760
+          },
+          "history": {
+            "heap": 38166528,
+            "indexes": 4251648,
+            "total": 42450944
+          }
+        }
+      },
+      "plain": {
+        "rows": 469000,
+        "heap": 69861376,
+        "indexes": 55984128,
+        "total": 125894656
+      }
+    },
+    {
+      "total": 640000,
+      "pushOrder": "by paper",
+      "empty": 8443571,
+      "rows": 640000,
+      "loaded": {
+        "database": 99612339,
+        "tables": {
+          "papers": {
+            "heap": 917504,
+            "indexes": 581632,
+            "total": 1531904
+          },
+          "citations": {
+            "heap": 49004544,
+            "indexes": 40411136,
+            "total": 89448448
+          }
+        }
+      },
+      "byWork": {
+        "works": 473600,
+        "relationships": 89448448,
+        "compactWorks": 69951488,
+        "worksWithText": 132079616
+      },
+      "samePushedAgain": {
+        "database": 99645107,
+        "rowsRewritten": 0,
+        "historyRows": 0
+      },
+      "catchUpBytes": {
+        "arrays": {
+          "raw": 26598670,
+          "gzip": 10148191
+        },
+        "objects": {
+          "raw": 52838670,
+          "gzip": 11246185
+        }
+      },
+      "afterHalfYear": {
+        "database": 130111155,
+        "tables": {
+          "batches": {
+            "heap": 221184,
+            "indexes": 253952,
+            "total": 499712
+          },
+          "papers": {
+            "heap": 1826816,
+            "indexes": 1359872,
+            "total": 3227648
+          },
+          "citations": {
+            "heap": 57753600,
+            "indexes": 53092352,
+            "total": 110878720
+          },
+          "history": {
+            "heap": 6144000,
+            "indexes": 663552,
+            "total": 6832128
+          }
+        }
+      },
+      "historyRows": 90000,
+      "afterEverythingRewritten": {
+        "database": 258782899,
+        "tables": {
+          "batches": {
+            "heap": 557056,
+            "indexes": 696320,
+            "total": 1277952
+          },
+          "papers": {
+            "heap": 1826816,
+            "indexes": 1359872,
+            "total": 3227648
+          },
+          "citations": {
+            "heap": 98205696,
+            "indexes": 87564288,
+            "total": 185810944
+          },
+          "history": {
+            "heap": 53526528,
+            "indexes": 5980160,
+            "total": 59539456
+          }
+        }
+      }
+    },
+    {
+      "total": 1500000,
+      "pushOrder": "by paper",
+      "empty": 8443571,
+      "rows": 1500000,
+      "loaded": {
+        "database": 219756211,
+        "tables": {
+          "batches": {
+            "heap": 24576,
+            "indexes": 57344,
+            "total": 106496
+          },
+          "papers": {
+            "heap": 917504,
+            "indexes": 581632,
+            "total": 1531904
+          },
+          "citations": {
+            "heap": 114843648,
+            "indexes": 94666752,
+            "total": 209559552
+          }
+        }
+      },
+      "byWork": {
+        "works": 1110000,
+        "relationships": 209559552,
+        "compactWorks": 163848192,
+        "worksWithText": 309444608
+      },
+      "samePushedAgain": {
+        "database": 219813555,
+        "rowsRewritten": 0,
+        "historyRows": 0
+      },
+      "catchUpBytes": {
+        "arrays": {
+          "raw": 62340626,
+          "gzip": 23481769
+        },
+        "objects": {
+          "raw": 123840626,
+          "gzip": 25951947
+        }
+      },
+      "afterHalfYear": {
+        "database": 252581555,
+        "tables": {
+          "batches": {
+            "heap": 237568,
+            "indexes": 286720,
+            "total": 548864
+          },
+          "papers": {
+            "heap": 1826816,
+            "indexes": 1359872,
+            "total": 3227648
+          },
+          "citations": {
+            "heap": 124272640,
+            "indexes": 108969984,
+            "total": 233291776
+          },
+          "history": {
+            "heap": 6144000,
+            "indexes": 663552,
+            "total": 6832128
+          }
+        }
+      },
+      "historyRows": 90000,
+      "afterEverythingRewritten": {
+        "database": 563058355,
+        "tables": {
+          "batches": {
+            "heap": 581632,
+            "indexes": 704512,
+            "total": 1310720
+          },
+          "papers": {
+            "heap": 1826816,
+            "indexes": 1359872,
+            "total": 3227648
+          },
+          "citations": {
+            "heap": 228777984,
+            "indexes": 195952640,
+            "total": 424804352
+          },
+          "history": {
+            "heap": 112230400,
+            "indexes": 12500992,
+            "total": 124780544
+          }
+        }
+      },
+      "plain": {
+        "rows": 1554000,
+        "heap": 231464960,
+        "indexes": 186130432,
+        "total": 417677312
+      }
+    },
+    {
+      "total": 1500000,
+      "pushOrder": "random",
+      "empty": 8443571,
+      "rows": 1500000,
+      "loaded": {
+        "database": 236615347,
+        "tables": {
+          "batches": {
+            "heap": 24576,
+            "indexes": 57344,
+            "total": 106496
+          },
+          "papers": {
+            "heap": 917504,
+            "indexes": 581632,
+            "total": 1531904
+          },
+          "citations": {
+            "heap": 114843648,
+            "indexes": 111525888,
+            "total": 226418688
+          }
+        }
+      }
+    }
+  ],
+  "version": "PostgreSQL 17.10 on x86_64-windows, compiled by msvc-19.44.35226, 64-bit"
+}

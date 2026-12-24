@@ -1,0 +1,349 @@
+// Runs groups of test files (plan.mjs) in many Zoteros at a time. Each group has
+// a copy of the working tree in the system's temp folder, so its own build,
+// profile and data folder. For npm run test:parallel and npm run test:sync.
+import { execFileSync, spawn } from "node:child_process";
+import {
+  closeSync,
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { cp } from "node:fs/promises";
+import { availableParallelism, freemem, tmpdir } from "node:os";
+import { join, relative } from "node:path";
+import console from "node:console";
+import process from "node:process";
+import { clearInterval, setInterval } from "node:timers";
+import { stopLeftServices } from "../sync-server/services.mjs";
+import { verdict } from "./plan.mjs";
+
+const MINUTE = 60_000;
+/** Zotero can hang before it takes the add-ons (it is started once more), or when
+ * it quits after the last test. */
+const EDGE_LIMIT = 2 * MINUTE;
+const PREFIX = "citation-tracker-tests-";
+/** The npm script whose test entries and build a suite of plan.mjs has. */
+const SCRIPTS = {
+  default: "test:selected",
+  store: "test:tracker-store",
+  sync: "test:sync",
+};
+
+const root = join(import.meta.dirname, "..", "..");
+// At the loading, so that a command finds its own variables too.
+if (existsSync(join(root, ".env"))) process.loadEnvFile(join(root, ".env"));
+
+export function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
+
+/** The number of Zoteros at a time: the option `--jobs`, or what fits. */
+export function jobsFrom(option, limit = Infinity) {
+  // A Zotero needs almost 1 GB, and without memory it crashes.
+  const most = Math.min(availableParallelism() / 2, freemem() / 2 ** 30, limit);
+  const jobs = Number(option ?? Math.max(1, Math.floor(most)));
+  if (!Number.isInteger(jobs) || jobs < 1) fail("--jobs needs a number from 1");
+  return jobs;
+}
+
+/** Stops the Zoteros whose profile is in this folder of a run, no others. */
+function stopZotero(folder) {
+  const profile = folder.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
+  if (process.platform !== "win32") {
+    try {
+      execFileSync("pkill", ["-9", "-f", "--", `-profile ${profile}/`]);
+    } catch {
+      // None is running.
+    }
+    return;
+  }
+  execFileSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-Command",
+      `Get-CimInstance Win32_Process -Filter "Name='zotero.exe'" |
+        Where-Object { $_.CommandLine -match $env:TEST_PROFILE } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; exit 0`,
+    ],
+    {
+      windowsHide: true,
+      env: { ...process.env, TEST_PROFILE: `-profile "?${profile}\\\\` },
+    },
+  );
+}
+
+/** Removes a copy; its link to node_modules goes first, and as a link. */
+function removeCopy(folder) {
+  const link = join(folder, "node_modules");
+  if (lstatSync(link, { throwIfNoEntry: false })) unlinkSync(link);
+  // Windows keeps the files of an ended process locked for a moment.
+  rmSync(folder, {
+    recursive: true,
+    force: true,
+    maxRetries: 20,
+    retryDelay: 100,
+  });
+}
+
+function removeRun(folder) {
+  stopZotero(folder);
+  for (const name of readdirSync(folder)) removeCopy(join(folder, name));
+  removeCopy(folder);
+}
+
+const LEFT_OUT = [
+  ...[".git", ".env", ".scaffold", ".claude", "node_modules"],
+  ...["assets", "build", "doc"],
+];
+
+/** The tests have begun and not ended (recorder.js). */
+function testing(record) {
+  const written = readFileSync(record, "utf8");
+  return written !== "" && !written.endsWith('{"end":true}\n');
+}
+
+/**
+ * Runs the groups that `choose` gives and sets the exit code. `choose` gets a
+ * function that lists the test files of a folder of the copied tree.
+ *
+ * `services`, if there are any, run beside the Zoteros: `start(folder)` begins them
+ * with their files in that folder and gives the variables the tests need, `stop()`
+ * ends them, also after a failure or an abort. `caseLimit` is longer than any case
+ * may take, in milliseconds.
+ */
+export async function runTests({
+  command,
+  jobs,
+  choose,
+  services,
+  caseLimit = 15 * MINUTE,
+}) {
+  if (!existsSync(process.env.ZOTERO_PLUGIN_ZOTERO_BIN_PATH ?? ""))
+    fail("Set ZOTERO_PLUGIN_ZOTERO_BIN_PATH to the Zotero executable.");
+
+  // A run that was killed could not clean up after itself.
+  for (const name of readdirSync(tmpdir()).filter((n) =>
+    n.startsWith(PREFIX),
+  )) {
+    try {
+      process.kill(Number(name.slice(PREFIX.length).split("-")[0]), 0);
+    } catch (error) {
+      if (error.code !== "ESRCH") continue;
+      await stopLeftServices(join(tmpdir(), name));
+      removeRun(join(tmpdir(), name));
+    }
+  }
+
+  const base = mkdtempSync(join(tmpdir(), `${PREFIX}${process.pid}-`));
+  const running = new Set();
+  /** The services' start and all groups; after an abort they end early. */
+  let working = Promise.resolve();
+  let cleaning;
+  const cleanUp = () =>
+    (cleaning ??= (async () => {
+      for (const child of running) child.kill();
+      stopZotero(base);
+      await working.catch(() => {});
+      try {
+        await services?.stop();
+      } finally {
+        removeRun(base);
+      }
+    })());
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"])
+    process.on(signal, () => {
+      if (cleaning) return;
+      console.log("Stopped: the test run is incomplete.");
+      cleanUp()
+        .catch((error) => console.error(error.message))
+        .finally(() => process.exit(1));
+    });
+
+  const snapshot = join(base, "snapshot");
+  const testFiles = (folder) =>
+    readdirSync(join(snapshot, folder)).flatMap(
+      (file) => file.match(/^(.+)\.test\.ts$/)?.[1] ?? [],
+    );
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
+  const results = join(
+    root,
+    ".scaffold",
+    "logs",
+    `${command.replace(":", "-")}-${stamp}`,
+  );
+  let variables = {};
+
+  /** One Zotero from its start to its end. Answers the exit code or "hung". */
+  function start(group, folder, record, log) {
+    if (cleaning) return "stopped";
+    const output = openSync(log, "a");
+    // What the tests leave there goes with the copy.
+    const temp = join(folder, "temp");
+    const child = spawn(
+      process.execPath,
+      [
+        "node_modules/zotero-plugin-scaffold/bin/zotero-plugin.mjs",
+        "test",
+        "--exit-on-finish",
+      ],
+      {
+        cwd: folder,
+        stdio: ["ignore", output, output],
+        windowsHide: true,
+        env: {
+          ...process.env,
+          ...variables,
+          npm_lifecycle_event: SCRIPTS[group.suite],
+          SELECTED_TESTS: group.files.join(","),
+          ...{ TEMP: temp, TMP: temp, TMPDIR: temp },
+          TEST_RECORD: record,
+          TEST_PART: `${group.part}/${group.parts}`,
+          ...(!group.window && { MOZ_HEADLESS: "1" }),
+        },
+      },
+    );
+    closeSync(output);
+    running.add(child);
+    return new Promise((done) => {
+      let size = 0;
+      let since = Date.now();
+      let hung = false;
+      const timer = setInterval(() => {
+        const now = statSync(record).size;
+        if (now !== size) since = Date.now();
+        size = now;
+        const waited = Date.now() - since;
+        if (waited < EDGE_LIMIT || (waited < caseLimit && testing(record)))
+          return;
+        hung = true;
+        child.kill();
+      }, 1000);
+      child.on("close", (code) => {
+        clearInterval(timer);
+        running.delete(child);
+        done(hung ? "hung" : code);
+      });
+    });
+  }
+
+  let copies = 0;
+  async function run(group) {
+    const began = Date.now();
+    const folder = join(base, String(++copies)); // short: SQLite limits a path
+    const record = join(results, `${group.label}.jsonl`);
+    const log = join(results, `${group.label}.log`);
+    writeFileSync(record, "");
+    await cp(snapshot, folder, { recursive: true });
+    mkdirSync(join(folder, "temp"));
+    symlinkSync(
+      join(root, "node_modules"),
+      join(folder, "node_modules"),
+      "junction",
+    );
+    let exit = await start(group, folder, record, log);
+    stopZotero(folder);
+    let note = "";
+    // No test has begun, so this is no second try of a test.
+    if (exit === "hung" && !statSync(record).size) {
+      note = " (Zotero hung at its start and was started again)";
+      exit = await start(group, folder, record, log);
+      stopZotero(folder);
+    }
+    removeCopy(folder);
+    const result = verdict(readFileSync(record, "utf8"), exit);
+    const seconds = Math.round((Date.now() - began) / 1000);
+    const { passed, failed, pending } = result;
+    console.log(
+      `${result.ok ? "ok  " : "FAIL"} ${group.label}: ${passed} passed, ${failed} failed, ${pending} pending, ${seconds} s${note}`,
+    );
+    for (const problem of result.problems) console.log(`     ${problem}`);
+    // Then the scaffold or the build says why.
+    if (!statSync(record).size) console.log(readFileSync(log, "utf8"));
+    for (const { name, reason, expected, actual } of result.failures) {
+      console.log(`     ${name}\n       ${reason}`);
+      if (expected !== actual)
+        console.log(`       Expected: ${expected}\n       Actual:   ${actual}`);
+    }
+    return { ...result, label: group.label };
+  }
+
+  /** `jobs` groups at a time. Those with windows follow one after the other, when
+   * the computer is calm: their focus comes too late under load. */
+  async function runAll(groups) {
+    const done = [];
+    const work = async (waiting) => {
+      for (let group; !cleaning && (group = waiting.shift());)
+        done.push(
+          await run(group).catch((error) => {
+            console.log(`FAIL ${group.label}: ${error.stack}`);
+            return { ...verdict("", 1), label: group.label };
+          }),
+        );
+    };
+    const quiet = groups.filter((group) => !group.window);
+    await Promise.all(Array.from({ length: jobs }, () => work(quiet)));
+    await work(groups.filter((group) => group.window));
+    return done;
+  }
+
+  try {
+    const began = Date.now();
+    cpSync(root, snapshot, {
+      recursive: true,
+      filter: (source) => !LEFT_OUT.includes(relative(root, source)),
+    });
+    // The scaffold downloads this file if it is not there.
+    const chai = join(".scaffold", "cache", "chai.js");
+    if (existsSync(join(root, chai)))
+      cpSync(join(root, chai), join(snapshot, chai));
+    const groups = choose(testFiles);
+    mkdirSync(results, { recursive: true });
+    const work = async () => {
+      if (services) {
+        const folder = join(base, "services");
+        mkdirSync(folder);
+        variables = await services.start(folder);
+      }
+      return runAll(groups);
+    };
+    const done = await (working = work());
+    if (cleaning) return;
+    const failed = done.filter((group) => !group.ok);
+    const sum = (key) => done.reduce((total, group) => total + group[key], 0);
+    writeFileSync(
+      join(results, "results.txt"),
+      done
+        .flatMap((group) =>
+          group.results.map(({ state, name }) => `${state} | ${name}\n`),
+        )
+        .sort()
+        .join(""),
+    );
+    console.log(
+      `${sum("passed")} passed, ${sum("failed")} failed, ${sum("pending")} pending in ${done.length} groups, ${Math.round((Date.now() - began) / 1000)} s`,
+    );
+    console.log(`Logs: ${relative(process.cwd(), results)}`);
+    if (failed.length)
+      console.log(
+        `FAILED: ${failed.map((group) => group.label).join(", ")}. Run one again alone: npm run ${command} -- ${failed[0].label}`,
+      );
+    process.exitCode = failed.length ? 1 : 0;
+  } catch (error) {
+    if (!cleaning) console.error(error.stderr || error.message);
+    process.exitCode = 1;
+  } finally {
+    await cleanUp();
+  }
+}

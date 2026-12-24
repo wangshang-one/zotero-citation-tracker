@@ -1,0 +1,271 @@
+{
+  "generatedAt": "2026-09-06T12:46:52.276Z",
+  "zotero": "10.0.1",
+  "cases": [
+    {
+      "name": "valid",
+      "matched": true,
+      "outcome": "accepted"
+    },
+    {
+      "name": "truncated",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "unknown field",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "missing chunk",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "hash mismatch",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "clock behind",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "invalid uuid",
+      "matched": true,
+      "outcome": "rejected"
+    }
+  ],
+  "generationChecks": [
+    {
+      "name": "wrong expected hash",
+      "rejected": true
+    },
+    {
+      "name": "trailing whitespace changes exact bytes",
+      "rejected": true
+    },
+    {
+      "name": "trailing invalid byte",
+      "rejected": true
+    },
+    {
+      "name": "truncated file",
+      "rejected": true
+    },
+    {
+      "name": "payload altered with original checksum",
+      "rejected": true
+    },
+    {
+      "name": "revision altered",
+      "rejected": true
+    },
+    {
+      "name": "self-consistent unknown generation",
+      "rejected": true
+    },
+    {
+      "name": "evicted generation",
+      "rejected": true
+    },
+    {
+      "name": "cache reset requires full validation",
+      "rejected": true
+    }
+  ],
+  "verificationMode": "known-generation-byte-digest",
+  "nativeDigest": true,
+  "workerSourceHash": "17f61f51b8d8dc7320b154725d1d2c13415a932326525cfefb41002d60799ee1",
+  "parserAllocation": "consume-private-chunks",
+  "isolatedRuns": [
+    {
+      "generatedAt": "2026-09-06T12:46:52.276Z",
+      "zotero": "10.0.1",
+      "gecko": "140.14.0",
+      "nativeDigest": true,
+      "workerSourceHash": "17f61f51b8d8dc7320b154725d1d2c13415a932326525cfefb41002d60799ee1",
+      "parserAllocation": "consume-private-chunks"
+    },
+    {
+      "generatedAt": "2026-09-06T12:47:01.656Z",
+      "zotero": "10.0.1",
+      "gecko": "140.14.0",
+      "nativeDigest": true,
+      "workerSourceHash": "17f61f51b8d8dc7320b154725d1d2c13415a932326525cfefb41002d60799ee1",
+      "parserAllocation": "consume-private-chunks"
+    },
+    {
+      "generatedAt": "2026-09-06T12:47:24.354Z",
+      "zotero": "10.0.1",
+      "gecko": "140.14.0",
+      "nativeDigest": true,
+      "workerSourceHash": "17f61f51b8d8dc7320b154725d1d2c13415a932326525cfefb41002d60799ee1",
+      "parserAllocation": "consume-private-chunks"
+    }
+  ],
+  "scenarios": [
+    {
+      "works": 6000,
+      "payloadMiB": 1.0578718185424805,
+      "baselineResidentMiB": 454.98828125,
+      "peakResidentMiB": 683.6328125,
+      "sampledIncreaseMiB": 228.64453125,
+      "baselineResidentUniqueMiB": 361.10546875,
+      "peakResidentUniqueMiB": 577.69921875,
+      "baselineHeapAllocatedMiB": 236.7564697265625,
+      "peakHeapAllocatedMiB": 503.71142578125,
+      "baselineGcHeapMiB": 41,
+      "peakGcHeapMiB": 41,
+      "phasePeaksMiB": {
+        "fixture-build": 479.28515625,
+        "initial-file": 493.20703125,
+        "commit": 662.6640625,
+        "reload": 672.328125
+      },
+      "phaseHeapPeaksMiB": {
+        "fixture-build": 370.3590393066406,
+        "initial-file": 255.33682250976562,
+        "commit": 503.71142578125,
+        "reload": 388.2360534667969
+      },
+      "metrics": {
+        "prepareMs": {
+          "p50": 61.51070000000027,
+          "p95": 75.90889999999945,
+          "max": 78.6915999999992
+        },
+        "totalMs": {
+          "p50": 78.0002999999997,
+          "p95": 94.70620000000054,
+          "max": 103.20759999999973
+        },
+        "reloadMs": {
+          "p50": 73.15509999999995,
+          "p95": 85.47620000000097,
+          "max": 92.1880000000001
+        },
+        "maximumTimerDelayMs": {
+          "p50": 10.970300000000861,
+          "p95": 17.6958999999988,
+          "max": 18.588799999999537
+        }
+      }
+    },
+    {
+      "works": 30000,
+      "payloadMiB": 5.372051239013672,
+      "baselineResidentMiB": 480.140625,
+      "peakResidentMiB": 820.36328125,
+      "sampledIncreaseMiB": 340.22265625,
+      "baselineResidentUniqueMiB": 386.6796875,
+      "peakResidentUniqueMiB": 719.68359375,
+      "baselineHeapAllocatedMiB": 274.888916015625,
+      "peakHeapAllocatedMiB": 557.0327911376953,
+      "baselineGcHeapMiB": 40,
+      "peakGcHeapMiB": 65,
+      "phasePeaksMiB": {
+        "fixture-build": 586.28515625,
+        "initial-file": 598.796875,
+        "commit": 786.13671875,
+        "reload": 820.36328125
+      },
+      "phaseHeapPeaksMiB": {
+        "fixture-build": 355.8780517578125,
+        "initial-file": 358.6707458496094,
+        "commit": 512.1238861083984,
+        "reload": 557.0327911376953
+      },
+      "metrics": {
+        "prepareMs": {
+          "p50": 355.2014999999992,
+          "p95": 389.28260000000046,
+          "max": 391.0535999999993
+        },
+        "totalMs": {
+          "p50": 438.45710000000327,
+          "p95": 477.29519999999866,
+          "max": 488.3258000000005
+        },
+        "reloadMs": {
+          "p50": 379.46759999999995,
+          "p95": 429.77529999999933,
+          "max": 433.65710000000036
+        },
+        "maximumTimerDelayMs": {
+          "p50": 17.278000000002066,
+          "p95": 81.36649999999918,
+          "max": 216.96300000000065
+        }
+      }
+    },
+    {
+      "works": 146000,
+      "payloadMiB": 26.452475547790527,
+      "baselineResidentMiB": 452.14453125,
+      "peakResidentMiB": 1586.75,
+      "sampledIncreaseMiB": 1134.60546875,
+      "baselineResidentUniqueMiB": 358.19921875,
+      "peakResidentUniqueMiB": 1530.875,
+      "baselineHeapAllocatedMiB": 234.8712921142578,
+      "peakHeapAllocatedMiB": 1547.551254272461,
+      "baselineGcHeapMiB": 41,
+      "peakGcHeapMiB": 52,
+      "phasePeaksMiB": {
+        "fixture-build": 1058.1015625,
+        "initial-file": 1204.7109375,
+        "commit": 1306.7421875,
+        "reload": 1585.5625
+      },
+      "phaseHeapPeaksMiB": {
+        "fixture-build": 1031.6237030029297,
+        "initial-file": 1144.6215209960938,
+        "commit": 1299.286849975586,
+        "reload": 1547.551254272461
+      },
+      "metrics": {
+        "prepareMs": {
+          "p50": 2061.621299999999,
+          "p95": 2418.9716000000008,
+          "max": 2447.748999999996
+        },
+        "totalMs": {
+          "p50": 2311.1409999999887,
+          "p95": 2696.126599999996,
+          "max": 2724.3467999999993
+        },
+        "reloadMs": {
+          "p50": 1996.6112999999896,
+          "p95": 2261.6609000000026,
+          "max": 2421.007899999997
+        },
+        "maximumTimerDelayMs": {
+          "p50": 18.62749999999869,
+          "p95": 69.84689999999864,
+          "max": 95.52480000000287
+        }
+      }
+    }
+  ],
+  "caveats": [
+    "Whole-process RSS sampled every 10 ms; sampling can miss short peaks.",
+    "Fixture setup is excluded from per-transaction samples.",
+    "Prototype keeps synthetic payload in worker; production UI/cache and mutation preparation not included.",
+    "Timer delay measures event-loop responsiveness, not exact JS task duration."
+  ],
+  "performanceAssessment": {
+    "timerProxyLimitMs": 100,
+    "timerProxyViolations": [
+      {
+        "papers": 30,
+        "sample": 5,
+        "delayMs": 216.96300000000065
+      }
+    ],
+    "actualMainThreadTaskGate": "not measured by this timer probe",
+    "memoryGate": "budget not frozen; large-state RSS remains unresolved",
+    "productionIntegrationApproved": false
+  }
+}

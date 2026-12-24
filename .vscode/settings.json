@@ -1,0 +1,53 @@
+{
+  "editor.formatOnType": false,
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll.eslint": "explicit"
+  },
+  // Prettier config lives in package.json with endOfLine "lf".
+  // Without this, new files created on Windows get CRLF and fail lint:check.
+  "files.eol": "\n",
+  "typescript.tsdk": "node_modules/typescript/lib",
+
+  // Prettier owns every language covered by `prettier --check .`.
+  // Pinning it avoids the built-in formatters silently producing
+  // output that fails `npm run lint:check`.
+  "[typescript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[javascript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[json]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[jsonc]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[html]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[css]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[markdown]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[yaml]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+
+  // Prettier has no parser for these, so lint:check cannot catch an
+  // editor rewrite. Localization strings and Supabase migrations are
+  // reviewed content; do not let a third-party formatter touch them.
+  "[fluent]": {
+    "editor.formatOnSave": false
+  },
+  "[sql]": {
+    "editor.formatOnSave": false
+  },
+
+  // This is a TypeScript project. The Python extension only sees .env
+  // and offers to inject it into terminals; nothing here needs that.
+  "python.envFile": ""
+}

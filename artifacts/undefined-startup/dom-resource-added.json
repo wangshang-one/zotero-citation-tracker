@@ -1,0 +1,26 @@
+{
+  "version": "10.0.1",
+  "startupMessages": [],
+  "trace": {
+    "rows": [
+      {
+        "ms": 1788665442186,
+        "stage": "probe-installed",
+        "prior": []
+      },
+      {
+        "ms": 1788665442187,
+        "stage": "added-browser-resource"
+      },
+      {
+        "ms": 1788665442213,
+        "stage": "window-controls-check",
+        "missing": []
+      },
+      {
+        "ms": 1788665442265,
+        "stage": "minimal-startup"
+      }
+    ]
+  }
+}

@@ -1,0 +1,128 @@
+# Development workflow
+
+Start with [AGENTS](../../AGENTS.md), [the roadmap](../../ROADMAP.md) and
+[the handoff](../../CODEX_HANDOFF.md); the [layout guide](REPOSITORY_LAYOUT.md) says
+where files go. Use a Node/npm version compatible with
+the package lock and installed scaffold; npm ci installs the locked dependencies.
+A local Zotero executable is needed for native tests, not for documentation checks.
+
+## First checkout
+
+1. Run npm ci and npm run setup:hooks. Preserve existing custom hooks as the setup
+   command requires; do not replace them blindly.
+2. Copy .env.example to .env and configure the executable and a dedicated development
+   profile/data directory. Review the example's path escaping instructions. Never
+   point test/development work at the daily library; an empty data setting may use
+   default data. Keep .env and profiles out of commits and command output.
+3. Read the current design and applicable checklist through [the index](../README.md).
+   Inspect git status before work; preserve unrelated pending changes.
+
+## Commands and evidence boundaries
+
+| Command                                              | Purpose                                                               |
+| ---------------------------------------------------- | --------------------------------------------------------------------- |
+| npm run check:docs                                   | Document/record-checker fixtures, recursive classification and links  |
+| npm run lint:check                                   | Formatting, ESLint and documentation checks                           |
+| npm run build                                        | Production bundle plus src AND test typechecks and bundle guard       |
+| npm test -- --exit-on-finish                         | Default native Zotero suite, also used by CI                          |
+| npm run test:selected -- legacyConversion startup    | Single files of the default suite, by name, while working             |
+| npm run test:parallel                                | npm test and test:tracker-store in many Zoteros at a time             |
+| npm run test:tracker-store -- --exit-on-finish       | Lists, checks and Map on the new local store (build switch on)        |
+| npm run build:store                                  | A build with the new local store switched on; never for the user      |
+| npm run test:relationships -- --exit-on-finish       | Opt-in relationship native suite                                      |
+| npm run test:local-state-storage -- --exit-on-finish | Opt-in storage probe                                                  |
+| npm run test:local-state-worker -- --exit-on-finish  | Opt-in worker build/native probe                                      |
+| npm run test:status-centering -- --exit-on-finish    | Retained routing; historical numeric-ring suite intentionally skipped |
+| npm run test:server                                  | Synchronization server on a throwaway PostgreSQL 17, without Zotero   |
+| npm run test:sync                                    | Synchronization client in Zotero against the server on PostgreSQL 17  |
+| node scripts/test-startup-shutdown.mjs               | Isolated production-hook lifecycle regression                         |
+| node scripts/test-tracker-read-facade.mjs            | Read-facade probe; consult root README for companion option           |
+| npm run export:local                                 | Final local installation export after validation                      |
+
+Use npm.cmd on Windows if PowerShell execution policy blocks npm.ps1. Do not
+rename test scripts without changing the scaffold's npm_lifecycle_event routing.
+test:parallel and test:sync work on copies, so they can run beside a build and while files are
+edited. Run all other native suites and builds one after the other: builds clear
+.scaffold/build and can invalidate another probe's inputs.
+Consult [artifacts](../../artifacts/README.md) for manual benchmark/production probes;
+these are not default CI or platform visual acceptance.
+
+### A test run and the user's own Zotero
+
+The scaffold's default kill command, `taskkill /f /im zotero.exe`, would end the
+user's own Zotero. zotero-plugin.config.ts replaces it with one that does nothing
+for every script whose name begins with test; keep that. On Windows the scaffold
+leaves its test Zotero running, which locks .scaffold/test/profile for the next run.
+test:selected stops it; after npm test stop only the Zotero processes that were
+started with that profile.
+
+After an update of the same version in the user's Zotero, restart Zotero completely
+before looking at it: an open window or cached styles can show the old state.
+
+### All Zotero tests side by side
+
+npm run test:parallel runs every case of npm test and test:tracker-store once, as many
+Zoteros at a time as half of the logical processors, or fewer if less than 1 GB of memory
+is free for each (--jobs <n> sets the number). It needs ZOTERO_PLUGIN_ZOTERO_BIN_PATH like
+the plain commands. On 64 logical processors it takes about 7 minutes. Each group has a copy of the working tree in the
+system temp folder with its own profile and data. A new test file is included by itself.
+The groups are in scripts/test-parallel/plan.mjs.
+
+- **One file again:** npm run test:parallel -- typography runtimeUi. A part of a file
+  has the name that the output gives it, such as runtimeUi-2of3. Run a file that
+  failed again alone before looking for a cause: "T3 menuRead: request, failure after
+  replacement" (runtimeGenerationMatrix) can fail under load. Record the first failure.
+- **Windows:** only the group default-windows opens any, for about 20 seconds at the
+  end, because its cases look at the focus.
+- **Results:** .scaffold/logs/test-parallel-<time>/ has the log of each group, each
+  result with its reason and stack (.jsonl) and all results in results.txt.
+
+### Tests of the tracker store and of the server
+
+The tests keep to the core (nothing lost, right results, no stall) and enumerate no
+combinations. Run them with test:parallel, not the whole folder of test:tracker-store
+in one Zotero. The scaffold's reporter loses most failure events, so take the reasons
+from the output of test:parallel, not from a log. A test file that does not load fails
+the run (testEntries in zotero-plugin.config.ts). trackerStoreGate.test.ts enumerates cases
+for about 8 minutes and is needed only when the store changes. The test that loads the
+import twice needs legacyConversion in the same run:
+npm run test:selected -- legacyConversion legacyImport. CI runs the default suite only.
+
+npm run test:server applies supabase/sync/citation_tracker_sync.sql to a new local
+cluster in the system temp folder and removes it afterwards. Set
+CITATION_TRACKER_PG_BIN to the bin folder of PostgreSQL 17 first; without it the
+command fails. Part of a case's name after -- runs only the matching cases.
+npm run measure:server reports times and sizes with 640,000 relationships on the
+same kind of cluster and sets no limits. Neither reaches a hosted project.
+
+npm run test:sync runs test/trackerSync/ like test:parallel, in at most 12 Zoteros
+without a window, against that SQL file behind PostgREST on 127.0.0.1, in about 3
+minutes. It needs CITATION_TRACKER_PG_BIN, CITATION_TRACKER_POSTGREST (the PostgREST
+program) and ZOTERO_PLUGIN_ZOTERO_BIN_PATH. No other run takes these files. After --:
+names of files for some of them; --seed <number> converge for one sequence of random
+changes, as a failure prints it; size for the measurement with 640,000 relationships,
+which runs only by its name, takes about 40 minutes and writes size.txt beside its
+log.
+
+Build/export includes npm run typecheck for both src and test. A bare tsc does
+not replace it. TypeScript build metadata lives under .scaffold/cache/typescript/.
+Store new diagnostic logs under .scaffold/logs and temporary probes under
+.scaffold/scratch. Preserve referenced evidence before removing any local output.
+
+npm test automatically runs npm run test:node first through pretest. This covers
+isolated production startup/shutdown wiring and citation status decision branches;
+the same pretest runs in the existing CI/release npm test steps. Optional native
+suite commands retain their existing routing. The manual storage-growth benchmark
+is documented in the artifact index and imposes no default CI timing threshold.
+
+## Delivery and records
+
+Local exports use zotero-citation-tracker_MMDDHHmm.xpi in .scaffold/build; normal build
+assets remain citation-tracker.xpi. Export after the last build/native test. Save
+rollback evidence under .scaffold/baselines, never another export directory.
+Put the checks with their counts into the commit message, one short entry for what
+users notice into CHANGELOG, and what stays untested into the roadmap item that will
+test it. Update the handoff when the next action changes. Update one dependency at a
+time, with its checks. Follow [recording rules](../CHANGE_RECORDING_WORKFLOW.md)
+and [release rules](../RELEASE_CHECKLIST.md), including strict task-range checks.
+Local export does not authorize version bumps, publishing or Git pushes.

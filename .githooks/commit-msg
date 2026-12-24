@@ -1,0 +1,3 @@
+#!/bin/sh
+# Read the Git index, not unstaged notes that will be absent from the commit.
+exec node scripts/check-records.mjs --hook --message-file "$1"

@@ -1,0 +1,87 @@
+{
+  "generatedAt": "2026-09-06T12:52:23.797Z",
+  "zotero": "10.0.1",
+  "gecko": "140.14.0",
+  "workerSourceHash": "9e1fc7544b69ba100f53cf654a7f93bf9b1a903c56f4b87541b35d1b59251e95",
+  "sampleType": "one isolated process per size; exploratory, not p95",
+  "scenarios": [
+    {
+      "papers": 6,
+      "works": 6000,
+      "payloadMiB": 1.0578718185424805,
+      "prepareMs": 49.95029999999997,
+      "diskCommitMs": 48.225300000000516,
+      "totalSaveMs": 98.25469999999996,
+      "saveMaximumTimerDelayMs": 7.691699999999855,
+      "loadMs": 84.67999999999984,
+      "loadMaximumTimerDelayMs": 15.98640000000023,
+      "heapBaselineMiB": 172.89285278320312,
+      "heapPeakMiB": 188.3035888671875,
+      "heapIncreaseMiB": 15.410736083984375,
+      "residentUniqueBaselineMiB": 244.68359375,
+      "residentUniquePeakMiB": 262.26171875,
+      "residentUniqueIncreaseMiB": 17.578125,
+      "budget": {
+        "saveMs": 500,
+        "loadMs": 500,
+        "timerDelayMs": 100,
+        "heapIncreaseMiB": 64,
+        "residentUniqueIncreaseMiB": 128
+      },
+      "withinExploratoryBudget": true
+    },
+    {
+      "papers": 30,
+      "works": 30000,
+      "payloadMiB": 5.372051239013672,
+      "prepareMs": 283.79810000000043,
+      "diskCommitMs": 84.60000000000036,
+      "totalSaveMs": 368.451,
+      "saveMaximumTimerDelayMs": 22.7795000000001,
+      "loadMs": 293.2081999999996,
+      "loadMaximumTimerDelayMs": 15.309799999999996,
+      "heapBaselineMiB": 176.67367553710938,
+      "heapPeakMiB": 236.16908264160156,
+      "heapIncreaseMiB": 59.49540710449219,
+      "residentUniqueBaselineMiB": 247.765625,
+      "residentUniquePeakMiB": 327.1875,
+      "residentUniqueIncreaseMiB": 79.421875,
+      "budget": {
+        "saveMs": 1500,
+        "loadMs": 1000,
+        "timerDelayMs": 100,
+        "heapIncreaseMiB": 128,
+        "residentUniqueIncreaseMiB": 256
+      },
+      "withinExploratoryBudget": true
+    },
+    {
+      "papers": 146,
+      "works": 146000,
+      "payloadMiB": 26.452475547790527,
+      "prepareMs": 1835.698300000001,
+      "diskCommitMs": 350.1189999999997,
+      "totalSaveMs": 2185.8958000000002,
+      "saveMaximumTimerDelayMs": 16.50579999999991,
+      "loadMs": 1920.8918000000003,
+      "loadMaximumTimerDelayMs": 65.85260000000017,
+      "heapBaselineMiB": 195.8126983642578,
+      "heapPeakMiB": 400.1618347167969,
+      "heapIncreaseMiB": 204.34913635253906,
+      "residentUniqueBaselineMiB": 269.77734375,
+      "residentUniquePeakMiB": 580.79296875,
+      "residentUniqueIncreaseMiB": 311.015625,
+      "budget": {
+        "saveMs": 5000,
+        "loadMs": 5000,
+        "timerDelayMs": 100,
+        "heapIncreaseMiB": 320,
+        "residentUniqueIncreaseMiB": 512
+      },
+      "withinExploratoryBudget": true
+    }
+  ],
+  "allExploratoryBudgetsMet": true,
+  "productionIntegrationApproved": false,
+  "remaining": "Repeat samples, full fault matrix, lifecycle queue, importer and runtime integration."
+}

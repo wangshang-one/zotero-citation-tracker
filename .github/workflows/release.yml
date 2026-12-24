@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-and-release:
+    if: github.repository == 'wangshang-one/zotero-citation-tracker'
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Setup JavaScript
+        # The release notes are cut from a commit range, so this job needs the
+        # real history. Without fetch-all the action checks out a single commit
+        # and the range collapses, which published one version's notes listing
+        # every conventional commit in the repository.
+        uses: zotero-plugin-dev/workflows/setup-js@b7aa408f6edee769dd16fab177b99eabbc71bc79
+        with:
+          fetch-all: true
+
+      - name: Verify tag matches package version
+        run: |
+          package_tag="v$(node -p "require('./package.json').version")"
+          if [ "$package_tag" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match package version $package_tag."
+            exit 1
+          fi
+
+      - name: Check release record
+        run: npm run check:records -- --release
+
+      - name: Check formatting and lint
+        run: npm run lint:check
+
+      # Left to itself, the scaffold downloads the current beta. The tests run on
+      # the newest stable release that the manifest supports: a later one refuses
+      # to install the plugin. Raise the version together with
+      # strict_max_version in addon/manifest.json. Keep this step identical in the
+      # CI and Release workflows.
+      - name: Install the stable Zotero release
+        run: |
+          mkdir "$RUNNER_TEMP/zotero"
+          curl -fsSL -o "$RUNNER_TEMP/zotero.tar" "https://www.zotero.org/download/client/dl?channel=release&platform=linux-x86_64&version=10.0.11"
+          tar -xf "$RUNNER_TEMP/zotero.tar" -C "$RUNNER_TEMP/zotero" --strip-components=1
+          grep '^Version=' "$RUNNER_TEMP/zotero/app/application.ini"
+          echo "ZOTERO_PLUGIN_ZOTERO_BIN_PATH=$RUNNER_TEMP/zotero/zotero" >> "$GITHUB_ENV"
+
+      # The scaffold also exits with zero when Zotero ends before the suite has
+      # finished, so the summary of a finished run without failures is required
+      # as well.
+      - name: Run Zotero test suite
+        shell: bash # with pipefail, so that the exit code of npm counts
+        run: |
+          npm test -- --exit-on-finish 2>&1 | tee "$RUNNER_TEMP/zotero-tests.log"
+          grep -E 'Test run completed - [1-9][0-9]* passed[[:space:]]*$' "$RUNNER_TEMP/zotero-tests.log"
+
+      - name: Build production XPI
+        run: npm run build
+
+      - name: Publish GitHub release and update manifest
+        run: npm run release -- --yes

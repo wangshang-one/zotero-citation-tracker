@@ -1,0 +1,659 @@
+{
+  "valid": {
+    "collections": [
+      {
+        "path": "users/7/collections/CCCC3333",
+        "monitored": {
+          "value": true,
+          "stamp": {
+            "sequence": 5,
+            "writer": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    ],
+    "papers": [
+      {
+        "path": "users/7/items/AAAA1111",
+        "monitored": {
+          "value": true,
+          "stamp": {
+            "sequence": 5,
+            "writer": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        "seed": "W9",
+        "startedAt": "2026-12-19T12:00:00.000Z",
+        "lastCheck": {
+          "value": {
+            "at": "2026-12-19T12:00:00.000Z",
+            "totalCount": 2,
+            "missing": ["W1"]
+          },
+          "stamp": {
+            "sequence": 5,
+            "writer": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        "coverage": {
+          "value": {
+            "source": "openalex",
+            "identifier": "10.1000/a",
+            "status": "supported",
+            "assessedAt": "2026-12-19T12:00:00.000Z"
+          },
+          "stamp": {
+            "sequence": 5,
+            "writer": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      { "path": "users/7/items/BBBB2222", "seed": "W8" }
+    ],
+    "relationships": [
+      {
+        "paper": "users/7/items/BBBB2222",
+        "work": "W1",
+        "firstSeen": "2026-12-19T12:00:00.000Z",
+        "alert": true
+      }
+    ],
+    "works": [
+      {
+        "id": "W1",
+        "mark": {
+          "value": true,
+          "stamp": {
+            "sequence": 5,
+            "writer": "00000000-0000-4000-8000-000000000001"
+          }
+        },
+        "facts": {
+          "value": {
+            "title": "A title",
+            "firstAuthor": null,
+            "publicationDate": null,
+            "sourceId": null,
+            "sourceName": null,
+            "doi": null
+          },
+          "stamp": {
+            "sequence": 5,
+            "writer": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "the batch as it is",
+      "at": "relationships/0/alert",
+      "value": true,
+      "accepted": "both"
+    },
+    {
+      "name": "a batch without rows",
+      "at": "",
+      "value": {},
+      "accepted": "both"
+    },
+    {
+      "name": "a paper with nothing but its path",
+      "at": "papers/0",
+      "value": { "path": "users/7/items/AAAA1111" },
+      "accepted": "both"
+    },
+    {
+      "name": "a work with nothing but its ID",
+      "at": "works/0",
+      "value": { "id": "W1" },
+      "accepted": "both"
+    },
+    {
+      "name": "missing works sorted as text",
+      "at": "papers/0/lastCheck/value/missing",
+      "value": ["W10", "W9"],
+      "accepted": "both"
+    },
+    {
+      "name": "the work ID W0",
+      "at": "works/0/id",
+      "value": "W0",
+      "accepted": "both"
+    },
+    {
+      "name": "a work ID of 18 digits",
+      "at": "works/0/id",
+      "value": "W999999999999999999",
+      "accepted": "both"
+    },
+    {
+      "name": "the largest sequence",
+      "at": "works/0/mark/stamp/sequence",
+      "value": 9007199254740991,
+      "accepted": "both"
+    },
+    {
+      "name": "the first year",
+      "at": "relationships/0/firstSeen",
+      "value": "0001-01-01T00:00:00.000Z",
+      "accepted": "both"
+    },
+    {
+      "name": "the last year",
+      "at": "papers/0/startedAt",
+      "value": "9999-12-31T23:59:59.999Z",
+      "accepted": "both"
+    },
+    {
+      "name": "a leap day",
+      "at": "papers/0/startedAt",
+      "value": "2028-02-29T00:00:00.000Z",
+      "accepted": "both"
+    },
+    {
+      "name": "the largest library ID",
+      "at": "papers/0/path",
+      "value": "groups/9007199254740991/items/AAAA1111",
+      "accepted": "both"
+    },
+    {
+      "name": "a collection of a local library",
+      "at": "collections/0/path",
+      "value": "users/local/ab12CD34/collections/CCCC3333",
+      "accepted": "store"
+    },
+    {
+      "name": "a paper of a local library",
+      "at": "papers/0/path",
+      "value": "users/local/ab12CD34/items/AAAA1111",
+      "accepted": "store"
+    },
+    {
+      "name": "a relationship of a local library",
+      "at": "relationships/0/paper",
+      "value": "users/local/ab12CD34/items/AAAA1111",
+      "accepted": "store"
+    },
+    {
+      "name": "a collection twice",
+      "at": "collections/1",
+      "value": {
+        "path": "users/7/collections/CCCC3333",
+        "monitored": {
+          "value": true,
+          "stamp": {
+            "sequence": 5,
+            "writer": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      "accepted": "store"
+    },
+    {
+      "name": "a paper twice",
+      "at": "papers/2",
+      "value": { "path": "users/7/items/AAAA1111" },
+      "accepted": "store"
+    },
+    {
+      "name": "a relationship twice",
+      "at": "relationships/1",
+      "value": {
+        "paper": "users/7/items/BBBB2222",
+        "work": "W1",
+        "firstSeen": "2026-12-20T12:00:00.000Z",
+        "alert": false
+      },
+      "accepted": "store"
+    },
+    {
+      "name": "a work twice",
+      "at": "works/1",
+      "value": {
+        "id": "W1",
+        "mark": {
+          "value": false,
+          "stamp": {
+            "sequence": 5,
+            "writer": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      },
+      "accepted": "store"
+    },
+    {
+      "name": "leading zeros in a work",
+      "at": "works/0/id",
+      "value": "W007",
+      "accepted": "neither"
+    },
+    {
+      "name": "leading zeros in a relationship",
+      "at": "relationships/0/work",
+      "value": "W007",
+      "accepted": "neither"
+    },
+    {
+      "name": "leading zeros in a seed",
+      "at": "papers/0/seed",
+      "value": "W007",
+      "accepted": "neither"
+    },
+    {
+      "name": "leading zeros in the seed in the coverage",
+      "at": "papers/0/coverage/value/seedOpenAlexId",
+      "value": "W007",
+      "accepted": "neither"
+    },
+    {
+      "name": "leading zeros in a missing work",
+      "at": "papers/0/lastCheck/value/missing",
+      "value": ["W007"],
+      "accepted": "neither"
+    },
+    {
+      "name": "a work ID of 19 digits",
+      "at": "works/0/id",
+      "value": "W1000000000000000000",
+      "accepted": "neither"
+    },
+    {
+      "name": "year 0 in a first seen",
+      "at": "relationships/0/firstSeen",
+      "value": "0000-12-31T23:59:59.999Z",
+      "accepted": "neither"
+    },
+    {
+      "name": "year 10000 in a start",
+      "at": "papers/0/startedAt",
+      "value": "+010000-01-01T00:00:00.000Z",
+      "accepted": "neither"
+    },
+    {
+      "name": "year 10000 in a check",
+      "at": "papers/0/lastCheck/value/at",
+      "value": "+010000-01-01T00:00:00.000Z",
+      "accepted": "neither"
+    },
+    {
+      "name": "a year before 0 in the coverage",
+      "at": "papers/0/coverage/value/assessedAt",
+      "value": "-000001-01-01T00:00:00.000Z",
+      "accepted": "neither"
+    },
+    {
+      "name": "an unknown key in the batch",
+      "at": "extra",
+      "value": 1,
+      "accepted": "store"
+    },
+    {
+      "name": "an unknown key in a collection",
+      "at": "collections/0/extra",
+      "value": 1,
+      "accepted": "store"
+    },
+    {
+      "name": "an unknown key in a paper",
+      "at": "papers/0/extra",
+      "value": 1,
+      "accepted": "store"
+    },
+    {
+      "name": "an unknown key in a relationship",
+      "at": "relationships/0/extra",
+      "value": 1,
+      "accepted": "store"
+    },
+    {
+      "name": "an unknown key in a work",
+      "at": "works/0/extra",
+      "value": 1,
+      "accepted": "store"
+    },
+    {
+      "name": "an unknown key in a stamped value",
+      "at": "works/0/mark/extra",
+      "value": 1,
+      "accepted": "store"
+    },
+    {
+      "name": "an unknown key in a stamp",
+      "at": "works/0/mark/stamp/extra",
+      "value": 1,
+      "accepted": "store"
+    },
+    {
+      "name": "an unknown key in a check",
+      "at": "papers/0/lastCheck/value/extra",
+      "value": 1,
+      "accepted": "store"
+    },
+    {
+      "name": "an unknown key in the coverage",
+      "at": "papers/0/coverage/value/extra",
+      "value": 1,
+      "accepted": "store"
+    },
+    {
+      "name": "an unknown key in facts",
+      "at": "works/0/facts/value/extra",
+      "value": 1,
+      "accepted": "store"
+    },
+    {
+      "name": "U+0000 in a title",
+      "at": "works/0/facts/value/title",
+      "value": "a\u0000b",
+      "accepted": "store"
+    },
+    {
+      "name": "half a surrogate pair in a title",
+      "at": "works/0/facts/value/title",
+      "value": "a\ud83d",
+      "accepted": "store"
+    },
+    {
+      "name": "a list in place of the batch",
+      "at": "",
+      "value": [],
+      "accepted": "neither"
+    },
+    {
+      "name": "null in place of a list of rows",
+      "at": "works",
+      "value": null,
+      "accepted": "neither"
+    },
+    {
+      "name": "an object in place of a list of rows",
+      "at": "works",
+      "value": {},
+      "accepted": "neither"
+    },
+    {
+      "name": "null in place of a row",
+      "at": "papers/0",
+      "value": null,
+      "accepted": "neither"
+    },
+    {
+      "name": "a key in lower case",
+      "at": "papers/0/path",
+      "value": "users/7/items/aaaa1111",
+      "accepted": "neither"
+    },
+    {
+      "name": "a collection in place of a paper",
+      "at": "papers/0/path",
+      "value": "users/7/collections/CCCC3333",
+      "accepted": "neither"
+    },
+    {
+      "name": "a paper in place of a collection",
+      "at": "collections/0/path",
+      "value": "users/7/items/AAAA1111",
+      "accepted": "neither"
+    },
+    {
+      "name": "a library ID with a leading zero",
+      "at": "papers/0/path",
+      "value": "users/07/items/AAAA1111",
+      "accepted": "neither"
+    },
+    {
+      "name": "a library ID that is too large",
+      "at": "papers/0/path",
+      "value": "users/9007199254740992/items/AAAA1111",
+      "accepted": "neither"
+    },
+    {
+      "name": "a path that ends with a line feed",
+      "at": "relationships/0/paper",
+      "value": "users/7/items/AAAA1111\n",
+      "accepted": "neither"
+    },
+    {
+      "name": "a paper without its path",
+      "at": "papers/0/path",
+      "absent": true,
+      "accepted": "neither"
+    },
+    {
+      "name": "a work ID in lower case",
+      "at": "works/0/id",
+      "value": "w1",
+      "accepted": "neither"
+    },
+    {
+      "name": "a work ID with digits of another script",
+      "at": "works/0/id",
+      "value": "W\uff11",
+      "accepted": "neither"
+    },
+    {
+      "name": "a work ID that ends with a line feed",
+      "at": "relationships/0/work",
+      "value": "W1\n",
+      "accepted": "neither"
+    },
+    {
+      "name": "a number in place of a work ID",
+      "at": "relationships/0/work",
+      "value": 1,
+      "accepted": "neither"
+    },
+    {
+      "name": "a time without milliseconds",
+      "at": "relationships/0/firstSeen",
+      "value": "2026-12-19T12:00:00Z",
+      "accepted": "neither"
+    },
+    {
+      "name": "a time in another zone",
+      "at": "relationships/0/firstSeen",
+      "value": "2026-12-19T21:00:00.000+09:00",
+      "accepted": "neither"
+    },
+    {
+      "name": "a day that does not exist",
+      "at": "papers/0/startedAt",
+      "value": "2026-02-30T00:00:00.000Z",
+      "accepted": "neither"
+    },
+    {
+      "name": "a sixtieth second",
+      "at": "papers/0/startedAt",
+      "value": "2026-12-31T23:59:60.000Z",
+      "accepted": "neither"
+    },
+    {
+      "name": "the hour 24",
+      "at": "papers/0/lastCheck/value/at",
+      "value": "2026-12-19T24:00:00.000Z",
+      "accepted": "neither"
+    },
+    {
+      "name": "a relationship without first seen",
+      "at": "relationships/0/firstSeen",
+      "absent": true,
+      "accepted": "neither"
+    },
+    {
+      "name": "null in place of an absent start",
+      "at": "papers/0/startedAt",
+      "value": null,
+      "accepted": "neither"
+    },
+    {
+      "name": "null in place of an absent seed",
+      "at": "papers/0/seed",
+      "value": null,
+      "accepted": "neither"
+    },
+    {
+      "name": "null in place of an absent monitored",
+      "at": "papers/0/monitored",
+      "value": null,
+      "accepted": "neither"
+    },
+    {
+      "name": "null in place of absent facts",
+      "at": "works/0/facts",
+      "value": null,
+      "accepted": "neither"
+    },
+    {
+      "name": "null in place of an absent reason",
+      "at": "papers/0/coverage/value/reason",
+      "value": null,
+      "accepted": "neither"
+    },
+    {
+      "name": "a sequence of 0",
+      "at": "works/0/mark/stamp/sequence",
+      "value": 0,
+      "accepted": "neither"
+    },
+    {
+      "name": "a sequence with a fraction",
+      "at": "works/0/mark/stamp/sequence",
+      "value": 1.5,
+      "accepted": "neither"
+    },
+    {
+      "name": "a sequence above the safe integers",
+      "at": "works/0/mark/stamp/sequence",
+      "value": 9007199254740992,
+      "accepted": "neither"
+    },
+    {
+      "name": "a sequence as text",
+      "at": "works/0/mark/stamp/sequence",
+      "value": "5",
+      "accepted": "neither"
+    },
+    {
+      "name": "a writer in upper case",
+      "at": "collections/0/monitored/stamp/writer",
+      "value": "A0000000-0000-4000-8000-000000000002",
+      "accepted": "neither"
+    },
+    {
+      "name": "a writer without hyphens",
+      "at": "collections/0/monitored/stamp/writer",
+      "value": "a0000000000040008000000000000002",
+      "accepted": "neither"
+    },
+    {
+      "name": "a writer of zeros",
+      "at": "collections/0/monitored/stamp/writer",
+      "value": "00000000-0000-0000-0000-000000000000",
+      "accepted": "neither"
+    },
+    {
+      "name": "a value without its stamp",
+      "at": "papers/0/monitored/stamp",
+      "absent": true,
+      "accepted": "neither"
+    },
+    {
+      "name": "a mark as text",
+      "at": "works/0/mark/value",
+      "value": "true",
+      "accepted": "neither"
+    },
+    {
+      "name": "a mark of null",
+      "at": "works/0/mark/value",
+      "value": null,
+      "accepted": "neither"
+    },
+    {
+      "name": "a collection without monitored",
+      "at": "collections/0/monitored",
+      "absent": true,
+      "accepted": "neither"
+    },
+    {
+      "name": "a relationship without alert",
+      "at": "relationships/0/alert",
+      "absent": true,
+      "accepted": "neither"
+    },
+    {
+      "name": "an alert as a number",
+      "at": "relationships/0/alert",
+      "value": 1,
+      "accepted": "neither"
+    },
+    {
+      "name": "a negative count",
+      "at": "papers/0/lastCheck/value/totalCount",
+      "value": -1,
+      "accepted": "neither"
+    },
+    {
+      "name": "a count with a fraction",
+      "at": "papers/0/lastCheck/value/totalCount",
+      "value": 1.5,
+      "accepted": "neither"
+    },
+    {
+      "name": "missing works in the order of numbers",
+      "at": "papers/0/lastCheck/value/missing",
+      "value": ["W9", "W10"],
+      "accepted": "neither"
+    },
+    {
+      "name": "a missing work twice",
+      "at": "papers/0/lastCheck/value/missing",
+      "value": ["W1", "W1"],
+      "accepted": "neither"
+    },
+    {
+      "name": "a check without its list",
+      "at": "papers/0/lastCheck/value/missing",
+      "absent": true,
+      "accepted": "neither"
+    },
+    {
+      "name": "another source of the coverage",
+      "at": "papers/0/coverage/value/source",
+      "value": "crossref",
+      "accepted": "neither"
+    },
+    {
+      "name": "an unknown status",
+      "at": "papers/0/coverage/value/status",
+      "value": "unknown",
+      "accepted": "neither"
+    },
+    {
+      "name": "an unknown reason",
+      "at": "papers/0/coverage/value/reason",
+      "value": "other",
+      "accepted": "neither"
+    },
+    {
+      "name": "a coverage without its identifier",
+      "at": "papers/0/coverage/value/identifier",
+      "absent": true,
+      "accepted": "neither"
+    },
+    {
+      "name": "facts without one of the six",
+      "at": "works/0/facts/value/doi",
+      "absent": true,
+      "accepted": "neither"
+    },
+    {
+      "name": "a title as a number",
+      "at": "works/0/facts/value/title",
+      "value": 5,
+      "accepted": "neither"
+    }
+  ]
+}

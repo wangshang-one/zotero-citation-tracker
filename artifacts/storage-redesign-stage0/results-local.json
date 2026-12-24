@@ -1,0 +1,534 @@
+{
+  "measure-415k": {
+    "processID": 59304,
+    "subfolderSurvived": false,
+    "environment": {
+      "zotero": "10.0.11",
+      "platform": "140.17.0",
+      "sqlite": "3.49.2",
+      "journalMode": "wal",
+      "pageSize": 32768,
+      "compileOptions": [],
+      "idle": {
+        "ms": 5002.9,
+        "maxGapMs": 25.4,
+        "gapsOver50": 0,
+        "gapsOver100": 0
+      },
+      "offMainThread": {
+        "ms": 1442.7,
+        "maxGapMs": 16.3,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": 32000004000000
+      },
+      "filesWhileOpen": ["thread.sqlite"],
+      "secondConnection": "allowed"
+    },
+    "scenario": {
+      "name": "rows415k",
+      "papers": 5000,
+      "total": 415000,
+      "memoryBeforeMiB": 179.2,
+      "largestPaper": 10425,
+      "methods": [
+        {
+          "method": "bound rows",
+          "batch": 1000,
+          "rows": 100000,
+          "ms": 1901.2,
+          "maxGapMs": 37.9,
+          "gapsOver50": 0,
+          "gapsOver100": 0
+        },
+        {
+          "method": "bound rows",
+          "batch": 5000,
+          "rows": 100000,
+          "ms": 1838.3,
+          "maxGapMs": 76.5,
+          "gapsOver50": 3,
+          "gapsOver100": 0
+        },
+        {
+          "method": "one JSON text",
+          "batch": 1000,
+          "rows": 100000,
+          "ms": 399.8,
+          "maxGapMs": 55,
+          "gapsOver50": 1,
+          "gapsOver100": 0
+        },
+        {
+          "method": "one JSON text",
+          "batch": 5000,
+          "rows": 100000,
+          "ms": 288.1,
+          "maxGapMs": 16.1,
+          "gapsOver50": 0,
+          "gapsOver100": 0
+        },
+        {
+          "method": "one JSON text",
+          "batch": 20000,
+          "rows": 100000,
+          "ms": 280.1,
+          "maxGapMs": 16.2,
+          "gapsOver50": 0,
+          "gapsOver100": 0
+        }
+      ],
+      "import": {
+        "ms": 1332,
+        "maxGapMs": 16.4,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": {
+          "walPeakBytes": 32988784
+        }
+      },
+      "memoryAfterImportMiB": 430.4,
+      "rows": 415000,
+      "summaryMatches": true,
+      "databaseBytes": 13467648,
+      "pullAlreadyPresent": {
+        "ms": 1041.6,
+        "maxGapMs": 16.3,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": 0
+      },
+      "catchUpRandomOrder": {
+        "ms": 7818.8,
+        "maxGapMs": 18.8,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": 0
+      },
+      "catchUpBytes": 13008896,
+      "actions": {
+        "markOneRead": {
+          "times": 200,
+          "medianMs": 0.6,
+          "p95Ms": 0.8,
+          "maxMs": 1.3,
+          "maxGapMs": 16.5
+        },
+        "checkWithFiveNew": {
+          "times": 100,
+          "medianMs": 0.7,
+          "p95Ms": 1,
+          "maxMs": 28.6,
+          "maxGapMs": 16.1
+        },
+        "markLargestPaperRead": {
+          "times": 1,
+          "medianMs": 9.2,
+          "p95Ms": 9.2,
+          "maxMs": 9.2,
+          "maxGapMs": 5.9
+        },
+        "readTypicalPaper": {
+          "times": 50,
+          "medianMs": 2.1,
+          "p95Ms": 2.4,
+          "maxMs": 2.5,
+          "maxGapMs": 16.3
+        },
+        "readLargestPaper": {
+          "times": 5,
+          "medianMs": 34.7,
+          "p95Ms": 37,
+          "maxMs": 37,
+          "maxGapMs": 16.1
+        },
+        "readAllSummaries": {
+          "times": 10,
+          "medianMs": 14.9,
+          "p95Ms": 16.8,
+          "maxMs": 16.8,
+          "maxGapMs": 16.2
+        },
+        "readEverythingAsText": {
+          "times": 1,
+          "medianMs": 242.2,
+          "p95Ms": 242.2,
+          "maxMs": 242.2,
+          "maxGapMs": 16.3
+        },
+        "markOneReadFullSync": {
+          "times": 200,
+          "medianMs": 1.6,
+          "p95Ms": 4.7,
+          "maxMs": 13.8,
+          "maxGapMs": 16
+        }
+      },
+      "reopen": {
+        "ms": 2.4,
+        "maxGapMs": 2.4,
+        "gapsOver50": 0,
+        "gapsOver100": 0
+      },
+      "quickCheck": {
+        "ms": 52.2,
+        "maxGapMs": 16,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": "ok"
+      },
+      "integrityCheck": {
+        "ms": 63.9,
+        "maxGapMs": 16,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": "ok"
+      },
+      "memoryAfterMiB": 568.3
+    },
+    "ok": true,
+    "exitMs": 313
+  },
+  "measure-1500k": {
+    "processID": 32892,
+    "subfolderSurvived": true,
+    "scenario": {
+      "name": "rows1500k",
+      "papers": 5000,
+      "total": 1500000,
+      "memoryBeforeMiB": 168.6,
+      "largestPaper": 37638,
+      "import": {
+        "ms": 4665.3,
+        "maxGapMs": 16.6,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": {
+          "walPeakBytes": 33087160
+        }
+      },
+      "memoryAfterImportMiB": 388.1,
+      "rows": 1500000,
+      "summaryMatches": true,
+      "databaseBytes": 46497792,
+      "pullAlreadyPresent": {
+        "ms": 1254.7,
+        "maxGapMs": 16.4,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": 0
+      },
+      "catchUpRandomOrder": {
+        "ms": 51998.1,
+        "maxGapMs": 25.4,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": 0
+      },
+      "catchUpBytes": 44302336,
+      "actions": {
+        "markOneRead": {
+          "times": 200,
+          "medianMs": 0.5,
+          "p95Ms": 0.7,
+          "maxMs": 22.4,
+          "maxGapMs": 37.5
+        },
+        "checkWithFiveNew": {
+          "times": 100,
+          "medianMs": 0.5,
+          "p95Ms": 0.8,
+          "maxMs": 39.6,
+          "maxGapMs": 15.8
+        },
+        "markLargestPaperRead": {
+          "times": 1,
+          "medianMs": 35.2,
+          "p95Ms": 35.2,
+          "maxMs": 35.2,
+          "maxGapMs": 17.3
+        },
+        "readTypicalPaper": {
+          "times": 50,
+          "medianMs": 1.5,
+          "p95Ms": 1.8,
+          "maxMs": 1.9,
+          "maxGapMs": 16.4
+        },
+        "readLargestPaper": {
+          "times": 5,
+          "medianMs": 81.5,
+          "p95Ms": 102.2,
+          "maxMs": 102.2,
+          "maxGapMs": 34.4
+        },
+        "readAllSummaries": {
+          "times": 10,
+          "medianMs": 34.5,
+          "p95Ms": 54.1,
+          "maxMs": 54.1,
+          "maxGapMs": 54
+        },
+        "readEverythingAsText": {
+          "times": 1,
+          "medianMs": 857.8,
+          "p95Ms": 857.8,
+          "maxMs": 857.8,
+          "maxGapMs": 16.6
+        },
+        "markOneReadFullSync": {
+          "times": 200,
+          "medianMs": 3.3,
+          "p95Ms": 3.8,
+          "maxMs": 18.9,
+          "maxGapMs": 16.3
+        }
+      },
+      "reopen": {
+        "ms": 2,
+        "maxGapMs": 2,
+        "gapsOver50": 0,
+        "gapsOver100": 0
+      },
+      "quickCheck": {
+        "ms": 184.5,
+        "maxGapMs": 16.4,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": "ok"
+      },
+      "integrityCheck": {
+        "ms": 228.7,
+        "maxGapMs": 16.2,
+        "gapsOver50": 0,
+        "gapsOver100": 0,
+        "value": "ok"
+      },
+      "memoryAfterMiB": 727.7
+    },
+    "ok": true,
+    "exitMs": 1121
+  },
+  "clean-quit": {
+    "processID": 46384,
+    "subfolderSurvived": true,
+    "ok": true,
+    "committedAtQuit": 2490,
+    "exitMs": 312
+  },
+  "kill-1": {
+    "processID": 2112,
+    "subfolderSurvived": true,
+    "marker": true,
+    "closedByBlocker": true,
+    "bytesAtStart": {
+      "database": 622592,
+      "wal": 0
+    },
+    "previous": {
+      "acknowledged": 2492,
+      "committed": 2492,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "ok": true,
+    "exitMs": 1880
+  },
+  "kill-2": {
+    "processID": 60404,
+    "subfolderSurvived": true,
+    "marker": true,
+    "closedByBlocker": true,
+    "bytesAtStart": {
+      "database": 851968,
+      "wal": 2492224
+    },
+    "previous": {
+      "acknowledged": 4231,
+      "committed": 4231,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "ok": true,
+    "exitMs": 2200
+  },
+  "kill-3": {
+    "processID": 1020,
+    "subfolderSurvived": true,
+    "marker": true,
+    "closedByBlocker": true,
+    "bytesAtStart": {
+      "database": 983040,
+      "wal": 8165240
+    },
+    "previous": {
+      "acknowledged": 6006,
+      "committed": 6006,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "ok": true,
+    "exitMs": 2342
+  },
+  "kill-4": {
+    "processID": 33988,
+    "subfolderSurvived": true,
+    "marker": true,
+    "closedByBlocker": true,
+    "bytesAtStart": {
+      "database": 1277952,
+      "wal": 24364488
+    },
+    "previous": {
+      "acknowledged": 8319,
+      "committed": 8319,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "ok": true,
+    "exitMs": 1890
+  },
+  "kill-5": {
+    "processID": 60336,
+    "subfolderSurvived": true,
+    "marker": true,
+    "closedByBlocker": true,
+    "bytesAtStart": {
+      "database": 1441792,
+      "wal": 31841064
+    },
+    "previous": {
+      "acknowledged": 10087,
+      "committed": 10088,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "ok": true,
+    "exitMs": 2585
+  },
+  "kill-6": {
+    "processID": 30168,
+    "subfolderSurvived": true,
+    "marker": true,
+    "closedByBlocker": true,
+    "bytesAtStart": {
+      "database": 1736704,
+      "wal": 17510960
+    },
+    "previous": {
+      "acknowledged": 12187,
+      "committed": 12188,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "ok": true,
+    "exitMs": 2615
+  },
+  "kill-7": {
+    "processID": 50888,
+    "subfolderSurvived": true,
+    "marker": true,
+    "closedByBlocker": true,
+    "bytesAtStart": {
+      "database": 1966080,
+      "wal": 27545312
+    },
+    "previous": {
+      "acknowledged": 14713,
+      "committed": 14713,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "ok": true,
+    "exitMs": 2455
+  },
+  "kill-8": {
+    "processID": 41548,
+    "subfolderSurvived": true,
+    "marker": true,
+    "closedByBlocker": true,
+    "bytesAtStart": {
+      "database": 2260992,
+      "wal": 32890408
+    },
+    "previous": {
+      "acknowledged": 17187,
+      "committed": 17188,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "ok": true,
+    "exitMs": 2075
+  },
+  "kill-9": {
+    "processID": 54952,
+    "subfolderSurvived": true,
+    "marker": true,
+    "closedByBlocker": true,
+    "bytesAtStart": {
+      "database": 2555904,
+      "wal": 1572864
+    },
+    "previous": {
+      "acknowledged": 18895,
+      "committed": 18895,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "ok": true,
+    "exitMs": 2973
+  },
+  "kill-10": {
+    "processID": 30964,
+    "subfolderSurvived": true,
+    "marker": true,
+    "closedByBlocker": true,
+    "bytesAtStart": {
+      "database": 2752512,
+      "wal": 32890408
+    },
+    "previous": {
+      "acknowledged": 21361,
+      "committed": 21362,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "ok": true,
+    "exitMs": 1939
+  },
+  "final": {
+    "processID": 26908,
+    "subfolderSurvived": true,
+    "previous": {
+      "acknowledged": 23321,
+      "committed": 23322,
+      "partial": 0,
+      "orphans": 0,
+      "integrity": "ok"
+    },
+    "move": {
+      "errors": 0,
+      "databaseMoved": true,
+      "afterMove": {
+        "acknowledged": 23321,
+        "committed": 23322,
+        "partial": 0,
+        "orphans": 0,
+        "integrity": "ok"
+      }
+    },
+    "markerRemoved": true,
+    "ok": true,
+    "exitMs": 302
+  }
+}

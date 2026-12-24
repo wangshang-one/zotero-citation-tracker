@@ -1,0 +1,972 @@
+<div
+  id="ct-design-preview"
+  aria-label="Reference Center 与 Citation Map 设计预览"
+>
+  <style>
+    #ct-design-preview {
+      --ct-bg: light-dark(#fff, #292929);
+      --ct-panel: light-dark(#f5f5f5, #242424);
+      --ct-text: light-dark(#202020, #eee);
+      --ct-muted: light-dark(#626262, #b5b5b5);
+      --ct-line: light-dark(#ddd, #484848);
+      --ct-button: light-dark(#ededed, #383838);
+      --ct-accent: light-dark(#00677b, #72cfdf);
+      --ct-selected: light-dark(#e2f1f4, #203c42);
+      --ct-good: light-dark(#236c45, #8fd0ac);
+      color: var(--ct-text);
+      font:
+        14px/1.5 system-ui,
+        "Segoe UI",
+        sans-serif;
+      background: var(--ct-bg);
+      border: 1px solid var(--ct-line);
+      border-radius: 10px;
+      overflow: clip;
+    }
+    #ct-design-preview * {
+      box-sizing: border-box;
+    }
+    #ct-design-preview [hidden] {
+      display: none !important;
+    }
+    #ct-design-preview button,
+    #ct-design-preview input,
+    #ct-design-preview select {
+      font: inherit;
+      color: inherit;
+    }
+    #ct-design-preview button {
+      background: var(--ct-button);
+      border: 1px solid transparent;
+      border-radius: 5px;
+      padding: 6px 10px;
+    }
+    #ct-design-preview button:hover {
+      border-color: var(--ct-line);
+    }
+    #ct-design-preview button[aria-pressed="true"],
+    #ct-design-preview button.ct-primary {
+      background: var(--ct-selected);
+      border-color: var(--ct-accent);
+    }
+    #ct-design-preview button:disabled {
+      opacity: 0.5;
+    }
+    #ct-design-preview input,
+    #ct-design-preview select {
+      background: var(--ct-bg);
+      border: 1px solid var(--ct-line);
+      padding: 6px 9px;
+      border-radius: 5px;
+      min-width: 0;
+    }
+    #ct-design-preview h2 {
+      font-size: 18px;
+      line-height: 1.4;
+      font-weight: 500;
+      margin: 0 0 7px;
+    }
+    #ct-design-preview h3 {
+      font-size: 14px;
+      font-weight: 500;
+      margin: 0 0 5px;
+    }
+    #ct-design-preview p {
+      margin: 5px 0;
+    }
+    #ct-design-preview .ct-chrome {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: var(--ct-panel);
+      border-bottom: 1px solid var(--ct-line);
+      flex-wrap: wrap;
+    }
+    #ct-design-preview .ct-small {
+      font-size: 12px;
+      color: var(--ct-muted);
+    }
+    #ct-design-preview .ct-ref-layout {
+      display: grid;
+      grid-template-columns: var(--ct-sidebar, 230px) minmax(0, 1fr);
+    }
+    #ct-design-preview .ct-nav {
+      background: var(--ct-panel);
+      padding: 16px 12px;
+      border-right: 1px solid var(--ct-line);
+    }
+    #ct-design-preview .ct-nav input {
+      width: 100%;
+      margin-bottom: 12px;
+    }
+    #ct-design-preview .ct-nav button {
+      display: block;
+      text-align: left;
+      width: 100%;
+      margin-bottom: 8px;
+      padding: 11px;
+    }
+    #ct-design-preview .ct-nav span {
+      display: block;
+    }
+    #ct-design-preview .ct-main {
+      min-width: 0;
+    }
+    #ct-design-preview .ct-header {
+      padding: 20px 20px 16px;
+      border-bottom: 1px solid var(--ct-line);
+    }
+    #ct-design-preview .ct-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    #ct-design-preview .ct-tools {
+      margin-top: 14px;
+    }
+    #ct-design-preview .ct-search {
+      flex: 1 1 200px;
+    }
+    #ct-design-preview .ct-list {
+      padding: 14px 20px;
+      min-height: 310px;
+    }
+    #ct-design-preview .ct-paper {
+      padding: var(--ct-card-pad, 14px);
+      border: 1px solid var(--ct-line);
+      border-radius: 7px;
+      margin-bottom: 10px;
+      overflow-wrap: anywhere;
+    }
+    #ct-design-preview .ct-paper.ct-revealed {
+      border-color: var(--ct-accent);
+      background: var(--ct-selected);
+    }
+    #ct-design-preview .ct-badge {
+      display: inline-block;
+      padding: 1px 7px;
+      border: 1px solid var(--ct-line);
+      border-radius: 12px;
+      font-size: 12px;
+      margin: 7px 7px 8px 0;
+    }
+    #ct-design-preview .ct-local {
+      color: var(--ct-good);
+    }
+    #ct-design-preview .ct-notice {
+      margin: 10px 20px;
+      padding: 9px 12px;
+      border-left: 3px solid var(--ct-accent);
+      background: var(--ct-panel);
+    }
+    #ct-design-preview .ct-footer {
+      display: flex;
+      gap: 8px;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      align-items: center;
+      padding: 10px 20px;
+      border-top: 1px solid var(--ct-line);
+    }
+    #ct-design-preview details {
+      display: inline-block;
+      position: relative;
+    }
+    #ct-design-preview summary {
+      background: var(--ct-button);
+      padding: 6px 10px;
+      border-radius: 5px;
+      list-style: none;
+    }
+    #ct-design-preview .ct-menu {
+      position: absolute;
+      right: 0;
+      top: 100%;
+      min-width: 230px;
+      max-width: 280px;
+      padding: 5px;
+      z-index: 5;
+      background: var(--ct-bg);
+      border: 1px solid var(--ct-line);
+      border-radius: 7px;
+      box-shadow: 0 5px 20px #0002;
+    }
+    #ct-design-preview .ct-menu button {
+      display: block;
+      text-align: left;
+      width: 100%;
+      background: var(--ct-bg);
+    }
+    #ct-design-preview .ct-map-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 265px;
+    }
+    #ct-design-preview .ct-canvas {
+      min-height: 355px;
+      position: relative;
+      overflow: hidden;
+    }
+    #ct-design-preview .ct-graph {
+      display: block;
+      width: 100%;
+      height: 355px;
+    }
+    #ct-design-preview .ct-node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 116px;
+      min-height: 66px;
+      padding: 6px;
+      background: var(--ct-bg);
+      border: 1px solid var(--ct-line);
+      border-radius: 9px;
+      text-align: center;
+    }
+    #ct-design-preview .ct-node.ct-root {
+      border: 2px solid var(--ct-accent);
+    }
+    #ct-design-preview .ct-node span {
+      display: block;
+    }
+    #ct-design-preview .ct-detail {
+      border-left: 1px solid var(--ct-line);
+      padding: 16px;
+      overflow-wrap: anywhere;
+    }
+    #ct-design-preview .ct-detail .ct-row {
+      margin-top: 12px;
+    }
+    #ct-design-preview .ct-detail button {
+      width: 100%;
+      text-align: left;
+    }
+    #ct-design-preview .ct-detail-label {
+      color: var(--ct-muted);
+      margin: 16px 0 4px;
+      font-size: 12px;
+    }
+    #ct-design-preview .ct-empty {
+      padding: 28px 8px;
+      color: var(--ct-muted);
+    }
+    #ct-design-preview dialog {
+      background: var(--ct-bg);
+      color: var(--ct-text);
+      border: 1px solid var(--ct-line);
+      border-radius: 9px;
+      width: min(420px, 90%);
+      padding: 22px;
+    }
+    #ct-design-preview dialog::backdrop {
+      background: #0005;
+    }
+    #ct-design-preview dialog label {
+      display: block;
+      margin: 14px 0;
+    }
+    #ct-design-preview dialog select {
+      width: 100%;
+      margin-top: 5px;
+    }
+    @media (max-width: 740px) {
+      #ct-design-preview .ct-ref-layout {
+        grid-template-columns: 180px minmax(0, 1fr);
+      }
+      #ct-design-preview .ct-map-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      #ct-design-preview .ct-detail {
+        border-left: 0;
+        border-top: 1px solid var(--ct-line);
+      }
+    }
+    @media (max-width: 520px) {
+      #ct-design-preview .ct-ref-layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      #ct-design-preview .ct-nav {
+        border-right: 0;
+        border-bottom: 1px solid var(--ct-line);
+      }
+      #ct-design-preview .ct-nav button {
+        padding: 7px;
+      }
+      #ct-design-preview .ct-header,
+      #ct-design-preview .ct-list {
+        padding: 14px;
+      }
+      #ct-design-preview .ct-node {
+        width: 78px;
+        font-size: 12px;
+      }
+    }
+  </style>
+  <header class="ct-chrome">
+    <span data-title>Reference Center</span
+    ><span class="ct-small">设计预览 · 虚构文献</span>
+  </header>
+  <section data-ref>
+    <div class="ct-ref-layout">
+      <aside class="ct-nav" aria-label="本窗口打开的文献">
+        <label
+          ><span class="ct-small">本窗口的文献</span
+          ><input data-nav-search type="search" placeholder="搜索已打开的文献"
+        /></label>
+        <div data-targets></div>
+        <p data-nav-note class="ct-small" hidden>当前论文被导航搜索隐藏。</p>
+        <button data-action="clear-nav" hidden>清除导航搜索</button>
+      </aside>
+      <main class="ct-main">
+        <div class="ct-header">
+          <h2 data-source></h2>
+          <p class="ct-small" data-source-location></p>
+          <p class="ct-small" data-source-time>
+            来源：OpenAlex · 结果快照 10:24（示例）
+          </p>
+          <div class="ct-row ct-tools">
+            <button data-action="refresh">刷新参考文献</button
+            ><button data-action="open-root-map" class="ct-primary">
+              打开 Reference Map
+            </button>
+          </div>
+          <div
+            class="ct-row ct-tools"
+            data-ref-filters
+            role="group"
+            aria-label="文库归属筛选"
+          ></div>
+          <div class="ct-row ct-tools">
+            <input
+              class="ct-search"
+              data-result-search
+              type="search"
+              aria-label="搜索已加载的参考文献"
+              placeholder="搜索已加载的参考文献"
+            /><select data-sort aria-label="排序">
+              <option value="year">年份：新 → 旧</option>
+              <option value="title">标题</option>
+            </select>
+          </div>
+        </div>
+        <div data-ref-notice class="ct-notice" aria-live="polite" hidden></div>
+        <div class="ct-list" data-results></div>
+        <footer class="ct-footer">
+          <span data-ref-count class="ct-small"></span
+          ><span data-ref-load></span>
+        </footer>
+      </main>
+    </div>
+  </section>
+  <section data-map hidden>
+    <div class="ct-header">
+      <h2 data-map-title></h2>
+      <div class="ct-row ct-tools">
+        <button data-mode="references">References · 参考</button
+        ><button data-mode="citing">Citing · 被引</button
+        ><button data-action="return-source">返回来源列表</button
+        ><button data-action="toggle-list">图形 / 列表</button
+        ><button data-action="map-refresh">刷新图谱</button>
+      </div>
+      <div class="ct-row ct-tools">
+        <label><input type="checkbox" data-map-local /> 仅本地文献</label
+        ><button data-action="collapse" hidden>收起扩展</button
+        ><span class="ct-small" data-map-scope></span>
+      </div>
+    </div>
+    <div data-map-notice class="ct-notice" aria-live="polite" hidden></div>
+    <div class="ct-map-layout">
+      <div data-map-surface></div>
+      <aside class="ct-detail" data-detail aria-label="选中文献详情"></aside>
+    </div>
+    <footer class="ct-footer">
+      <span class="ct-small">箭头：引用者 → 被引用者 · 位置不代表相似度</span
+      ><span data-map-count class="ct-small"></span>
+    </footer>
+  </section>
+  <dialog data-import-dialog aria-labelledby="ct-import-title">
+    <h2 id="ct-import-title">添加到文库 · 演示</h2>
+    <p data-import-title></p>
+    <p class="ct-small">示例文库 / 示例文集</p>
+    <label
+      >选择示例文集<select data-destination>
+        <option>波导研究 / 待读</option>
+        <option>波导研究 / 基础文献</option>
+      </select></label
+    >
+    <div class="ct-row" style="justify-content: flex-end">
+      <button data-action="cancel-import">取消</button
+      ><button data-action="confirm-import" class="ct-primary">添加</button>
+    </div>
+  </dialog>
+  <script>
+    (() => {
+      const root = document.getElementById("ct-design-preview");
+      const q = (s) => root.querySelector(s);
+      const papers = {
+        A: {
+          title: "示例 A：玻璃中的飞秒激光波导",
+          short: "玻璃波导",
+          year: 2024,
+          local: true,
+          refs: ["B", "C", "D"],
+        },
+        B: {
+          title: "示例 B：波导损耗的测量方法",
+          short: "损耗测量",
+          year: 2022,
+          local: true,
+          refs: ["C", "E"],
+        },
+        C: {
+          title: "示例 C：激光写入的工艺窗口",
+          short: "工艺窗口",
+          year: 2021,
+          local: false,
+          refs: [],
+        },
+        D: {
+          title: "示例 D：折射率变化与热处理",
+          short: "折射率变化",
+          year: 2019,
+          local: null,
+          refs: [],
+        },
+        E: {
+          title: "示例 E：光学表征基础",
+          short: "光学表征",
+          year: 2018,
+          local: false,
+          refs: [],
+        },
+        F: {
+          title: "示例 F：新型波导器件",
+          short: "新型器件",
+          year: 2025,
+          local: false,
+          refs: ["A", "B"],
+        },
+      };
+      const design = {
+        density: "comfortable",
+        scenario: "complete",
+        sidebar: 230,
+      };
+      const state = {
+        view: "reference",
+        source: "A",
+        targets: ["A", "B"],
+        refViews: {},
+        mapRoot: "A",
+        mode: "references",
+        mapViews: {},
+        selected: "B",
+        reveal: null,
+        refNotice: "",
+        mapNotice: "",
+        navSearch: "",
+        list: false,
+        importing: null,
+        imports: [],
+      };
+      const initial = window.openai?.widgetState?.privateContent;
+      const restore = (v) => {
+        if (!v || v.version !== 1) return;
+        if (papers[v.source]) {
+          state.source = v.source;
+          if (!state.targets.includes(v.source)) state.targets.push(v.source);
+        }
+        if (papers[v.mapRoot]) state.mapRoot = v.mapRoot;
+        state.view = v.view === "map" ? "map" : "reference";
+        state.mode = v.mode === "citing" ? "citing" : "references";
+        state.imports = Array.isArray(v.imports)
+          ? v.imports.filter((id) => papers[id])
+          : [];
+        if (
+          v.filter &&
+          ["all", "local", "absent", "unknown"].includes(v.filter)
+        )
+          refView().filter = v.filter;
+      };
+      const refView = () =>
+        (state.refViews[state.source] ||= {
+          filter: "all",
+          search: "",
+          sort: "year",
+        });
+      const mapView = () =>
+        (state.mapViews[state.mapRoot + ":" + state.mode] ||= {
+          local: false,
+          expanded: false,
+          selected: state.mapRoot,
+        });
+      const membership = (id) =>
+        state.imports.includes(id) ? true : papers[id].local;
+      const esc = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      const label = (id) =>
+        membership(id) === true
+          ? "已在文库"
+          : membership(id) === false
+            ? "不在文库"
+            : "归属未解析";
+      const localButton = (id) =>
+        membership(id) === true
+          ? `<button data-action="location" data-id="${id}">打开所在文集</button>`
+          : membership(id) === false
+            ? `<button data-action="import" data-id="${id}">添加到文库…</button>`
+            : `<span class="ct-small">缺少可匹配标识符</span>`;
+      const save = () =>
+        window.openai
+          ?.setWidgetState?.({
+            modelContent: {
+              preview: state.view,
+              source: state.source,
+              mapRoot: state.mapRoot,
+              mode: state.mode,
+            },
+            privateContent: {
+              version: 1,
+              view: state.view,
+              source: state.source,
+              mapRoot: state.mapRoot,
+              mode: state.mode,
+              imports: state.imports,
+              filter: refView().filter,
+            },
+          })
+          ?.catch(() => {});
+      function reference() {
+        const v = refView();
+        const ids = papers[state.source].refs;
+        q("[data-source]").textContent = papers[state.source].title;
+        q("[data-source-location]").textContent =
+          membership(state.source) === true
+            ? "我的文库 / 波导研究 · 示例数据"
+            : `${label(state.source)} · 示例数据`;
+        q("[data-targets]").innerHTML = state.targets
+          .filter((id) =>
+            papers[id].title
+              .toLowerCase()
+              .includes(state.navSearch.toLowerCase()),
+          )
+          .map(
+            (id) =>
+              `<button data-action="target" data-id="${id}" aria-pressed="${id === state.source}"><span>${esc(papers[id].title)}</span><span class="ct-small">${papers[id].year} · ${label(id)}</span></button>`,
+          )
+          .join("");
+        const navHidden = !papers[state.source].title
+          .toLowerCase()
+          .includes(state.navSearch.toLowerCase());
+        q("[data-nav-note]").hidden = !navHidden;
+        q('[data-action="clear-nav"]').hidden = !state.navSearch;
+        q("[data-result-search]").value = v.search;
+        q("[data-sort]").value = v.sort;
+        const groups = [
+          ["all", "全部"],
+          ["local", "已在文库"],
+          ["absent", "不在文库"],
+          ["unknown", "未解析"],
+        ];
+        const matches = (id, filter) =>
+          filter === "all" ||
+          (filter === "local"
+            ? membership(id) === true
+            : filter === "absent"
+              ? membership(id) === false
+              : membership(id) === null);
+        q("[data-ref-filters]").innerHTML = groups
+          .map(
+            ([key, name]) =>
+              `<button data-filter="${key}" aria-pressed="${v.filter === key}">${name} (${ids.filter((id) => matches(id, key)).length})</button>`,
+          )
+          .join("");
+        const visible = ids
+          .filter(
+            (id) =>
+              matches(id, v.filter) &&
+              papers[id].title.toLowerCase().includes(v.search.toLowerCase()),
+          )
+          .sort((a, b) =>
+            v.sort === "year"
+              ? papers[b].year - papers[a].year
+              : papers[a].title.localeCompare(papers[b].title),
+          );
+        q("[data-results]").innerHTML = visible.length
+          ? visible
+              .map(
+                (id) =>
+                  `<article class="ct-paper ${state.reveal === id ? "ct-revealed" : ""}"><h3>${esc(papers[id].title)}</h3><p class="ct-small">${papers[id].year} · 示例作者 · 示例期刊</p><span class="ct-badge ${membership(id) ? "ct-local" : ""}">${label(id)}</span>${membership(id) ? '<span class="ct-small">我的文库 / 波导研究</span>' : ""}<div class="ct-row">${localButton(id)}<button data-action="external" data-id="${id}">官方网页</button><details><summary>更多</summary><div class="ct-menu"><button data-action="show-map" data-id="${id}">在当前论文的图谱中定位</button><button data-action="own-map" data-id="${id}">打开该文献的 Reference Map</button><button data-action="target" data-id="${id}">查看该文献的参考文献</button></div></details></div></article>`,
+              )
+              .join("")
+          : `<div class="ct-empty">${ids.length ? "没有符合当前筛选的参考文献。" : "来源未返回参考文献。"}${ids.length ? '<p><button data-action="clear-result">清除结果筛选与搜索</button></p>' : ""}</div>`;
+        let notice = state.refNotice;
+        if (state.reveal && !visible.includes(state.reveal))
+          notice = `${papers[state.reveal].title} 被结果筛选隐藏。`;
+        if (design.scenario === "refresh-failed")
+          notice = "刷新失败，继续显示 10:24 的结果。";
+        q("[data-ref-notice]").hidden = !notice;
+        q("[data-ref-notice]").innerHTML =
+          esc(notice) +
+          (state.reveal && !visible.includes(state.reveal)
+            ? ' <button data-action="clear-result">清除筛选并定位</button>'
+            : "");
+        q("[data-ref-count]").textContent =
+          `已知参考文献 ${ids.length} · 当前显示 ${visible.length}`;
+        q("[data-ref-load]").innerHTML =
+          design.scenario === "refresh-failed"
+            ? '<button data-action="retry">重试刷新</button>'
+            : '<span class="ct-small">已完成 · 示例快照</span>';
+      }
+      function mapData() {
+        const id = state.mapRoot,
+          v = mapView();
+        const neighbors =
+          state.mode === "references"
+            ? papers[id].refs
+            : Object.keys(papers).filter((key) =>
+                papers[key].refs.includes(id),
+              );
+        const nodes = new Set([id, ...neighbors]);
+        if (v.expanded && nodes.has("B"))
+          papers.B.refs.forEach((key) => nodes.add(key));
+        return {
+          all: [...nodes],
+          visible: [...nodes].filter(
+            (key) => key === id || !v.local || membership(key) === true,
+          ),
+        };
+      }
+      function graph() {
+        const v = mapView(),
+          data = mapData(),
+          id = v.selected;
+        q("[data-map-title]").textContent = papers[state.mapRoot].title;
+        root
+          .querySelectorAll("[data-mode]")
+          .forEach((b) =>
+            b.setAttribute("aria-pressed", b.dataset.mode === state.mode),
+          );
+        q("[data-map-local]").checked = v.local;
+        q('[data-action="collapse"]').hidden = !v.expanded;
+        q("[data-map-scope]").textContent = v.expanded
+          ? "扩展范围：B 的参考文献"
+          : "基础范围 · 一级";
+        const list = state.list || design.scenario === "renderer-failed";
+        const surface = q("[data-map-surface]");
+        if (list)
+          surface.innerHTML = `<div class="ct-list">${data.visible.map((key) => `<p><button data-action="node" data-id="${key}" aria-pressed="${key === id}">${esc(papers[key].title)}</button></p>`).join("")}</div>`;
+        else {
+          const positions = {};
+          const other = data.all.filter((key) => key !== state.mapRoot);
+          positions[state.mapRoot] = [50, 48];
+          const slots = [
+            [50, 14],
+            [82, 76],
+            [18, 76],
+            [82, 14],
+            [18, 14],
+          ];
+          other.forEach((key, i) => {
+            positions[key] = slots[i % slots.length];
+          });
+          const edges = data.visible.flatMap((from) =>
+            papers[from].refs
+              .filter((to) => data.visible.includes(to))
+              .map((to) => [from, to]),
+          );
+          surface.innerHTML = `<div class="ct-canvas"><svg class="ct-graph" role="img" aria-label="示例引用关系图；箭头由引用者指向被引用者"></svg>${data.visible.map((key) => `<button class="ct-node ${key === state.mapRoot ? "ct-root" : ""}" style="left:${positions[key][0]}%;top:${positions[key][1]}%" data-action="node" data-id="${key}" aria-pressed="${key === id}" aria-label="${esc(papers[key].title)}"><span>${key} · ${esc(papers[key].short)}</span><span class="ct-small">${papers[key].year} · ${label(key)}</span></button>`).join("")}</div>`;
+          const svg = surface.querySelector("svg");
+          const draw = () => {
+            const w = surface.clientWidth,
+              h = 355;
+            svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+            svg.innerHTML =
+              '<defs><marker id="ct-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/></marker></defs>' +
+              edges
+                .map(([from, to]) => {
+                  let [x1, y1] = positions[from].map(
+                      (n, i) => (n * (i ? h : w)) / 100,
+                    ),
+                    [x2, y2] = positions[to].map(
+                      (n, i) => (n * (i ? h : w)) / 100,
+                    );
+                  const dx = x2 - x1,
+                    dy = y2 - y1;
+                  const end = Math.min(
+                    60 / Math.max(Math.abs(dx), 1),
+                    35 / Math.max(Math.abs(dy), 1),
+                    0.42,
+                  );
+                  return `<line x1="${x1 + dx * end}" y1="${y1 + dy * end}" x2="${x2 - dx * end}" y2="${y2 - dy * end}" stroke="currentColor" opacity=".55" stroke-width="1.5" marker-end="url(#ct-arrow)"/>`;
+                })
+                .join("");
+          };
+          draw();
+          if (observer) observer.disconnect();
+          observer = new ResizeObserver(draw);
+          observer.observe(surface);
+        }
+        const hidden = !data.visible.includes(id);
+        let message = state.mapNotice;
+        if (hidden) message = "选中文献被筛选隐藏；详情仍保留。";
+        if (design.scenario === "refresh-failed")
+          message = "刷新失败，继续显示 10:24 的图谱。";
+        if (design.scenario === "renderer-failed")
+          message = "图形暂不可用，已保留同一范围的列表。";
+        q("[data-map-notice]").hidden = !message;
+        q("[data-map-notice]").innerHTML =
+          esc(message) +
+          (hidden
+            ? '<button data-action="clear-map-filter">清除图谱筛选</button>'
+            : "") +
+          (design.scenario === "renderer-failed"
+            ? '<button data-action="retry-render">重试绘图</button>'
+            : "") +
+          (design.scenario === "refresh-failed"
+            ? '<button data-action="retry">重试刷新</button>'
+            : "");
+        const incoming = data.all.filter((key) =>
+            papers[key].refs.includes(id),
+          ).length,
+          outgoing = papers[id].refs.filter((key) =>
+            data.all.includes(key),
+          ).length;
+        const direct =
+          state.mode === "references" &&
+          papers[state.mapRoot].refs.includes(id);
+        q("[data-detail]").innerHTML =
+          `<span class="ct-small">选中文献 ${id}</span><h2>${esc(papers[id].title)}</h2><p class="ct-small">${papers[id].year} · 示例作者</p><span class="ct-badge ${membership(id) ? "ct-local" : ""}">${label(id)}</span><p class="ct-detail-label">当前图谱内的关系</p><p>引用 ${outgoing} 篇 · 被 ${incoming} 篇引用</p><div class="ct-row">${membership(id) ? `<button data-action="location" data-id="${id}">打开所在文集</button>` : ""}${id === "B" && !v.expanded && data.all.includes("B") ? '<button data-action="expand" class="ct-primary">展开 B 的参考文献</button>' : ""}<button data-action="target" data-id="${id}">查看该文献的参考文献</button>${direct ? `<button data-action="locate-list" data-id="${id}">在 ${state.mapRoot} 的参考列表中定位</button>` : ""}</div>`;
+        q("[data-map-count]").textContent =
+          `范围 ${data.all.length} · 显示 ${data.visible.length}`;
+      }
+      let observer = null;
+      function render() {
+        if (observer) {
+          observer.disconnect();
+          observer = null;
+        }
+        root.style.setProperty(
+          "--ct-card-pad",
+          design.density === "compact" ? "10px" : "14px",
+        );
+        root.style.setProperty("--ct-sidebar", `${design.sidebar}px`);
+        q("[data-title]").textContent =
+          state.view === "map" ? "Citation Map" : "Reference Center";
+        q("[data-ref]").hidden = state.view !== "reference";
+        q("[data-map]").hidden = state.view !== "map";
+        if (state.view === "reference") reference();
+        else graph();
+      }
+      function openMap(target, selected) {
+        state.mapRoot = target;
+        state.mode = "references";
+        state.view = "map";
+        state.mapNotice = "";
+        if (selected) mapView().selected = selected;
+        render();
+        save();
+      }
+      root.addEventListener("click", (event) => {
+        const b = event.target.closest("button");
+        if (!b || !root.contains(b)) return;
+        if (b.dataset.filter) {
+          refView().filter = b.dataset.filter;
+          state.reveal = null;
+          state.refNotice = "";
+          render();
+          save();
+          return;
+        }
+        if (b.dataset.mode) {
+          state.mode = b.dataset.mode;
+          state.mapNotice = "";
+          render();
+          save();
+          return;
+        }
+        const id = b.dataset.id,
+          a = b.dataset.action;
+        if (a === "open-root-map") return openMap(state.source);
+        if (a === "show-map") return openMap(state.source, id);
+        if (a === "own-map") return openMap(id);
+        if (a === "target") {
+          state.source = id;
+          if (!state.targets.includes(id)) state.targets.push(id);
+          state.view = "reference";
+          state.refNotice = "";
+          state.reveal = null;
+        }
+        if (a === "return-source") state.view = "reference";
+        if (a === "node") mapView().selected = id;
+        if (a === "expand") {
+          mapView().expanded = true;
+          state.mapNotice = "新增 E；已有节点保持阅读上下文。";
+        }
+        if (a === "collapse") {
+          mapView().expanded = false;
+          if (!mapData().all.includes(mapView().selected))
+            mapView().selected = state.mapRoot;
+          state.mapNotice = "";
+        }
+        if (a === "locate-list") {
+          state.source = state.mapRoot;
+          if (!state.targets.includes(state.source))
+            state.targets.push(state.source);
+          state.reveal = id;
+          state.view = "reference";
+          state.refNotice = `已定位 ${papers[id].title}`;
+        }
+        if (a === "clear-nav") {
+          state.navSearch = "";
+          q("[data-nav-search]").value = "";
+        }
+        if (a === "clear-result") {
+          refView().filter = "all";
+          refView().search = "";
+        }
+        if (a === "clear-map-filter") mapView().local = false;
+        if (a === "toggle-list") state.list = !state.list;
+        if (a === "refresh" || a === "map-refresh") {
+          design.scenario = "refresh-failed";
+          state.refNotice = "刷新失败，旧结果仍可查看。";
+          state.mapNotice = "刷新失败，旧图谱仍可查看。";
+        }
+        if (a === "retry" || a === "continue" || a === "retry-render") {
+          design.scenario = "complete";
+          state.refNotice = "";
+          state.mapNotice = "";
+        }
+        if (a === "location" || a === "external") {
+          const message =
+            a === "location"
+              ? `${id} 的示例位置：我的文库 / 波导研究。`
+              : `${id} 的外部网页入口（设计演示不联网）。`;
+          if (state.view === "map") state.mapNotice = message;
+          else state.refNotice = message;
+        }
+        if (a === "import") {
+          state.importing = id;
+          q("[data-import-title]").textContent = papers[id].title;
+          q("[data-import-dialog]").showModal();
+          return;
+        }
+        if (a === "cancel-import") {
+          q("[data-import-dialog]").close();
+          state.importing = null;
+          return;
+        }
+        if (a === "confirm-import") {
+          const key = state.importing;
+          if (key && !state.imports.includes(key)) state.imports.push(key);
+          state.refNotice = `${key} 已加入示例文集：${q("[data-destination]").value}（演示）。`;
+          state.importing = null;
+          q("[data-import-dialog]").close();
+        }
+        render();
+        save();
+      });
+      root.addEventListener(
+        "toggle",
+        (event) => {
+          const details = event.target;
+          if (details.tagName !== "DETAILS" || !details.open) return;
+          root.querySelectorAll("details[open]").forEach((other) => {
+            if (other !== details) other.open = false;
+          });
+          const menu = details.querySelector(".ct-menu"),
+            bounds = root.getBoundingClientRect(),
+            anchor = details.getBoundingClientRect();
+          menu.style.minWidth = "0";
+          menu.style.width = `${Math.min(270, bounds.width - 24)}px`;
+          menu.style.right = "auto";
+          menu.style.left = `${Math.max(bounds.left + 12, Math.min(anchor.left, bounds.right - menu.offsetWidth - 12)) - anchor.left}px`;
+          menu.style.top = "100%";
+          menu.style.bottom = "auto";
+          if (
+            anchor.bottom + menu.offsetHeight > bounds.bottom - 8 &&
+            anchor.top - menu.offsetHeight >= bounds.top + 8
+          ) {
+            menu.style.top = "auto";
+            menu.style.bottom = "100%";
+          }
+        },
+        true,
+      );
+      root.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          const details = root.querySelector("details[open]");
+          if (details) {
+            details.open = false;
+            details.querySelector("summary").focus();
+            event.preventDefault();
+          }
+        }
+      });
+      q("[data-import-dialog]").addEventListener("cancel", () => {
+        state.importing = null;
+      });
+      q("[data-nav-search]").addEventListener("input", (event) => {
+        state.navSearch = event.target.value;
+        reference();
+      });
+      q("[data-result-search]").addEventListener("input", (event) => {
+        refView().search = event.target.value;
+        state.reveal = null;
+        reference();
+      });
+      q("[data-sort]").addEventListener("change", (event) => {
+        refView().sort = event.target.value;
+        reference();
+        save();
+      });
+      q("[data-map-local]").addEventListener("change", (event) => {
+        mapView().local = event.target.checked;
+        graph();
+        save();
+      });
+      restore(initial);
+      render();
+      window.addEventListener("openai:set_globals", (event) => {
+        restore(event.detail?.globals?.widgetState?.privateContent);
+        render();
+      });
+      if (globalThis.Tweak) {
+        const tweak = new Tweak({ container: root, onChange: render });
+        tweak.addSelect(design, "density", {
+          label: "卡片密度",
+          options: [
+            { label: "舒适", value: "comfortable" },
+            { label: "紧凑", value: "compact" },
+          ],
+        });
+        tweak.addSlider(design, "sidebar", {
+          label: "导航栏宽度",
+          min: 190,
+          max: 290,
+          step: 10,
+          unit: "px",
+        });
+        tweak.addSelect(design, "scenario", {
+          label: "状态预览",
+          options: [
+            { label: "完整结果", value: "complete" },
+            { label: "刷新失败", value: "refresh-failed" },
+            { label: "绘图失败", value: "renderer-failed" },
+          ],
+        });
+      }
+    })();
+  </script>
+</div>

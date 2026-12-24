@@ -1,0 +1,544 @@
+{
+  "zotero": "10.0.1",
+  "gecko": "140.14.0",
+  "generatedAt": "2026-09-06T11:47:07.599Z",
+  "repetitions": 20,
+  "verificationMode": "known-generation-checksum",
+  "equivalence": [
+    {
+      "name": "valid",
+      "matched": true,
+      "outcome": "accepted"
+    },
+    {
+      "name": "truncated",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "unknown field",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "missing chunk",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "hash mismatch",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "clock behind",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "invalid uuid",
+      "matched": true,
+      "outcome": "rejected"
+    }
+  ],
+  "generationChecks": [
+    {
+      "name": "wrong expected hash",
+      "rejected": true
+    },
+    {
+      "name": "revision altered",
+      "rejected": true
+    },
+    {
+      "name": "self-consistent unknown generation",
+      "rejected": true
+    },
+    {
+      "name": "evicted generation",
+      "rejected": true
+    }
+  ],
+  "scenarios": [
+    {
+      "papers": 6,
+      "works": 6000,
+      "payloadBytes": 1109259,
+      "baselineResident": 490004480,
+      "peakResident": 733270016,
+      "samples": [
+        {
+          "prepareMs": 64.88090000000011,
+          "totalMs": 93.65970000000016,
+          "reloadMs": 90.52020000000039,
+          "maximumTimerDelayMs": 8.960900000000038,
+          "resident": 565637120
+        },
+        {
+          "prepareMs": 65.58889999999974,
+          "totalMs": 116.25589999999966,
+          "reloadMs": 77.72050000000036,
+          "maximumTimerDelayMs": 14.298400000000129,
+          "resident": 546381824
+        },
+        {
+          "prepareMs": 78.11030000000028,
+          "totalMs": 106.43280000000004,
+          "reloadMs": 74.28789999999981,
+          "maximumTimerDelayMs": 13.215599999999995,
+          "resident": 599244800
+        },
+        {
+          "prepareMs": 63.29269999999951,
+          "totalMs": 91.76679999999942,
+          "reloadMs": 81.3089,
+          "maximumTimerDelayMs": 9.011400000000322,
+          "resident": 593068032
+        },
+        {
+          "prepareMs": 61.86880000000019,
+          "totalMs": 90.05370000000039,
+          "reloadMs": 75.56999999999971,
+          "maximumTimerDelayMs": 12.86909999999989,
+          "resident": 621973504
+        },
+        {
+          "prepareMs": 62.960199999999986,
+          "totalMs": 89.84870000000001,
+          "reloadMs": 76.3714,
+          "maximumTimerDelayMs": 13.975100000000111,
+          "resident": 674930688
+        },
+        {
+          "prepareMs": 63.097999999999956,
+          "totalMs": 91.67729999999938,
+          "reloadMs": 83.76389999999992,
+          "maximumTimerDelayMs": 9.545600000000377,
+          "resident": 573255680
+        },
+        {
+          "prepareMs": 66.66909999999916,
+          "totalMs": 93.42799999999988,
+          "reloadMs": 76.85999999999967,
+          "maximumTimerDelayMs": 10.313900000001013,
+          "resident": 590315520
+        },
+        {
+          "prepareMs": 63.88670000000002,
+          "totalMs": 91.86920000000009,
+          "reloadMs": 79.59130000000005,
+          "maximumTimerDelayMs": 15.484300000000985,
+          "resident": 639025152
+        },
+        {
+          "prepareMs": 61.33889999999974,
+          "totalMs": 89.27369999999974,
+          "reloadMs": 79.20790000000034,
+          "maximumTimerDelayMs": 12.360300000001189,
+          "resident": 633716736
+        },
+        {
+          "prepareMs": 59.96759999999995,
+          "totalMs": 87.93149999999969,
+          "reloadMs": 75.1243999999997,
+          "maximumTimerDelayMs": 16.84770000000026,
+          "resident": 656146432
+        },
+        {
+          "prepareMs": 61.93050000000039,
+          "totalMs": 89.87870000000021,
+          "reloadMs": 81.30999999999949,
+          "maximumTimerDelayMs": 7.8991999999989275,
+          "resident": 704348160
+        },
+        {
+          "prepareMs": 74.8734000000004,
+          "totalMs": 105.58259999999973,
+          "reloadMs": 81.93329999999969,
+          "maximumTimerDelayMs": 15.542200000000776,
+          "resident": 622039040
+        },
+        {
+          "prepareMs": 73.3131999999996,
+          "totalMs": 102.2537999999995,
+          "reloadMs": 82.72209999999905,
+          "maximumTimerDelayMs": 63.250600000000304,
+          "resident": 618536960
+        },
+        {
+          "prepareMs": 82.2523000000001,
+          "totalMs": 113.04829999999947,
+          "reloadMs": 76.63439999999991,
+          "maximumTimerDelayMs": 13.227200000000266,
+          "resident": 641732608
+        },
+        {
+          "prepareMs": 64.02270000000044,
+          "totalMs": 91.88429999999971,
+          "reloadMs": 76.08359999999902,
+          "maximumTimerDelayMs": 18.850800000001072,
+          "resident": 691695616
+        },
+        {
+          "prepareMs": 63.38090000000011,
+          "totalMs": 92.61599999999999,
+          "reloadMs": 152.58269999999993,
+          "maximumTimerDelayMs": 68.33029999999872,
+          "resident": 687611904
+        },
+        {
+          "prepareMs": 67.47519999999986,
+          "totalMs": 107.19579999999951,
+          "reloadMs": 85.46980000000076,
+          "maximumTimerDelayMs": 14.77099999999973,
+          "resident": 574812160
+        },
+        {
+          "prepareMs": 70.5644000000002,
+          "totalMs": 99.03779999999915,
+          "reloadMs": 78.40279999999984,
+          "maximumTimerDelayMs": 15.732499999999163,
+          "resident": 597463040
+        },
+        {
+          "prepareMs": 65.6823000000013,
+          "totalMs": 93.16190000000097,
+          "reloadMs": 74.58079999999973,
+          "maximumTimerDelayMs": 14.679699999999684,
+          "resident": 645140480
+        }
+      ]
+    },
+    {
+      "papers": 30,
+      "works": 30000,
+      "payloadBytes": 5633004,
+      "baselineResident": 482197504,
+      "peakResident": 850538496,
+      "samples": [
+        {
+          "prepareMs": 418.8026000000009,
+          "totalMs": 548.3010999999997,
+          "reloadMs": 417.9364999999998,
+          "maximumTimerDelayMs": 15.391499999999724,
+          "resident": 603070464
+        },
+        {
+          "prepareMs": 376.2095999999992,
+          "totalMs": 501.7012999999997,
+          "reloadMs": 425.26810000000023,
+          "maximumTimerDelayMs": 10.997800000000097,
+          "resident": 637763584
+        },
+        {
+          "prepareMs": 381.1155000000008,
+          "totalMs": 476.1767000000009,
+          "reloadMs": 419.78819999999996,
+          "maximumTimerDelayMs": 18.062999999999192,
+          "resident": 668651520
+        },
+        {
+          "prepareMs": 392.22760000000017,
+          "totalMs": 512.6829000000007,
+          "reloadMs": 470.8056000000006,
+          "maximumTimerDelayMs": 48.83250000000044,
+          "resident": 663830528
+        },
+        {
+          "prepareMs": 380.17219999999907,
+          "totalMs": 491.0041000000001,
+          "reloadMs": 482.383600000001,
+          "maximumTimerDelayMs": 15.65730000000076,
+          "resident": 514785280
+        },
+        {
+          "prepareMs": 388.07760000000053,
+          "totalMs": 497.9434000000001,
+          "reloadMs": 424.3850999999995,
+          "maximumTimerDelayMs": 33.44800000000032,
+          "resident": 582131712
+        },
+        {
+          "prepareMs": 438.29739999999947,
+          "totalMs": 549.9552000000003,
+          "reloadMs": 414.9427999999989,
+          "maximumTimerDelayMs": 22.021200000001045,
+          "resident": 616681472
+        },
+        {
+          "prepareMs": 394.8155999999999,
+          "totalMs": 511.35069999999905,
+          "reloadMs": 456.4383999999991,
+          "maximumTimerDelayMs": 18.97730000000047,
+          "resident": 633880576
+        },
+        {
+          "prepareMs": 456.7084999999988,
+          "totalMs": 606.2749000000003,
+          "reloadMs": 495.1040000000012,
+          "maximumTimerDelayMs": 19.57259999999951,
+          "resident": 677052416
+        },
+        {
+          "prepareMs": 509.8775000000005,
+          "totalMs": 604.4386999999988,
+          "reloadMs": 442.84989999999925,
+          "maximumTimerDelayMs": 22.97069999999985,
+          "resident": 621572096
+        },
+        {
+          "prepareMs": 410.09979999999996,
+          "totalMs": 530.8076999999994,
+          "reloadMs": 432.6971999999987,
+          "maximumTimerDelayMs": 13.942000000000917,
+          "resident": 698470400
+        },
+        {
+          "prepareMs": 453.5102999999999,
+          "totalMs": 577.2402999999995,
+          "reloadMs": 481.364599999999,
+          "maximumTimerDelayMs": 24.670999999998457,
+          "resident": 613552128
+        },
+        {
+          "prepareMs": 459.83340000000135,
+          "totalMs": 568.4190999999992,
+          "reloadMs": 450.313900000001,
+          "maximumTimerDelayMs": 15.723900000000867,
+          "resident": 625614848
+        },
+        {
+          "prepareMs": 457.72940000000017,
+          "totalMs": 570.394400000001,
+          "reloadMs": 452.4633999999969,
+          "maximumTimerDelayMs": 15.654399999995803,
+          "resident": 649715712
+        },
+        {
+          "prepareMs": 542.7873,
+          "totalMs": 658.4063999999998,
+          "reloadMs": 505.9156000000039,
+          "maximumTimerDelayMs": 14.85189999999784,
+          "resident": 585613312
+        },
+        {
+          "prepareMs": 441.46740000000136,
+          "totalMs": 546.0920000000006,
+          "reloadMs": 460.06180000000313,
+          "maximumTimerDelayMs": 17.651700000002165,
+          "resident": 657248256
+        },
+        {
+          "prepareMs": 427.02200000000084,
+          "totalMs": 534.7692999999999,
+          "reloadMs": 419.09899999999834,
+          "maximumTimerDelayMs": 15.240999999998166,
+          "resident": 680620032
+        },
+        {
+          "prepareMs": 425.6915999999983,
+          "totalMs": 538.816899999998,
+          "reloadMs": 439.792300000001,
+          "maximumTimerDelayMs": 15.827699999998003,
+          "resident": 688930816
+        },
+        {
+          "prepareMs": 450.79919999999765,
+          "totalMs": 563.9453999999969,
+          "reloadMs": 453.1974000000009,
+          "maximumTimerDelayMs": 17.044600000001083,
+          "resident": 619601920
+        },
+        {
+          "prepareMs": 433.20340000000215,
+          "totalMs": 548.5033000000003,
+          "reloadMs": 406.5903000000035,
+          "maximumTimerDelayMs": 13.66110000000117,
+          "resident": 597409792
+        }
+      ]
+    },
+    {
+      "papers": 146,
+      "works": 146000,
+      "payloadBytes": 27737431,
+      "baselineResident": 487436288,
+      "peakResident": 1726038016,
+      "phasePeaks": {
+        "fixture-build": 1142386688,
+        "initial-file": 1246183424,
+        "commit": 1726103552,
+        "reload": 1713278976
+      },
+      "samples": [
+        {
+          "prepareMs": 2248.2846,
+          "totalMs": 3229.6732999999995,
+          "reloadMs": 2352.203299999999,
+          "maximumTimerDelayMs": 61.552199999999175,
+          "resident": 749379584
+        },
+        {
+          "prepareMs": 2417.5846,
+          "totalMs": 3262.9011999999984,
+          "reloadMs": 2198.039999999999,
+          "maximumTimerDelayMs": 17.064000000002125,
+          "resident": 822845440
+        },
+        {
+          "prepareMs": 2432.5692999999956,
+          "totalMs": 3338.533599999999,
+          "reloadMs": 2236.3410000000003,
+          "maximumTimerDelayMs": 21.78280000000086,
+          "resident": 718364672
+        },
+        {
+          "prepareMs": 2475.5329999999994,
+          "totalMs": 3390.132599999997,
+          "reloadMs": 2092.1241999999984,
+          "maximumTimerDelayMs": 19.81970000000001,
+          "resident": 839716864
+        },
+        {
+          "prepareMs": 2340.7078000000038,
+          "totalMs": 3212.4986000000026,
+          "reloadMs": 2177.3776,
+          "maximumTimerDelayMs": 20.670999999998457,
+          "resident": 822222848
+        },
+        {
+          "prepareMs": 2382.3311999999933,
+          "totalMs": 3292.9023999999918,
+          "reloadMs": 2209.4922000000006,
+          "maximumTimerDelayMs": 19.587500000001455,
+          "resident": 826556416
+        },
+        {
+          "prepareMs": 2368.019300000007,
+          "totalMs": 3299.2602000000043,
+          "reloadMs": 2385.4585000000006,
+          "maximumTimerDelayMs": 25.09490000000369,
+          "resident": 821809152
+        },
+        {
+          "prepareMs": 2439.122900000002,
+          "totalMs": 3298.2272999999986,
+          "reloadMs": 2294.2904999999955,
+          "maximumTimerDelayMs": 23.94709999999759,
+          "resident": 906158080
+        },
+        {
+          "prepareMs": 2428.7299000000057,
+          "totalMs": 3387.8405000000057,
+          "reloadMs": 2301.886900000005,
+          "maximumTimerDelayMs": 15.268400000000838,
+          "resident": 931471360
+        },
+        {
+          "prepareMs": 2473.5959999999977,
+          "totalMs": 3447.8548999999985,
+          "reloadMs": 2209.9425000000047,
+          "maximumTimerDelayMs": 24.389100000000326,
+          "resident": 997507072
+        },
+        {
+          "prepareMs": 2246.076699999998,
+          "totalMs": 3139.897499999999,
+          "reloadMs": 2213.882599999997,
+          "maximumTimerDelayMs": 19.569900000002235,
+          "resident": 744566784
+        },
+        {
+          "prepareMs": 2378.7188000000024,
+          "totalMs": 3309.300999999992,
+          "reloadMs": 2273.3968000000023,
+          "maximumTimerDelayMs": 22.22849999999744,
+          "resident": 752238592
+        },
+        {
+          "prepareMs": 2322.248200000002,
+          "totalMs": 3216.753700000001,
+          "reloadMs": 2278.233500000002,
+          "maximumTimerDelayMs": 23.173200000004726,
+          "resident": 799690752
+        },
+        {
+          "prepareMs": 2511.613400000002,
+          "totalMs": 3403.762600000002,
+          "reloadMs": 2279.658899999995,
+          "maximumTimerDelayMs": 21.892499999987194,
+          "resident": 848977920
+        },
+        {
+          "prepareMs": 2380.212899999984,
+          "totalMs": 3261.342699999994,
+          "reloadMs": 2137.1805999999924,
+          "maximumTimerDelayMs": 17.19550000000163,
+          "resident": 807874560
+        },
+        {
+          "prepareMs": 2358.5176999999967,
+          "totalMs": 3273.694199999998,
+          "reloadMs": 2154.1352999999945,
+          "maximumTimerDelayMs": 19.075700000015786,
+          "resident": 914944000
+        },
+        {
+          "prepareMs": 1953.2228999999934,
+          "totalMs": 2738.0323999999964,
+          "reloadMs": 2292.1083999999973,
+          "maximumTimerDelayMs": 19.458700000002864,
+          "resident": 933265408
+        },
+        {
+          "prepareMs": 2270.4690999999875,
+          "totalMs": 3149.8519999999844,
+          "reloadMs": 2246.9146000000183,
+          "maximumTimerDelayMs": 16.166500000006636,
+          "resident": 692334592
+        },
+        {
+          "prepareMs": 2438.225199999986,
+          "totalMs": 3433.6207999999897,
+          "reloadMs": 2010.752800000002,
+          "maximumTimerDelayMs": 24.526699999987613,
+          "resident": 804118528
+        },
+        {
+          "prepareMs": 2358.082799999989,
+          "totalMs": 3265.2420999999886,
+          "reloadMs": 2360.684300000008,
+          "maximumTimerDelayMs": 21.244699999995646,
+          "resident": 796483584
+        }
+      ]
+    }
+  ],
+  "caveats": [
+    "Whole-process RSS sampled every 10 ms; sampling can miss short peaks.",
+    "Fixture setup is excluded from per-transaction samples.",
+    "Prototype keeps synthetic payload in worker; production UI/cache and mutation preparation not included.",
+    "Timer delay measures event-loop responsiveness, not exact JS task duration."
+  ],
+  "nativeDigest": true,
+  "isolatedRuns": [
+    {
+      "generatedAt": "2026-09-06T11:47:07.599Z",
+      "zotero": "10.0.1",
+      "gecko": "140.14.0",
+      "nativeDigest": true
+    },
+    {
+      "generatedAt": "2026-09-06T11:47:15.815Z",
+      "zotero": "10.0.1",
+      "gecko": "140.14.0",
+      "nativeDigest": true
+    },
+    {
+      "generatedAt": "2026-09-06T11:51:49.373Z",
+      "zotero": "10.0.1",
+      "gecko": "140.14.0",
+      "nativeDigest": true
+    }
+  ]
+}

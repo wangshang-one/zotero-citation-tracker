@@ -1,0 +1,108 @@
+{
+  "zotero": "10.0.1",
+  "gecko": "140.14.0",
+  "generatedAt": "2026-09-06T12:32:57.156Z",
+  "workerSourceHash": "aa0f016ec1a0fcbc8c2a782601f3007ed4698fc92e322e18f38c7fab7d4cb2de",
+  "parserAllocation": "consume-private-chunks",
+  "repetitions": 20,
+  "verificationMode": "known-generation-byte-digest",
+  "equivalence": [
+    {
+      "name": "valid",
+      "matched": true,
+      "outcome": "accepted"
+    },
+    {
+      "name": "truncated",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "unknown field",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "missing chunk",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "hash mismatch",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "clock behind",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "invalid uuid",
+      "matched": true,
+      "outcome": "rejected"
+    }
+  ],
+  "generationChecks": [
+    {
+      "name": "wrong expected hash",
+      "rejected": true
+    },
+    {
+      "name": "trailing whitespace changes exact bytes",
+      "rejected": true
+    },
+    {
+      "name": "trailing invalid byte",
+      "rejected": true
+    },
+    {
+      "name": "truncated file",
+      "rejected": true
+    },
+    {
+      "name": "payload altered with original checksum",
+      "rejected": true
+    },
+    {
+      "name": "revision altered",
+      "rejected": true
+    },
+    {
+      "name": "self-consistent unknown generation",
+      "rejected": true
+    },
+    {
+      "name": "evicted generation",
+      "rejected": true
+    },
+    {
+      "name": "cache reset requires full validation",
+      "rejected": true
+    }
+  ],
+  "scenarios": [],
+  "caveats": [
+    "Whole-process RSS sampled every 10 ms; sampling can miss short peaks.",
+    "Fixture setup is excluded from per-transaction samples.",
+    "Prototype keeps synthetic payload in worker; production UI/cache and mutation preparation not included.",
+    "Timer delay measures event-loop responsiveness, not exact JS task duration."
+  ],
+  "nativeDigest": true,
+  "memoryAttribution": {
+    "scope": "payload-canonical",
+    "baselineResident": 380010496,
+    "baselineResidentUnique": 280154112,
+    "baselineHeapAllocated": 207207056,
+    "baselineGcHeap": 40894464,
+    "peakResident": 591417344,
+    "peakResidentUnique": 492429312,
+    "peakHeapAllocated": 334346752,
+    "peakGcHeap": 40894464,
+    "elapsedMs": 1633.9908000000005,
+    "afterResident": 512192512,
+    "afterResidentUnique": 411942912,
+    "afterHeapAllocated": 231424800,
+    "afterGcHeap": 40894464
+  }
+}

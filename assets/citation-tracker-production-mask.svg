@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1200 1200">
+  <defs>
+    <clipPath id="icon-shape">
+      <rect x="8" y="8" width="1184" height="1184" rx="205" ry="205" />
+    </clipPath>
+  </defs>
+  <image
+    href="citation-tracker-final-master-v2.png"
+    x="-27"
+    y="-25"
+    width="1254"
+    height="1254"
+    clip-path="url(#icon-shape)"
+  />
+</svg>

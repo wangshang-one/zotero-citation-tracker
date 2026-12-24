@@ -1,0 +1,627 @@
+# Local storage and sync redesign plan
+
+This plan replaces whole-state local generations and per-device hosted snapshots
+with a row-level local database and an account-wide incremental sync. It was
+agreed on 2026-12-19 by Claude Opus 5.5 (lead), a Claude Opus 5.5 subagent and
+Codex Sol, each at high effort, after independent first answers, and completed for
+stage 1 on 2026-12-20. The [stage 0](#stage-0-measurements) measurements that run
+on one computer are done. Stage 1 is built, behind a build switch that is off in every
+build the user gets; what is built of stage 2 and what remains is `storage-sync` in
+[the roadmap](../../ROADMAP.md#storage-sync).
+
+## Goals and boundaries
+
+The user's requirements (2026-12-01 and 2026-12-19):
+
+- Monitor about 5,000 papers on 2 to 3 computers within the Supabase Free plan,
+  without paying.
+- Citation lists are synchronized: computers do not each re-query OpenAlex for
+  every monitored paper (OpenAlex request limits).
+- A change on one computer reaches the others within seconds.
+- Zotero does not stall during storage or sync.
+- No loss of plugin data. No separate backup store beyond Supabase and the
+  computers' own copies.
+- Changing computers needs only installing the plugin and signing in.
+
+Boundaries kept from the project rules: never modify `zotero.sqlite`; never
+store plugin state in item metadata, tags, notes or collection names; no folder
+or shared-file sync. The merge semantics of the
+[canonical v2 contract](../design/SYNC_SCHEMA_V2_DESIGN.md) are preserved; the
+transport and storage shape change.
+
+## Dissection
+
+- **Core.** The user's state is never lost and all computers converge: known
+  citing work IDs, first-seen values, read state with its stamp, monitored
+  targets, coverage and last-checked values. Storage and sync cost grows with
+  the change, not with the total state. The state fits the Free plan at 5,000
+  papers.
+- **Support.** The local transactional store and outbox, the server merge RPCs,
+  the change-cursor pull, the Realtime notice, resumable catch-up, migration,
+  the comparison of two sides, server-side history and its restore.
+- **Edges**, each handled by a simple fail-closed response: Realtime drops (the
+  startup and periodic pulls catch up); an RPC fails (the outbox keeps the
+  change and retries); the Supabase project is paused (sync stops and says so,
+  local work continues); two computers check one paper at once (the union merge
+  absorbs it, at the cost of a duplicate request); corrupt server data (apply
+  nothing, stop); an old client after migration (the server refuses its writes
+  and the user is told to update).
+
+The root cause of the stalls, the size limit and the egress is "whole": every
+local commit rewrites all state components, and every sync downloads every
+device snapshot and merges everything. Read state sits inside content-addressed
+citation chunks, so marking one citation read rewrites that paper's chunk and
+every snapshot.
+
+## Design
+
+### Local storage
+
+- One plugin-owned SQLite file in a `citation-tracker/` subfolder of the Zotero
+  data directory, at an automatic path from `Zotero.DataDirectory`. It survives
+  a profile deletion (the 2026-11-25 case) and travels with a copied data
+  directory.
+- Opened through Mozilla's asynchronous SQLite module, with statements off the
+  main thread, WAL and a shutdown blocker.
+- One row per record: monitored collections, papers (one per Zotero item:
+  monitoring, seed binding, start of monitoring, total count, coverage, last
+  checked), relationships and citing works as in
+  [the read-state section](#read-state-belongs-to-the-citing-work), an outbox of
+  pending mutations, sync metadata (cursor, clock,
+  document identity), and a maintained per-paper unread summary for the UI.
+- A user action or a check result is one transaction that writes only the
+  affected rows and the outbox together. No operation rewrites the whole state;
+  the 32 MiB limit disappears.
+- One transaction at a time, with `synchronous=FULL`. One claim per process is
+  taken before the startup gate and released at shutdown, because Zotero can
+  start the plugin twice; a second start stops.
+- **Stamps.** No stamp may be issued twice, also after an older file was put
+  back, so each opening of the database draws a random writer ID at its first
+  write. A stamp is (sequence, writer ID), and the sequence is the larger of the
+  highest one seen plus one and the current time in milliseconds; a transaction
+  takes one stamp. A restored file therefore needs no new identity. Its new
+  stamps are also newer than its forgotten ones, except before its next pull
+  when a clock was set back or another computer's clock ran ahead; then the
+  user's later click can lose once.
+- **Device identity** is one random ID per computer and operating-system user, in
+  a machine-local marker outside the data directory and the profile (the
+  operating system's local application-data folder). The database does not hold
+  it, so a copied data directory takes the identity of the computer it is opened
+  on. It serves the device list, retirement and restore; the server records with
+  every push which device sent it.
+- **Previous copy and change log.** A pull returns only what reached the server,
+  and sync is optional, so the computer keeps its own second record of every
+  acknowledged change. Beside the database lie one copy, written by SQLite
+  itself, and a log of the changes made on this computer since that copy. Each
+  change takes the next number of a change counter, is appended to the log with that
+  number and a checksum, and is flushed before its transaction commits; only then
+  is it acknowledged. From the flush on it counts. After a failed append or commit
+  the store accepts no writes until the gate has run again. A start whose gate
+  passed first compares the counters of the database and the copy: a lower database, or
+  one of another store, is an older file, so the copy stays and recovery applies. The
+  counter alone decides; the contents of two valid files are not compared. Otherwise it
+  applies the log through the normal merge, which changes nothing that is already
+  there, makes and checks
+  a new copy, replaces the older copy, and begins a new log only when the new copy
+  is flushed and in its final place. An entry holds everything needed to apply it, its
+  original stamp included, and recovery fills the outbox from the entries. The log
+  needs no pulled rows, acknowledgements or cursor: an older cursor pulls again and a
+  repeated push has no effect. Leaving an account makes a new copy first. An incomplete last entry is
+  ignored; a gap or a wrong checksum before it is damage of the log. The first copy
+  is made when the database is created.
+- **Startup gate and recovery.** A lock, a permission, a full disk or a newer
+  schema is not damage: the plugin stops and changes nothing. A database that
+  fails `PRAGMA integrity_check` or strict validation is set aside with its WAL
+  file and never deleted by the plugin. The store is rebuilt in a new file, put in
+  place last, from the copy and the log through the normal merge. No row is taken
+  from the damaged file, because a readable row is not a proven one and the
+  server has no delete path. With a linked account a pull follows, and what the
+  copy and the log held unpushed is pushed under its original stamps. Without one,
+  or when the copy or the log is missing or damaged, the plugin shows what it can
+  restore, with its date, and asks. It never starts empty in place of a damaged or
+  missing database without the user's choice.
+  Every start keeps the whole gate before the lists are shown (decided 2026-12-23 on
+  measurements, synthetic stores, Zotero 10.0.11 on Windows): 0.7 to 0.8 s with 23,000
+  relationships, the size of the user's library, and 13 s with 640,000. Three integrity
+  checks (database, copy, new copy) take about 90 % of the long start; the renewal of the
+  copy without its check takes 1.3 s, reading the lists 0.05 s. It runs off the main
+  thread. At today's size a shorter gate would save half a second and weaken the
+  protection of the only copy of the user's marks. Look again when a library grows more
+  than tenfold: the copy needs its full check only when the database is not usable, and
+  it could be renewed after the lists are there, because the copy before it and the log
+  still hold every change.
+- Without a linked account no outbox is kept. Linking an account puts one entry
+  without rows into it, which stands for the whole state: the client reads that state
+  from the store in pages, papers before relationships, pushes them, and acknowledges
+  the entry after the last one. Later changes have their own entries behind it.
+  Joining again replaces outbox and cursor in the same way. The state at 640,000
+  relationships would otherwise be one text of a few hundred MB.
+- **Not covered** (the user's decision of 2026-12-20: keep to the core, do not handle
+  the unnecessary and the extreme): a storage device or memory that silently puts a wrong
+  but well-formed value into the database, the copy or a counter. A mark can then be
+  wrong unnoticed, and in the extreme an account that was left can come back. The same
+  holds where a file is put together by hand or by a tool from parts of different times:
+  an older database beside a newer WAL file, or an older one that differs from the copy
+  only in pulled or imported rows, which the counter does not count (pulled rows come
+  again, because the cursor is as old). The comparison of contents that once looked for
+  these cases was removed by the same decision. A review closes such a case with this
+  text. Reopen on an observed case, or if the store moves to a network folder. Copy and
+  log lie beside the database: deleting Zotero's whole data directory while syncing is
+  off loses all three.
+
+### Read state belongs to the citing work
+
+The user's decision (2026-12-20): when one work cites several monitored papers,
+marking it read in one citation list marks it read in all of them.
+
+Today the action clears only the alerts known at that moment. When a later check
+finds that the same work also cites another monitored paper, it appears there as
+unread again, and the user has to mark it a second time. In the user's state of
+2026-12-19, at most 19 works were marked read by hand and are unread elsewhere,
+each with the unread relationship recorded later; no case shows that the action
+missed an alert that already existed.
+
+The user also decided (2026-12-20) that versions of one work count as one:
+conference and journal paper, preprint, language editions, print and online
+editions, but not what looks like a series (same source, same year). One read
+mark covers all of them, also versions that appear later. Both cards stay in the
+list, each naming the other version.
+
+**The split.** "It existed when monitoring began" is a fact of the relationship;
+"the user has dealt with it" is a fact of the work. Today one boolean holds
+both.
+
+| Record                                  | Holds                                                                                                                                                                           | Merge                                                                                               |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Relationship (paper, work)              | first seen; `alert`, set by a check that found it after the baseline                                                                                                            | union; earliest; `alert` by OR                                                                      |
+| Last complete check, in the paper's row | its stamp, time and total count, and the IDs of the known works it did not return, usually none                                                                                 | as a whole, by stamp; on a full tie the shorter list, then by value                                 |
+| Work (OpenAlex ID)                      | the user's mark, read or unread, with a stamp, or none; the facts a list shows and the version rule compares (title, first author, publication date, source, DOI), with a stamp | mark and facts merge separately, each by stamp; unread wins a full tie, facts then compare by value |
+
+Marks and facts may arrive before the relationship. Read is no longer stored per
+relationship; this replaces the read value in the tables and merge rules below,
+and for the mark also their tie rule, because a wrong "read" loses a reminder
+silently and a wrong "unread" costs one click. Facts with equal stamps compare by
+the bytes of their canonical JSON, the same in TypeScript and SQL.
+
+**Alert and listed** are computed, never written back. A relationship is an alert
+when its flag is set or when its first seen is later than the paper's earliest
+start of monitoring. It is listed unless the paper's last complete check names it
+as not returned. A newer check therefore always prevails over an older one that
+arrives later, and a work the checking computer did not know yet stays listed.
+
+**Unread.** A relationship is unread when it is an alert, is listed, and the
+newest mark among its work and that work's versions is not "read"; on a full tie
+between versions unread wins. Mark as Read
+and Mark as Unread each write one mark, on the clicked work. Mark as Unread
+brings back every listed alert of the work and its versions; baseline
+relationships stay quiet. It is offered on every card with an alert that counts
+as read, also after a restart, and a delayed click still has to match the state
+shown. An alert the user never marked that leaves the list and returns is unread
+again; today it returns as read.
+
+**Versions** are pairs computed on each computer from the synchronized facts and
+never stored, so a wrong rule is corrected by changing it. Two works are
+versions of each other when:
+
+1. their normalized titles are equal (markup, case, accents and punctuation
+   removed) and not generic: at least three words and 15 letters, or eight
+   characters in a script without spaces such as Chinese or Japanese;
+2. their first authors have the same family name and given names that agree: equal,
+   or one is only the initial of the other;
+3. both publication dates are known and at most three years apart;
+4. they do not look like a series: the same source (by its OpenAlex ID, else its
+   name) in the same year, or the same year with a source missing.
+
+A missing title, author or date means no pair: a wrong split costs one extra
+reminder, a wrong pair loses one. A pair depends on its two works only, so a
+later version never changes an existing pair. The facts come with the normal
+citation check, which additionally asks OpenAlex for the authors. They are
+synchronized as text, because another computer shows the list without asking
+OpenAlex again.
+
+Known limits: a mark on a version of 2018 does not cover one of 2022, even when
+a version of 2020 lies between them. Print and online editions of one source in
+one year stay separate. A preprint that matches two papers of one journal covers
+both, and an editor's recurring introduction under one title can pair across
+years; these two can lose a reminder, and both cards still name each other.
+
+The existing exception for papers whose first check, before 2026-08-17, read only
+the first result page stays: their older citations are not alerts and take the
+start of monitoring as first seen.
+
+A relationship that two computers found at their own starts takes the earlier time
+and stays quiet. One that only the later start found is an alert, so a citation
+published while the computers could not reach each other is not lost.
+
+**Unread count.** It counts unread cards. The transaction that changes a mark, a
+fact, a relationship, a start of monitoring or a last complete check recounts
+the papers concerned from a partial index on the relationships that can be
+alerts, so the cost follows the alerts. A changed fact recounts the old and the
+new versions. All counts are rebuilt after the first pull and after a change of
+the version rule.
+
+**Conversion**, once, on one computer; the others pull the result:
+
+- Stored unread becomes an alert without a mark.
+- Stored read becomes a quiet baseline relationship without a mark. The old data
+  does not say whether the user read a work: a baseline, an alert that vanished
+  and returned, and a click can leave the same record, and a wrongly inferred
+  mark would silence later reminders. The relationship takes the start of
+  monitoring as first seen; the old value holds nothing else, because v2 writes
+  that start for every work.
+- What the user read stays read where it is. The cost of creating no mark: a work
+  read before the conversion alerts again in a list where it is unread today (19
+  works on 2026-12-19) or found later, until one click, and Mark as Unread is not
+  offered for it.
+- Every relationship starts as listed, and works without cached facts have no
+  version until a check brings them; the next complete check corrects both.
+- The conversion clears no reminder. The v2 data stays as it is, and v2 clients
+  can no longer write after the switch.
+
+**Critical cases to test:** C marked read in the list of A and found later for B
+is read there (the last part of the existing test "without suppressing later
+relationships" asserts the opposite and is reversed); a baseline read is never
+taken for a mark; baseline on one computer and alert on another give an alert in
+either order; a citation found only by the later of two independent starts; a
+corrected fact that breaks a pair; the conversion creates no mark; series,
+generic titles, a missing author or date and the exact three-year limit; an
+incomplete check changes nothing that is listed; an older check that arrives
+after a newer one; every arrival order of marks, facts and relationships on
+three devices gives the same rows and the same counts as a full recount.
+
+This section was agreed on 2026-12-20 by Claude Opus 5.5 (lead) and a Claude Opus 5.5
+subagent, both at high effort; the subagent's first answer was blind. Codex Sol
+(high) checked it the same day, and the corrections from that check are included.
+
+The parts on local storage, migration and stage 1 were completed the same day by
+Claude Opus 5.5 (lead), a Claude Opus 5.5 subagent and Codex Sol, each at high effort,
+after blind first answers of the two others; participation is independent. The writer
+ID per opening and the order at the cutover come from the subagent, the separate
+record of acknowledged changes and the conversion without marks from Codex Sol's
+objections.
+
+### Server shape
+
+- One account-wide dataset replaces per-device snapshots: accounts (lineage,
+  the account change counter, and from the cutover on the sync schema version),
+  the batches that changed something with their device and time, monitored
+  collections, papers, citation relationships (paper, citing work) and citing
+  works, each row of the last four with a server change revision. Short integer
+  keys stand for the user, paper and work identifiers in the relationships;
+  spelled out in every row they double the citation table. A stamp stands in its
+  row with the writer ID itself: there is no table of writers, and the batch, not
+  the writer, names the device. The schema is
+  [one additive file](../../supabase/sync/citation_tracker_sync.sql).
+- The merge skips rows it does not change, and the migration loads each row once in
+  its final form, because rewriting every row doubles the space.
+- Reads and writes go only through security-definer RPCs, which take the user from
+  the sign-in. The tables are closed to clients, with row-level security on and no
+  policy, except the account row: its owner can read it, because its revision is
+  the Realtime notice.
+- No delete path for citations. Unmonitoring is a flag, so history stays. No row is
+  marked rejected either: nothing would read the mark, and no push can lower a
+  union. The origin batch and the history hold what a later repair would need.
+- **History instead of backup.** The push RPC appends every overwritten decision of
+  the user (mark, monitored; also the first one, with no old value) and every
+  overwritten value that decides whether something is an alert (alert, first seen,
+  start of monitoring, a changed list of works not returned) to a history table,
+  with its batch and thereby its device and time; each added citation row records
+  its origin batch. Facts and coverage are not kept: nothing of the user's is in
+  them, and the next check writes them again. A seed binding is never overwritten.
+  Half a year of heavy use (90,000 overwritten values) takes about 7 MB. The
+  Supabase Free plan has no restorable backup, so the design does not rely on one.
+- **Restore** brings back the user's decisions (marks, monitored) of one device and
+  time window. The client reads the old values from the history, the user confirms,
+  and the store writes them as its own new changes, which spread through normal
+  sync; the server writes nothing by itself. Alert, first seen, start and the list
+  of works not returned have no way back by a push, because they merge by OR, by
+  the earliest or as a whole; the history keeps them.
+
+### Sync protocol
+
+1. A local transaction writes the state and its outbox entry. Entries carry a
+   random ID for the outbox alone; the server needs none, because the merge is
+   idempotent and a repeated push changes nothing.
+2. The client folds the outbox with the merge and pushes it at once, in parts that
+   stay under the statement timeout: at most 5,000 rows and 2 MB of JSON. The server
+   takes 4 MB, because it counts the spaces that PostgreSQL adds. Papers come before
+   relationships (see "Seeds travel with citations"). The
+   push RPC locks the account row before it reads any other, so revisions follow
+   commit order and no older stamp replaces a newer one, merges the rows, gives
+   every row it changes the next account revision, and acknowledges with the account
+   revision before and after the push. Outbox entries are deleted only after the
+   acknowledgement of every part.
+3. Realtime carries only a notice that the account revision advanced, never the
+   rows.
+4. A receiver pulls rows with a revision above its cursor, in keyset pages until
+   nothing is left, applies each page with the same merge in one local
+   transaction, then advances its cursor and clock. A page that neither ends nor
+   advances is a failure of the server, not a reason to ask again. No upper revision is fixed: a
+   row that changes between two pages has a new revision and comes later. Re-applying a page
+   is harmless. The cursor passes rows that this computer wrote only in the
+   transaction in which the store deletes the entries that held them, and only when
+   no other row lies between: the cursor stands at the revision before the push, and
+   every one of those entries was still in the outbox. Otherwise the pull brings
+   the own rows too, also to a restored or copied store, whose cursor is older. A
+   cursor above the account revision means that the server's data was set back: the
+   store joins again from revision 0.
+5. The startup pull and a periodic pull are the fallback when a notice is
+   missed.
+
+One operation runs at a time (a cycle, linking, leaving). The client keeps nothing of
+its own but one preference, with the last comparison and the papers with two seeds;
+after a cut-off the next cycle starts from the beginning.
+
+**Seeds travel with citations.** Only a paper's row shows for which OpenAlex work its
+citations were found. So every batch, page of the store and page of the server that
+holds relationships also holds the rows of their papers; in a page these count neither
+towards its limit nor for its end. Both merges refuse a relationship whose paper has no
+seed once the papers of the batch are merged. So a side that holds another seed sees it
+with the first citation, also after a cut-off.
+
+**The link.** Local data goes to an account only after the user has linked the store to
+it, and to that of the user who was signed in at the click: when somebody else or nobody
+is by the time of the joining or of the linking, the earlier link stays. While another
+user is signed in, nothing is sent, and nothing is acknowledged either. Every request names the linked
+document, so the server refuses it when the user changes in the middle of a cycle.
+After such a refusal the client reads its account row: with the linked document the
+store joins again; with any other the cycle ends, and so does every later one until
+the user links again. The client never makes an account by itself. When the change of the link fails, the store
+is asked which account it holds, because the failure can come after the commit.
+
+**Refusals.** What the server or the store refuses is neither acknowledged nor applied,
+and a status names the reason; without a window, because a message from the background
+would interrupt. A cycle that had nothing to ask the server leaves the status as it was,
+so that a late notice hides no failure. Since the oldest entry holds up all later ones, both sides take the
+same work IDs and times, and the store removes at its entrance what the server cannot
+hold: the character U+0000, half surrogate pairs, and unknown fields of a coverage or
+of facts.
+
+**Merge.** The existing rules: known citation IDs by union, first seen the
+earliest, marks, monitoring and the last complete check by their stamp; a
+repeated discovery never resets an explicit read decision. When two computers bound
+one item to different OpenAlex works, the server keeps the seed it has; the other
+computer keeps its own list for that paper, the monitoring of the paper and all marks
+still travel, and the status names it. The client remembers such a paper, which
+saves a refused request each time: its relationships and the rest of its row are left out
+of every later push and page. If the preference is lost, the next push or page with a
+citation of the paper finds the two seeds again. The
+ordering ends with the value
+as a final deterministic tie-breaker (unread and monitored win a full tie), so
+the merge stays commutative and convergent even if two live copies share a
+writer ID (a virtual machine cloned while Zotero runs). The rule exists once in
+TypeScript and once in SQL, identical, and both are tested against shared
+fixtures, including property tests for order independence.
+
+**A new or wiped computer** pulls from revision 0 in resumable pages. A
+computer that has local data and joins an account with data first pushes its
+state as mutations (union and last-writer-wins make this safe), then pulls.
+
+**Comparison of two sides.** The server gives a summary: per kind the number of rows
+and of alerts, reads and monitored rows, and sums over the stamps' sequences, the
+times and the work and seed numbers. SQLite computes the same in one statement off
+the main thread; rows of a local library and mere placeholders do not count. The
+client compares when its outbox is empty and its cursor equals the revision of the
+summary: after every catch-up from zero, linking included, and weekly; not while a paper
+has two seeds, which makes both sides differ. On a difference it joins again once, a
+pull from revision 0 and a push of its own state, which the merge makes harmless. If the
+next comparison differs again, the status says so, and the client compares no more until
+the user links again. Hashes per paper and group of works are left
+out: joining again is needed anyway, and they would need a second canonical form in
+SQLite. The cost is a full pull for each difference, about 2 MB compressed at today's
+size and 53 MB, measured with synthetic texts, at 640,000 relationships. The summary shows a missing row
+and any other sequence, time or flag. It does not show two sides that differ under one
+sequence, or the same works under exchanged papers with equal times; the shared
+fixtures of the merge exclude these.
+
+**Accepted residuals.** None of them loses anything.
+
+- A server that was set back by a restored backup and has grown past the cursor again
+  shows no refusal. What others pushed in between is missing here until the weekly
+  comparison joins again; while that comparison is held off (two seeds, or two sides that
+  still differed after joining again), until the user links again.
+- That the store joins again because of a difference is kept before it does so. If Zotero
+  ends exactly between the two, the status shows a difference and the user links again. In
+  the other order it could join again for ever.
+- A computer that holds another seed for a paper than the server cannot record its own
+  checks of that paper, and spends one request on it in each pass. A way out for the user
+  comes with the settings page; as the server never replaces a seed, it can only end on
+  the server's.
+- When the store fails between the log and the commit of a link, nobody can say which
+  account it holds until the next start, which takes the link from the log.
+- The first check of a paper with 50,000 citations holds the main thread once for about
+  0.1 s, because one outbox entry is parsed in one step; 1,797 citations take 4 ms.
+- A new computer catches up with 640,000 relationships in 7 to 8 minutes, in the
+  background and without a hold above 0.1 s; with 23,000 in 3 seconds.
+
+A request may take 120 s, so that a full part also arrives over a slow line. The cases
+that hold all this are in `test/trackerSync/` and run against the real server functions
+(`npm run test:sync`); those of the two merges are `npm run test:server` and the store's
+own tests.
+
+### OpenAlex checks across computers
+
+Each computer works through its due papers (merged last checked older than the
+interval) in its own random order, in small batches, with jitter, and pulls
+before every scheduled batch so the merged last-checked values are current. The
+duplicate-request rate is measured in the multi-device tests (simultaneous
+start, sleep recovery, a large overdue queue). If the rate is material, an
+account-level lease (holder and expiry) is added; manual Check Now
+stays outside any lease.
+
+### Capacity at 5,000 papers
+
+Stage 0 measured 79 citations per paper in the user's library, with a few papers
+deciding the total, so 5,000 papers mean about 210,000 to 640,000 relationships.
+The sizes come from a local PostgreSQL
+([report](../../artifacts/storage-redesign-stage0/REPORT.md#server-size)).
+
+| Quantity                                        | 415,000 | 640,000 | 1,500,000 |
+| ----------------------------------------------- | ------- | ------- | --------- |
+| Database with works and their texts, loaded     | 154 MB  | 232 MB  | 529 MB    |
+| Added by half a year of heavy use, with history | 29 MB   | 31 MB   | 33 MB     |
+| Catch-up of the relationships, raw / gzip       | 17 / 7  | 27 / 10 | 62 / 24   |
+
+A hosted project adds about 30 to 50 MB of its own. The expected range fits the 500 MB
+of the Free plan; from roughly 1.2 million relationships it does not. Whether the
+limit counts per project or per organization is unclear in Supabase's documentation,
+but the user decided on 2026-12-20 that this account can hold Citation Tracker alone,
+so the whole limit is available either way.
+
+The server function gives all rows of 640,000 relationships with 473,600 works and
+synthetic texts in 609 MB, 53 MB compressed (PostgreSQL 17, local), with the papers
+repeated on every page, because the citations of all papers were pushed interleaved. Not
+measured: the monthly egress (estimate:
+well under 1 GB including some catch-ups) and the Realtime messages (estimate: 90,000
+to 450,000 a month, against 2 million). The hosted step measures them.
+
+### Migration without loss
+
+The order at the cutover is: final v2 merge, import, conversion, push. Without
+hosted sync the first and last are left out.
+
+1. **Final v2 merge.** One computer runs the existing v2 transaction a last time in
+   its worker, on the JSON store.
+2. **Local.** The rows come from both the local components and the canonical v2
+   state, because the canonical one is empty before the first hosted sync and the
+   local one lacks papers whose items are gone from this computer. Where they differ,
+   unread and monitored win: that can cost a click, not a reminder. A pending
+   recovery, a history without an item, an unknown library or two histories of one item
+   with different seeds stop the import, and nothing is changed. The new store is built in a folder
+   beside its final place and read back, and a second reading of the old state that
+   shares no code with the conversion compares both: the same relationships, targets,
+   seeds, coverage and check times, every stored unread and no other as unread, and no
+   mark. Only then does the whole folder get its final name, as one step. A kill before
+   it leaves only a folder that the next attempt removes; after it the store is
+   complete with its copy. No earlier database was ever in the final place, so an
+   import without a change count cannot be mistaken for an older file.
+   The JSON generations stay untouched and are deleted later, on the user's
+   confirmation. The finished import is recorded in the store's folder and beside the
+   generations, so that a missing
+   database is never taken for a first start and old JSON is never imported again
+   by itself; the plugin offers it with its date.
+   A computer whose store is already in place keeps it; JSON of another computer or
+   profile is not merged into it, and stays where it is.
+   The rebuilding of all seven components in temporary tables, planned earlier, was
+   dropped on 2026-12-21 by Claude Opus 5.5 (lead) and Codex Sol, both at high effort,
+   after independent first answers: it proves that the old files were read, not that the
+   new store is right, and the old files stay anyway.
+3. **Server.** The computer pushes the converted state into the new tables in
+   idempotent batches, verifies with the comparison of two sides, and sets the account's
+   sync schema to the new version. From then on the v2 snapshot RPCs refuse, so old
+   clients fail loudly. The v2 tables stay readable until every device has migrated
+   and are removed only by explicit confirmed maintenance.
+4. An offline device that returns after migration imports its remaining local
+   changes through the new path.
+
+## Stages and completion criteria
+
+The user's order (2026-12-20): the server size is measured now on a local
+PostgreSQL; stages 1 and 2 are developed against local databases; the hosted
+measurements (speed, statement timeout, egress, Realtime) and the final v2 merge on
+the real account run in a scratch project before any real data moves to the new
+tables. The free plan's two projects are in use; the user decided on 2026-12-20 that
+the account can hold Citation Tracker alone, so the other project's place is free for
+the scratch project once the user has taken that project out.
+
+### Stage 0: measurements
+
+Before any production change:
+
+- Zotero 10, the stable version in use (the Zotero 11 beta is tested later, as
+  its releases progress): the asynchronous SQLite module's availability and
+  thread, WAL, shutdown behaviour, and writing the data-directory subfolder and
+  the machine-local marker on Windows; main-thread stalls during a 415,000-row
+  import and a pull. The user deferred macOS on 2026-12-19, so it stays untested.
+- Supabase, in a scratch project: real table and index sizes at 0.5 to 1.5
+  million synthetic rows, update bloat, the history table's growth; whether
+  responses are compressed and whether egress counts compressed bytes; the
+  statement timeout for the authenticated role against batch size; Realtime
+  notice-plus-pull latency, reconnect after sleep and message counting.
+- The real distribution of citations per paper in the user's library.
+- Time and memory of the final v2 merge on the real account (it stalled at
+  44 MiB before).
+
+Done when each measurement is recorded with its numbers and the capacity table
+above is confirmed or corrected. The numbers are in
+[the stage 0 report](../../artifacts/storage-redesign-stage0/REPORT.md).
+
+### Stage 1: local store
+
+The store in its final shape with the startup gate, recovery and the device
+marker; the import and the conversion; and the lists, checks and the read
+interface working on it. One build switch turns it on and v2 sync off; the switch
+is off in every build the user gets.
+
+**Not released before stage 2.** v2 sync on top of SQLite would need an adapter
+that rebuilds the whole v2 document for every sync and keeps read stamps per
+relationship. It would keep the stall, be thrown away in stage 2 and convert the
+real data twice; at 7 MB of 32 MiB nothing forces an early release. Until the
+cutover the JSON store stays in use, and real state is only read, as a copy.
+
+**The sluggish start of the present version.** The user reported on 2026-12-20 that
+Zotero's main window is sluggish after every start and not with the plugin disabled,
+and decided the same day that the present version is not repaired for it: only the new
+one goes on. Likely cause, by reading, not measured: the automatic check rewrites the
+whole state on the main thread once per paper (about 1 s at 23,000 relationships),
+and a pass that a quit interrupts begins again with the first paper. The store removes
+the rewriting. The work on the checks and lists has to bring the rest: a pass goes on
+with the papers that are still due, and what the item list, the badges and the unread
+menu need at a start comes from small summaries.
+
+The risk class is R3: a mark made here and not yet pushed, or any mark without a
+linked account, exists only in this database.
+
+Done when the local import passes on fixtures and in a dry run on a copy of the
+real state, these cases pass, and lists, writes, import, start and recovery show no
+stall at 640,000 relationships (1,500,000 is measured and reported). "No stall" means,
+by the user's decision of 2026-12-22 (no fixed limit for a pause; the design is judged,
+the time is its result): Zotero stays usable, no single step on the main thread grows
+with the number of stored relationships, work is not repeated for an unchanged input, and
+work over many papers, cards or relationships yields between batches. Gaps of 50 ms or
+more are reported with their cause and fail nothing by themselves. One exception,
+agreed on 2026-12-20: moving a whole library, which happens once when Zotero syncing is
+switched on, may hold the window for about 1 s at that size (0.1 s at the size of today):
+
+- a kill at every step of a write, the log, the copy replacement, import,
+  conversion and recovery, a failed append or commit without a crash, a quit
+  during a write and a double start of the plugin lose no acknowledged change
+  and show no partial one;
+- an older file put back: taken in the same session, with the marker, without
+  its WAL file, and beside a newer copy and log; no stamp is issued twice and no copy
+  with a higher counter is replaced;
+- a missing marker, two data directories, a copied data directory;
+- damage in the database, the copy and the log, alone and together, with and without a
+  linked account; a full disk, a locked file and a newer schema;
+- Zotero's main window shows no stall (as above) from its start until the lists are there and a due
+  check pass runs, measured on a copy of the real state;
+- an empty canonical state, unresolvable items, unbound histories, a pending
+  recovery; the database missing after the import;
+- the critical cases of the read-state section, and unread counts equal to a full
+  recount.
+
+### Stage 2: server schema and sync
+
+The new tables, apply and pull RPCs, history and restore, the Realtime notice,
+the identical TypeScript and SQL merge with shared fixtures, the comparison of two
+sides and the server migration with the v2 fence. Done when multi-device tests
+pass: concurrent edits, cloned identity, interrupted catch-up, missed notices,
+profile deletion and restore, the duplicate-request rate, the comparison bringing back a
+pulled row that is missing below the cursor (a database combined with a WAL of another
+time can lack one, and the opening does not see it), and convergence within seconds.
+
+### Stage 3: cleanup
+
+Removal of the v2 snapshot path and, on the user's confirmation, the old local
+generations and hosted tables.
+
+## Open questions
+
+- Whether Zotero accepts plugin files in the data directory is undocumented. Stage 0
+  found that the folder survives restarts on Zotero 10 and that the function Zotero
+  uses to move the data directory carries it over; each new major Zotero version
+  needs the same check.
+- The history retention period follows the measured growth.
+- [The capacity follow-up](LOCAL_STATE_CAPACITY_FOLLOWUP.md) holds the earlier
+  capacity analysis; this plan supersedes its direction once stage 0 confirms
+  the estimates.

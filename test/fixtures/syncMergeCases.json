@@ -1,0 +1,1596 @@
+{
+  "places": {
+    "monitored of a collection": {
+      "collections": [
+        { "path": "users/7/collections/CCCC3333", "monitored": "$" }
+      ]
+    },
+    "monitored of a paper": {
+      "papers": [{ "path": "users/7/items/AAAA1111", "monitored": "$" }]
+    },
+    "mark": { "works": [{ "id": "W1", "mark": "$" }] },
+    "facts": { "works": [{ "id": "W1", "facts": "$" }] },
+    "coverage": {
+      "papers": [{ "path": "users/7/items/AAAA1111", "coverage": "$" }]
+    },
+    "last check": {
+      "papers": [{ "path": "users/7/items/AAAA1111", "lastCheck": "$" }]
+    },
+    "title under one stamp": {
+      "works": [
+        {
+          "id": "W1",
+          "facts": {
+            "value": {
+              "title": "$",
+              "firstAuthor": null,
+              "publicationDate": null,
+              "sourceId": null,
+              "sourceName": null,
+              "doi": null
+            },
+            "stamp": {
+              "sequence": 5,
+              "writer": "00000000-0000-4000-8000-000000000001"
+            }
+          }
+        }
+      ]
+    },
+    "coverage under one stamp": {
+      "papers": [
+        {
+          "path": "users/7/items/AAAA1111",
+          "coverage": {
+            "value": "$",
+            "stamp": {
+              "sequence": 5,
+              "writer": "00000000-0000-4000-8000-000000000001"
+            }
+          }
+        }
+      ]
+    },
+    "last check under one stamp": {
+      "papers": [
+        {
+          "path": "users/7/items/AAAA1111",
+          "lastCheck": {
+            "value": "$",
+            "stamp": {
+              "sequence": 5,
+              "writer": "00000000-0000-4000-8000-000000000001"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "choices": [
+    {
+      "name": "monitored of a collection: the larger sequence wins, as a number and before the writer",
+      "place": "monitored of a collection",
+      "wins": {
+        "value": false,
+        "stamp": {
+          "sequence": 10,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": true,
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      }
+    },
+    {
+      "name": "monitored of a collection: under one sequence the larger writer wins",
+      "place": "monitored of a collection",
+      "wins": {
+        "value": false,
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      },
+      "loses": {
+        "value": true,
+        "stamp": {
+          "sequence": 9,
+          "writer": "9fffffff-ffff-4fff-bfff-ffffffffffff"
+        }
+      }
+    },
+    {
+      "name": "monitored of a collection: under one stamp monitored wins",
+      "place": "monitored of a collection",
+      "wins": {
+        "value": true,
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": false,
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "monitored of a paper: the larger sequence wins, as a number and before the writer",
+      "place": "monitored of a paper",
+      "wins": {
+        "value": false,
+        "stamp": {
+          "sequence": 10,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": true,
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      }
+    },
+    {
+      "name": "monitored of a paper: under one sequence the larger writer wins",
+      "place": "monitored of a paper",
+      "wins": {
+        "value": false,
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      },
+      "loses": {
+        "value": true,
+        "stamp": {
+          "sequence": 9,
+          "writer": "9fffffff-ffff-4fff-bfff-ffffffffffff"
+        }
+      }
+    },
+    {
+      "name": "monitored of a paper: under one stamp monitored wins",
+      "place": "monitored of a paper",
+      "wins": {
+        "value": true,
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": false,
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "mark: the larger sequence wins, as a number and before the writer",
+      "place": "mark",
+      "wins": {
+        "value": true,
+        "stamp": {
+          "sequence": 10,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": false,
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      }
+    },
+    {
+      "name": "mark: under one sequence the larger writer wins",
+      "place": "mark",
+      "wins": {
+        "value": true,
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      },
+      "loses": {
+        "value": false,
+        "stamp": {
+          "sequence": 9,
+          "writer": "9fffffff-ffff-4fff-bfff-ffffffffffff"
+        }
+      }
+    },
+    {
+      "name": "mark: under one stamp unread wins",
+      "place": "mark",
+      "wins": {
+        "value": false,
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": true,
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "facts: the larger sequence wins, as a number and before the writer",
+      "place": "facts",
+      "wins": {
+        "value": {
+          "title": "b",
+          "firstAuthor": null,
+          "publicationDate": null,
+          "sourceId": null,
+          "sourceName": null,
+          "doi": "10.1/a"
+        },
+        "stamp": {
+          "sequence": 10,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": {
+          "title": "a",
+          "firstAuthor": null,
+          "publicationDate": null,
+          "sourceId": null,
+          "sourceName": null,
+          "doi": "10.1/b"
+        },
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      }
+    },
+    {
+      "name": "facts: under one sequence the larger writer wins",
+      "place": "facts",
+      "wins": {
+        "value": {
+          "title": "b",
+          "firstAuthor": null,
+          "publicationDate": null,
+          "sourceId": null,
+          "sourceName": null,
+          "doi": "10.1/a"
+        },
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      },
+      "loses": {
+        "value": {
+          "title": "a",
+          "firstAuthor": null,
+          "publicationDate": null,
+          "sourceId": null,
+          "sourceName": null,
+          "doi": "10.1/b"
+        },
+        "stamp": {
+          "sequence": 9,
+          "writer": "9fffffff-ffff-4fff-bfff-ffffffffffff"
+        }
+      }
+    },
+    {
+      "name": "facts: under one stamp the larger canonical JSON, keys sorted, wins",
+      "place": "facts",
+      "wins": {
+        "value": {
+          "title": "a",
+          "firstAuthor": null,
+          "publicationDate": null,
+          "sourceId": null,
+          "sourceName": null,
+          "doi": "10.1/b"
+        },
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": {
+          "title": "b",
+          "firstAuthor": null,
+          "publicationDate": null,
+          "sourceId": null,
+          "sourceName": null,
+          "doi": "10.1/a"
+        },
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "coverage: the larger sequence wins, as a number and before the writer",
+      "place": "coverage",
+      "wins": {
+        "value": {
+          "source": "openalex",
+          "identifier": "10.1000/a",
+          "status": "supported",
+          "assessedAt": "2026-12-19T12:00:00.000Z"
+        },
+        "stamp": {
+          "sequence": 10,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": {
+          "source": "openalex",
+          "identifier": "10.1000/a",
+          "status": "unsupported",
+          "assessedAt": "2026-12-19T12:00:00.000Z"
+        },
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      }
+    },
+    {
+      "name": "coverage: under one sequence the larger writer wins",
+      "place": "coverage",
+      "wins": {
+        "value": {
+          "source": "openalex",
+          "identifier": "10.1000/a",
+          "status": "supported",
+          "assessedAt": "2026-12-19T12:00:00.000Z"
+        },
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      },
+      "loses": {
+        "value": {
+          "source": "openalex",
+          "identifier": "10.1000/a",
+          "status": "unsupported",
+          "assessedAt": "2026-12-19T12:00:00.000Z"
+        },
+        "stamp": {
+          "sequence": 9,
+          "writer": "9fffffff-ffff-4fff-bfff-ffffffffffff"
+        }
+      }
+    },
+    {
+      "name": "coverage: under one stamp the larger canonical JSON wins",
+      "place": "coverage",
+      "wins": {
+        "value": {
+          "source": "openalex",
+          "identifier": "10.1000/a",
+          "status": "unsupported",
+          "assessedAt": "2026-12-19T12:00:00.000Z"
+        },
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": {
+          "source": "openalex",
+          "identifier": "10.1000/a",
+          "status": "supported",
+          "assessedAt": "2026-12-19T12:00:00.000Z"
+        },
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "last check: the larger sequence wins, as a number and before the writer",
+      "place": "last check",
+      "wins": {
+        "value": {
+          "at": "2026-12-20T12:00:00.000Z",
+          "totalCount": 9,
+          "missing": ["W2", "W3"]
+        },
+        "stamp": {
+          "sequence": 10,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": {
+          "at": "2026-12-19T12:00:00.000Z",
+          "totalCount": 1,
+          "missing": ["W1"]
+        },
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      }
+    },
+    {
+      "name": "last check: under one sequence the larger writer wins",
+      "place": "last check",
+      "wins": {
+        "value": {
+          "at": "2026-12-20T12:00:00.000Z",
+          "totalCount": 9,
+          "missing": ["W2", "W3"]
+        },
+        "stamp": {
+          "sequence": 9,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      },
+      "loses": {
+        "value": {
+          "at": "2026-12-19T12:00:00.000Z",
+          "totalCount": 1,
+          "missing": ["W1"]
+        },
+        "stamp": {
+          "sequence": 9,
+          "writer": "9fffffff-ffff-4fff-bfff-ffffffffffff"
+        }
+      }
+    },
+    {
+      "name": "last check: under one stamp the shorter list of missing works wins",
+      "place": "last check",
+      "wins": {
+        "value": {
+          "at": "2026-12-19T12:00:00.000Z",
+          "totalCount": 1,
+          "missing": ["W1"]
+        },
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": {
+          "at": "2026-12-20T12:00:00.000Z",
+          "totalCount": 9,
+          "missing": ["W2", "W3"]
+        },
+        "stamp": {
+          "sequence": 5,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      }
+    },
+    {
+      "name": "mark: sequences are compared exactly up to the largest safe integer",
+      "place": "mark",
+      "wins": {
+        "value": true,
+        "stamp": {
+          "sequence": 9007199254740991,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": false,
+        "stamp": {
+          "sequence": 9007199254740990,
+          "writer": "a0000000-0000-4000-8000-000000000002"
+        }
+      }
+    },
+    {
+      "name": "title under one stamp: bytes of UTF-8, not code units of UTF-16",
+      "place": "title under one stamp",
+      "wins": "\ud83d\ude00",
+      "loses": "\uff5e"
+    },
+    {
+      "name": "title under one stamp: bytes, not the alphabet: lower case after upper case",
+      "place": "title under one stamp",
+      "wins": "a",
+      "loses": "B"
+    },
+    {
+      "name": "title under one stamp: bytes, not the alphabet: an accent after every plain letter",
+      "place": "title under one stamp",
+      "wins": "\u00e9",
+      "loses": "z"
+    },
+    {
+      "name": "title under one stamp: a quotation mark counts as its escape",
+      "place": "title under one stamp",
+      "wins": "a\"",
+      "loses": "aS"
+    },
+    {
+      "name": "title under one stamp: a control character counts as its escape",
+      "place": "title under one stamp",
+      "wins": "\u0001",
+      "loses": "\n"
+    },
+    {
+      "name": "title under one stamp: the closing quotation mark takes part",
+      "place": "title under one stamp",
+      "wins": "a",
+      "loses": "a b"
+    },
+    {
+      "name": "title under one stamp: U+007F is not escaped",
+      "place": "title under one stamp",
+      "wins": "\u007f",
+      "loses": "~"
+    },
+    {
+      "name": "title under one stamp: U+2028 is not escaped",
+      "place": "title under one stamp",
+      "wins": "\u2028",
+      "loses": "\u2027"
+    },
+    {
+      "name": "title under one stamp: unknown is larger than any text",
+      "place": "title under one stamp",
+      "wins": null,
+      "loses": "z"
+    },
+    {
+      "name": "coverage under one stamp: an absent key takes no part",
+      "place": "coverage under one stamp",
+      "wins": {
+        "source": "openalex",
+        "identifier": "10.1000/a",
+        "status": "supported",
+        "assessedAt": "2026-12-19T12:00:00.000Z"
+      },
+      "loses": {
+        "source": "openalex",
+        "identifier": "10.1000/a",
+        "status": "supported",
+        "assessedAt": "2026-12-19T12:00:00.000Z",
+        "nextRecheckAt": "2026-12-20T12:00:00.000Z"
+      }
+    },
+    {
+      "name": "coverage under one stamp: an identifier of null is larger than any text",
+      "place": "coverage under one stamp",
+      "wins": {
+        "source": "openalex",
+        "identifier": null,
+        "status": "supported",
+        "assessedAt": "2026-12-19T12:00:00.000Z"
+      },
+      "loses": {
+        "source": "openalex",
+        "identifier": "z",
+        "status": "supported",
+        "assessedAt": "2026-12-19T12:00:00.000Z"
+      }
+    },
+    {
+      "name": "last check under one stamp: with equally long lists the later time wins",
+      "place": "last check under one stamp",
+      "wins": {
+        "at": "2026-12-20T12:00:00.000Z",
+        "totalCount": 1,
+        "missing": ["W1"]
+      },
+      "loses": {
+        "at": "2026-12-19T12:00:00.000Z",
+        "totalCount": 9,
+        "missing": ["W2"]
+      }
+    },
+    {
+      "name": "last check under one stamp: work IDs are compared as text",
+      "place": "last check under one stamp",
+      "wins": {
+        "at": "2026-12-19T12:00:00.000Z",
+        "totalCount": 1,
+        "missing": ["W9"]
+      },
+      "loses": {
+        "at": "2026-12-19T12:00:00.000Z",
+        "totalCount": 1,
+        "missing": ["W10"]
+      }
+    },
+    {
+      "name": "last check under one stamp: counts are compared as text",
+      "place": "last check under one stamp",
+      "wins": {
+        "at": "2026-12-19T12:00:00.000Z",
+        "totalCount": 1,
+        "missing": []
+      },
+      "loses": {
+        "at": "2026-12-19T12:00:00.000Z",
+        "totalCount": 10,
+        "missing": []
+      }
+    }
+  ],
+  "batches": [
+    {
+      "name": "first seen and alert come from different sides",
+      "a": {
+        "papers": [{ "path": "users/7/items/AAAA1111", "seed": "W9" }],
+        "relationships": [
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W1",
+            "firstSeen": "2026-12-19T12:00:00.000Z",
+            "alert": false
+          },
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W2",
+            "firstSeen": "2026-12-20T12:00:00.001Z",
+            "alert": false
+          }
+        ]
+      },
+      "b": {
+        "papers": [{ "path": "users/7/items/AAAA1111", "seed": "W9" }],
+        "relationships": [
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W1",
+            "firstSeen": "2026-12-20T12:00:00.000Z",
+            "alert": true
+          },
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W2",
+            "firstSeen": "2026-12-20T12:00:00.000Z",
+            "alert": false
+          }
+        ]
+      },
+      "result": {
+        "papers": [{ "path": "users/7/items/AAAA1111", "seed": "W9" }],
+        "relationships": [
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W1",
+            "firstSeen": "2026-12-19T12:00:00.000Z",
+            "alert": true
+          },
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W2",
+            "firstSeen": "2026-12-20T12:00:00.000Z",
+            "alert": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "every field of a paper is merged by itself",
+      "a": {
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "seed": "W9",
+            "startedAt": "2026-12-20T12:00:00.000Z",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 7,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "coverage": {
+              "value": {
+                "source": "openalex",
+                "identifier": "10.1000/a",
+                "status": "supported",
+                "assessedAt": "2026-12-19T12:00:00.000Z"
+              },
+              "stamp": {
+                "sequence": 3,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      },
+      "b": {
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "startedAt": "2026-12-19T12:00:00.000Z",
+            "monitored": {
+              "value": false,
+              "stamp": {
+                "sequence": 6,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "coverage": {
+              "value": {
+                "source": "openalex",
+                "identifier": "10.1000/a",
+                "status": "unsupported",
+                "assessedAt": "2026-12-19T12:00:00.000Z"
+              },
+              "stamp": {
+                "sequence": 4,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "lastCheck": {
+              "value": {
+                "at": "2026-12-19T12:00:00.000Z",
+                "totalCount": 2,
+                "missing": []
+              },
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      },
+      "result": {
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "seed": "W9",
+            "startedAt": "2026-12-19T12:00:00.000Z",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 7,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "coverage": {
+              "value": {
+                "source": "openalex",
+                "identifier": "10.1000/a",
+                "status": "unsupported",
+                "assessedAt": "2026-12-19T12:00:00.000Z"
+              },
+              "stamp": {
+                "sequence": 4,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "lastCheck": {
+              "value": {
+                "at": "2026-12-19T12:00:00.000Z",
+                "totalCount": 2,
+                "missing": []
+              },
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "mark and facts of a work are merged by themselves",
+      "a": {
+        "works": [
+          {
+            "id": "W1",
+            "mark": {
+              "value": true,
+              "stamp": {
+                "sequence": 7,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "facts": {
+              "value": {
+                "title": "old",
+                "firstAuthor": null,
+                "publicationDate": null,
+                "sourceId": null,
+                "sourceName": null,
+                "doi": null
+              },
+              "stamp": {
+                "sequence": 3,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      },
+      "b": {
+        "works": [
+          {
+            "id": "W1",
+            "mark": {
+              "value": false,
+              "stamp": {
+                "sequence": 6,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "facts": {
+              "value": {
+                "title": "new",
+                "firstAuthor": null,
+                "publicationDate": null,
+                "sourceId": null,
+                "sourceName": null,
+                "doi": null
+              },
+              "stamp": {
+                "sequence": 4,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      },
+      "result": {
+        "works": [
+          {
+            "id": "W1",
+            "mark": {
+              "value": true,
+              "stamp": {
+                "sequence": 7,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "facts": {
+              "value": {
+                "title": "new",
+                "firstAuthor": null,
+                "publicationDate": null,
+                "sourceId": null,
+                "sourceName": null,
+                "doi": null
+              },
+              "stamp": {
+                "sequence": 4,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a relationship, a mark and facts with nothing of the paper but its seed, the rest of which comes later",
+      "a": {
+        "papers": [{ "path": "users/7/items/AAAA1111", "seed": "W9" }],
+        "relationships": [
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W1",
+            "firstSeen": "2026-12-20T12:00:00.000Z",
+            "alert": true
+          }
+        ],
+        "works": [
+          {
+            "id": "W1",
+            "mark": {
+              "value": true,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          {
+            "id": "W2",
+            "facts": {
+              "value": {
+                "title": null,
+                "firstAuthor": null,
+                "publicationDate": null,
+                "sourceId": null,
+                "sourceName": null,
+                "doi": null
+              },
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      },
+      "b": {
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "seed": "W9"
+          }
+        ]
+      },
+      "result": {
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "seed": "W9"
+          }
+        ],
+        "relationships": [
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W1",
+            "firstSeen": "2026-12-20T12:00:00.000Z",
+            "alert": true
+          }
+        ],
+        "works": [
+          {
+            "id": "W1",
+            "mark": {
+              "value": true,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          {
+            "id": "W2",
+            "facts": {
+              "value": {
+                "title": null,
+                "firstAuthor": null,
+                "publicationDate": null,
+                "sourceId": null,
+                "sourceName": null,
+                "doi": null
+              },
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "one work of two papers, one key in two libraries",
+      "a": {
+        "papers": [{ "path": "users/7/items/AAAA1111", "seed": "W9" }],
+        "collections": [
+          {
+            "path": "users/7/collections/CCCC3333",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ],
+        "relationships": [
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W1",
+            "firstSeen": "2026-12-20T12:00:00.000Z",
+            "alert": true
+          }
+        ]
+      },
+      "b": {
+        "papers": [{ "path": "users/7/items/BBBB2222", "seed": "W10" }],
+        "collections": [
+          {
+            "path": "groups/7/collections/CCCC3333",
+            "monitored": {
+              "value": false,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ],
+        "relationships": [
+          {
+            "paper": "users/7/items/BBBB2222",
+            "work": "W1",
+            "firstSeen": "2026-12-19T12:00:00.000Z",
+            "alert": false
+          }
+        ]
+      },
+      "result": {
+        "collections": [
+          {
+            "path": "users/7/collections/CCCC3333",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          {
+            "path": "groups/7/collections/CCCC3333",
+            "monitored": {
+              "value": false,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ],
+        "relationships": [
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W1",
+            "firstSeen": "2026-12-20T12:00:00.000Z",
+            "alert": true
+          },
+          {
+            "paper": "users/7/items/BBBB2222",
+            "work": "W1",
+            "firstSeen": "2026-12-19T12:00:00.000Z",
+            "alert": false
+          }
+        ],
+        "papers": [
+          { "path": "users/7/items/AAAA1111", "seed": "W9" },
+          { "path": "users/7/items/BBBB2222", "seed": "W10" }
+        ]
+      }
+    },
+    {
+      "name": "every form of a row comes back as it was",
+      "a": {
+        "collections": [
+          {
+            "path": "users/7/collections/CCCC3333",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          {
+            "path": "groups/9007199254740991/collections/DDDD4444",
+            "monitored": {
+              "value": false,
+              "stamp": {
+                "sequence": 9007199254740991,
+                "writer": "a0000000-0000-4000-8000-000000000002"
+              }
+            }
+          }
+        ],
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "seed": "W999999999999999999",
+            "startedAt": "0001-01-01T00:00:00.000Z",
+            "lastCheck": {
+              "value": {
+                "at": "2026-12-19T12:00:00.000Z",
+                "totalCount": 9007199254740991,
+                "missing": ["W10", "W9", "W999999999999999999"]
+              },
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "coverage": {
+              "value": {
+                "source": "openalex",
+                "identifier": "10.1000/a\"\\\u00e9\ud83d\ude00",
+                "status": "supported",
+                "assessedAt": "2026-12-19T12:00:00.000Z",
+                "reason": "invalid-doi",
+                "nextRecheckAt": "9999-12-31T23:59:59.999Z",
+                "seedOpenAlexId": "W999999999999999999"
+              },
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          {
+            "path": "users/7/items/BBBB2222",
+            "seed": "W9002",
+            "lastCheck": {
+              "value": {
+                "at": "2026-12-19T12:00:00.000Z",
+                "totalCount": 0,
+                "missing": []
+              },
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "coverage": {
+              "value": {
+                "source": "openalex",
+                "identifier": null,
+                "status": "temporarily-unavailable",
+                "assessedAt": "2026-12-19T12:00:00.000Z"
+              },
+              "stamp": {
+                "sequence": 6,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          {
+            "path": "groups/8/items/CCCC3333",
+            "startedAt": "9999-12-31T23:59:59.999Z"
+          }
+        ],
+        "relationships": [
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W10",
+            "firstSeen": "0001-01-01T00:00:00.000Z",
+            "alert": false
+          },
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W999999999999999999",
+            "firstSeen": "9999-12-31T23:59:59.999Z",
+            "alert": true
+          },
+          {
+            "paper": "users/7/items/BBBB2222",
+            "work": "W10",
+            "firstSeen": "2026-12-20T12:00:00.010Z",
+            "alert": true
+          }
+        ],
+        "works": [
+          {
+            "id": "W10",
+            "mark": {
+              "value": false,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            },
+            "facts": {
+              "value": {
+                "title": "\"\\/\b\f\n\r\t\u0001\u001f\u007f\u2028\u00e9\uff5e\ud83d\ude00 e\u0301",
+                "firstAuthor": "",
+                "publicationDate": "not a date",
+                "sourceId": " ",
+                "sourceName": "null",
+                "doi": "$1 '; --"
+              },
+              "stamp": {
+                "sequence": 6,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          {
+            "id": "W11",
+            "facts": {
+              "value": {
+                "title": null,
+                "firstAuthor": null,
+                "publicationDate": null,
+                "sourceId": null,
+                "sourceName": null,
+                "doi": null
+              },
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          {
+            "id": "W999999999999999999",
+            "mark": {
+              "value": true,
+              "stamp": {
+                "sequence": 1,
+                "writer": "a0000000-0000-4000-8000-000000000002"
+              }
+            }
+          }
+        ]
+      },
+      "b": {},
+      "result": "a"
+    },
+    {
+      "name": "two seeds for one paper are refused, with nothing written",
+      "a": { "papers": [{ "path": "users/7/items/AAAA1111", "seed": "W9" }] },
+      "b": {
+        "collections": [
+          {
+            "path": "users/7/collections/CCCC3333",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ],
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "seed": "W10",
+            "startedAt": "2026-12-19T12:00:00.000Z"
+          }
+        ],
+        "works": [
+          {
+            "id": "W1",
+            "mark": {
+              "value": true,
+              "stamp": {
+                "sequence": 5,
+                "writer": "00000000-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      },
+      "result": "seed conflict"
+    }
+  ],
+  "recorded": [
+    {
+      "works": [],
+      "papers": [
+        {
+          "path": "users/7/items/AAAA1111",
+          "seed": "W999999999999999999",
+          "coverage": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": {
+              "reason": "invalid-doi",
+              "source": "openalex",
+              "status": "supported",
+              "assessedAt": "2026-12-19T12:00:00.000Z",
+              "identifier": "10.1000/a\"\\\u00e9\ud83d\ude00",
+              "nextRecheckAt": "9999-12-31T23:59:59.999Z",
+              "seedOpenAlexId": "W999999999999999999"
+            }
+          },
+          "lastCheck": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": {
+              "at": "2026-12-19T12:00:00.000Z",
+              "missing": ["W10", "W9", "W999999999999999999"],
+              "totalCount": 9007199254740991
+            }
+          },
+          "monitored": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": true
+          },
+          "startedAt": "0001-01-01T00:00:00.000Z"
+        }
+      ],
+      "collections": [
+        {
+          "path": "users/7/collections/CCCC3333",
+          "monitored": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": true
+          }
+        },
+        {
+          "path": "groups/9007199254740991/collections/DDDD4444",
+          "monitored": {
+            "stamp": {
+              "writer": "a0000000-0000-4000-8000-000000000002",
+              "sequence": 9007199254740991
+            },
+            "value": false
+          }
+        }
+      ],
+      "relationships": []
+    },
+    {
+      "works": [],
+      "papers": [
+        {
+          "path": "users/7/items/AAAA1111",
+          "seed": "W999999999999999999",
+          "coverage": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": {
+              "reason": "invalid-doi",
+              "source": "openalex",
+              "status": "supported",
+              "assessedAt": "2026-12-19T12:00:00.000Z",
+              "identifier": "10.1000/a\"\\\u00e9\ud83d\ude00",
+              "nextRecheckAt": "9999-12-31T23:59:59.999Z",
+              "seedOpenAlexId": "W999999999999999999"
+            }
+          },
+          "lastCheck": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": {
+              "at": "2026-12-19T12:00:00.000Z",
+              "missing": ["W10", "W9", "W999999999999999999"],
+              "totalCount": 9007199254740991
+            }
+          },
+          "monitored": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": true
+          },
+          "startedAt": "0001-01-01T00:00:00.000Z"
+        },
+        {
+          "path": "users/7/items/BBBB2222",
+          "seed": "W9002",
+          "coverage": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 6
+            },
+            "value": {
+              "source": "openalex",
+              "status": "temporarily-unavailable",
+              "assessedAt": "2026-12-19T12:00:00.000Z",
+              "identifier": null
+            }
+          },
+          "lastCheck": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": {
+              "at": "2026-12-19T12:00:00.000Z",
+              "missing": [],
+              "totalCount": 0
+            }
+          }
+        },
+        {
+          "path": "groups/8/items/CCCC3333",
+          "startedAt": "9999-12-31T23:59:59.999Z"
+        }
+      ],
+      "collections": [],
+      "relationships": [
+        {
+          "work": "W10",
+          "alert": false,
+          "paper": "users/7/items/AAAA1111",
+          "firstSeen": "0001-01-01T00:00:00.000Z"
+        }
+      ]
+    },
+    {
+      "works": [
+        {
+          "id": "W10",
+          "mark": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": false
+          },
+          "facts": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 6
+            },
+            "value": {
+              "doi": "$1 '; --",
+              "title": "\"\\/\b\f\n\r\t\u0001\u001f\u007f\u2028\u00e9\uff5e\ud83d\ude00 e\u0301",
+              "sourceId": " ",
+              "sourceName": "null",
+              "firstAuthor": "",
+              "publicationDate": "not a date"
+            }
+          }
+        }
+      ],
+      "papers": [
+        {
+          "path": "users/7/items/AAAA1111",
+          "seed": "W999999999999999999",
+          "coverage": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": {
+              "reason": "invalid-doi",
+              "source": "openalex",
+              "status": "supported",
+              "assessedAt": "2026-12-19T12:00:00.000Z",
+              "identifier": "10.1000/a\"\\\u00e9\ud83d\ude00",
+              "nextRecheckAt": "9999-12-31T23:59:59.999Z",
+              "seedOpenAlexId": "W999999999999999999"
+            }
+          },
+          "lastCheck": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": {
+              "at": "2026-12-19T12:00:00.000Z",
+              "missing": ["W10", "W9", "W999999999999999999"],
+              "totalCount": 9007199254740991
+            }
+          },
+          "monitored": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": true
+          },
+          "startedAt": "0001-01-01T00:00:00.000Z"
+        },
+        {
+          "path": "users/7/items/BBBB2222",
+          "seed": "W9002",
+          "coverage": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 6
+            },
+            "value": {
+              "source": "openalex",
+              "status": "temporarily-unavailable",
+              "assessedAt": "2026-12-19T12:00:00.000Z",
+              "identifier": null
+            }
+          },
+          "lastCheck": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": {
+              "at": "2026-12-19T12:00:00.000Z",
+              "missing": [],
+              "totalCount": 0
+            }
+          }
+        }
+      ],
+      "collections": [],
+      "relationships": [
+        {
+          "work": "W999999999999999999",
+          "alert": true,
+          "paper": "users/7/items/AAAA1111",
+          "firstSeen": "9999-12-31T23:59:59.999Z"
+        },
+        {
+          "work": "W10",
+          "alert": true,
+          "paper": "users/7/items/BBBB2222",
+          "firstSeen": "2026-12-20T12:00:00.010Z"
+        }
+      ]
+    },
+    {
+      "works": [
+        {
+          "id": "W11",
+          "facts": {
+            "stamp": {
+              "writer": "00000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": {
+              "doi": null,
+              "title": null,
+              "sourceId": null,
+              "sourceName": null,
+              "firstAuthor": null,
+              "publicationDate": null
+            }
+          }
+        },
+        {
+          "id": "W999999999999999999",
+          "mark": {
+            "stamp": {
+              "writer": "a0000000-0000-4000-8000-000000000002",
+              "sequence": 1
+            },
+            "value": true
+          }
+        }
+      ],
+      "papers": [],
+      "collections": [],
+      "relationships": []
+    }
+  ]
+}

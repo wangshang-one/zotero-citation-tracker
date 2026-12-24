@@ -1,0 +1,169 @@
+import { assert } from "chai";
+import { presentNewCitationNotification } from "../src/modules/citationNotifications";
+import { refreshMonitoringItemIDs } from "../src/modules/monitoringRefresh";
+import { pluginInstance } from "./pluginInstance";
+
+/**
+ * The Citation Center intermittently loses focus to the Zotero main window.
+ * Reasoning about which plugin operation causes that has been unreliable, so
+ * each operation that touches the main window is measured here instead: focus
+ * a plugin-owned window, run the operation, and check whether focus survived.
+ */
+describe("main window focus retention", function () {
+  this.timeout(20000);
+
+  let host: Window;
+
+  const settle = (ms: number) =>
+    new Promise<void>((resolve) => host.setTimeout(() => resolve(), ms));
+
+  const activeWindowName = () => {
+    const active = (
+      Services as unknown as { focus?: { activeWindow?: unknown } }
+    ).focus?.activeWindow;
+    if (!active) return "none";
+    if (active === host) return "plugin window";
+    if (active === Zotero.getMainWindow()) return "Zotero main window";
+    return "other";
+  };
+
+  async function retainsFocus(
+    operation: () => Promise<void> | void,
+  ): Promise<{ before: boolean; after: boolean; active: string }> {
+    host.focus();
+    await settle(300);
+    const before = host.document.hasFocus();
+    await operation();
+    await settle(500);
+    return {
+      before,
+      after: host.document.hasFocus(),
+      active: activeWindowName(),
+    };
+  }
+
+  before(async function () {
+    host = Zotero.getMainWindow().open(
+      "about:blank",
+      "",
+      "chrome,width=420,height=320",
+    ) as Window;
+    if (host.document.readyState !== "complete") {
+      await new Promise<void>((resolve) =>
+        host.addEventListener("load", () => resolve(), { once: true }),
+      );
+    }
+  });
+
+  after(function () {
+    if (!host.closed) host.close();
+  });
+
+  it("keeps focus while the Citation Status column is rebuilt", async function () {
+    const result = await retainsFocus(() => {
+      Zotero.ItemTreeManager.refreshColumns();
+    });
+
+    assert.isTrue(
+      result.before,
+      `The plugin window could not hold focus here, so this cannot be measured. active=${result.active}`,
+    );
+    assert.isTrue(
+      result.after,
+      `Rebuilding item tree columns took focus to the ${result.active}.`,
+    );
+  });
+
+  it("keeps focus while monitored rows are refreshed through the notifier", async function () {
+    const item = new Zotero.Item("journalArticle");
+    item.libraryID = Zotero.Libraries.userLibraryID;
+    item.setField("title", "Focus retention probe");
+    await item.saveTx();
+    try {
+      const result = await retainsFocus(() =>
+        refreshMonitoringItemIDs([item.id]),
+      );
+
+      assert.isTrue(
+        result.before,
+        `The plugin window could not hold focus here, so this cannot be measured. active=${result.active}`,
+      );
+      assert.isTrue(
+        result.after,
+        `Refreshing item rows took focus to the ${result.active}.`,
+      );
+    } finally {
+      await item.eraseTx();
+    }
+  });
+
+  it("keeps focus while an item is saved into the library", async function () {
+    let item: Zotero.Item | undefined;
+    try {
+      const result = await retainsFocus(async () => {
+        item = new Zotero.Item("journalArticle");
+        item.libraryID = Zotero.Libraries.userLibraryID;
+        item.setField("title", "Focus retention save probe");
+        await item.saveTx();
+      });
+
+      assert.isTrue(
+        result.before,
+        `The plugin window could not hold focus here, so this cannot be measured. active=${result.active}`,
+      );
+      assert.isTrue(
+        result.after,
+        `Saving an item took focus to the ${result.active}.`,
+      );
+    } finally {
+      if (item) await item.eraseTx();
+    }
+  });
+
+  it("keeps focus while a notification of the plugin opens, shows and closes", async function () {
+    const globals = globalThis as { addon?: unknown; ztoolkit?: unknown };
+    const { addon, ztoolkit } = globals;
+    globals.addon = pluginInstance();
+    globals.ztoolkit = pluginInstance()?.data.ztoolkit;
+    const opened: Window[] = [];
+    const observer = {
+      observe: (subject: unknown, topic: string) => {
+        if (topic === "domwindowopened") opened.push(subject as Window);
+      },
+    };
+    Services.ww.registerNotification(observer);
+    try {
+      const shown = await retainsFocus(() =>
+        presentNewCitationNotification(7, 3),
+      );
+      assert.isTrue(
+        shown.before,
+        `The plugin window could not hold focus here. active=${shown.active}`,
+      );
+      assert.lengthOf(opened, 1, "one notification has opened");
+      assert.isFalse(opened[0].closed, "and it shows");
+      assert.include(
+        opened[0].document.documentElement?.textContent ||
+          opened[0].document.documentElement?.outerHTML,
+        "7",
+        "with the number of citations",
+      );
+      assert.isTrue(
+        shown.after,
+        `The notification took focus to the ${shown.active}.`,
+      );
+
+      Zotero.ProgressWindowSet.closeAll();
+      await settle(500);
+      assert.isTrue(opened[0].closed, "it has closed");
+      assert.isTrue(
+        host.document.hasFocus(),
+        `Closing it moved focus to the ${activeWindowName()}.`,
+      );
+    } finally {
+      Services.ww.unregisterNotification(observer);
+      Zotero.ProgressWindowSet.closeAll();
+      Object.assign(globals, { addon, ztoolkit });
+    }
+  });
+});

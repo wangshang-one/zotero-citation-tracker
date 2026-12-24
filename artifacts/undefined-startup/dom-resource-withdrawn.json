@@ -1,0 +1,79 @@
+{
+  "version": "10.0.1",
+  "startupMessages": ["[JavaScript Error: \"uncaught exception: undefined\"]"],
+  "trace": {
+    "rows": [
+      {
+        "ms": 1788665451181,
+        "stage": "probe-installed",
+        "prior": []
+      },
+      {
+        "ms": 1788665451248,
+        "stage": "minimal-startup"
+      },
+      {
+        "ms": 1788665451290,
+        "stage": "unhandledrejection",
+        "reasonType": "undefined",
+        "message": "undefined",
+        "stack": "",
+        "allocation": "rebuildUnifiedPluginSource@chrome://zotero/content/xpcom/plugins.js:540:16\nregisterLocales@chrome://zotero/content/xpcom/plugins.js:507:31\n",
+        "resolution": "null",
+        "state": "rejected"
+      },
+      {
+        "ms": 1788665451291,
+        "stage": "dom-l10n-audit",
+        "document": "chrome://zotero/content/zoteroPane.xhtml",
+        "count": 387,
+        "missing": [
+          "browser-window-minimize-button",
+          "browser-window-maximize-button",
+          "browser-window-restore-down-button",
+          "browser-window-close-button"
+        ],
+        "missingElements": [
+          {
+            "id": "",
+            "l10n": "browser-window-minimize-button",
+            "tag": "toolbarbutton"
+          },
+          {
+            "id": "",
+            "l10n": "browser-window-maximize-button",
+            "tag": "toolbarbutton"
+          },
+          {
+            "id": "",
+            "l10n": "browser-window-restore-down-button",
+            "tag": "toolbarbutton"
+          },
+          {
+            "id": "",
+            "l10n": "browser-window-close-button",
+            "tag": "toolbarbutton"
+          }
+        ],
+        "resources": [
+          "browser/menubar.ftl",
+          "browser/browserSets.ftl",
+          "zotero.ftl",
+          "reader.ftl",
+          "branding/brand.ftl",
+          "toolkit/global/textActions.ftl",
+          "toolkit/global/arrowscrollbox.ftl"
+        ]
+      },
+      {
+        "ms": 1788665451291,
+        "stage": "console",
+        "message": "[JavaScript Error: \"uncaught exception: undefined\"]",
+        "source": "",
+        "line": 0,
+        "stack": "",
+        "innerWindowID": 4
+      }
+    ]
+  }
+}

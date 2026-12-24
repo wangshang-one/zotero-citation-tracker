@@ -1,0 +1,182 @@
+{
+  "generatedAt": "2026-09-06T11:47:07.599Z",
+  "zotero": "10.0.1",
+  "cases": [
+    {
+      "name": "valid",
+      "matched": true,
+      "outcome": "accepted"
+    },
+    {
+      "name": "truncated",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "unknown field",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "missing chunk",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "hash mismatch",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "clock behind",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "invalid uuid",
+      "matched": true,
+      "outcome": "rejected"
+    }
+  ],
+  "generationChecks": [
+    {
+      "name": "wrong expected hash",
+      "rejected": true
+    },
+    {
+      "name": "revision altered",
+      "rejected": true
+    },
+    {
+      "name": "self-consistent unknown generation",
+      "rejected": true
+    },
+    {
+      "name": "evicted generation",
+      "rejected": true
+    }
+  ],
+  "verificationMode": "known-generation-checksum",
+  "nativeDigest": true,
+  "isolatedRuns": [
+    {
+      "generatedAt": "2026-09-06T11:47:07.599Z",
+      "zotero": "10.0.1",
+      "gecko": "140.14.0",
+      "nativeDigest": true
+    },
+    {
+      "generatedAt": "2026-09-06T11:47:15.815Z",
+      "zotero": "10.0.1",
+      "gecko": "140.14.0",
+      "nativeDigest": true
+    },
+    {
+      "generatedAt": "2026-09-06T11:51:49.373Z",
+      "zotero": "10.0.1",
+      "gecko": "140.14.0",
+      "nativeDigest": true
+    }
+  ],
+  "scenarios": [
+    {
+      "works": 6000,
+      "payloadMiB": 1.0578718185424805,
+      "baselineResidentMiB": 467.3046875,
+      "peakResidentMiB": 699.30078125,
+      "sampledIncreaseMiB": 231.99609375,
+      "metrics": {
+        "prepareMs": {
+          "p50": 64.02270000000044,
+          "p95": 78.11030000000028,
+          "max": 82.2523000000001
+        },
+        "totalMs": {
+          "p50": 92.61599999999999,
+          "p95": 113.04829999999947,
+          "max": 116.25589999999966
+        },
+        "reloadMs": {
+          "p50": 78.40279999999984,
+          "p95": 90.52020000000039,
+          "max": 152.58269999999993
+        },
+        "maximumTimerDelayMs": {
+          "p50": 13.975100000000111,
+          "p95": 63.250600000000304,
+          "max": 68.33029999999872
+        }
+      }
+    },
+    {
+      "works": 30000,
+      "payloadMiB": 5.372051239013672,
+      "baselineResidentMiB": 459.859375,
+      "peakResidentMiB": 811.13671875,
+      "sampledIncreaseMiB": 351.27734375,
+      "metrics": {
+        "prepareMs": {
+          "p50": 427.02200000000084,
+          "p95": 509.8775000000005,
+          "max": 542.7873
+        },
+        "totalMs": {
+          "p50": 546.0920000000006,
+          "p95": 606.2749000000003,
+          "max": 658.4063999999998
+        },
+        "reloadMs": {
+          "p50": 442.84989999999925,
+          "p95": 495.1040000000012,
+          "max": 505.9156000000039
+        },
+        "maximumTimerDelayMs": {
+          "p50": 15.827699999998003,
+          "p95": 33.44800000000032,
+          "max": 48.83250000000044
+        }
+      }
+    },
+    {
+      "works": 146000,
+      "payloadMiB": 26.452475547790527,
+      "baselineResidentMiB": 464.85546875,
+      "peakResidentMiB": 1646.078125,
+      "sampledIncreaseMiB": 1181.22265625,
+      "phasePeaksMiB": {
+        "fixture-build": 1089.46484375,
+        "initial-file": 1188.453125,
+        "commit": 1646.140625,
+        "reload": 1633.91015625
+      },
+      "metrics": {
+        "prepareMs": {
+          "p50": 2378.7188000000024,
+          "p95": 2475.5329999999994,
+          "max": 2511.613400000002
+        },
+        "totalMs": {
+          "p50": 3273.694199999998,
+          "p95": 3433.6207999999897,
+          "max": 3447.8548999999985
+        },
+        "reloadMs": {
+          "p50": 2236.3410000000003,
+          "p95": 2360.684300000008,
+          "max": 2385.4585000000006
+        },
+        "maximumTimerDelayMs": {
+          "p50": 20.670999999998457,
+          "p95": 25.09490000000369,
+          "max": 61.552199999999175
+        }
+      }
+    }
+  ],
+  "caveats": [
+    "Whole-process RSS sampled every 10 ms; sampling can miss short peaks.",
+    "Fixture setup is excluded from per-transaction samples.",
+    "Prototype keeps synthetic payload in worker; production UI/cache and mutation preparation not included.",
+    "Timer delay measures event-loop responsiveness, not exact JS task duration."
+  ]
+}

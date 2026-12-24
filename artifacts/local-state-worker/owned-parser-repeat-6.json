@@ -1,0 +1,248 @@
+{
+  "zotero": "10.0.1",
+  "gecko": "140.14.0",
+  "generatedAt": "2026-09-06T12:18:13.526Z",
+  "workerSourceHash": "cef888149bf06dd37e36c1e042fa8c0cca7837f5376a7892e0745a85020f5a1b",
+  "parserAllocation": "consume-private-chunks",
+  "repetitions": 20,
+  "verificationMode": "known-generation-byte-digest",
+  "equivalence": [
+    {
+      "name": "valid",
+      "matched": true,
+      "outcome": "accepted"
+    },
+    {
+      "name": "truncated",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "unknown field",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "missing chunk",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "hash mismatch",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "clock behind",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "invalid uuid",
+      "matched": true,
+      "outcome": "rejected"
+    }
+  ],
+  "generationChecks": [
+    {
+      "name": "wrong expected hash",
+      "rejected": true
+    },
+    {
+      "name": "trailing whitespace changes exact bytes",
+      "rejected": true
+    },
+    {
+      "name": "trailing invalid byte",
+      "rejected": true
+    },
+    {
+      "name": "truncated file",
+      "rejected": true
+    },
+    {
+      "name": "payload altered with original checksum",
+      "rejected": true
+    },
+    {
+      "name": "revision altered",
+      "rejected": true
+    },
+    {
+      "name": "self-consistent unknown generation",
+      "rejected": true
+    },
+    {
+      "name": "evicted generation",
+      "rejected": true
+    },
+    {
+      "name": "cache reset requires full validation",
+      "rejected": true
+    }
+  ],
+  "scenarios": [
+    {
+      "papers": 6,
+      "works": 6000,
+      "payloadBytes": 1109259,
+      "baselineResident": 514928640,
+      "peakResident": 709222400,
+      "phasePeaks": {
+        "fixture-build": 545062912,
+        "initial-file": 555970560,
+        "commit": 697827328,
+        "reload": 709222400
+      },
+      "samples": [
+        {
+          "prepareMs": 64.42129999999997,
+          "totalMs": 79.10589999999956,
+          "reloadMs": 93.19580000000042,
+          "maximumTimerDelayMs": 7.639799999999923,
+          "resident": 583491584
+        },
+        {
+          "prepareMs": 64.45689999999968,
+          "totalMs": 84.8438999999994,
+          "reloadMs": 75.78800000000001,
+          "maximumTimerDelayMs": 10.58580000000029,
+          "resident": 552722432
+        },
+        {
+          "prepareMs": 62.259000000000015,
+          "totalMs": 78.90949999999975,
+          "reloadMs": 72.11189999999988,
+          "maximumTimerDelayMs": 8.028200000000652,
+          "resident": 573198336
+        },
+        {
+          "prepareMs": 67.8461000000002,
+          "totalMs": 76.7175000000002,
+          "reloadMs": 75.97929999999997,
+          "maximumTimerDelayMs": 10.389500000000226,
+          "resident": 589791232
+        },
+        {
+          "prepareMs": 63.8761999999997,
+          "totalMs": 72.16979999999967,
+          "reloadMs": 74.99330000000009,
+          "maximumTimerDelayMs": 19.677999999999884,
+          "resident": 618102784
+        },
+        {
+          "prepareMs": 65.82920000000013,
+          "totalMs": 74.12080000000014,
+          "reloadMs": 75.49029999999993,
+          "maximumTimerDelayMs": 7.752500000000055,
+          "resident": 641757184
+        },
+        {
+          "prepareMs": 64.20390000000089,
+          "totalMs": 72.32350000000042,
+          "reloadMs": 76.66240000000016,
+          "maximumTimerDelayMs": 9.778599999998733,
+          "resident": 665587712
+        },
+        {
+          "prepareMs": 67.1837000000005,
+          "totalMs": 76.64649999999983,
+          "reloadMs": 89.77819999999974,
+          "maximumTimerDelayMs": 12.277500000000146,
+          "resident": 576475136
+        },
+        {
+          "prepareMs": 69.8126000000002,
+          "totalMs": 79.41529999999966,
+          "reloadMs": 72.46290000000045,
+          "maximumTimerDelayMs": 8.31630000000041,
+          "resident": 588279808
+        },
+        {
+          "prepareMs": 61.68119999999999,
+          "totalMs": 71.45300000000043,
+          "reloadMs": 82.68189999999959,
+          "maximumTimerDelayMs": 9.430299999999988,
+          "resident": 606466048
+        },
+        {
+          "prepareMs": 61.72179999999935,
+          "totalMs": 71.22769999999946,
+          "reloadMs": 78.66079999999965,
+          "maximumTimerDelayMs": 17.65770000000066,
+          "resident": 626819072
+        },
+        {
+          "prepareMs": 61.454100000000835,
+          "totalMs": 71.2438000000011,
+          "reloadMs": 74.90110000000004,
+          "maximumTimerDelayMs": 9.722700000000259,
+          "resident": 655372288
+        },
+        {
+          "prepareMs": 61.44850000000042,
+          "totalMs": 70.45550000000003,
+          "reloadMs": 68.55109999999968,
+          "maximumTimerDelayMs": 14.724699999999757,
+          "resident": 674418688
+        },
+        {
+          "prepareMs": 62.89769999999953,
+          "totalMs": 72.92479999999978,
+          "reloadMs": 86.80859999999939,
+          "maximumTimerDelayMs": 17.033700000000863,
+          "resident": 682811392
+        },
+        {
+          "prepareMs": 62.39010000000053,
+          "totalMs": 71.66559999999936,
+          "reloadMs": 77.40290000000005,
+          "maximumTimerDelayMs": 8.766700000001038,
+          "resident": 564674560
+        },
+        {
+          "prepareMs": 70.89680000000044,
+          "totalMs": 80.6274999999996,
+          "reloadMs": 86.30040000000008,
+          "maximumTimerDelayMs": 7.527600000000348,
+          "resident": 579543040
+        },
+        {
+          "prepareMs": 62.847899999999754,
+          "totalMs": 73.0652999999993,
+          "reloadMs": 77.25500000000011,
+          "maximumTimerDelayMs": 21.26180000000022,
+          "resident": 599556096
+        },
+        {
+          "prepareMs": 71.26089999999931,
+          "totalMs": 81.32520000000022,
+          "reloadMs": 85.46439999999893,
+          "maximumTimerDelayMs": 10.661699999999655,
+          "resident": 620621824
+        },
+        {
+          "prepareMs": 64.0007000000005,
+          "totalMs": 73.54929999999968,
+          "reloadMs": 75.89530000000013,
+          "maximumTimerDelayMs": 7.469600000000355,
+          "resident": 590548992
+        },
+        {
+          "prepareMs": 63.57920000000104,
+          "totalMs": 71.66600000000108,
+          "reloadMs": 80.57510000000002,
+          "maximumTimerDelayMs": 7.890300000000025,
+          "resident": 614481920
+        }
+      ]
+    }
+  ],
+  "caveats": [
+    "Whole-process RSS sampled every 10 ms; sampling can miss short peaks.",
+    "Fixture setup is excluded from per-transaction samples.",
+    "Prototype keeps synthetic payload in worker; production UI/cache and mutation preparation not included.",
+    "Timer delay measures event-loop responsiveness, not exact JS task duration."
+  ],
+  "nativeDigest": true
+}

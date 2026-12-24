@@ -1,0 +1,333 @@
+// Isolated probe helper, never packaged into Citation Tracker.
+function install() {}
+function uninstall() {}
+function shutdown() {}
+function startup() {
+  if (
+    PathUtils.normalize(PathUtils.profileDir) !==
+    PathUtils.normalize(probeConfig.profile)
+  )
+    return;
+  void runProductionProbe();
+}
+async function runProductionProbe() {
+  const report = { ok: false, processID: Services.appinfo.processID };
+  let phase;
+  try {
+    phase = (
+      await IOUtils.readJSON(PathUtils.join(probeConfig.root, "phase.json"))
+    ).phase;
+    report.phase = phase;
+    await Zotero.initializationPromise;
+    await Zotero.uiReadyPromise;
+    if (
+      PathUtils.normalize(Zotero.DataDirectory.dir) !==
+      PathUtils.normalize(probeConfig.data)
+    ) {
+      throw new Error(
+        "Probe data directory does not match its isolated workspace",
+      );
+    }
+    const { AddonManager } = ChromeUtils.importESModule(
+      "resource://gre/modules/AddonManager.sys.mjs",
+    );
+    const pluginID = "zotero-citation-tracker@wangshang-one";
+    const waitFor = async (condition, name) => {
+      const end = Date.now() + 25000;
+      while (!condition()) {
+        if (Date.now() > end) throw new Error(`Timed out: ${name}`);
+        await Zotero.Promise.delay(25);
+      }
+    };
+    let previous;
+    if (phase !== "install") {
+      await waitFor(
+        () => Zotero.CitationTracker?.data.initialized,
+        "cold production startup",
+      );
+      previous = Zotero.CitationTracker;
+    }
+    if (phase === "install" || phase === "reinstall") {
+      const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
+      file.initWithPath(probeConfig.xpi);
+      const installer = await AddonManager.getInstallForFile(file);
+      await installer.install();
+      await waitFor(
+        () =>
+          Zotero.CitationTracker?.data.initialized &&
+          Zotero.CitationTracker !== previous,
+        "production XPI install",
+      );
+    }
+    const runtime = Zotero.CitationTracker;
+    if (runtime.data.env !== "production")
+      throw new Error(`Wrong build environment: ${runtime.data.env}`);
+    if (!runtime.data.relationships)
+      throw new Error("Relationship service missing");
+    if (previous && phase === "reinstall") {
+      if (previous.data.alive)
+        throw new Error("Reinstallation left previous runtime alive");
+      if (previous.data.relationships)
+        throw new Error("Reinstallation retained previous service");
+    }
+    const extension = await AddonManager.getAddonByID(pluginID);
+    if (!extension?.isActive || extension.temporarilyInstalled)
+      throw new Error("XPI is not persistently active");
+    const fixturePath = PathUtils.join(probeConfig.root, "fixture.json");
+    let fixture;
+    if (phase === "install") {
+      const collection = new Zotero.Collection({
+        name: "Production lifecycle fixture",
+        libraryID: Zotero.Libraries.userLibraryID,
+      });
+      await collection.saveTx();
+      const item = new Zotero.Item("journalArticle");
+      item.libraryID = collection.libraryID;
+      item.setField("title", "Synthetic local-only lifecycle paper");
+      item.setCollections([collection.id]);
+      await item.saveTx();
+      Services.prefs.setStringPref(
+        "extensions.zotero.citationtracker.citationCenterSidebarRatio",
+        "0.37",
+      );
+      fixture = {
+        libraryID: item.libraryID,
+        itemKey: item.key,
+        collectionKey: collection.key,
+      };
+      await IOUtils.writeJSON(fixturePath, fixture);
+    } else fixture = await IOUtils.readJSON(fixturePath);
+    const item = Zotero.Items.getByLibraryAndKey(
+      fixture.libraryID,
+      fixture.itemKey,
+    );
+    const collection = Zotero.Collections.getByLibraryAndKey(
+      fixture.libraryID,
+      fixture.collectionKey,
+    );
+    if (
+      !item ||
+      !collection ||
+      item.getField("title") !== "Synthetic local-only lifecycle paper" ||
+      !item.getCollections().includes(collection.id)
+    ) {
+      throw new Error(
+        "Synthetic library records changed across startup/reinstallation",
+      );
+    }
+    if (
+      Services.prefs.getStringPref(
+        "extensions.zotero.citationtracker.citationCenterSidebarRatio",
+      ) !== "0.37"
+    )
+      throw new Error("Plugin setting was not preserved");
+    const stateRoot = PathUtils.join(
+      PathUtils.profileDir,
+      "citation-tracker",
+      "local-state-v1",
+    );
+    const pointer = await IOUtils.readJSON(
+      PathUtils.join(stateRoot, "current.json"),
+    );
+    const manifest = await IOUtils.readJSON(
+      PathUtils.join(
+        stateRoot,
+        "generations",
+        pointer.currentGenerationId,
+        "manifest.json",
+      ),
+    );
+    if (manifest.revision !== pointer.currentRevision)
+      throw new Error("Production storage pointer mismatch");
+    const componentHashes = Object.fromEntries(
+      Object.entries(manifest.components).map(([key, component]) => [
+        key,
+        component.sha256,
+      ]),
+    );
+    if (phase === "install") {
+      fixture.storageChecksum = pointer.checksum;
+      fixture.componentHashes = componentHashes;
+      await IOUtils.writeJSON(fixturePath, fixture);
+    } else if (
+      fixture.storageChecksum !== pointer.checksum ||
+      JSON.stringify(fixture.componentHashes) !==
+        JSON.stringify(componentHashes)
+    ) {
+      throw new Error(
+        "Committed plugin state changed across restart/reinstallation",
+      );
+    }
+    for (const component of Object.values(manifest.components)) {
+      const bytes = await IOUtils.read(
+        PathUtils.join(
+          stateRoot,
+          "generations",
+          pointer.currentGenerationId,
+          component.file,
+        ),
+      );
+      if (bytes.length !== component.bytes)
+        throw new Error("Production component size mismatch");
+    }
+    // Use the public native menu builder; do not inspect its private registry.
+    const window = Zotero.getMainWindow();
+    window.focus();
+    await window.ZoteroPane.selectItem(item.id);
+    await waitFor(
+      () =>
+        Zotero.getActiveZoteroPane()
+          ?.getSelectedItems()
+          .some((selected) => selected.id === item.id),
+      "native fixture selection",
+    );
+    // Exercise Zotero's entire item-menu path before the isolated plugin entries.
+    // A plugin-only popup misses native failures that prevent the menu opening.
+    const nativePopup = window.document.getElementById("zotero-itemmenu");
+    for (const doi of ["", "10.1000/menu-fixture"]) {
+      item.setField("DOI", doi);
+      await item.saveTx();
+      await window.ZoteroPane.buildItemContextMenu();
+      nativePopup.openPopupAtScreen(window.screenX + 200, window.screenY + 200, true);
+      await waitFor(() => nativePopup.state === "open", "complete native item menu");
+      const pluginMenu = [...nativePopup.querySelectorAll("menu")].find(
+        (node) => node.getAttribute("label") === "Citation Tracker",
+      );
+      const pluginPopup = pluginMenu?.querySelector("menupopup");
+      if (!pluginPopup) throw new Error("Plugin submenu missing from native item menu");
+      const showing = window.document.createEvent("Event");
+      showing.initEvent("popupshowing", true, true);
+      pluginPopup.dispatchEvent(showing);
+      const mapCommand = [...pluginPopup.querySelectorAll("menuitem")].find(
+        (node) => node.getAttribute("label") === "Open in Citation Map",
+      );
+      if (!mapCommand || mapCommand.hidden || mapCommand.disabled !== !doi)
+        throw new Error("Single-paper Map entry availability does not match its DOI");
+      nativePopup.hidePopup();
+      await waitFor(() => nativePopup.state === "closed", "native item menu closure");
+    }
+    item.setField("DOI", "");
+    await item.saveTx();
+    report.nativeItemMenu = true;
+    const popup = window.document.createXULElement("menupopup");
+    window.document.documentElement.append(popup);
+    const event = window.document.createEvent("Event");
+    event.initEvent("popupshowing", true, true);
+    Zotero.MenuManager.updateMenuPopup(popup, "main/library/item", {
+      event,
+      getContext: () => ({ items: [item] }),
+    });
+    const roots = [...popup.querySelectorAll("menu")].filter(
+      (node) => node.getAttribute("label") === "Citation Tracker",
+    );
+    if (roots.length !== 1)
+      throw new Error(`Expected one plugin item menu, found ${roots.length}`);
+    const submenu = roots[0].querySelector("menupopup");
+    const show = window.document.createEvent("Event");
+    show.initEvent("popupshowing", true, true);
+    submenu.dispatchEvent(show);
+    const entries = [...submenu.querySelectorAll("menuitem")].map((node) =>
+      node.getAttribute("label"),
+    );
+    const reference = [...submenu.querySelectorAll("menuitem")].find((node) =>
+      /Reference Center/.test(node.getAttribute("label")),
+    );
+    if (!reference)
+      throw new Error(`Reference menu missing: ${entries.join("; ")}`);
+    const opened = [];
+    const observer = {
+      observe(subject, topic) {
+        if (topic === "domwindowopened") opened.push(subject);
+      },
+    };
+    Services.ww.registerNotification(observer);
+    try {
+      const command = window.document.createEvent("Event");
+      command.initEvent("command", true, true);
+      reference.dispatchEvent(command);
+      await waitFor(
+        () =>
+          opened.some(
+            (win) =>
+              !win.closed &&
+              win.document
+                .getElementById("reference-center")
+                ?.textContent.includes("Synthetic local-only lifecycle paper"),
+          ),
+        "production Reference Center",
+      );
+      report.referenceWindow = true;
+      const collectionPopup = window.document.createXULElement("menupopup");
+      popup.append(collectionPopup);
+      Zotero.MenuManager.updateMenuPopup(
+        collectionPopup,
+        "main/library/collection",
+        {
+          event,
+          getContext: () => ({
+            collectionTreeRows: [{ ref: collection, isCollection: () => true }],
+          }),
+        },
+      );
+      const collectionMenu = [...collectionPopup.querySelectorAll("menu")].find(
+        (node) => node.getAttribute("label") === "Citation Tracker",
+      );
+      if (!collectionMenu) throw new Error("Collection menu missing");
+      const collectionSubmenu = collectionMenu.querySelector("menupopup");
+      const showCollection = window.document.createEvent("Event");
+      showCollection.initEvent("popupshowing", true, true);
+      collectionSubmenu.dispatchEvent(showCollection);
+      const mapEntry = [...collectionSubmenu.querySelectorAll("menuitem")].find(
+        (node) => /Collection Map/.test(node.getAttribute("label")),
+      );
+      if (!mapEntry) throw new Error("Collection Map command missing");
+      const mapCommand = window.document.createEvent("Event");
+      mapCommand.initEvent("command", true, true);
+      mapEntry.dispatchEvent(mapCommand);
+      await waitFor(
+        () =>
+          opened.some(
+            (win) =>
+              !win.closed && win.document.querySelector("[data-map-node]"),
+          ),
+        "production collection graph",
+      );
+      report.collectionMap = true;
+    } finally {
+      report.openedWindows = opened.map((win) => ({
+        closed: win.closed,
+        uri: win.closed ? null : win.document.documentURI,
+        text: win.closed
+          ? null
+          : win.document.documentElement?.textContent?.slice(0, 350),
+      }));
+      Services.ww.unregisterNotification(observer);
+      for (const win of opened) if (!win.closed) win.close();
+      popup.remove();
+    }
+    report.ok = true;
+    report.zotero = Zotero.version;
+    report.version = extension.version;
+    report.environment = runtime.data.env;
+    report.storageRevision = pointer.currentRevision;
+    report.componentCount = Object.keys(manifest.components).length;
+    report.persistentInstall = true;
+    report.fixtureAndPreferencePreserved = true;
+  } catch (error) {
+    report.error = String(error);
+    report.stack = error?.stack;
+    report.consoleErrors = Services.console
+      .getMessageArray()
+      .map((message) => message.message)
+      .filter((message) =>
+        /citationtracker|ReferenceCenter|referenceCenter|Error:/.test(message),
+      )
+      .slice(-10);
+  }
+  if (phase)
+    await IOUtils.writeJSON(
+      PathUtils.join(probeConfig.root, `${phase}.json`),
+      report,
+    );
+  Zotero.Utilities.Internal.quit(0);
+}

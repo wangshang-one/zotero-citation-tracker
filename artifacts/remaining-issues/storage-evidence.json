@@ -1,0 +1,28 @@
+{
+  "zotero": "10.0.1",
+  "results": [
+    {
+      "bytes": 4096,
+      "accepted": true,
+      "error": ""
+    },
+    {
+      "bytes": 4097,
+      "accepted": true,
+      "error": ""
+    },
+    {
+      "bytes": 1048576,
+      "accepted": true,
+      "error": ""
+    },
+    {
+      "bytes": 1048577,
+      "accepted": false,
+      "error": "Error: Error setting preference 'extensions.citationtracker-storage-audit.size'"
+    }
+  ],
+  "transactionError": "SyncStateTransactionError: Could not commit Citation Tracker state.",
+  "rolledBack": true,
+  "notified": false
+}

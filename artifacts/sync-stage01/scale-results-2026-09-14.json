@@ -1,0 +1,78 @@
+{
+  "engine": "v24.15.0",
+  "scope": "Node pure merge; excludes network, worker messaging, storage and UI",
+  "results": [
+    {
+      "papers": 10,
+      "worksPerPaper": 100,
+      "relationships": 1000,
+      "chunks": 10,
+      "snapshots": 1,
+      "mode": "idle",
+      "samplesMs": [59, 59, 60]
+    },
+    {
+      "papers": 10,
+      "worksPerPaper": 100,
+      "relationships": 1000,
+      "chunks": 10,
+      "snapshots": 1,
+      "mode": "monitor-change",
+      "samplesMs": [61, 56, 56]
+    },
+    {
+      "papers": 100,
+      "worksPerPaper": 100,
+      "relationships": 10000,
+      "chunks": 100,
+      "snapshots": 1,
+      "mode": "idle",
+      "samplesMs": [604, 574, 566]
+    },
+    {
+      "papers": 100,
+      "worksPerPaper": 100,
+      "relationships": 10000,
+      "chunks": 100,
+      "snapshots": 1,
+      "mode": "monitor-change",
+      "samplesMs": [565, 558, 569]
+    },
+    {
+      "papers": 10,
+      "worksPerPaper": 1000,
+      "relationships": 10000,
+      "chunks": 10,
+      "snapshots": 1,
+      "mode": "idle",
+      "samplesMs": [579, 579, 580]
+    },
+    {
+      "papers": 10,
+      "worksPerPaper": 1000,
+      "relationships": 10000,
+      "chunks": 10,
+      "snapshots": 1,
+      "mode": "monitor-change",
+      "samplesMs": [569, 568, 574]
+    },
+    {
+      "papers": 100,
+      "worksPerPaper": 1000,
+      "relationships": 100000,
+      "chunks": 100,
+      "snapshots": 1,
+      "mode": "idle",
+      "samplesMs": [5747, 7746, 8459]
+    },
+    {
+      "papers": 100,
+      "worksPerPaper": 1000,
+      "relationships": 100000,
+      "chunks": 100,
+      "snapshots": 1,
+      "mode": "monitor-change",
+      "samplesMs": [8285, 8758, 8782]
+    }
+  ]
+}

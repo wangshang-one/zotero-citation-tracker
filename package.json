@@ -1,0 +1,81 @@
+{
+  "name": "citation-tracker",
+  "type": "module",
+  "version": "0.20.1",
+  "description": "Track new works that cite selected Zotero papers using OpenAlex.",
+  "config": {
+    "addonName": "Zotero Citation Tracker",
+    "addonID": "zotero-citation-tracker@wangshang-one",
+    "addonRef": "citationtracker",
+    "addonInstance": "CitationTracker",
+    "prefsPrefix": "extensions.zotero.citationtracker"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wangshang-one/zotero-citation-tracker.git"
+  },
+  "author": "Shang Wang",
+  "homepage": "https://github.com/wangshang-one/zotero-citation-tracker",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "start": "zotero-plugin serve",
+    "build": "zotero-plugin build && npm run typecheck && node scripts/check-production-bundle.mjs",
+    "export:local": "zotero-plugin build && npm run typecheck && node scripts/check-production-bundle.mjs",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p test",
+    "lint:check": "prettier --check . && eslint . && npm run check:docs",
+    "lint:fix": "prettier --write . && eslint . --fix",
+    "release": "zotero-plugin release",
+    "test": "zotero-plugin test",
+    "test:selected": "node scripts/test-selected.mjs",
+    "test:parallel": "node scripts/test-parallel.mjs",
+    "test:relationships": "zotero-plugin test",
+    "test:status-centering": "zotero-plugin test",
+    "test:local-state-storage": "zotero-plugin test",
+    "test:local-state-worker": "tsc --noEmit -p artifacts/local-state-worker/tsconfig.json && node artifacts/local-state-worker/build.mjs && zotero-plugin test",
+    "test:tracker-store": "zotero-plugin test",
+    "test:server": "node scripts/test-sync-server.mjs",
+    "test:sync": "node scripts/test-sync.mjs",
+    "measure:server": "node scripts/sync-server/measure.mjs",
+    "build:store": "zotero-plugin build && npm run typecheck",
+    "verify": "npm run lint:check && npm test -- --exit-on-finish && npm run build",
+    "update-deps": "npm update --save",
+    "check:docs": "node scripts/check-docs.test.mjs && node scripts/check-records.test.mjs && node scripts/check-docs.mjs",
+    "check:records": "node scripts/check-records.mjs",
+    "setup:hooks": "node scripts/setup-hooks.mjs",
+    "prerelease": "npm run check:records -- --release",
+    "test:node": "node scripts/test-startup-shutdown.mjs && node scripts/test-status-data.mjs && node scripts/test-parallel/plan.test.mjs && node scripts/sync-server/services.test.mjs",
+    "pretest": "npm run test:node"
+  },
+  "dependencies": {
+    "@supabase/realtime-js": "^2.116.0",
+    "zotero-plugin-toolkit": "^5.2.0"
+  },
+  "devDependencies": {
+    "@types/chai": "^5.2.3",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^24.10.0",
+    "@zotero-plugin/eslint-config": "^0.6.7",
+    "chai": "^6.2.1",
+    "eslint": "^9.39.2",
+    "mocha": "^11.7.5",
+    "prettier": "^3.7.4",
+    "typescript": "^5.9.3",
+    "zotero-plugin-scaffold": "^0.9.2",
+    "zotero-types": "^4.1.3"
+  },
+  "prettier": {
+    "printWidth": 80,
+    "tabWidth": 2,
+    "endOfLine": "lf",
+    "overrides": [
+      {
+        "files": [
+          "*.xhtml"
+        ],
+        "options": {
+          "htmlWhitespaceSensitivity": "css"
+        }
+      }
+    ]
+  }
+}

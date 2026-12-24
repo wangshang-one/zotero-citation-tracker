@@ -1,0 +1,7 @@
+const diagnosticProfile = Services.dirsvc.get("ProfD", Components.interfaces.nsIFile);
+if (!diagnosticProfile.path.replace(/\\/g, "/").endsWith("/zotero-citation-tracker/.scaffold/test/profile")) throw new Error("Diagnostic bootstrap requires isolated profile");
+Services.scriptloader.loadSubScript("file:///D:/GitHub/zotero-citation-tracker/.scaffold/undefined-probe.js", { Zotero, Services, Components, ChromeUtils });
+function install() {}
+async function startup() { Zotero.__startupAudit.mark("minimal-startup"); Zotero.CitationTracker = { data: { initialized: true } }; }
+function shutdown() {}
+function uninstall() {}

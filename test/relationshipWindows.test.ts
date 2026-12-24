@@ -1,0 +1,3706 @@
+import { MapPane } from "../src/modules/mapPane";
+import { initializeLocalCitationLibraryIndex } from "../src/modules/citationLibrary";
+import { assert } from "chai";
+import { openWorkView } from "../src/modules/referenceCenter";
+import { graphCitationColor } from "../src/modules/citationGraphSvg";
+import { OpenAlexRelationshipReader } from "../src/modules/openAlexRelationships";
+import { RelationshipService } from "../src/modules/relationshipService";
+import type { RelationshipQuery } from "../src/modules/relationshipData";
+import { getString } from "../src/utils/locale";
+import { clearPref, getPref, setPref } from "../src/utils/prefs";
+import {
+  disposeCitationCenter,
+  showCitationCenter,
+} from "../src/modules/resultsDialog";
+import { recordRecentPaper } from "../src/modules/recentPapers";
+import { getCitationStateItemIndex } from "../src/modules/citationState";
+import { notifyCitationUiChanged } from "../src/modules/citationUiInvalidation";
+import { CenterMapView } from "../src/modules/centerMapView";
+import {
+  citationImportOperations,
+  type CitationImportOperation,
+} from "../src/modules/citationImportOperations";
+
+let diagnostics = () => "";
+async function until(check: () => boolean, label: string): Promise<void> {
+  const deadline = Date.now() + 6000;
+  while (!check()) {
+    if (Date.now() > deadline)
+      throw new Error(`Timed out: ${label}; ${diagnostics()}`);
+    await new Promise((resolve) =>
+      Zotero.getMainWindow().setTimeout(resolve, 20),
+    );
+  }
+}
+
+function button(window: Window, text: string): HTMLButtonElement {
+  const element = [
+    ...window.document.querySelectorAll<HTMLButtonElement>("button"),
+  ].find((node) => node.textContent === text);
+  assert.exists(element, `Expected button: ${text}`);
+  return element!;
+}
+function change(window: Window, node: Element, type: string): void {
+  const event = window.document.createEvent("Event");
+  event.initEvent(type, true, true);
+  node.dispatchEvent(event);
+}
+/** The Center's dropdowns are native menulists;
+ * committing a choice fires "command", not the HTML select's "change". */
+type CenterDropdown = XULMenuListElement;
+function work(id: string, ids: string[] = [], citedBy?: number) {
+  return {
+    id,
+    title: `Fixture ${id}`,
+    referenced_works: ids,
+    ...(citedBy === undefined ? {} : { cited_by_count: citedBy }),
+  };
+}
+
+describe("Citations & References Center native window integration", function () {
+  this.timeout(20000);
+  const globals = globalThis as typeof globalThis & {
+    addon?: typeof addon;
+    ztoolkit?: unknown;
+  };
+  let previousAddon: typeof addon | undefined, previousToolkit: unknown;
+  let service: RelationshipService;
+  let originalLogError: typeof Zotero.logError;
+  let windows: Window[];
+  /** Windows between `load` and `unload`. `closed` is already true while a
+   * window's own teardown is still pending, so it cannot stand in for this. */
+  let live: Set<Window>;
+  let requests: RelationshipQuery[];
+  let read: (query: RelationshipQuery) => Promise<unknown>;
+  let fixtureCollections: Zotero.Collection[];
+  let fixtureItems: Zotero.Item[];
+  let prepareMapWindow: ((window: Window) => void) | undefined;
+  async function collection(parent?: Zotero.Collection) {
+    const value = new Zotero.Collection({
+      libraryID: Zotero.Libraries.userLibraryID,
+      name: parent ? "Map child" : "Map fixture",
+      parentID: parent?.id,
+    });
+    await value.saveTx();
+    fixtureCollections.push(value);
+    return value;
+  }
+  async function article(parent: Zotero.Collection, title: string, doi = "") {
+    const item = new Zotero.Item("journalArticle");
+    item.libraryID = parent.libraryID;
+    item.setField("title", title);
+    if (doi) item.setField("DOI", doi);
+    item.setCollections([parent.id]);
+    await item.saveTx();
+    fixtureItems.push(item);
+    return item;
+  }
+  const observer = {
+    observe(subject: unknown, topic: string) {
+      if (topic !== "domwindowopened") return;
+      const window = subject as Window;
+      const current = live;
+      windows.push(window);
+      if (prepareMapWindow) {
+        const prepare = prepareMapWindow;
+        const onLoad = () => {
+          // Like CitationCenterHost, ignore the initial about:blank document.
+          if (!window.document.getElementById("citation-center-host")) return;
+          window.removeEventListener("load", onLoad, true);
+          prepare(window);
+        };
+        window.addEventListener("load", onLoad, true);
+      }
+      window.addEventListener("load", () => current.add(window));
+      window.addEventListener("unload", () => current.delete(window));
+    },
+  };
+  /** The merged Citations & References Center windows. */
+  const centers = () =>
+    windows.filter(
+      (window) =>
+        !window.closed &&
+        window.document.getElementById("citation-center-layout"),
+    );
+  /** The Center's References View footer (progress, status, messages). */
+  const referencesFooter = (window: Window) =>
+    window.document.querySelector<HTMLElement>(
+      "#citation-center-references-footer .cc-pane-footer",
+    );
+
+  // Each fixture starts without a Reference viewing history and with the
+  // shared split ratio untouched; both are restored after the suite.
+  let savedPrefs = { history: "", ratio: "" };
+  const mapScopePreference = "extensions.zotero.citationtracker.mapScope";
+  let savedMapScope: string | undefined;
+
+  before(function () {
+    initializeLocalCitationLibraryIndex();
+    savedPrefs = {
+      history: getPref("centerRecentPapers"),
+      ratio: getPref("citationCenterSidebarRatio"),
+    };
+  });
+
+  after(function () {
+    setPref("centerRecentPapers", savedPrefs.history);
+    setPref("citationCenterSidebarRatio", savedPrefs.ratio);
+  });
+
+  beforeEach(function () {
+    savedMapScope = Services.prefs.prefHasUserValue(mapScopePreference)
+      ? Services.prefs.getStringPref(mapScopePreference)
+      : undefined;
+    Services.prefs.clearUserPref(mapScopePreference);
+    setPref("centerRecentPapers", "");
+    clearPref("citationCenterSidebarRatio");
+    fixtureCollections = [];
+    fixtureItems = [];
+    windows = [];
+    prepareMapWindow = undefined;
+    live = new Set();
+    requests = [];
+    const errors: string[] = [];
+    originalLogError = Zotero.logError;
+    Zotero.logError = (error) => {
+      errors.push(String(error));
+      originalLogError.call(Zotero, error);
+    };
+    diagnostics = () =>
+      JSON.stringify({
+        errors,
+        requests: requests.length,
+        windows: windows.map((window) => ({
+          closed: window.closed,
+          root: window.closed ? "closed" : window.document.documentElement?.id,
+          title: window.closed ? "closed" : window.document.title,
+        })),
+      });
+    previousAddon = globals.addon;
+    previousToolkit = globals.ztoolkit;
+    const runtime = (Zotero as unknown as { CitationTracker: typeof addon })
+      .CitationTracker;
+    read = async (query) =>
+      query.kind === "work"
+        ? work(query.target.value, ["W2"])
+        : query.kind === "citing"
+          ? {
+              results: [work("W3", ["W1"])],
+              meta: { count: 1, next_cursor: null },
+            }
+          : { results: query.ids.map((id) => work(id)) };
+    service = new RelationshipService(
+      new OpenAlexRelationshipReader(async (query) => {
+        requests.push(query);
+        return read(query);
+      }),
+    );
+    // A private addon facade keeps synthetic services away from the running plugin.
+    globals.addon = {
+      ...runtime,
+      data: { ...runtime.data, relationships: service },
+    } as typeof addon;
+    globals.ztoolkit = runtime.data.ztoolkit;
+    Services.ww.registerNotification(observer);
+  });
+
+  afterEach(async function () {
+    Services.ww.unregisterNotification(observer);
+    disposeCitationCenter();
+    for (const window of windows) if (!window.closed) window.close();
+    // Timers and observers of a closing window still run and read `addon`,
+    // which is removed below. CI failed on that from 2026-11-10.
+    await until(() => live.size === 0, "windows unloaded");
+    if (savedMapScope === undefined)
+      Services.prefs.clearUserPref(mapScopePreference);
+    else Services.prefs.setStringPref(mapScopePreference, savedMapScope);
+    await service.dispose();
+    for (const item of fixtureItems)
+      if (Zotero.Items.get(item.id)) await item.eraseTx();
+    for (const collection of fixtureCollections.reverse())
+      if (Zotero.Collections.get(collection.id)) await collection.eraseTx();
+    Zotero.logError = originalLogError;
+    diagnostics = () => "";
+    if (previousAddon === undefined) delete globals.addon;
+    else globals.addon = previousAddon;
+    if (previousToolkit === undefined) delete globals.ztoolkit;
+    else globals.ztoolkit = previousToolkit;
+  });
+
+  for (const removeDestination of [false, true]) {
+    it(`finishes confirmed Reference import after native window closure${removeDestination ? " and preserves metadata if the destination disappears" : " into the selected collection"}`, async function () {
+      const destination = await collection();
+      const doi = `10.1234/native-reference-${destination.key.toLowerCase()}`;
+      read = async (query) =>
+        query.kind === "work"
+          ? work(query.target.value, ["W2"])
+          : {
+              results:
+                query.kind === "batch"
+                  ? query.ids.map((id) => ({ ...work(id), doi }))
+                  : [],
+            };
+      let release!: () => void;
+      const waiting = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let translating = false;
+      let outcome: CitationImportOperation | undefined;
+      const prototype = Zotero.Translate.Search.prototype;
+      const descriptor = Object.getOwnPropertyDescriptor(
+        prototype,
+        "getTranslators",
+      );
+      // Stop before any translator lookup/network. The real summary save and
+      // native collection filing execute after the owning Reference window closes.
+      prototype.getTranslators = async function () {
+        translating = true;
+        await waiting;
+        return [];
+      };
+      citationImportOperations.restart();
+      const unsubscribe = citationImportOperations.subscribe(() => {
+        for (const operation of citationImportOperations.snapshot()) {
+          if (operation.phase === "complete" || operation.phase === "failed") {
+            outcome = operation;
+            if (operation.result?.item)
+              fixtureItems.push(operation.result.item);
+          }
+        }
+      });
+      try {
+        openWorkView({ id: "W1", title: "Import owner fixture" }, "references");
+        await until(
+          () =>
+            centers().some((window) =>
+              [
+                ...window.document.querySelectorAll<HTMLButtonElement>(
+                  "button",
+                ),
+              ].some(
+                (node) =>
+                  node.textContent ===
+                    getString("citation-action-add-to-library") &&
+                  !node.disabled,
+              ),
+            ),
+          "Reference import button",
+        );
+        const owner = centers()[0];
+        button(owner, getString("citation-action-add-to-library")).click();
+        const chooser = () =>
+          windows.find(
+            (window) =>
+              !window.closed &&
+              window.document.documentElement?.hasAttribute(
+                "data-destination-ready",
+              ),
+          );
+        await until(() => !!chooser(), "native import chooser");
+        const target = chooser()!;
+        const item = target.document.querySelector(
+          `#citationDestinationCollection menuitem[value="C${destination.id}"]`,
+        );
+        assert.exists(item);
+        change(target, item!, "command");
+        (
+          target.document.getElementById(
+            "citationDestinationDialog",
+          ) as Element & { acceptDialog(): void }
+        ).acceptDialog();
+        await until(() => translating, "accepted translation");
+        owner.close();
+        await until(() => centers().length === 0, "import owner closed");
+        if (removeDestination) await destination.eraseTx();
+        release();
+        await until(() => !!outcome, "import settles after owner closure");
+        assert.equal(outcome!.phase, removeDestination ? "failed" : "complete");
+        assert.exists(
+          outcome!.result,
+          `Import result: ${String(outcome!.error)}`,
+        );
+        const saved = outcome!.result!.item;
+        assert.equal(saved.getField("DOI"), doi);
+        assert.isTrue(!!Zotero.Items.get(saved.id), "saved metadata survives");
+        assert.equal(
+          outcome!.result!.collectionStatus,
+          removeDestination ? "failed" : "filed",
+        );
+        assert.equal(
+          saved.getCollections().includes(destination.id),
+          !removeDestination,
+        );
+        assert.isEmpty(citationImportOperations.snapshot());
+        assert.lengthOf(
+          centers(),
+          0,
+          "completion cannot reopen the old window",
+        );
+      } finally {
+        release();
+        try {
+          if (translating && !outcome)
+            await until(() => !!outcome, "cleanup import settlement");
+        } finally {
+          unsubscribe();
+          citationImportOperations.stop();
+          if (descriptor)
+            Object.defineProperty(prototype, "getTranslators", descriptor);
+          else Reflect.deleteProperty(prototype, "getTranslators");
+        }
+      }
+    });
+  }
+
+  it("reports a running reference read in the References View footer and pauses and continues it from the button row", async function () {
+    let releaseBatch!: () => void;
+    let batchStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      batchStarted = resolve;
+    });
+    const held = new Promise<void>((resolve) => {
+      releaseBatch = resolve;
+    });
+    let batches = 0;
+    read = async (query) => {
+      if (query.kind === "work") return work("W1", ["W2", "W3"]);
+      if (query.kind !== "batch") return { results: [] };
+      batches++;
+      if (batches === 1) {
+        batchStarted();
+        await held;
+      }
+      return { results: query.ids.map((id) => work(id)) };
+    };
+    openWorkView({ id: "W1", title: "Fixture W1" }, "references");
+    await started;
+    // The References View footer carries the progress row and its Pause
+    // control; the button row's Refresh is disabled while the read runs and
+    // says Continue once it stops.
+    const progress = () =>
+      referencesFooter(centers()[0])?.querySelector<HTMLElement>(
+        ".cc-pane-progress",
+      );
+    const progressShown = () => progress()?.style.display === "grid";
+    await until(progressShown, "read progress footer");
+    const center = centers()[0];
+    const readButton = () =>
+      center.document.getElementById(
+        "citation-center-refresh-selected",
+      ) as HTMLButtonElement;
+    // The stopped read announces itself briefly in the footer; the lasting
+    // reminder is the read button's Unresolved colour and the Unresolved
+    // filter choice.
+    const pausedText = getString("reference-center-state-paused", {
+      args: { pending: 2 },
+    });
+    const pausedNotice = () =>
+      [
+        ...referencesFooter(center)!.querySelectorAll<HTMLElement>(
+          ".cc-pane-message",
+        ),
+      ].find((row) => row.textContent?.includes(pausedText));
+    const unresolvedChoice = () =>
+      center.document.querySelector(
+        'menulist[data-center-filter="true"] menuitem[value="ref-unknown"]',
+      );
+    assert.equal(
+      progress()!.querySelector(".cc-pane-progress-text")!.textContent,
+      getString("reference-center-progress-metadata", {
+        args: { resolved: 0, total: 2 },
+      }),
+    );
+    assert.equal(progress()!.querySelector("progress")!.max, 2);
+    const pause = progress()!.querySelector<HTMLButtonElement>("button")!;
+    assert.isFalse(pause.hidden, "Pause control in the progress row");
+    assert.equal(pause.textContent, getString("reference-center-pause"));
+    assert.isTrue(readButton().disabled, "read button waits for the read");
+    pause.click();
+    await until(
+      () => readButton().dataset.referenceRead === "continue",
+      "Continue / Retry after Pause",
+    );
+    assert.isFalse(progressShown(), "progress row hides once the read stops");
+    assert.isFalse(readButton().disabled);
+    assert.equal(
+      readButton().textContent,
+      getString("reference-center-continue"),
+    );
+    assert.exists(pausedNotice(), "the pause is announced");
+    assert.equal(pausedNotice()!.getAttribute("role"), "status");
+    // One inset per pane: the button row, the cards and the footer rows
+    // share the right pane's left edge (user review 2026-09-23).
+    const left = (element: Element | null | undefined) =>
+      element?.getBoundingClientRect().left ?? NaN;
+    const firstCard = center.document.querySelector(
+      "#citation-center-references .cc-card",
+    );
+    assert.closeTo(
+      left(center.document.getElementById("citation-center-view-host")),
+      left(firstCard),
+      1,
+      "the button row aligns with the cards",
+    );
+    assert.closeTo(
+      left(pausedNotice()),
+      left(firstCard),
+      1,
+      "the footer notice aligns with the cards",
+    );
+    assert.equal(readButton().getAttribute("data-attention"), "true");
+    assert.equal(
+      center.getComputedStyle(readButton())!.backgroundImage,
+      "none",
+    );
+    assert.equal(
+      unresolvedChoice()?.getAttribute("label"),
+      getString("result-filter-count", {
+        args: { label: getString("reference-center-filter-unknown"), count: 2 },
+      }),
+      "the Unresolved choice counts the unresolved entries",
+    );
+    releaseBatch();
+    readButton().click();
+    await until(
+      () =>
+        Boolean(
+          center.document.querySelector('[data-citation-result-entry-id="W3"]'),
+        ),
+      "continued read resolves the remainder",
+    );
+    await until(
+      () => readButton().dataset.referenceRead === "refresh",
+      "Refresh References after completion",
+    );
+    assert.isFalse(progressShown());
+    assert.isUndefined(pausedNotice(), "the notice clears once resolved");
+    assert.isFalse(readButton().hasAttribute("data-attention"));
+    // The fixture works carry no DOI, so their library membership stays
+    // Unresolved after their metadata resolves; the choice still counts them.
+    assert.equal(
+      unresolvedChoice()?.getAttribute("label"),
+      getString("result-filter-count", {
+        args: { label: getString("reference-center-filter-unknown"), count: 2 },
+      }),
+    );
+    await until(
+      () =>
+        !center.document.querySelector('[data-pane-status="library-index"]'),
+      "the sidebar's library index status clears after the scan",
+    );
+  });
+
+  it("keeps the button row fixed above an overflowing References View", async function () {
+    const ids = Array.from({ length: 80 }, (_, index) => `W${index + 2}`);
+    read = async (query) =>
+      query.kind === "work"
+        ? work("W1", ids)
+        : {
+            results:
+              query.kind === "batch" ? query.ids.map((id) => work(id)) : [],
+          };
+    openWorkView({ id: "W1", title: "Fixture W1" }, "references");
+    await until(
+      () =>
+        centers().length === 1 &&
+        (
+          centers()[0].document.getElementById(
+            "citation-center-refresh-selected",
+          ) as HTMLElement | null
+        )?.dataset.referenceRead === "refresh",
+      "reference list loaded",
+    );
+    const center = centers()[0];
+    const main = center.document.getElementById("citation-center-references")!;
+    assert.isAbove(main.scrollHeight, main.clientHeight, "the view overflows");
+    const toolbar = center.document.getElementById(
+      "citation-center-detail-toolbar",
+    )!;
+    assert.isAbove(
+      toolbar.getBoundingClientRect().height,
+      20,
+      "the fixed button row keeps its height",
+    );
+    assert.isAtMost(
+      toolbar.getBoundingClientRect().bottom,
+      main.getBoundingClientRect().top + 1,
+      "the button row sits above the scrolling view",
+    );
+    assert.isTrue(
+      referencesFooter(center)!.hidden,
+      "no footer once loading is complete",
+    );
+    const cards = [
+      ...center.document.querySelectorAll(
+        "#citation-center-references .cc-card",
+      ),
+    ].map((card) => card.getBoundingClientRect());
+    assert.closeTo(
+      cards[0].top -
+        center.document
+          .querySelector("#citation-center-references .cc-detail-info")!
+          .getBoundingClientRect().bottom,
+      8,
+      1,
+      "block to first card (References View)",
+    );
+    assert.closeTo(
+      cards[1].top - cards[0].bottom,
+      8,
+      1,
+      "card to card (References View)",
+    );
+  });
+
+  it("lists a remote paper from the References history and reads its citations read-only", async function () {
+    recordRecentPaper("centerRecentPapers", {
+      key: "remote:id:W9",
+      title: "Remote W9",
+      remote: { id: "W9", doi: "" },
+    });
+    read = async (query) =>
+      query.kind === "work"
+        ? work(query.target.value)
+        : query.kind === "citing"
+          ? {
+              results: [work("W3"), work("W4")],
+              meta: { count: 2, next_cursor: null },
+            }
+          : { results: query.ids.map((id) => work(id)) };
+    const stateBefore = JSON.stringify([...getCitationStateItemIndex()]);
+    await showCitationCenter();
+    await until(
+      () =>
+        Boolean(
+          centers()[0]?.document.querySelector(
+            '[data-citation-center-paper-key="remote:id:W9"]',
+          ),
+        ),
+      "remote history entry under Recent",
+    );
+    const center = centers()[0];
+    const row = center.document.querySelector<HTMLButtonElement>(
+      '[data-citation-center-paper-key="remote:id:W9"]',
+    )!;
+    assert.equal(row.dataset.citationCenterMonitored, "false");
+    row.click();
+    await until(
+      () =>
+        Boolean(
+          center.document.querySelector(
+            '[data-citation-result-entry-id="https://openalex.org/W3"]',
+          ),
+        ),
+      "read-only citing cards",
+    );
+    assert.isTrue(
+      requests.some((query) => query.kind === "citing" && query.id === "W9"),
+      "the list is read through the relationship service",
+    );
+    // One rhythm: the block sits 8px above the first card and cards are 8px
+    // apart, the same as in the References View.
+    const rect = (selector: string) =>
+      center.document.querySelector(selector)!.getBoundingClientRect();
+    assert.closeTo(
+      rect('[data-citation-result-entry-id="https://openalex.org/W3"]').top -
+        rect("#citation-center-paper-detail .cc-detail-info").bottom,
+      8,
+      1,
+      "block to first card",
+    );
+    assert.closeTo(
+      rect('[data-citation-result-entry-id="https://openalex.org/W4"]').top -
+        rect('[data-citation-result-entry-id="https://openalex.org/W3"]')
+          .bottom,
+      8,
+      1,
+      "card to card",
+    );
+    assert.exists(
+      [
+        ...center.document.querySelectorAll<HTMLElement>(
+          '[data-feedback-scope="detail"] .cc-pane-message',
+        ),
+      ].find((row) =>
+        row.textContent?.includes(getString("citation-center-read-only")),
+      ),
+      "the detail footer briefly says the paper is not monitored",
+    );
+    assert.isNull(
+      center.document.querySelector(
+        "#citation-center-detail [data-citation-write]",
+      ),
+      "no writable card actions",
+    );
+    const unreadChoice = center.document.querySelector<
+      Element & { hidden: boolean }
+    >('menulist[data-center-filter="true"] menuitem[value="new"]');
+    assert.isTrue(unreadChoice?.hidden, "the Unread filter choice is hidden");
+    assert.equal(
+      JSON.stringify([...getCitationStateItemIndex()]),
+      stateBefore,
+      "a read-only view records no citation state",
+    );
+    // Monitoring does not hold the unmonitored selected paper: the switch
+    // goes through, the list shows in full and the left footer says why
+    // (user decision 2026-09-23).
+    (
+      center.document.getElementById(
+        "citation-center-filter-all",
+      ) as HTMLButtonElement
+    ).click();
+    assert.isNull(
+      center.document.querySelector(
+        '[data-citation-center-paper-key="remote:id:W9"]',
+      ),
+      "the remote paper leaves the Monitoring list",
+    );
+    assert.equal(
+      center.document.documentElement?.getAttribute(
+        "data-citation-selected-key",
+      ),
+      "remote:id:W9",
+      "the selection stays",
+    );
+    assert.exists(
+      [
+        ...center.document.querySelectorAll<HTMLElement>(
+          '[data-feedback-scope="sidebar"] .cc-pane-message',
+        ),
+      ].find((row) =>
+        row.textContent?.includes(getString("citation-center-not-monitored")),
+      ),
+      "the left footer says the paper is not monitored",
+    );
+    (
+      center.document.getElementById(
+        "citation-center-filter-recent",
+      ) as HTMLButtonElement
+    ).click();
+    assert.exists(
+      center.document.querySelector(
+        '[data-citation-center-paper-key="remote:id:W9"]',
+      ),
+      "Recent lists it again",
+    );
+    // The Citations Map is a view of this window: the remote paper's
+    // citing works draw in the right pane, the button row shows Fit View and
+    // Refresh Map.
+    const viewChoice = center.document.querySelector(
+      "[data-center-view]",
+    ) as CenterDropdown;
+    viewChoice.value = "citations-map";
+    change(center, viewChoice, "command");
+    await until(
+      () =>
+        Boolean(
+          center.document.querySelector(
+            '#citation-center-map [data-map-node="W3"]',
+          ),
+        ),
+      "the remote paper's Citations Map draws in the Center",
+    );
+    // The graph's camera actions live in the region's corner cluster
+    // (doc/archive/MAP_REGION_PLAN.md), not in the button row.
+    for (const action of ["data-map-fit", "data-map-fullscreen"])
+      assert.exists(
+        center.document.querySelector(`#citation-center-map [${action}]`),
+        action,
+      );
+    assert.isNull(center.document.querySelector("[data-center-fit]"));
+    assert.equal(
+      center.document.getElementById("citation-center-refresh-selected")!
+        .textContent,
+      getString("map-refresh"),
+    );
+    viewChoice.value = "citations";
+    change(center, viewChoice, "command");
+    await until(
+      () =>
+        Boolean(
+          (center.document.getElementById("citation-center-map") as HTMLElement)
+            .hidden,
+        ),
+      "the Map region leaves with the list view",
+    );
+    // Citing-work cards no longer offer a More menu; an explicit work-view
+    // entry still selects the remote paper in this same Center window.
+    assert.isFalse(
+      [
+        ...center.document.querySelectorAll<HTMLButtonElement>(
+          '[data-citation-result-entry-id="https://openalex.org/W3"] button',
+        ),
+      ].some(
+        (button) => button.textContent === getString("reference-center-more"),
+      ),
+    );
+    openWorkView(
+      { id: "W3" },
+      "citations",
+      center.document.documentElement?.getAttribute(
+        "data-citation-window-key",
+      ) || undefined,
+    );
+    await until(
+      () =>
+        center.document.documentElement?.getAttribute(
+          "data-citation-selected-key",
+        ) === "remote:id:W3" &&
+        Boolean(
+          center.document.querySelector(
+            '[data-citation-center-paper-key="remote:id:W3"]',
+          ),
+        ),
+      "W3 joins the list on its own Citations View",
+    );
+    assert.equal(
+      (center.document.querySelector("[data-center-view]") as CenterDropdown)
+        .value,
+      "citations",
+    );
+    center.close();
+  });
+
+  it("hosts the References View in the Citations Center and remembers each paper's view", async function () {
+    const parent = await collection();
+    const a = await article(parent, "Center A", "10.1000/center-a");
+    a.setField("date", "2024-01-02");
+    a.setField("publicationTitle", "Fixture Journal");
+    await a.saveTx();
+    const b = await article(parent, "Center B", "10.1000/center-b");
+    recordRecentPaper("centerRecentPapers", {
+      key: `${b.libraryID}:${b.key}`,
+      title: "Center B",
+      local: { libraryID: b.libraryID, itemKey: b.key },
+    });
+    read = async (query) =>
+      query.kind === "work"
+        ? work("W1", ["W2", "W3"])
+        : query.kind === "citing"
+          ? { results: [], meta: { count: 0, next_cursor: null } }
+          : { results: query.ids.map((id) => work(id)) };
+    await showCitationCenter({ focusedItem: a, view: "references" });
+    await until(
+      () =>
+        Boolean(
+          centers()[0]?.document.querySelector(
+            '#citation-center-references [data-citation-result-entry-id="W2"]',
+          ),
+        ),
+      "reference cards inside the Center",
+    );
+    const center = centers()[0];
+    const doc = center.document;
+    const hiddenOf = (document: Document, id: string) =>
+      Boolean((document.getElementById(id) as HTMLElement | null)?.hidden);
+    const view = doc.querySelector("[data-center-view]") as CenterDropdown;
+    const filter = doc.querySelector("[data-center-filter]") as CenterDropdown;
+    const refresh = doc.getElementById(
+      "citation-center-refresh-selected",
+    ) as HTMLButtonElement;
+    assert.equal(view.value, "references");
+    assert.equal(
+      doc.documentElement?.getAttribute("data-citation-center-view"),
+      "references",
+    );
+    assert.isTrue(hiddenOf(doc, "citation-center-detail"));
+    assert.isFalse(hiddenOf(doc, "citation-center-references"));
+    assert.equal(filter.value, "ref-all");
+    await until(
+      () => refresh.dataset.referenceRead === "refresh" && !refresh.disabled,
+      "the read completes and the button reads Refresh References",
+    );
+    assert.equal(refresh.textContent, getString("reference-center-refresh"));
+    const blockText = doc.querySelector(
+      "#citation-center-references .cc-detail-info",
+    )?.textContent;
+    assert.include(
+      blockText,
+      "2024-01-02 · Fixture Journal",
+      "the paper block shows the item's date and venue",
+    );
+    assert.include(blockText, "DOI: 10.1000/center-a");
+    // Both panes' first rows start on one line.
+    assert.closeTo(
+      doc
+        .querySelector("#citation-center-references .cc-detail-info")!
+        .getBoundingClientRect().top,
+      doc
+        .querySelector("#citation-center-paper-list .cc-paper-row")!
+        .getBoundingClientRect().top,
+      1,
+      "the paper block and the first sidebar row share one top",
+    );
+    // The header row fits at the default width (user review 2026-09-23):
+    // the toggle is inside the pane and no filter is clipped.
+    const sidebarRect = doc
+      .querySelector(".cc-sidebar")!
+      .getBoundingClientRect();
+    const toggleRect = doc
+      .getElementById("citation-center-sidebar-toggle")!
+      .getBoundingClientRect();
+    assert.isAtMost(
+      toggleRect.right,
+      sidebarRect.right + 0.5,
+      "the toggle sits inside the pane",
+    );
+    const filterRow = doc.querySelector<HTMLElement>(".cc-sidebar-filters")!;
+    assert.isAtMost(
+      filterRow.scrollWidth,
+      filterRow.clientWidth + 1,
+      "no filter is clipped",
+    );
+    // B (a viewed, unmonitored paper under Recent) opens on the current
+    // view; switching it to Citations is remembered for B alone.
+    const rowB = doc.querySelector<HTMLButtonElement>(
+      `[data-citation-center-paper-key="${b.libraryID}:${b.key}"]`,
+    )!;
+    rowB.click();
+    await until(
+      () =>
+        Boolean(
+          doc.querySelector(
+            '#citation-center-references [data-citation-result-entry-id="W2"]',
+          ),
+        ) && view.value === "references",
+      "B opens on the References View",
+    );
+    view.value = "citations";
+    change(center, view, "command");
+    await until(
+      () =>
+        Boolean(doc.querySelector("#citation-center-paper-detail")) &&
+        !hiddenOf(doc, "citation-center-detail"),
+      "B's Citations View renders its detail",
+    );
+    assert.isTrue(hiddenOf(doc, "citation-center-references"));
+    assert.equal(refresh.textContent, getString("action-refresh-citations"));
+    assert.equal(filter.value, "all", "the citations filter choice returns");
+    // The paper block is the same in both views (title and DOI; no
+    // monitoring dates for an unmonitored paper), so switching cannot
+    // flicker, and the location action sits in the button row before Refresh.
+    assert.equal(
+      doc.querySelector("#citation-center-paper-detail .cc-detail-info")!
+        .textContent,
+      doc.querySelector("#citation-center-references .cc-detail-info")!
+        .textContent,
+    );
+    const location = doc.querySelector<HTMLButtonElement>(
+      "[data-center-location]",
+    )!;
+    assert.equal(
+      location.textContent,
+      getString("citation-action-show-in-collection"),
+    );
+    assert.isFalse(location.disabled);
+    assert.strictEqual(location.nextElementSibling, refresh);
+    assert.isNull(
+      doc.querySelector("[data-center-fit]"),
+      "no Fit View in the row",
+    );
+    // The view is global (doc/archive/MAP_MERGE_PLAN.md): selecting A keeps the
+    // Citations List, and the dropdown sits first in the right pane's
+    // button row (user decision 2026-09-23), before Filter.
+    assert.strictEqual(
+      doc.querySelector(".cc-detail-toolbar")!.firstElementChild!
+        .firstElementChild,
+      view,
+      "the View dropdown leads the right pane's button row",
+    );
+    assert.strictEqual(
+      view.parentElement!.nextElementSibling,
+      doc.querySelector("[data-map-scope-group]"),
+      "scope follows View",
+    );
+    assert.strictEqual(
+      doc.querySelector("[data-map-scope-group]")!.nextElementSibling,
+      doc.querySelector("[data-center-filter]"),
+      "Filter follows scope",
+    );
+    assert.strictEqual(
+      doc.querySelector(".cc-sidebar-header")!.firstElementChild,
+      doc.querySelector(".cc-sidebar-filters"),
+      "the left header row starts with its list filters",
+    );
+    doc
+      .querySelector<HTMLButtonElement>(
+        `[data-citation-center-paper-key="${a.libraryID}:${a.key}"]`,
+      )!
+      .click();
+    await until(
+      () =>
+        doc.documentElement?.getAttribute("data-citation-selected-key") ===
+          `${a.libraryID}:${a.key}` &&
+        view.value === "citations" &&
+        !hiddenOf(doc, "citation-center-detail"),
+      "A opens on the current Citations List",
+    );
+    // The left pane follows the view: Monitored and Refresh All leave under
+    // the References views.
+    view.value = "references";
+    change(center, view, "command");
+    await until(
+      () =>
+        view.value === "references" &&
+        !hiddenOf(doc, "citation-center-references"),
+      "References List",
+    );
+    assert.isTrue(hiddenOf(doc, "citation-center-filter-all"));
+    assert.isTrue(hiddenOf(doc, "citation-center-filter-unread"));
+    assert.isTrue(hiddenOf(doc, "citation-center-refresh-all"));
+    view.value = "citations";
+    change(center, view, "command");
+    await until(
+      () => !hiddenOf(doc, "citation-center-filter-all"),
+      "Monitored returns",
+    );
+    assert.isFalse(hiddenOf(doc, "citation-center-refresh-all"));
+    assert.isFalse(hiddenOf(doc, "citation-center-filter-unread"));
+    assert.strictEqual(
+      doc.getElementById("citation-center-filter-all")!.nextElementSibling,
+      doc.getElementById("citation-center-filter-unread"),
+      "Unread follows Monitoring",
+    );
+    assert.strictEqual(
+      doc.getElementById("citation-center-filter-unread")!.nextElementSibling,
+      doc.getElementById("citation-center-refresh-all"),
+      "Check All follows Unread",
+    );
+    // The References Map is a view of this window: A's references draw in
+    // the right pane; the left pane becomes the core paper's card and the
+    // node card, whose Set as First Core adds the work to the list and
+    // selects it while the view stays (user decision 2026-09-23).
+    view.value = "references-map";
+    change(center, view, "command");
+    await until(
+      () =>
+        !hiddenOf(doc, "citation-center-map") &&
+        Boolean(doc.querySelector('#citation-center-map [data-map-node="W2"]')),
+      "A's References Map draws in the Center",
+    );
+    // The year rings draw behind the graph (doc/archive/MAP_REGION_PLAN.md); the
+    // fixture works carry no date, so they share the undated ring, and a
+    // only the ranked core carries a number; ordinary nodes have no text.
+    assert.exists(
+      doc.querySelector('#citation-center-map [data-map-ring="?"]'),
+      "the undated ring is drawn",
+    );
+    assert.equal(
+      doc.querySelector(
+        '#citation-center-map [data-map-core-marker="W1"] .map-core-rank-label',
+      )?.textContent,
+      "1",
+      "First Core is numbered at the centre",
+    );
+    assert.isNull(
+      doc.querySelector('#citation-center-map [data-map-node="W2"] text'),
+      "ordinary nodes carry no label",
+    );
+    // The left pane stays the paper list (the primary sidebar, user
+    // decision 2026-09-24); the right pane is the frame alone, level with
+    // the first sidebar row, with the strip's key and summary inside it
+    // and a popup card for a clicked node.
+    assert.isFalse(hiddenOf(doc, "citation-center-paper-list"));
+    assert.isFalse(hiddenOf(doc, "citation-center-filter-recent"));
+    assert.isNull(doc.getElementById("citation-center-map-sidebar"));
+    assert.closeTo(
+      doc
+        .querySelector("#citation-center-map .map-surface")!
+        .getBoundingClientRect().top,
+      doc
+        .querySelector("[data-citation-center-paper-key]")!
+        .getBoundingClientRect().top,
+      1,
+      "the frame and the first sidebar row share one top",
+    );
+    const nodeCard = doc.querySelector<HTMLElement>(
+      '#citation-center-map [data-map-card="node"]',
+    )!;
+    const scrim = doc.querySelector<HTMLElement>(
+      "#citation-center-map [data-map-scrim]",
+    )!;
+    assert.isTrue(nodeCard.hidden, "no popup card without a selection");
+    assert.isTrue(scrim.hidden, "no scrim without a card");
+    assert.isNull(
+      doc.querySelector('#citation-center-map [data-map-card="graph"]'),
+      "the stream's graph card is retired",
+    );
+    // Nothing is drawn over the graph but the corner buttons and, while a
+    // node is chosen, its card (user decision 2026-09-24).
+    assert.isNull(doc.querySelector("#citation-center-map .map-strip"));
+    const gesture = (id: string, type: "click" | "contextmenu") =>
+      doc
+        .querySelector(`#citation-center-map [data-map-node="${id}"]`)!
+        .dispatchEvent(new center.MouseEvent(type, { bubbles: true }));
+    let drawnNode = doc.querySelector(
+      '#citation-center-map [data-map-node="W2"]',
+    );
+    const drawnEdge = doc.querySelector("#citation-center-map path.map-edge");
+    // A click reads the graph: it selects the node and colours its
+    // relations, and draws nothing over them (user decision 2026-09-24).
+    gesture("W2", "click");
+    await until(
+      () =>
+        Boolean(
+          doc
+            .querySelector('#citation-center-map [data-map-node="W2"]')
+            ?.classList.contains("map-selected"),
+        ),
+      "a click selects the node",
+    );
+    assert.isTrue(nodeCard.hidden, "a click draws no card over the graph");
+    assert.isTrue(scrim.hidden);
+    assert.strictEqual(
+      doc.querySelector('#citation-center-map [data-map-node="W2"]'),
+      drawnNode,
+      "selection reuses the drawing",
+    );
+    // The details are the right-click's.
+    gesture("W2", "contextmenu");
+    await until(
+      () =>
+        !nodeCard.hidden &&
+        nodeCard.querySelector("h2")?.textContent === "Fixture W2",
+      "the popup card names the work the right-click chose",
+    );
+    // The card is a popup inside the frame, over the graph and its scrim
+    // (user decision 2026-09-24, retiring the stream).
+    assert.isNull(
+      doc.querySelector("#citation-center-map [data-map-frame-handle]"),
+    );
+    assert.strictEqual(
+      nodeCard.parentElement,
+      doc.querySelector("#citation-center-map .map-surface"),
+      "the popup sits inside the frame",
+    );
+    assert.isFalse(scrim.hidden, "the scrim covers the graph");
+    assert.isTrue(
+      [...doc.querySelectorAll("#citation-center-map path.map-edge")].includes(
+        drawnEdge!,
+      ),
+      "opening the card reuses the edges",
+    );
+    assert.equal(nodeCard.getAttribute("role"), "dialog");
+    assert.lengthOf(
+      nodeCard.querySelectorAll("[data-map-figures] .map-figure"),
+      4,
+      "the card's four figures",
+    );
+    const year = doc.querySelector<CenterDropdown>("[data-map-year]")!;
+    const level = doc.querySelector<CenterDropdown>("[data-map-level]")!;
+    assert.isFalse(year.hidden);
+    assert.isFalse(level.hidden);
+    assert.equal(year.value, "all");
+    assert.equal(level.value, "1");
+    assert.exists(
+      nodeCard.querySelector('[data-map-detail-action="set-core-2"]'),
+      "the same-direction Second Core action sits in the popup card",
+    );
+    const linksRow = nodeCard.querySelector('[data-map-action-row="links"]')!;
+    const coresRow = nodeCard.querySelector('[data-map-action-row="cores"]')!;
+    assert.isFalse(
+      linksRow.contains(
+        nodeCard.querySelector('[data-map-detail-action="set-current"]'),
+      ),
+    );
+    assert.isTrue(
+      coresRow.contains(
+        nodeCard.querySelector('[data-map-detail-action="set-current"]'),
+      ) &&
+        coresRow.contains(
+          nodeCard.querySelector('[data-map-detail-action="set-core-2"]'),
+        ),
+      "First and Second Core share a dedicated second action row",
+    );
+    year.value = "3";
+    change(center, year, "command");
+    await until(
+      () =>
+        Boolean(nodeCard.textContent?.includes(getString("map-hidden"))) &&
+        Boolean(
+          nodeCard.querySelector('[data-map-detail-action="show-hidden"]'),
+        ),
+      "a year-hidden selection offers an explicit reveal",
+    );
+    assert.isNull(
+      doc.querySelector('#citation-center-map [data-map-node="W2"]'),
+      "the filter does not draw the hidden selected node",
+    );
+    nodeCard
+      .querySelector<HTMLButtonElement>(
+        '[data-map-detail-action="show-hidden"]',
+      )!
+      .click();
+    await until(
+      () =>
+        year.value === "all" &&
+        Boolean(doc.querySelector('#citation-center-map [data-map-node="W2"]')),
+      "Show in Map restores the selected node",
+    );
+    drawnNode = doc.querySelector('#citation-center-map [data-map-node="W2"]');
+    assert.isFalse(nodeCard.hidden, "the selected card stays open");
+    // A click outside the card closes it; the node keeps its selection so
+    // its upstream/downstream colouring stays on the graph.
+    scrim.dispatchEvent(new center.MouseEvent("click", { bubbles: true }));
+    await until(
+      () => Boolean(nodeCard.hidden),
+      "a click outside closes the card",
+    );
+    assert.isTrue(scrim.hidden, "the scrim goes with the card");
+    assert.strictEqual(
+      doc.querySelector('#citation-center-map [data-map-node="W2"]'),
+      drawnNode,
+      "closing the card reuses the bodies",
+    );
+    assert.isTrue(
+      doc
+        .querySelector('#citation-center-map [data-map-node="W2"]')!
+        .classList.contains("map-selected"),
+      "closing the card keeps the selection",
+    );
+    gesture("W2", "contextmenu");
+    await until(() => !nodeCard.hidden, "the same node reopens its card");
+    const setCurrent = nodeCard.querySelector<HTMLButtonElement>(
+      '[data-map-detail-action="set-current"]',
+    )!;
+    assert.equal(setCurrent.textContent, getString("map-set-current"));
+    setCurrent.click();
+    await until(
+      () =>
+        doc.documentElement?.getAttribute("data-citation-selected-key") ===
+          "remote:id:W2" &&
+        Boolean(
+          doc.querySelector('[data-citation-center-paper-key="remote:id:W2"]'),
+        ),
+      "W2 becomes the current paper",
+    );
+    assert.equal(view.value, "references-map", "the view stays");
+    // In-window fullscreen: the region alone fills the window; Escape
+    // restores the layout.
+    const layout = doc.getElementById("citation-center-layout")!;
+    const sidebar = doc.querySelector<HTMLElement>(".cc-sidebar")!;
+    const fullscreen = doc.querySelector<HTMLButtonElement>(
+      "#citation-center-map [data-map-fullscreen]",
+    )!;
+    const expansionImage = () => fullscreen.querySelector("img")!;
+    const fit = doc.querySelector<HTMLButtonElement>("[data-map-fit]")!;
+    const assertCornerGeometry = () => {
+      for (const button of [fit, fullscreen]) {
+        const bounds = button.getBoundingClientRect();
+        const icon = button
+          .querySelector(".map-corner-icon")!
+          .getBoundingClientRect();
+        assert.closeTo(bounds.width, 24, 0.1);
+        assert.closeTo(bounds.height, 24, 0.1);
+        assert.closeTo(icon.width, 14, 0.1);
+        assert.closeTo(icon.height, 14, 0.1);
+        assert.closeTo(
+          icon.left + icon.width / 2,
+          bounds.left + bounds.width / 2,
+          0.1,
+        );
+        assert.closeTo(
+          icon.top + icon.height / 2,
+          bounds.top + bounds.height / 2,
+          0.1,
+        );
+      }
+    };
+    assertCornerGeometry();
+    await until(
+      () => expansionImage().complete && expansionImage().naturalWidth > 0,
+      "native expansion icon loads",
+    );
+    assert.include(expansionImage().src, "/maximize.svg");
+    fullscreen.click();
+    assertCornerGeometry();
+    await until(
+      () => expansionImage().complete && expansionImage().naturalWidth > 0,
+      "native restore-layout icon loads",
+    );
+    assert.include(expansionImage().src, "/minimize.svg");
+    assert.equal(layout.getAttribute("data-map-fullscreen"), "true");
+    const shown = (element: Element) =>
+      center.getComputedStyle(element)!.display !== "none";
+    assert.isFalse(shown(sidebar), "the left pane hides");
+    assert.isFalse(
+      shown(doc.getElementById("citation-center-detail-toolbar")!),
+      "the button row hides",
+    );
+    assert.equal(fullscreen.getAttribute("aria-pressed"), "true");
+    doc.dispatchEvent(
+      new center.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    assert.equal(layout.getAttribute("data-map-fullscreen"), "false");
+    assert.isTrue(shown(sidebar), "the left pane returns");
+    assert.equal(fullscreen.getAttribute("aria-pressed"), "false");
+    // Open in Citations Center names its view: the paper window is reused
+    // and switches to the Citations List.
+    await showCitationCenter({ focusedItem: a, view: "citations" });
+    await until(
+      () =>
+        view.value === "citations" &&
+        doc.documentElement?.getAttribute("data-citation-selected-key") ===
+          `${a.libraryID}:${a.key}`,
+      "A opens on the Citations View when the entry names it",
+    );
+    assert.isFalse(hiddenOf(doc, "citation-center-paper-list"));
+    assert.lengthOf(centers(), 1, "the paper window is reused");
+    // The window keeps one map session per paper and direction: a view it
+    // has already read is shown again without reading again. This pins the
+    // bookkeeping before it moves into a module of its own
+    // (doc/plans/CENTER_DECOMPOSITION_PLAN.md, step 3).
+    const readsBeforeReturn = requests.length;
+    view.value = "references-map";
+    change(center, view, "command");
+    await until(
+      () =>
+        Boolean(doc.querySelector('#citation-center-map [data-map-node="W2"]')),
+      "the References Map returns",
+    );
+    assert.equal(
+      requests.length,
+      readsBeforeReturn,
+      "returning to a graph it already read starts no new read",
+    );
+    center.close();
+  });
+
+  describe("Map Lines and motion", function () {
+    const preference = "extensions.zotero.citationtracker.mapLines";
+    let savedChoice: string | undefined;
+    type FrameCounter = {
+      requested: number;
+      delivered: number;
+      pending: Set<number>;
+      reduce: (value: boolean) => void;
+      forceColors: (value: boolean) => void;
+      afterFrame?: () => void;
+    };
+    const counters = new Map<Window, FrameCounter>();
+
+    beforeEach(function () {
+      savedChoice = Services.prefs.prefHasUserValue(preference)
+        ? Services.prefs.getStringPref(preference)
+        : undefined;
+      Services.prefs.clearUserPref(preference);
+      counters.clear();
+      prepareMapWindow = (win) => {
+        const match = win.matchMedia.bind(win);
+        const reduced = match("(prefers-reduced-motion: reduce)")!;
+        const forced = match("(forced-colors: active)")!;
+        let reducedMotion = false;
+        let forcedColors = false;
+        // Stub these two media queries only, including a live change on the
+        // native MediaQueryList. All other queries and the window's native
+        // requestAnimationFrame/cancelAnimationFrame still run normally.
+        Object.defineProperty(reduced, "matches", { get: () => reducedMotion });
+        Object.defineProperty(forced, "matches", { get: () => forcedColors });
+        win.matchMedia = (query) =>
+          query === "(prefers-reduced-motion: reduce)"
+            ? reduced
+            : query === "(forced-colors: active)"
+              ? forced
+              : match(query);
+        const mediaChange = (list: MediaQueryList, value: boolean) => {
+          const event = win.document.createEvent("Event");
+          event.initEvent("change", false, false);
+          Object.defineProperties(event, {
+            matches: { value },
+            media: { value: list.media },
+          });
+          list.dispatchEvent(event);
+        };
+        const counter: FrameCounter = {
+          requested: 0,
+          delivered: 0,
+          pending: new Set<number>(),
+          reduce: (value: boolean) => {
+            reducedMotion = value;
+            mediaChange(reduced, value);
+          },
+          forceColors: (value: boolean) => {
+            forcedColors = value;
+            mediaChange(forced, value);
+          },
+        };
+        counters.set(win, counter);
+        const request = win.requestAnimationFrame.bind(win);
+        const cancel = win.cancelAnimationFrame.bind(win);
+        win.requestAnimationFrame = (callback) => {
+          counter.requested++;
+          const id = request((time) => {
+            counter.pending.delete(id);
+            counter.delivered++;
+            callback(time);
+            counter.afterFrame?.();
+          });
+          counter.pending.add(id);
+          return id;
+        };
+        win.cancelAnimationFrame = (id) => {
+          counter.pending.delete(id);
+          cancel(id);
+        };
+      };
+    });
+
+    afterEach(function () {
+      if (savedChoice === undefined) Services.prefs.clearUserPref(preference);
+      else Services.prefs.setStringPref(preference, savedChoice);
+    });
+
+    const choice = (win: Window) =>
+      win.document.querySelector<CenterDropdown>("[data-map-lines-choice]")!;
+    const svg = (win: Window) =>
+      win.document.querySelector("#citation-center-map .map-graph svg")!;
+    const mode = (win: Window) => svg(win)?.getAttribute("data-map-lines");
+    const flowNote = (win: Window) =>
+      win.document.querySelector<HTMLElement>(".map-flow-note");
+    const noteVisible = (win: Window) => {
+      const note = flowNote(win);
+      return Boolean(
+        note &&
+        note.getBoundingClientRect().height > 0 &&
+        win.getComputedStyle(note)!.visibility === "visible",
+      );
+    };
+    const pick = (win: Window, selector: string, value: string) => {
+      const control = win.document.querySelector<CenterDropdown>(selector)!;
+      assert.exists(control);
+      control.value = value;
+      change(win, control, "command");
+    };
+    const openMap = async (
+      direction: "references-map" | "citations-map" = "references-map",
+    ) => {
+      openWorkView({ id: "W1", title: "Fixture W1" }, direction);
+      await until(
+        () =>
+          centers().length === 1 &&
+          Boolean(
+            svg(centers()[0])
+              ?.querySelector("path.map-edge")
+              ?.getAttribute("d"),
+          ),
+        "Map with a drawn edge",
+      );
+      const win = centers()[0];
+      win.focus();
+      await until(
+        () => win.document.hasFocus() && !win.document.hidden,
+        "active Map window",
+      );
+      assert.isTrue(counters.has(win), "native frame counter installed");
+      return win;
+    };
+    const running = async (win: Window) => {
+      const counter = counters.get(win)!;
+      const before = counter.delivered;
+      await until(
+        () => counter.delivered >= before + 3,
+        "flow delivers native frames",
+      );
+    };
+    const stopped = async (win: Window, reason: string) => {
+      const counter = counters.get(win)!;
+      const before = counter.requested;
+      await new Promise((resolve) =>
+        Zotero.getMainWindow().setTimeout(resolve, 200),
+      );
+      assert.equal(counter.requested, before, reason);
+      assert.equal(counter.pending.size, 0, `${reason}: no pending frame`);
+    };
+    const pointProgress = (win: Window, cited: string, citing: string) => {
+      // The fixture has one edge and the point style leaves only a small
+      // moving light on a transparent canvas. Measure its visible centroid
+      // on the cited-to-citing axis using the native canvas pixels.
+      const canvas =
+        win.document.querySelector<HTMLCanvasElement>(".map-graph canvas")!;
+      const context = canvas.getContext(
+        "2d",
+      ) as unknown as CanvasRenderingContext2D;
+      const bounds = canvas.getBoundingClientRect();
+      const center = (id: string) => {
+        const body = svg(win)
+          .querySelector(`[data-map-node="${id}"] .map-node-body`)!
+          .getBoundingClientRect();
+        return {
+          x:
+            ((body.x + body.width / 2 - bounds.x) * canvas.width) /
+            bounds.width,
+          y:
+            ((body.y + body.height / 2 - bounds.y) * canvas.height) /
+            bounds.height,
+        };
+      };
+      const from = center(cited),
+        to = center(citing);
+      const dx = to.x - from.x,
+        dy = to.y - from.y;
+      const lengthSquared = dx * dx + dy * dy;
+      assert.isAbove(lengthSquared, 0);
+      return () => {
+        const { data } = context.getImageData(
+          0,
+          0,
+          canvas.width,
+          canvas.height,
+        );
+        let mass = 0,
+          moment = 0;
+        for (let i = 3; i < data.length; i += 4) {
+          const alpha = data[i]!;
+          if (!alpha) continue;
+          const pixel = (i - 3) / 4;
+          const x = pixel % canvas.width,
+            y = Math.floor(pixel / canvas.width);
+          mass += alpha;
+          moment +=
+            (alpha * ((x - from.x) * dx + (y - from.y) * dy)) / lengthSquared;
+        }
+        return mass ? moment / mass : undefined;
+      };
+    };
+    const travelsToward = async (
+      win: Window,
+      cited: string,
+      citing: string,
+    ) => {
+      const progressAt = pointProgress(win, cited, citing);
+      let previous: number | undefined,
+        advances = 0;
+      await until(() => {
+        const progress = progressAt();
+        if (progress === undefined) {
+          previous = undefined;
+          return false;
+        }
+        const delta = previous === undefined ? 0 : progress - previous;
+        previous = progress;
+        // Large jumps are the next turn starting at the other end.
+        if (Math.abs(delta) > 0.25 || Math.abs(delta) < 0.002) return false;
+        assert.isAbove(
+          delta,
+          0,
+          "the visible light advances toward the citing work",
+        );
+        return ++advances >= 3;
+      }, "light advances along the cited-to-citing track");
+    };
+
+    it("shows Lines in both Maps only, remembers the choice in a new window, and draws Arrows without frames", async function () {
+      Services.prefs.setStringPref(preference, "unrecognized-choice");
+      let win = await openMap();
+      assert.equal(choice(win).value, "comet-aurora");
+      assert.isAbove(choice(win).getBoundingClientRect().width, 0);
+      const corner = win.document.querySelector(".map-corner")!;
+      assert.isTrue(corner.contains(choice(win)));
+      assert.isTrue(
+        Boolean(
+          choice(win).compareDocumentPosition(
+            corner.querySelector("[data-map-fit]")!,
+          ) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+        "Lines precedes Fit View in the Map corner",
+      );
+      assert.isNull(
+        win.document.querySelector(
+          ".cc-detail-toolbar [data-map-lines-choice]",
+        ),
+      );
+      assert.sameMembers(
+        [...choice(win).querySelectorAll("menuitem")].map((item) =>
+          item.getAttribute("value"),
+        ),
+        ["comet-aurora", "comet-ice", "point-aurora", "point-ice", "arrows"],
+      );
+      await until(() => mode(win) === "flow", "default flow");
+      await running(win);
+      assert.equal(
+        choice(win).getAttribute("tooltiptext"),
+        getString("map-lines-note"),
+      );
+      assert.equal(flowNote(win)?.textContent, getString("map-lines-note"));
+      assert.isTrue(noteVisible(win), "a drawn Flow explains its direction");
+      const edge = () => svg(win).querySelector("path.map-edge")!;
+      assert.equal(win.getComputedStyle(edge())!.markerEnd, "none");
+      const canvas = win.document.querySelector(".map-graph canvas")!;
+      assert.exists(canvas);
+      assert.equal(canvas.getAttribute("aria-hidden"), "true");
+      assert.equal(win.getComputedStyle(canvas)!.pointerEvents, "none");
+      pick(win, "[data-map-lines-choice]", "point-ice");
+      await travelsToward(win, "W2", "W1");
+      pick(win, "[data-center-view]", "citations-map");
+      await until(
+        () => Boolean(svg(win)?.querySelector('[data-map-node="W3"]')),
+        "Citations Map",
+      );
+      assert.equal(choice(win).value, "point-ice");
+      assert.isAbove(choice(win).getBoundingClientRect().width, 0);
+      assert.isTrue(
+        win.document.querySelector(".map-corner")!.contains(choice(win)),
+      );
+      await running(win);
+      assert.isTrue(noteVisible(win), "both Maps explain Flow direction");
+      await travelsToward(win, "W1", "W3");
+      for (const view of ["citations", "references"]) {
+        pick(win, "[data-center-view]", view);
+        await until(
+          () => !choice(win) || choice(win).getBoundingClientRect().width === 0,
+          "Lines hidden in list",
+        );
+      }
+      disposeCitationCenter();
+      await until(() => live.size === 0, "first Center unloaded");
+      win = await openMap("citations-map");
+      assert.equal(choice(win).value, "point-ice");
+      await running(win);
+      pick(win, "[data-map-lines-choice]", "arrows");
+      await until(() => mode(win) === "arrows", "effective arrows");
+      assert.include(win.getComputedStyle(edge())!.markerEnd, "map-arrow");
+      assert.isFalse(noteVisible(win), "Arrows hide the Flow explanation");
+      await stopped(win, "Arrows request no animation frame");
+    });
+
+    it("hides the direction sentence while loading and when the Map has no drawn edges", async function () {
+      let release!: () => void;
+      let citingStarted = false;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      read = async (query) => {
+        if (query.kind === "work") return work("W1");
+        if (query.kind === "citing") {
+          citingStarted = true;
+          await held;
+          return { results: [], meta: { count: 0, next_cursor: null } };
+        }
+        return { results: query.ids.map((id) => work(id)) };
+      };
+      try {
+        openWorkView({ id: "W1", title: "Fixture W1" }, "citations-map");
+        await until(
+          () => citingStarted && centers().length === 1,
+          "held Map read",
+        );
+        const win = centers()[0];
+        const pause = win.document.querySelector<HTMLButtonElement>(
+          "#citation-center-map-footer .cc-pane-progress button",
+        )!;
+        await until(() => !pause.hidden, "Map is visibly loading");
+        assert.isNotOk(svg(win)?.querySelector("path.map-edge"));
+        const loadingNote = noteVisible(win);
+        release();
+        await until(
+          () =>
+            Boolean(pause.hidden) &&
+            Boolean(svg(win)?.querySelector('[data-map-node="W1"]')),
+          "empty Map read completed",
+        );
+        assert.isNotOk(svg(win)?.querySelector("path.map-edge"));
+        assert.deepEqual(
+          { loading: loadingNote, empty: noteVisible(win) },
+          { loading: false, empty: false },
+          "the direction sentence requires at least one drawn edge",
+        );
+      } finally {
+        release();
+      }
+    });
+
+    it("requests no frames while the Map is hidden or its graph is dragged, and resumes on return", async function () {
+      const win = await openMap();
+      await running(win);
+      pick(win, "[data-center-view]", "references");
+      await until(
+        () => !svg(win) || svg(win).getBoundingClientRect().width === 0,
+        "hidden Map",
+      );
+      await stopped(win, "hidden Map requests no frame");
+      pick(win, "[data-center-view]", "references-map");
+      await until(
+        () => Boolean(svg(win)?.querySelector('[data-map-node="W2"]')),
+        "Map shown again",
+      );
+      await running(win);
+      const graph = svg(win);
+      // Synthetic pointer events cannot acquire OS pointer capture. Stub
+      // that boundary only; the graph's real gesture handlers run.
+      const captured = new Set<number>();
+      Object.defineProperties(graph, {
+        setPointerCapture: { value: (id: number) => captured.add(id) },
+        hasPointerCapture: { value: (id: number) => captured.has(id) },
+        releasePointerCapture: { value: (id: number) => captured.delete(id) },
+      });
+      const send = (target: Element, type: string, x: number, buttons = 1) => {
+        const event = win.document.createEvent("Event");
+        event.initEvent(type, true, true);
+        for (const [key, value] of Object.entries({
+          pointerId: 7,
+          button: 0,
+          buttons,
+          clientX: x,
+          clientY: 100,
+        }))
+          Object.defineProperty(event, key, { value });
+        target.dispatchEvent(event);
+      };
+      for (const target of [
+        graph.querySelector('[data-map-node="W2"]')!,
+        graph,
+      ]) {
+        send(target, "pointerdown", 100);
+        send(graph, "pointermove", 120);
+        assert.isTrue(captured.has(7), "drag is in progress");
+        await stopped(win, "drag or pan requests no frame");
+        send(graph, "pointerup", 120, 0);
+        await running(win);
+      }
+    });
+
+    it("stops frames on window deactivation and resumes the same light on activation", async function () {
+      Services.prefs.setStringPref(preference, "point-ice");
+      const win = await openMap();
+      await running(win);
+      const counter = counters.get(win)!;
+      const progressAt = pointProgress(win, "W2", "W1");
+      // Exercise the native window's event handlers without changing OS focus.
+      const activity = (type: "activate" | "deactivate") => {
+        const event = win.document.createEvent("Event");
+        event.initEvent(type, false, false);
+        win.dispatchEvent(event);
+      };
+      let pausedAt = 0;
+      await until(() => {
+        const progress = progressAt();
+        if (progress === undefined || progress < 0.3 || progress > 0.6)
+          return false;
+        pausedAt = progress;
+        activity("deactivate");
+        return true;
+      }, "deactivate with a visible signal midway along the edge");
+      await stopped(win, "inactive window requests no frame");
+      // Sample the first native frame after activation, before subsequent
+      // frames can advance the light. Its position should exclude stopped time.
+      let resumedAt: number | undefined;
+      counter.afterFrame = () => {
+        counter.afterFrame = undefined;
+        resumedAt = progressAt() ?? NaN;
+      };
+      activity("activate");
+      await until(() => resumedAt !== undefined, "first resumed frame");
+      assert.closeTo(
+        resumedAt!,
+        pausedAt,
+        0.01,
+        "the light resumes where it stopped",
+      );
+      await running(win);
+      await until(() => {
+        const progress = progressAt();
+        return progress !== undefined && progress > resumedAt! + 0.02;
+      }, "the resumed light continues toward the citing work");
+    });
+
+    for (const [condition, setter] of [
+      ["reduced motion", "reduce"],
+      ["forced colours", "forceColors"],
+    ] as const) {
+      it(`switches a running Map to arrows on ${condition} and resumes when it clears`, async function () {
+        const win = await openMap();
+        await until(
+          () => mode(win) === "flow",
+          "effective flow before media change",
+        );
+        await running(win);
+        const counter = counters.get(win)!;
+        counter[setter](true);
+        await until(() => mode(win) === "arrows", `${condition} uses arrows`);
+        assert.equal(
+          choice(win).value,
+          "comet-aurora",
+          "effective fallback preserves choice",
+        );
+        assert.include(
+          win.getComputedStyle(svg(win).querySelector("path.map-edge")!)!
+            .markerEnd,
+          "map-arrow",
+        );
+        assert.isFalse(
+          noteVisible(win),
+          `${condition} hides the Flow explanation`,
+        );
+        await stopped(win, `${condition} requests no frame`);
+        counter[setter](false);
+        await until(() => mode(win) === "flow", "effective flow restored");
+        assert.isTrue(
+          noteVisible(win),
+          "effective flow explains its direction again",
+        );
+        await running(win);
+      });
+    }
+  });
+
+  describe("Map scope", function () {
+    const svg = (win: Window) =>
+      win.document.querySelector("#citation-center-map .map-graph svg")!;
+    const node = (win: Window, id: string) =>
+      svg(win)?.querySelector(`[data-map-node="${id}"]`);
+    const nodes = (win: Window) =>
+      [...svg(win).querySelectorAll("[data-map-node]")].map((n) =>
+        n.getAttribute("data-map-node"),
+      );
+    const scope = (win: Window, value: "all" | "library") =>
+      win.document.querySelector<HTMLButtonElement>(
+        `[data-map-scope="${value}"]`,
+      )!;
+    const pick = (win: Window, selector: string, value: string) => {
+      const control = win.document.querySelector<CenterDropdown>(selector)!;
+      control.value = value;
+      change(win, control, "command");
+    };
+    const filter = (win: Window, value: string) =>
+      win.document.querySelector<XULMenuItemElement>(
+        `[data-center-filter] menuitem[value="map-${value}"]`,
+      )!;
+    const footer = (win: Window) =>
+      win.document.querySelector("#citation-center-map-footer")!.textContent!;
+    const card = (win: Window) =>
+      win.document.querySelector<HTMLElement>('[data-map-card="node"]')!;
+    const openCard = async (win: Window, id: string) => {
+      node(win, id)!.dispatchEvent(
+        new win.MouseEvent("contextmenu", { bubbles: true }),
+      );
+      await until(
+        () =>
+          !card(win).hidden &&
+          card(win).querySelector("h2")?.textContent === `Fixture ${id}`,
+        `card for ${id}`,
+      );
+    };
+    const counts = (
+      win: Window,
+      local: number,
+      all: number,
+      direction: "citations" | "references" = "references",
+    ) => {
+      assert.equal(
+        scope(win, "library").textContent,
+        getString("map-scope-library", { args: { count: local } }),
+      );
+      assert.equal(
+        scope(win, "all").textContent,
+        getString(
+          direction === "references"
+            ? "map-scope-all-references"
+            : "map-scope-all-citations",
+          { args: { count: all } },
+        ),
+      );
+    };
+    const filterCount = (
+      win: Window,
+      value: string,
+      label: string,
+      count: number,
+    ) =>
+      assert.equal(
+        filter(win, value).getAttribute("label"),
+        getString("result-filter-count", { args: { label, count } }),
+      );
+    const switchScope = async (
+      win: Window,
+      value: "all" | "library",
+      expected: string[],
+    ) => {
+      scope(win, value).click();
+      await until(
+        () =>
+          scope(win, value).getAttribute("aria-pressed") === "true" &&
+          nodes(win).sort().join() === [...expected].sort().join(),
+        `${value} scope displays ${expected.join(", ")}`,
+      );
+      assert.equal(
+        scope(win, value === "all" ? "library" : "all").getAttribute(
+          "aria-pressed",
+        ),
+        "false",
+      );
+    };
+    let baseCount: number, baseLocalCount: number;
+    async function fixture(
+      base = ["W2", "W3", "W4", "W5"],
+      saved = ["W2", "W5", "W6"],
+      branches: Record<string, string[]> = { W3: ["W6"], W2: ["W5"] },
+    ) {
+      baseCount = base.length;
+      baseLocalCount = base.filter((id) => saved.includes(id)).length;
+      const parent = await collection();
+      const doi = (id: string) =>
+        `10.1234/map-scope-${parent.key.toLowerCase()}-${id.toLowerCase()}`;
+      for (const id of saved) await article(parent, `Local ${id}`, doi(id));
+      const year = new Date().getFullYear();
+      const remote = (id: string, refs: string[] = []) => {
+        const number = Number(id.slice(1));
+        // Spread the larger fixtures across years so that fitting the full
+        // graph and fitting just W1/W2 have observably different extents.
+        const age = id === "W5" ? 8 : number >= 10 ? number % 12 : 0;
+        return {
+          ...work(id, refs, id === "W3" ? 100 : 10),
+          ...(id === "W4" ? {} : { doi: doi(id) }),
+          publication_date: `${year - age}-01-01`,
+        };
+      };
+      read = async (query) =>
+        query.kind === "work"
+          ? remote(
+              query.target.value,
+              query.target.value === "W1"
+                ? base
+                : (branches[query.target.value] ?? []),
+            )
+          : query.kind === "citing"
+            ? {
+                results: base.map((id) => remote(id, ["W1"])),
+                meta: { count: base.length, next_cursor: null },
+              }
+            : {
+                results: query.ids.map((id) => remote(id, branches[id] ?? [])),
+              };
+      return { parent, doi, remote };
+    }
+    async function openMap(
+      direction: "references-map" | "citations-map" = "references-map",
+    ) {
+      openWorkView({ id: "W1", title: "Fixture W1" }, direction);
+      await until(
+        () =>
+          centers().length === 1 &&
+          Boolean(node(centers()[0], "W1")) &&
+          !(
+            centers()[0].document.getElementById(
+              "citation-center-refresh-selected",
+            ) as HTMLButtonElement
+          ).disabled &&
+          !centers()[0].document.querySelector(
+            '[data-pane-status="library-index"]',
+          ) &&
+          scope(centers()[0], "library")?.textContent ===
+            getString("map-scope-library", {
+              args: { count: baseLocalCount },
+            }) &&
+          scope(centers()[0], "all")?.textContent ===
+            getString(
+              direction === "references-map"
+                ? "map-scope-all-references"
+                : "map-scope-all-citations",
+              { args: { count: baseCount } },
+            ),
+        "Map read and library scan completed",
+      );
+      return centers()[0];
+    }
+
+    it("keeps the root, saved works, layout and counts across scope, year and selection changes", async function () {
+      await fixture();
+      const win = await openMap();
+      assert.sameMembers(nodes(win), ["W1", "W2", "W3", "W4", "W5"]);
+      assert.equal(scope(win, "all").getAttribute("aria-pressed"), "true");
+      assert.equal(
+        win.getComputedStyle(scope(win, "all"))!.backgroundImage,
+        "none",
+      );
+      counts(win, 2, 4);
+      const position = (id: string) =>
+        node(win, id)!.getAttribute("transform")!.split(" scale(")[0];
+      const positions = ["W1", "W2", "W5"].map(position);
+      const radius = node(win, "W2")!
+        .querySelector(".map-node-body")!
+        .getAttribute("r");
+      const rings = () =>
+        [...svg(win).querySelectorAll("[data-map-ring]")].map((ring) => [
+          ring.getAttribute("data-map-ring"),
+          ring.getAttribute("r"),
+        ]);
+      const beforeRings = rings();
+      await switchScope(win, "library", ["W1", "W2", "W5"]);
+      counts(win, 2, 4);
+      assert.deepEqual(["W1", "W2", "W5"].map(position), positions);
+      assert.equal(
+        node(win, "W2")!.querySelector(".map-node-body")!.getAttribute("r"),
+        radius,
+      );
+      assert.deepEqual(rings(), beforeRings);
+      assert.lengthOf(
+        svg(win).querySelectorAll("path.map-edge"),
+        3,
+        "only relations between shown works",
+      );
+      assert.isTrue(
+        [...svg(win).querySelectorAll("path.map-edge title")].some((edge) =>
+          edge.textContent!.includes("W5 → W2"),
+        ),
+        "the relation between two saved works stays",
+      );
+      filterCount(win, "all", getString("reference-center-filter-all"), 2);
+      pick(win, "[data-map-year]", "3");
+      await until(() => !node(win, "W5"), "older saved work hidden by Year");
+      counts(win, 1, 3);
+      await openCard(win, "W2");
+      counts(win, 1, 3); // A selection can reuse the drawing.
+      filterCount(win, "all", getString("reference-center-filter-all"), 1);
+      await switchScope(win, "all", ["W1", "W2", "W3", "W4"]);
+      counts(win, 1, 3);
+      filterCount(win, "all", getString("reference-center-filter-all"), 3);
+    });
+
+    it("reads Level 2 through a hidden work and hides an unsaved promoted core", async function () {
+      await fixture(["W3", "W4"], ["W6", "W8"], {
+        W3: ["W6"],
+        W4: ["W7"],
+        W7: ["W8"],
+      });
+      const win = await openMap();
+      await switchScope(win, "library", ["W1"]);
+      counts(win, 0, 2);
+      assert.include(footer(win), getString("map-scope-none"));
+      pick(win, "[data-map-level]", "2");
+      await until(
+        () => Boolean(node(win, "W6")),
+        "saved Level 2 work reached through unsaved W3",
+      );
+      assert.sameMembers(nodes(win), ["W1", "W6"]);
+      assert.lengthOf(
+        svg(win).querySelectorAll("path.map-edge"),
+        0,
+        "no substitute line",
+      );
+      await until(
+        () =>
+          scope(win, "all").textContent ===
+          getString("map-scope-all-references", { args: { count: 4 } }),
+        "both Level 2 branches read",
+      );
+      counts(win, 1, 4);
+      assert.notInclude(footer(win), getString("map-scope-none"));
+      await openCard(win, "W6");
+      assert.include(
+        card(win).textContent!,
+        getString("map-reached-through", { args: { works: "Fixture W3" } }),
+      );
+      pick(win, "[data-map-level]", "3");
+      await until(() => Boolean(node(win, "W8")), "saved Level 3 work");
+      assert.sameMembers(nodes(win), ["W1", "W6", "W8"]);
+      await openCard(win, "W8");
+      assert.include(
+        card(win).textContent!,
+        getString("map-reached-through", {
+          args: { works: "Fixture W7, Fixture W4" },
+        }),
+      );
+      pick(win, "[data-map-level]", "1");
+      await until(
+        () => !node(win, "W6"),
+        "Level 1 hides the retained Level 2 work",
+      );
+      counts(win, 0, 2);
+      await openCard(win, "W1");
+      counts(win, 0, 2); // The retained Level 2 facts must not leak into a reused drawing's counts.
+      pick(win, "[data-map-level]", "2");
+      await until(
+        () => Boolean(node(win, "W6")) && !node(win, "W8"),
+        "Level 2 works return",
+      );
+      await switchScope(win, "all", ["W1", "W3", "W4", "W6", "W7"]);
+      await openCard(win, "W3");
+      card(win)
+        .querySelector<HTMLButtonElement>(
+          '[data-map-detail-action="set-core-2"]',
+        )!
+        .click();
+      await until(
+        () => Boolean(svg(win).querySelector('[data-map-core-marker="W3"]')),
+        "unsaved Second Core promoted",
+      );
+      await switchScope(win, "library", ["W1", "W6"]);
+      assert.isNull(svg(win).querySelector('[data-map-core-marker="W3"]'));
+    });
+
+    it("names a saved base work whose original relation was superseded", async function () {
+      const { remote } = await fixture(["W2", "W3"], ["W2"]);
+      const win = await openMap();
+      assert.lengthOf(svg(win).querySelectorAll("path.map-edge"), 2);
+      assert.isTrue(
+        [...svg(win).querySelectorAll("path.map-edge title")].some((edge) =>
+          edge.textContent!.includes("W2 → W1"),
+        ),
+      );
+      // The next expansion reads W1 again through W3. A concurrent read has
+      // learnt a newer root reference list which no longer names W2.
+      read = async (query) =>
+        query.kind === "work"
+          ? remote(
+              query.target.value,
+              query.target.value === "W1" ? ["W3"] : ["W1"],
+            )
+          : {
+              results:
+                query.kind === "batch" ? query.ids.map((id) => remote(id)) : [],
+            };
+      await service.getWork(
+        { kind: "id", value: "W1" },
+        "references",
+        undefined,
+        true,
+      );
+      await service.getWork(
+        { kind: "id", value: "W3" },
+        "references",
+        undefined,
+        true,
+      );
+      await openCard(win, "W3");
+      card(win)
+        .querySelector<HTMLButtonElement>(
+          '[data-map-detail-action="set-core-2"]',
+        )!
+        .click();
+      await until(
+        () =>
+          ![...svg(win).querySelectorAll("path.map-edge title")].some((edge) =>
+            edge.textContent!.includes("W2 → W1"),
+          ),
+        "new root reference list supersedes W2 relation",
+      );
+      await switchScope(win, "library", ["W1", "W2"]);
+      assert.lengthOf(svg(win).querySelectorAll("path.map-edge"), 0);
+      await openCard(win, "W2");
+      assert.include(card(win).textContent!, getString("map-reached-directly"));
+    });
+
+    it("counts the projection before the filter and the drawing limit", async function () {
+      const ids = Array.from({ length: 205 }, (_, i) => `W${i + 10}`);
+      await fixture(ids, [ids[0], ids[1]]);
+      const win = await openMap();
+      counts(win, 2, 205);
+      assert.lengthOf(nodes(win), 200);
+      filterCount(win, "all", getString("reference-center-filter-all"), 205);
+      await switchScope(win, "library", ["W1", ids[0], ids[1]]);
+      counts(win, 2, 205);
+      filterCount(win, "all", getString("reference-center-filter-all"), 2);
+      assert.notInclude(
+        footer(win),
+        // The words before the first number, so that no other count passes.
+        getString("map-overview-limit", {
+          args: { shown: 200, total: 206, edges: 2, totalEdges: 2 },
+        }).split("200")[0],
+        "the whole layout's size cannot impose a visible-work limit on three nodes",
+      );
+    });
+
+    it("suspends Not in Library in library scope, then restores it", async function () {
+      await fixture();
+      const win = await openMap();
+      assert.isNull(filter(win, "local"));
+      filterCount(
+        win,
+        "absent",
+        getString("reference-center-filter-absent"),
+        1,
+      );
+      pick(win, "[data-center-filter]", "map-absent");
+      await until(
+        () => nodes(win).sort().join() === "W1,W3",
+        "Not in Library filter applied",
+      );
+      counts(win, 2, 4);
+      await switchScope(win, "library", ["W1", "W2", "W5"]);
+      assert.isTrue(filter(win, "absent").hidden);
+      assert.equal(
+        win.document.querySelector<CenterDropdown>("[data-center-filter]")!
+          .value,
+        "map-all",
+      );
+      await switchScope(win, "all", ["W1", "W3"]);
+      assert.isFalse(filter(win, "absent").hidden);
+      assert.equal(
+        win.document.querySelector<CenterDropdown>("[data-center-filter]")!
+          .value,
+        "map-absent",
+      );
+    });
+
+    it("fits and remembers each scope's camera per Map, even after returning from a list", async function () {
+      const ids = ["W2", ...Array.from({ length: 10 }, (_, i) => `W${i + 10}`)];
+      await fixture(ids, ["W2"]);
+      const win = await openMap();
+      const camera = () =>
+        svg(win).getAttribute("viewBox")!.split(" ").map(Number);
+      const fit = () =>
+        win.document
+          .querySelector<HTMLButtonElement>("[data-map-fit]")!
+          .click();
+      const zoom = () => {
+        const bounds = svg(win).getBoundingClientRect();
+        svg(win).dispatchEvent(
+          new win.WheelEvent("wheel", {
+            deltaY: 100,
+            clientX: bounds.left + bounds.width / 3,
+            clientY: bounds.top + bounds.height / 3,
+            cancelable: true,
+          }),
+        );
+      };
+      fit();
+      const allFit = camera();
+      zoom();
+      const allCamera = camera();
+      assert.isAbove(allCamera[2], allFit[2]);
+      await switchScope(win, "library", ["W1", "W2"]);
+      const libraryFit = camera();
+      assert.isBelow(libraryFit[2], allFit[2]);
+      zoom();
+      const libraryCamera = camera();
+      assert.isAbove(libraryCamera[2], libraryFit[2]);
+      await switchScope(win, "all", ["W1", ...ids]);
+      assert.deepEqual(camera(), allCamera);
+      fit();
+      assert.deepEqual(camera(), allFit);
+      pick(win, "[data-center-view]", "citations-map");
+      await until(
+        () =>
+          scope(win, "all").textContent ===
+          getString("map-scope-all-citations", { args: { count: ids.length } }),
+        "other Map ready",
+      );
+      await switchScope(win, "library", ["W1", "W2"]);
+      zoom();
+      zoom();
+      const citationsCamera = camera();
+      assert.notDeepEqual(citationsCamera, libraryCamera);
+      pick(win, "[data-center-view]", "references");
+      await until(
+        () =>
+          !win.document
+            .querySelector<HTMLElement>("#citation-center-map")!
+            .getBoundingClientRect().width,
+        "list visible",
+      );
+      pick(win, "[data-center-view]", "references-map");
+      await until(
+        () =>
+          Boolean(node(win, "W2")) &&
+          scope(win, "library").getAttribute("aria-pressed") === "true",
+        "return to References Map",
+      );
+      assert.deepEqual(camera(), libraryCamera);
+      fit();
+      assert.deepEqual(camera(), libraryFit);
+      pick(win, "[data-center-view]", "citations-map");
+      await until(
+        () =>
+          scope(win, "all").textContent ===
+          getString("map-scope-all-citations", { args: { count: ids.length } }),
+        "return to Citations Map",
+      );
+      assert.deepEqual(camera(), citationsCamera);
+    });
+
+    it("remembers scope in both Maps and across windows, and reveals a scope-hidden selection", async function () {
+      await fixture();
+      let win = await openMap();
+      const group = win.document.querySelector<HTMLElement>(
+        "[data-map-scope-group]",
+      )!;
+      assert.equal(group.getAttribute("role"), "group");
+      assert.equal(
+        group.getAttribute("aria-label"),
+        getString("map-scope-label"),
+      );
+      assert.isAbove(scope(win, "library").getBoundingClientRect().width, 0);
+      assert.isAbove(scope(win, "all").getBoundingClientRect().width, 0);
+      assert.isTrue(
+        Boolean(
+          group.compareDocumentPosition(
+            win.document.querySelector("[data-center-filter]")!,
+          ) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      );
+      await switchScope(win, "library", ["W1", "W2", "W5"]);
+      const referencesSvg = svg(win);
+      pick(win, "[data-center-view]", "citations-map");
+      await until(
+        () =>
+          Boolean(svg(win)) &&
+          svg(win) !== referencesSvg &&
+          nodes(win).sort().join() === "W1,W2,W5" &&
+          scope(win, "all").textContent ===
+            getString("map-scope-all-citations", { args: { count: 4 } }),
+        "Citations Map scope counts",
+      );
+      assert.sameMembers(nodes(win), ["W1", "W2", "W5"]);
+      counts(win, 2, 4, "citations");
+      assert.equal(scope(win, "library").getAttribute("aria-pressed"), "true");
+      assert.isFalse(filter(win, "unread").hidden);
+      pick(win, "[data-center-view]", "references");
+      await until(
+        () =>
+          scope(win, "library").getBoundingClientRect().width === 0 &&
+          scope(win, "all").getBoundingClientRect().width === 0,
+        "scope hidden outside Maps",
+      );
+      win.close();
+      await until(() => live.size === 0, "first Center unloaded");
+      win = await openMap("citations-map");
+      await until(
+        () => nodes(win).sort().join() === "W1,W2,W5",
+        "reopened Citations Map draws library scope",
+      );
+      assert.sameMembers(nodes(win), ["W1", "W2", "W5"]);
+      assert.equal(scope(win, "library").getAttribute("aria-pressed"), "true");
+      await switchScope(win, "all", ["W1", "W2", "W3", "W4", "W5"]);
+      assert.isFalse(filter(win, "unread").hidden);
+      await openCard(win, "W3");
+      await switchScope(win, "library", ["W1", "W2", "W5"]);
+      assert.include(card(win).textContent!, getString("map-hidden-scope"));
+      card(win)
+        .querySelector<HTMLButtonElement>(
+          '[data-map-detail-action="show-hidden"]',
+        )!
+        .click();
+      await until(
+        () =>
+          Boolean(node(win, "W3")) &&
+          scope(win, "all").getAttribute("aria-pressed") === "true",
+        "Show hidden restores All",
+      );
+      assert.equal(Services.prefs.getStringPref(mapScopePreference), "all");
+    });
+
+    it("retains membership during a new scan and discovers newly saved works when it ends", async function () {
+      const { parent, doi } = await fixture();
+      const win = await openMap();
+      await switchScope(win, "library", ["W1", "W2", "W5"]);
+      const savedNode = node(win, "W2");
+      const getAll = Zotero.Items.getAll;
+      let release!: () => void;
+      let entered = false;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      Zotero.Items.getAll = (async (...args: Parameters<typeof getAll>) => {
+        entered = true;
+        await held;
+        return getAll.apply(Zotero.Items, args);
+      }) as typeof getAll;
+      try {
+        await article(parent, "New local W3", doi("W3"));
+        await until(
+          () =>
+            entered &&
+            Boolean(
+              win.document.querySelector('[data-pane-status="library-index"]'),
+            ),
+          "library scan held open",
+        );
+        // Allow the scheduled rendering task to run while the scan is held.
+        await new Promise<void>((resolve) => win.setTimeout(resolve, 0));
+        assert.sameMembers(nodes(win), ["W1", "W2", "W5"]);
+        assert.strictEqual(
+          node(win, "W2"),
+          savedNode,
+          "scan start does not redraw the graph",
+        );
+        counts(win, 2, 4);
+        assert.isNull(
+          win.document.querySelector('[data-pane-status="map-scope"]'),
+        );
+        assert.notInclude(footer(win), getString("map-scope-none"));
+        pick(win, "[data-map-year]", "3");
+        await until(
+          () => !node(win, "W5"),
+          "year change redraws during the held scan",
+        );
+        assert.sameMembers(nodes(win), ["W1", "W2"]);
+        counts(win, 1, 3);
+        pick(win, "[data-map-year]", "all");
+        await until(
+          () => Boolean(node(win, "W5")),
+          "previous membership survives the redraw",
+        );
+      } finally {
+        Zotero.Items.getAll = getAll;
+        release();
+      }
+      await until(
+        () => Boolean(node(win, "W3")),
+        "newly saved work appears after scan",
+      );
+      assert.sameMembers(nodes(win), ["W1", "W2", "W3", "W5"]);
+      counts(win, 3, 4);
+      assert.isNull(
+        win.document.querySelector('[data-pane-status="map-scope"]'),
+      );
+    });
+
+    it("opens in In Library before the first scan and omits a zero pending count", async function () {
+      await fixture(["W4", "W5"], ["W5"]);
+      Services.prefs.setStringPref(mapScopePreference, "library");
+      const getAll = Zotero.Items.getAll;
+      let release!: () => void;
+      let entered = false;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      Zotero.Items.getAll = (async (...args: Parameters<typeof getAll>) => {
+        entered = true;
+        await held;
+        return getAll.apply(Zotero.Items, args);
+      }) as typeof getAll;
+      let win: Window;
+      try {
+        openWorkView({ id: "W1", title: "Fixture W1" }, "references-map");
+        await until(
+          () =>
+            entered &&
+            centers().length === 1 &&
+            Boolean(node(centers()[0], "W1")) &&
+            scope(centers()[0], "all").textContent ===
+              getString("map-scope-all-references", { args: { count: 2 } }) &&
+            footer(centers()[0]).includes(
+              getString("map-scope-pending", { args: { count: 1 } }),
+            ),
+          "first Map read while the index is held",
+        );
+        win = centers()[0];
+        assert.equal(
+          scope(win, "library").getAttribute("aria-pressed"),
+          "true",
+        );
+        assert.deepEqual(nodes(win), ["W1"]);
+        counts(win, 0, 2);
+        pick(win, "[data-map-year]", "3");
+        await until(
+          () =>
+            scope(win, "all").textContent ===
+            getString("map-scope-all-references", { args: { count: 1 } }),
+          "only the DOI-less work remains in the year projection",
+        );
+        assert.isNull(
+          win.document.querySelector('[data-pane-status="map-scope"]'),
+        );
+        pick(win, "[data-map-year]", "all");
+        await until(
+          () =>
+            footer(win).includes(
+              getString("map-scope-pending", { args: { count: 1 } }),
+            ),
+          "pending notice returns",
+        );
+      } finally {
+        Zotero.Items.getAll = getAll;
+        release();
+      }
+      await until(() => Boolean(node(win, "W5")), "first index finds W5");
+      assert.sameMembers(nodes(win), ["W1", "W5"]);
+      counts(win, 1, 2);
+      assert.isNull(
+        win.document.querySelector('[data-pane-status="map-scope"]'),
+      );
+      const camera = svg(win).getAttribute("viewBox");
+      win.document.querySelector<HTMLButtonElement>("[data-map-fit]")!.click();
+      assert.equal(
+        svg(win).getAttribute("viewBox"),
+        camera,
+        "first fit uses the shown works",
+      );
+    });
+
+    it("omits the none found notice for a paper without works", async function () {
+      await fixture([], []);
+      Services.prefs.setStringPref(mapScopePreference, "library");
+      const win = await openMap();
+      assert.deepEqual(nodes(win), ["W1"]);
+      counts(win, 0, 0);
+      assert.isNull(
+        win.document.querySelector('[data-pane-status="map-scope"]'),
+      );
+    });
+
+    // The free layout (design6-free.md, 2026-12-23). Names relied on: the
+    // corner button `[data-map-layout]`, the preference `mapLayout`
+    // ("rings" by default, "free") and the string `map-layout-free`: the
+    // button's one name as label and tooltip in both layouts, `aria-pressed`
+    // alone telling the state (second revision of the design). A work's
+    // accessible label names its publication year in both layouts.
+    describe("Map layout", function () {
+      const preference = "extensions.zotero.citationtracker.mapLayout";
+      let savedLayout: string | undefined;
+
+      beforeEach(function () {
+        savedLayout = Services.prefs.prefHasUserValue(preference)
+          ? Services.prefs.getStringPref(preference)
+          : undefined;
+        Services.prefs.clearUserPref(preference);
+      });
+
+      afterEach(function () {
+        if (savedLayout === undefined) Services.prefs.clearUserPref(preference);
+        else Services.prefs.setStringPref(preference, savedLayout);
+      });
+      const layout = (win: Window) =>
+        win.document.querySelector<HTMLButtonElement>("[data-map-layout]")!;
+      const guides = (win: Window) =>
+        svg(win)?.querySelectorAll("[data-map-ring], .map-ring-label").length ??
+        0;
+      const position = (win: Window, id: string) =>
+        node(win, id)!.getAttribute("transform")!.split(" scale(")[0];
+      const shows = (win: Window, value: "rings" | "free") => {
+        assert.equal(
+          layout(win).getAttribute("aria-pressed"),
+          String(value === "free"),
+        );
+        const name = getString("map-layout-free");
+        assert.equal(layout(win).getAttribute("aria-label"), name);
+        assert.equal(layout(win).title, name);
+        if (value === "free") assert.equal(guides(win), 0);
+        else assert.isAbove(guides(win), 0);
+      };
+      const switchLayout = async (win: Window, value: "rings" | "free") => {
+        layout(win).click();
+        await until(
+          () =>
+            layout(win).getAttribute("aria-pressed") ===
+              String(value === "free") &&
+            guides(win) > 0 === (value === "rings"),
+          `${value} layout drawn`,
+        );
+        shows(win, value);
+        assert.equal(Services.prefs.getStringPref(preference), value);
+      };
+
+      it("switches both Maps between Year Rings and Free from the corner and remembers the choice", async function () {
+        Services.prefs.setStringPref(preference, "unrecognized-layout");
+        await fixture();
+        let win = await openMap();
+        const corner = win.document.querySelector(".map-corner")!;
+        assert.isTrue(corner.contains(layout(win)));
+        const follows = (first: Element, second: Element) =>
+          Boolean(
+            first.compareDocumentPosition(second) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          );
+        assert.isTrue(
+          follows(
+            corner.querySelector("[data-map-lines-choice]")!,
+            layout(win),
+          ),
+          "after the Lines menu",
+        );
+        assert.isTrue(
+          follows(layout(win), corner.querySelector("[data-map-fit]")!),
+          "before Fit View",
+        );
+        assert.isAbove(layout(win).getBoundingClientRect().width, 0);
+        assert.equal(layout(win).textContent!.trim(), "", "a symbol button");
+        shows(win, "rings");
+        const year = new Date().getFullYear();
+        const named = () => {
+          assert.include(
+            node(win, "W2")!.getAttribute("aria-label"),
+            String(year),
+          );
+          assert.include(
+            node(win, "W5")!.getAttribute("aria-label"),
+            String(year - 8),
+          );
+        };
+        named();
+        const lines = svg(win).querySelectorAll("path.map-edge").length;
+        assert.isAbove(lines, 0);
+        await switchLayout(win, "free");
+        assert.sameMembers(nodes(win), ["W1", "W2", "W3", "W4", "W5"]);
+        assert.lengthOf(svg(win).querySelectorAll("path.map-edge"), lines);
+        named();
+        const referencesSvg = svg(win);
+        pick(win, "[data-center-view]", "citations-map");
+        await until(
+          () =>
+            Boolean(svg(win)) &&
+            svg(win) !== referencesSvg &&
+            nodes(win).length === 5 &&
+            scope(win, "all").textContent ===
+              getString("map-scope-all-citations", { args: { count: 4 } }),
+          "Citations Map",
+        );
+        shows(win, "free");
+        pick(win, "[data-center-view]", "references");
+        await until(
+          () => layout(win).getBoundingClientRect().width === 0,
+          "the layout button hidden outside the Maps",
+        );
+        win.close();
+        await until(() => live.size === 0, "first Center unloaded");
+        win = await openMap("citations-map");
+        await until(() => guides(win) === 0, "reopened Map drawn in Free");
+        shows(win, "free");
+        await switchLayout(win, "rings");
+        pick(win, "[data-center-view]", "references-map");
+        await until(
+          () =>
+            scope(win, "all").textContent ===
+              getString("map-scope-all-references", { args: { count: 4 } }) &&
+            guides(win) > 0,
+          "References Map in the rings",
+        );
+        shows(win, "rings");
+      });
+
+      it("keeps selection, keyboard focus and the Year filter over a switch, and no shown work moves in Free", async function () {
+        await fixture();
+        const win = await openMap();
+        win.focus();
+        await until(
+          () => win.document.hasFocus() && !win.document.hidden,
+          "active Map window",
+        );
+        pick(win, "[data-map-year]", "3");
+        await until(() => !node(win, "W5"), "older work hidden by Year");
+        node(win, "W2")!.dispatchEvent(
+          new win.MouseEvent("click", { bubbles: true }),
+        );
+        await until(
+          () => Boolean(node(win, "W2")?.classList.contains("map-selected")),
+          "W2 selected",
+        );
+        (node(win, "W2") as unknown as SVGElement).focus();
+        const kept = (value: string) => {
+          assert.isTrue(
+            node(win, "W2")!.classList.contains("map-selected"),
+            `${value}: selection`,
+          );
+          assert.strictEqual(
+            win.document.activeElement,
+            node(win, "W2"),
+            `${value}: keyboard focus`,
+          );
+          assert.equal(
+            win.document.querySelector<CenterDropdown>("[data-map-year]")!
+              .value,
+            "3",
+            `${value}: Year`,
+          );
+          assert.sameMembers(nodes(win), ["W1", "W2", "W3", "W4"], value);
+        };
+        kept("rings");
+        await switchLayout(win, "free");
+        kept("free");
+        // Year, scope and filter show other works; none of them moves.
+        const shown = ["W1", "W2", "W3", "W4"];
+        const places = shown.map((id) => position(win, id));
+        pick(win, "[data-map-year]", "all");
+        await until(() => Boolean(node(win, "W5")), "all years");
+        assert.deepEqual(
+          shown.map((id) => position(win, id)),
+          places,
+        );
+        const older = position(win, "W5");
+        await switchScope(win, "library", ["W1", "W2", "W5"]);
+        assert.deepEqual(
+          ["W1", "W2", "W5"].map((id) => position(win, id)),
+          [places[0], places[1], older],
+        );
+        await switchScope(win, "all", ["W1", "W2", "W3", "W4", "W5"]);
+        pick(win, "[data-center-filter]", "map-absent");
+        await until(
+          () => nodes(win).sort().join() === "W1,W3",
+          "Not in Library filter applied",
+        );
+        assert.deepEqual(
+          ["W1", "W3"].map((id) => position(win, id)),
+          [places[0], places[2]],
+        );
+        pick(win, "[data-center-filter]", "map-all");
+        pick(win, "[data-map-year]", "3");
+        await until(
+          () => nodes(win).sort().join() === shown.join(),
+          "the first view again",
+        );
+        assert.deepEqual(
+          shown.map((id) => position(win, id)),
+          places,
+        );
+        (node(win, "W2") as unknown as SVGElement).focus();
+        await switchLayout(win, "rings");
+        kept("rings again");
+      });
+
+      it("keeps a camera for each layout and scope and fits a layout at its first entry", async function () {
+        const ids = [
+          "W2",
+          ...Array.from({ length: 10 }, (_, i) => `W${i + 10}`),
+        ];
+        await fixture(ids, ["W2"]);
+        const win = await openMap();
+        const camera = () =>
+          svg(win).getAttribute("viewBox")!.split(" ").map(Number);
+        const fit = () =>
+          win.document
+            .querySelector<HTMLButtonElement>("[data-map-fit]")!
+            .click();
+        const zoom = () => {
+          const bounds = svg(win).getBoundingClientRect();
+          svg(win).dispatchEvent(
+            new win.WheelEvent("wheel", {
+              deltaY: 100,
+              clientX: bounds.left + bounds.width / 3,
+              clientY: bounds.top + bounds.height / 3,
+              cancelable: true,
+            }),
+          );
+        };
+        const fitted = (label: string) => {
+          const entered = camera();
+          fit();
+          assert.deepEqual(camera(), entered, `${label} is fitted at entry`);
+          return entered;
+        };
+        fit();
+        zoom();
+        const ringsAll = camera();
+        await switchLayout(win, "free");
+        assert.notDeepEqual(camera(), ringsAll);
+        const freeAllFit = fitted("Free");
+        zoom();
+        zoom();
+        const freeAll = camera();
+        assert.notDeepEqual(freeAll, freeAllFit);
+        await switchScope(win, "library", ["W1", "W2"]);
+        assert.notDeepEqual(camera(), freeAll);
+        const freeLibraryFit = fitted("In Library in Free");
+        zoom();
+        const freeLibrary = camera();
+        await switchLayout(win, "rings");
+        assert.notDeepEqual(camera(), freeLibrary);
+        fitted("In Library in the Rings");
+        await switchScope(win, "all", ["W1", ...ids]);
+        assert.deepEqual(camera(), ringsAll, "the Rings' camera under All");
+        await switchLayout(win, "free");
+        assert.deepEqual(camera(), freeAll, "Free's camera under All");
+        await switchScope(win, "library", ["W1", "W2"]);
+        assert.deepEqual(camera(), freeLibrary, "Free's camera in In Library");
+        fit();
+        assert.deepEqual(camera(), freeLibraryFit);
+      });
+
+      for (const zoomed of [false, true])
+        it(`${zoomed ? "leaves a view the reader zoomed as it is" : "fits the view in Free"} when the first read ends`, async function () {
+          Services.prefs.setStringPref(preference, "free");
+          // A Citations Map whose first page brings three works and whose
+          // second, held here, brings forty more.
+          const year = new Date().getFullYear();
+          const citing = (from: number, count: number) =>
+            Array.from({ length: count }, (_, i) => ({
+              ...work(`W${from + i}`, ["W1", `W${from + ((i + 1) % count)}`]),
+              publication_date: `${year}-01-01`,
+            }));
+          let release!: () => void;
+          let secondStarted = false;
+          const held = new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          read = async (query) => {
+            if (query.kind === "work") return work(query.target.value);
+            if (query.kind !== "citing")
+              return { results: query.ids.map((id) => work(id)) };
+            if (query.cursor === "*")
+              return {
+                results: citing(2, 3),
+                meta: { count: 43, next_cursor: "second" },
+              };
+            secondStarted = true;
+            await held;
+            return {
+              results: citing(10, 40),
+              meta: { count: 43, next_cursor: null },
+            };
+          };
+          try {
+            openWorkView({ id: "W1", title: "Fixture W1" }, "citations-map");
+            await until(
+              () =>
+                secondStarted &&
+                centers().length === 1 &&
+                Boolean(svg(centers()[0])) &&
+                nodes(centers()[0]).length === 4,
+              "the first page drawn while the read runs",
+            );
+            const win = centers()[0];
+            const camera = () => svg(win).getAttribute("viewBox")!;
+            const fit = () =>
+              win.document
+                .querySelector<HTMLButtonElement>("[data-map-fit]")!
+                .click();
+            assert.equal(layout(win).getAttribute("aria-pressed"), "true");
+            const early = camera();
+            fit();
+            assert.equal(camera(), early, "the first works were fitted");
+            if (zoomed) {
+              const bounds = svg(win).getBoundingClientRect();
+              svg(win).dispatchEvent(
+                new win.WheelEvent("wheel", {
+                  deltaY: 100,
+                  clientX: bounds.left + bounds.width / 3,
+                  clientY: bounds.top + bounds.height / 3,
+                  cancelable: true,
+                }),
+              );
+              assert.notEqual(camera(), early);
+            } else {
+              // While the read runs, the rings' own view survives a look at Free.
+              await switchLayout(win, "rings");
+              fit();
+              svg(win).dispatchEvent(
+                new win.WheelEvent("wheel", { deltaY: 100, cancelable: true }),
+              );
+              const rings = camera();
+              await switchLayout(win, "free");
+              assert.equal(camera(), early, "Free is fitted again");
+              await switchLayout(win, "rings");
+              assert.equal(camera(), rings, "the reader's view of the rings");
+              await switchLayout(win, "free");
+            }
+            const during = camera();
+            release();
+            await until(
+              () =>
+                nodes(win).length === 44 &&
+                !(
+                  win.document.getElementById(
+                    "citation-center-refresh-selected",
+                  ) as HTMLButtonElement
+                ).disabled &&
+                Boolean(
+                  win.document.querySelector<HTMLButtonElement>(
+                    "#citation-center-map-footer .cc-pane-progress button",
+                  )?.hidden,
+                ),
+              "the first read ended",
+            );
+            if (zoomed) {
+              // Past the drawing that ends the read.
+              await new Promise((resolve) => win.setTimeout(resolve, 200));
+              assert.equal(camera(), during, "the reader's view stays");
+              fit();
+              assert.notEqual(camera(), during, "Fit View still fits");
+            } else {
+              await until(
+                () => camera() !== during,
+                "the end of the first read fits the view",
+              );
+              const ended = camera();
+              fit();
+              assert.equal(camera(), ended, "to the whole graph");
+            }
+          } finally {
+            release();
+          }
+        });
+    });
+  });
+
+  it("invalidates both Map directions when a local DOI changes or disappears", async function () {
+    const parent = await collection();
+    const item = await article(parent, "Identity fixture", "10.1000/first");
+    read = async (query) =>
+      query.kind === "work"
+        ? work(
+            query.target.value === "10.1000/first"
+              ? "W1"
+              : query.target.value === "10.1000/second"
+                ? "W7"
+                : query.target.value,
+            ["W2"],
+          )
+        : query.kind === "citing"
+          ? { results: [], meta: { count: 0, next_cursor: null } }
+          : { results: query.ids.map((id) => work(id)) };
+    await showCitationCenter({ focusedItem: item, view: "references-map" });
+    await until(
+      () =>
+        centers().length === 1 &&
+        Boolean(centers()[0].document.querySelector('[data-map-node="W1"]')),
+      "first identity",
+    );
+    const center = centers()[0];
+    const view = center.document.querySelector(
+      "[data-center-view]",
+    ) as CenterDropdown;
+    const pick = async (value: string, root: string) => {
+      view.value = value;
+      change(center, view, "command");
+      await until(
+        () =>
+          Boolean(
+            center.document.querySelector(
+              `#citation-center-map [data-map-node="${root}"]`,
+            ),
+          ),
+        `Map root ${root}`,
+      );
+    };
+    await pick("citations-map", "W1");
+    const before = requests.filter(
+      (q) => q.kind === "work" && q.target.kind === "doi",
+    ).length;
+    item.setField("DOI", "https://doi.org/10.1000/FIRST");
+    await item.saveTx();
+    notifyCitationUiChanged({ kind: "library-scope" });
+    await pick("references-map", "W1");
+    assert.equal(
+      requests.filter((q) => q.kind === "work" && q.target.kind === "doi")
+        .length,
+      before,
+      "equivalent normalized DOI keeps both sessions",
+    );
+    item.setField("DOI", "10.1000/second");
+    await item.saveTx();
+    (
+      center.document.getElementById(
+        "citation-center-refresh-selected",
+      ) as HTMLButtonElement
+    ).click();
+    notifyCitationUiChanged({ kind: "library-scope" });
+    await until(
+      () =>
+        Boolean(
+          center.document.querySelector(
+            '#citation-center-map [data-map-node="W7"]',
+          ),
+        ),
+      "changed identity automatically replaces current graph",
+    );
+    await pick("citations-map", "W7");
+    assert.isNull(
+      center.document.querySelector(
+        '#citation-center-map [data-map-node="W1"]',
+      ),
+    );
+    item.setField("DOI", "");
+    await item.saveTx();
+    notifyCitationUiChanged({ kind: "library-scope" });
+    await until(
+      () =>
+        !center.document.querySelector("#citation-center-map [data-map-node]"),
+      "removed identity clears graph",
+    );
+    view.value = "references-map";
+    change(center, view, "command");
+    assert.isNull(
+      center.document.querySelector("#citation-center-map [data-map-node]"),
+    );
+    item.setField("DOI", "10.1000/first");
+    await item.saveTx();
+    notifyCitationUiChanged({ kind: "library-scope" });
+    await until(
+      () =>
+        Boolean(
+          center.document.querySelector(
+            '#citation-center-map [data-map-node="W1"]',
+          ),
+        ),
+      "adding an identity back restores the visible graph",
+    );
+  });
+
+  it("suspends References on leaving for either Map and requires Continue on return", async function () {
+    let release!: () => void,
+      batches = 0;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    read = async (query) => {
+      if (query.kind === "work") return work("W1", ["W2"]);
+      if (query.kind === "batch") {
+        if (++batches === 1) await held;
+        return { results: query.ids.map((id) => work(id)) };
+      }
+      return { results: [], meta: { count: 0, next_cursor: null } };
+    };
+    try {
+      openWorkView({ id: "W1", title: "Fixture W1" }, "references");
+      await until(
+        () => batches === 1 && centers().length === 1,
+        "held References read",
+      );
+      const center = centers()[0],
+        doc = center.document;
+      const view = doc.querySelector("[data-center-view]") as CenterDropdown;
+      const refresh = doc.getElementById(
+        "citation-center-refresh-selected",
+      ) as HTMLButtonElement;
+      for (const choice of ["citations-map", "references-map"] as const) {
+        view.value = choice;
+        change(center, view, "command");
+      }
+      release();
+      view.value = "references";
+      change(center, view, "command");
+      await until(
+        () => refresh.dataset.referenceRead === "continue" && !refresh.disabled,
+        "References stays paused on return",
+      );
+      assert.notInclude(
+        doc.getElementById("citation-center-references")!.textContent!,
+        "Fixture W2",
+        "late hidden read cannot hydrate the stopped list",
+      );
+      refresh.click();
+      await until(
+        () =>
+          Boolean(
+            doc
+              .getElementById("citation-center-references")!
+              .textContent?.includes("Fixture W2"),
+          ),
+        "Continue hydrates retained membership",
+      );
+    } finally {
+      release();
+    }
+  });
+
+  it("pauses Map base and promoted-core reads while retaining accepted facts and explicit continuation", async function () {
+    let release!: () => void,
+      releaseBranch: (() => void) | undefined,
+      batches = 0;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    read = async (query) => {
+      if (query.kind === "work") return work("W1", ["W2"]);
+      if (query.kind === "batch") {
+        if (++batches === 1) await held;
+        return {
+          results: query.ids.map((id) => work(id, id === "W2" ? ["W3"] : [])),
+        };
+      }
+      return { results: [], meta: { count: 0, next_cursor: null } };
+    };
+    try {
+      openWorkView({ id: "W1", title: "Fixture W1" }, "references-map");
+      await until(
+        () => batches === 1 && centers().length === 1,
+        "held Map base",
+      );
+      const center = centers()[0],
+        doc = center.document;
+      const pause = doc.querySelector<HTMLButtonElement>(
+        "#citation-center-map-footer .cc-pane-progress button",
+      )!;
+      await until(() => !pause.hidden, "Map Pause is visible");
+      assert.equal(pause.textContent, getString("reference-center-pause"));
+      pause.click();
+      release();
+      const view = doc.querySelector("[data-center-view]") as CenterDropdown;
+      view.value = "references";
+      change(center, view, "command");
+      view.value = "references-map";
+      change(center, view, "command");
+      await until(
+        () =>
+          Boolean(
+            [
+              ...doc.querySelectorAll<HTMLButtonElement>(
+                "#citation-center-map-footer button",
+              ),
+            ].find(
+              (node) => node.textContent === getString("map-continue-base"),
+            ),
+          ),
+        "explicit pause remains resumable",
+      );
+      assert.notInclude(
+        doc.querySelector('#citation-center-map [data-map-node="W2"]')!
+          .textContent!,
+        "Fixture W2",
+        "pending placeholder remains without accepting late metadata",
+      );
+      button(center, getString("map-continue-base")).click();
+      await until(
+        () =>
+          Boolean(
+            doc
+              .querySelector('#citation-center-map [data-map-node="W2"]')
+              ?.textContent?.includes("Fixture W2"),
+          ),
+        "Continue completes paused base",
+      );
+      let branchStarted = false;
+      const branchHeld = new Promise<void>((resolve) => {
+        releaseBranch = resolve;
+      });
+      read = async (query) => {
+        if (query.kind === "batch" && query.ids.includes("W3")) {
+          branchStarted = true;
+          await branchHeld;
+        }
+        if (query.kind === "work")
+          return work(
+            query.target.value,
+            query.target.value === "W2" ? ["W3"] : [],
+          );
+        if (query.kind === "batch")
+          return { results: query.ids.map((id) => work(id)) };
+        return { results: [], meta: { count: 0, next_cursor: null } };
+      };
+      doc
+        .querySelector('#citation-center-map [data-map-node="W2"]')!
+        .dispatchEvent(new center.MouseEvent("contextmenu", { bubbles: true }));
+      const promote = () =>
+        doc.querySelector<HTMLButtonElement>(
+          '#citation-center-map [data-map-detail-action="set-core-2"]',
+        );
+      await until(() => Boolean(promote()), "promotion card");
+      promote()!.click();
+      await until(
+        () => branchStarted && !pause.hidden,
+        "held expansion shows Pause",
+      );
+      const progressRow = doc.querySelector<HTMLElement>(
+        "#citation-center-map-footer .cc-pane-progress",
+      )!;
+      assert.equal(progressRow.querySelector("progress")!.value, 0);
+      assert.equal(progressRow.querySelector("progress")!.max, 1);
+      assert.include(progressRow.textContent!, "0/1");
+      const fullscreen = doc.querySelector<HTMLButtonElement>(
+        "#citation-center-map [data-map-fullscreen]",
+      )!;
+      fullscreen.click();
+      assert.equal(
+        doc
+          .getElementById("citation-center-layout")!
+          .getAttribute("data-map-fullscreen"),
+        "true",
+      );
+      const pauseBounds = pause.getBoundingClientRect();
+      assert.isAbove(
+        pauseBounds.width,
+        0,
+        "Pause remains rendered in fullscreen",
+      );
+      assert.isAtMost(
+        pauseBounds.right,
+        center.innerWidth,
+        "Pause remains inside the fullscreen window",
+      );
+      assert.isAtMost(pauseBounds.bottom, center.innerHeight);
+      pause.click();
+      releaseBranch!();
+      const resume = () =>
+        doc.querySelector<HTMLButtonElement>(
+          '#citation-center-map [data-map-focus-action="continue-core"]',
+        );
+      await until(
+        () =>
+          resume()?.textContent === getString("reference-center-continue") &&
+          !resume()!.disabled,
+        "paused promoted core is explicitly resumable",
+      );
+      assert.include(
+        doc.querySelector('#citation-center-map [data-map-node="W2"]')!
+          .textContent!,
+        "Fixture W2",
+        "base metadata survives branch pause",
+      );
+      resume()!.click();
+      await until(
+        () =>
+          Boolean(
+            doc
+              .querySelector('#citation-center-map [data-map-node="W3"]')
+              ?.textContent?.includes("Fixture W3"),
+          ),
+        "Continue completes paused expansion",
+      );
+      await until(
+        () => progressRow.style.display === "none",
+        "completed Second Core read hides the progress bar",
+      );
+    } finally {
+      release();
+      releaseBranch?.();
+    }
+  });
+
+  it("continues a Map interrupted by a list switch when returning to the native graph view", async function () {
+    let release!: () => void,
+      batches = 0;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    read = async (query) => {
+      if (query.kind === "work") return work("W1", ["W2"]);
+      if (query.kind === "batch") {
+        if (++batches === 1) await held;
+        return { results: query.ids.map((id) => work(id)) };
+      }
+      return { results: [], meta: { count: 0, next_cursor: null } };
+    };
+    try {
+      openWorkView({ id: "W1", title: "Fixture W1" }, "references-map");
+      await until(
+        () => batches === 1 && centers().length === 1,
+        "held Map metadata read",
+      );
+      const center = centers()[0];
+      const view = center.document.querySelector(
+        "[data-center-view]",
+      ) as CenterDropdown;
+      view.value = "references";
+      change(center, view, "command");
+      release();
+      await until(
+        () =>
+          Boolean(
+            center.document.querySelector(
+              '#citation-center-references [data-citation-result-entry-id="W2"]',
+            ),
+          ),
+        "list read after switching away",
+      );
+      view.value = "references-map";
+      change(center, view, "command");
+      await until(
+        () =>
+          Boolean(
+            center.document
+              .querySelector('#citation-center-map [data-map-node="W2"]')
+              ?.textContent?.includes("Fixture W2"),
+          ),
+        "return automatically completes retained Map metadata",
+      );
+    } finally {
+      release();
+    }
+  });
+
+  it("removes the Map Escape listener and rejects callbacks after disposal with a live document", async function () {
+    openWorkView({ id: "W1", title: "Fixture W1" }, "references");
+    await until(() => centers().length === 1, "fixture document");
+    const center = centers()[0],
+      document = center.document;
+    let relayouts = 0;
+    const callbacks: (() => void)[] = [];
+    const owner = new CenterMapView(
+      {
+        window: {
+          document,
+          queueMicrotask: (callback: () => void) => callbacks.push(callback),
+        } as unknown as Window,
+        document,
+        closed: false,
+        index: () => undefined,
+        currentView: () => "citations-map",
+        selectedPaper: () => ({
+          key: "fixture",
+          remote: { id: "W8", doi: "" },
+        }),
+        setCurrentPaper() {},
+        toolbarChanged() {},
+        relayout: () => relayouts++,
+      },
+      service,
+      {
+        after: document.getElementById("citation-center-detail") as HTMLElement,
+        footerAfter: document.getElementById(
+          "citation-center-references-footer",
+        ) as HTMLElement,
+      },
+    );
+    owner.setFullscreen(true);
+    owner.show("citations-map");
+    owner.dispose();
+    document.dispatchEvent(
+      new center.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    callbacks.splice(0).forEach((callback) => callback());
+    owner.show("citations-map");
+    owner.refreshShown();
+    owner.setFullscreen(false);
+    assert.equal(
+      relayouts,
+      2,
+      "disposal restores fullscreen once; later listeners and methods cannot relayout",
+    );
+    assert.isUndefined(owner.toolbar);
+    assert.isFalse(owner.fullscreen);
+    assert.isTrue(owner.main.hidden);
+  });
+
+  it("keeps the References viewing history across Center windows, newest on top", async function () {
+    openWorkView({ id: "W1", title: "Fixture W1" }, "references");
+    await until(
+      () =>
+        centers().length === 1 &&
+        Boolean(
+          centers()[0].document.querySelector(
+            '[data-citation-center-paper-key="remote:id:W1"]',
+          ),
+        ),
+      "first window",
+    );
+    assert.include(
+      String(getPref("centerRecentPapers")),
+      "remote:id:W1",
+      "opening records the paper",
+    );
+    disposeCitationCenter();
+    await until(() => centers().length === 0, "first window closed");
+    openWorkView({ id: "W2", title: "Fixture W2" }, "references");
+    await until(
+      () =>
+        centers().length === 1 &&
+        centers()[0].document.querySelectorAll(
+          "[data-citation-center-paper-key]",
+        ).length === 2,
+      "history restored beside the new paper",
+    );
+    const center = centers()[0];
+    const rows = [
+      ...center.document.querySelectorAll<HTMLButtonElement>(
+        "[data-citation-center-paper-key]",
+      ),
+    ];
+    assert.deepEqual(
+      rows.map((row) => row.dataset.citationCenterPaperKey),
+      ["remote:id:W2", "remote:id:W1"],
+    );
+    assert.equal(rows[0].getAttribute("aria-current"), "true");
+    // The selection marks and the read-state de-emphasis the window writes
+    // onto each row, pinned before they move into a sidebar of their own
+    // (doc/plans/CENTER_DECOMPOSITION_PLAN.md, step 4). The opacity rule is stated
+    // twice — `citationCenterSidebarPaperOpacity` and this loop — and only
+    // the helper had a test.
+    assert.equal(rows[0].dataset.citationCenterSelected, "true");
+    assert.equal(rows[0].style.opacity, "1", "the selected row is not dimmed");
+    assert.equal(rows[1].getAttribute("aria-current"), "false");
+    assert.equal(
+      rows[1].style.opacity,
+      // The rule writes ".68"; the style property reads it back as "0.68".
+      rows[1].dataset.citationCenterReadState === "unread" ? "1" : "0.68",
+      "an unselected row is dimmed unless it has unread citations",
+    );
+    const recent = center.document.getElementById(
+      "citation-center-filter-recent",
+    )!;
+    assert.equal(recent.getAttribute("aria-pressed"), "true");
+    assert.equal(
+      recent.textContent,
+      getString("result-filter-count", {
+        args: { label: getString("result-filter-recent"), count: 2 },
+      }),
+    );
+  });
+
+  it("keeps a References List filter across a switch to the References Map and back", async function () {
+    // This test owns its reads rather than inheriting the previous one's.
+    // W3 carries a citation count so the graph has a scale to show; W2
+    // carries none and takes no colour from it.
+    read = async (query) =>
+      query.kind === "work"
+        ? work("W1", ["W2", "W3"])
+        : query.kind === "citing"
+          ? { results: [], meta: { count: 0, next_cursor: null } }
+          : {
+              results: query.ids.map((id) =>
+                id === "W3" ? work(id, [], 40) : work(id),
+              ),
+            };
+    openWorkView({ id: "W1", title: "Fixture W1" }, "references");
+    const cardW2 = () =>
+      centers()[0]?.document.querySelector(
+        '#citation-center-references [data-citation-result-entry-id="W2"]',
+      );
+    await until(
+      () => centers().length === 1 && Boolean(cardW2()),
+      "reference cards",
+    );
+    const center = centers()[0];
+    const filter = center.document.querySelector(
+      "[data-center-filter]",
+    ) as CenterDropdown;
+    filter.value = "ref-local";
+    change(center, filter, "command");
+    await until(() => !cardW2(), "filtered reference");
+    const view = center.document.querySelector(
+      "[data-center-view]",
+    ) as CenterDropdown;
+    view.value = "references-map";
+    change(center, view, "command");
+    await until(
+      () =>
+        Boolean(
+          center.document.querySelector(
+            '#citation-center-map [data-map-node="W2"]',
+          ),
+        ),
+      "the References Map draws in the Center",
+    );
+    assert.equal(filter.value, "map-all", "the graph has its own filter");
+    // The count is the references, not the core paper (user review
+    // 2026-09-24: the List said 4 while the Map said 5).
+    const drawn = center.document.querySelectorAll(
+      "#citation-center-map [data-map-node]",
+    ).length;
+    assert.isAbove(drawn, 1);
+    assert.equal(
+      filter.getAttribute("label"),
+      getString("result-filter-count", {
+        args: {
+          label: getString("reference-center-filter-all"),
+          count: drawn - 1,
+        },
+      }),
+    );
+    assert.equal(
+      filter.getAttribute("data-filter-active"),
+      "false",
+      "All is not a narrowing choice",
+    );
+    // Unread Citations is offered in the Citations Map only (user decision
+    // 2026-09-24); the References Map hides it.
+    const unreadChoice = center.document.querySelector(
+      'menulist[data-center-filter="true"] menuitem[value="map-unread"]',
+    ) as (Element & { hidden: boolean }) | null;
+    assert.exists(unreadChoice);
+    assert.isTrue(unreadChoice!.hidden, "hidden in the References Map");
+    assert.isNull(
+      center.document.querySelector("#citation-center-map [data-map-legend]"),
+      "no drawn key over the graph",
+    );
+    // The colour bar says what the nodes' colour and size both mean, and
+    // names this graph's own top count (user question 2026-09-24). These
+    // fixture works carry no citation count, so there is no scale to show
+    // and the bar stays away rather than claiming a range.
+    const scale = center.document.querySelector<HTMLElement>(
+      "#citation-center-map [data-map-scale]",
+    );
+    assert.exists(scale);
+    assert.include(scale!.textContent, getString("map-scale-cited-by"));
+    const bar = scale!.querySelector<HTMLElement>(".map-scale-bar");
+    assert.exists(bar);
+    // The bar samples the same scale the bodies do. Built from the ramp's
+    // raw stops it would open on a black no body can take, so its first
+    // stop has to be the colour a work at the bottom of this graph gets.
+    assert.include(
+      bar!.style.backgroundImage,
+      graphCitationColor(0, 40),
+      "the bar opens where the least cited body does",
+    );
+    assert.isFalse(
+      scale!.hidden,
+      "W3's count gives this graph a scale to show",
+    );
+    assert.equal(
+      scale!.querySelector("[data-map-scale-max]")?.textContent,
+      getString("map-scale-max", { args: { count: 40 } }),
+      "the bar names this graph's own top count, not a fixed 1000",
+    );
+    assert.isNull(
+      center.document.querySelector(
+        '#citation-center-map [data-map-node="W2"] circle.map-node-tint',
+      ),
+      "a work with no known count takes no colour from the scale",
+    );
+    view.value = "references";
+    change(center, view, "command");
+    await until(
+      () => filter.value === "ref-local",
+      "the list keeps its own filter",
+    );
+    assert.isNull(cardW2(), "the filtered card stays hidden");
+    filter.value = "ref-all";
+    change(center, filter, "command");
+    await until(() => Boolean(cardW2()), "the card returns under All");
+  });
+
+  it("does not reuse a native window closed before its document finished opening", async function () {
+    openWorkView({ id: "W1" }, "references");
+    const abandonedCenter = windows.at(-1)!;
+    abandonedCenter.close();
+    await until(() => abandonedCenter.closed, "abandoned Center close");
+    openWorkView({ id: "W1" }, "references");
+    await until(
+      () =>
+        centers().length === 1 &&
+        Boolean(
+          centers()[0].document.querySelector(
+            '#citation-center-references [data-citation-result-entry-id="W2"]',
+          ),
+        ),
+      "reopened Center",
+    );
+    assert.notStrictEqual(centers()[0], abandonedCenter);
+  });
+
+  it("preserves retained Map camera scale and centre across hidden resize, direction return and fullscreen", async function () {
+    let captured: MapPane | undefined;
+    const capture = (pane: MapPane) => {
+      captured = pane;
+    };
+    const originalShow = MapPane.prototype.show;
+    MapPane.prototype.show = function (session, reveal) {
+      capture(this);
+      return originalShow.call(this, session, reveal);
+    };
+    const wait = async () =>
+      new Promise<void>((resolve) =>
+        Zotero.getMainWindow().setTimeout(resolve, 200),
+      );
+    try {
+      openWorkView({ id: "W1" }, "references-map");
+      await until(
+        () =>
+          Boolean(
+            captured &&
+            centers()[0]?.document.querySelector('[data-map-node="W2"]'),
+          ),
+        "camera fixture ready",
+      );
+      const center = centers()[0],
+        doc = center.document;
+      center.focus();
+      await wait();
+      const pane = captured as unknown as {
+        surface: HTMLElement;
+        session: unknown;
+        views: Map<
+          unknown,
+          {
+            surfaceSize?: { width: number; height: number };
+            renderer: {
+              camera: { x: number; y: number; width: number; height: number };
+              scale(): number;
+              viewBox(): void;
+            };
+          }
+        >;
+        reconcileSurfaceSize(): void;
+      };
+      const dropdown = doc.querySelector(
+        "[data-center-view]",
+      ) as CenterDropdown;
+      const switchTo = async (value: string) => {
+        dropdown.value = value;
+        change(center, dropdown, "command");
+        await wait();
+      };
+      const snapshot = (
+        view: NonNullable<ReturnType<typeof pane.views.get>>,
+      ) => ({
+        scale: view.renderer.scale(),
+        x: view.renderer.camera.x + view.renderer.camera.width / 2,
+        y: view.renderer.camera.y + view.renderer.camera.height / 2,
+      });
+      const first = pane.views.get(pane.session)!;
+      // Give the camera a deliberate pan and zoom, beyond initial Fit.
+      first.renderer.camera = { x: 70, y: -30, width: 600, height: 450 };
+      first.renderer.viewBox();
+      const before = snapshot(first);
+      const initialSize = { ...first.surfaceSize! };
+      await switchTo("references");
+      const baseline = { ...first.surfaceSize! };
+      pane.reconcileSurfaceSize();
+      assert.deepEqual(
+        first.surfaceSize,
+        initialSize,
+        "hidden zero sizes keep the last valid baseline",
+      );
+      assert.equal(pane.surface.clientWidth, 0);
+      center.resizeTo(center.outerWidth + 180, center.outerHeight + 100);
+      await wait();
+      await switchTo("references-map");
+      await until(
+        () =>
+          first.surfaceSize?.width === pane.surface.clientWidth &&
+          first.surfaceSize?.height === pane.surface.clientHeight,
+        "returned camera size reconciled",
+      );
+      const returned = snapshot(first);
+      assert.closeTo(returned.scale, before.scale, 0.001);
+      assert.closeTo(returned.x, before.x, 0.001);
+      assert.closeTo(returned.y, before.y, 0.001);
+      assert.isAbove(first.surfaceSize!.width, baseline.width);
+      const camera = { ...first.renderer.camera };
+      for (let i = 0; i < 4; i++) pane.reconcileSurfaceSize();
+      assert.deepEqual(
+        first.renderer.camera,
+        camera,
+        "same-size notifications never drift zoom",
+      );
+      await switchTo("citations-map");
+      await until(
+        () => Boolean(doc.querySelector('[data-map-node="W3"]')),
+        "second direction ready",
+      );
+      const second = pane.views.get(pane.session)!;
+      const secondBefore = snapshot(second);
+      await switchTo("references-map");
+      center.resizeTo(center.outerWidth + 130, center.outerHeight + 90);
+      await wait();
+      await switchTo("citations-map");
+      const secondAfter = snapshot(second);
+      assert.closeTo(secondAfter.scale, secondBefore.scale, 0.001);
+      assert.closeTo(secondAfter.x, secondBefore.x, 0.001);
+      assert.closeTo(secondAfter.y, secondBefore.y, 0.001);
+      const fullscreen = doc.querySelector(
+        "button[data-map-fullscreen]",
+      ) as HTMLButtonElement;
+      fullscreen.click();
+      await wait();
+      pane.reconcileSurfaceSize();
+      assert.closeTo(snapshot(second).scale, secondBefore.scale, 0.001);
+      fullscreen.click();
+      await wait();
+      pane.reconcileSurfaceSize();
+      assert.closeTo(snapshot(second).scale, secondBefore.scale, 0.001);
+      await switchTo("references-map");
+      const fit = doc.querySelector("[data-map-fit]") as HTMLButtonElement;
+      fit.click();
+      const fitted = { ...first.renderer.camera };
+      await switchTo("references");
+      await switchTo("references-map");
+      assert.deepEqual(
+        first.renderer.camera,
+        fitted,
+        "explicit Fit stays intact on same-size return",
+      );
+    } finally {
+      MapPane.prototype.show = originalShow;
+    }
+  });
+
+  it("preserves Map card action focus by session, node and direction without stealing outside or background focus", async function () {
+    let captured: MapPane | undefined;
+    const capture = (pane: MapPane) => {
+      captured = pane;
+    };
+    const originalShow = MapPane.prototype.show;
+    MapPane.prototype.show = function (session, reveal) {
+      capture(this);
+      return originalShow.call(this, session, reveal);
+    };
+    const wait = async () =>
+      new Promise<void>((resolve) =>
+        Zotero.getMainWindow().setTimeout(resolve, 100),
+      );
+    try {
+      openWorkView({ id: "W1" }, "references-map");
+      await until(
+        () =>
+          Boolean(
+            captured &&
+            centers()[0]?.document.querySelector('[data-map-node="W2"]'),
+          ),
+        "focus fixture ready",
+      );
+      const center = centers()[0],
+        doc = center.document;
+      center.focus();
+      await wait();
+      const pane = captured as unknown as {
+        session: unknown;
+        views: Map<unknown, { selected?: string; cardOpen?: boolean }>;
+        render(): void;
+      };
+      const view = pane.views.get(pane.session)!;
+      view.selected = "W2";
+      view.cardOpen = true;
+      pane.render();
+      const card = doc.querySelector('[data-map-card="node"]') as HTMLElement;
+      card.style.maxHeight = "120px";
+      card.style.overflowY = "auto";
+      card.scrollTop = 50;
+      assert.isAbove(card.scrollTop, 0, "card fixture can scroll");
+      const retainedScroll = card.scrollTop;
+      pane.render();
+      assert.equal(
+        card.scrollTop,
+        retainedScroll,
+        "live redraw retains card scroll",
+      );
+      card.style.removeProperty("max-height");
+      card.style.removeProperty("overflow-y");
+      const action = (key: string) =>
+        card.querySelector<HTMLButtonElement>(
+          '[data-map-focus-action="' + key + '"]',
+        )!;
+      for (const key of ["close", "openalex", "set-current", "set-core-2"]) {
+        const old = action(key);
+        old.focus();
+        assert.strictEqual(doc.activeElement, old);
+        pane.render();
+        assert.strictEqual(doc.activeElement, action(key));
+        assert.isFalse(old.isConnected);
+      }
+      card.focus();
+      pane.render();
+      assert.strictEqual(doc.activeElement, card, "container focus survives");
+      const outside = doc.querySelector("[data-map-fit]") as HTMLButtonElement;
+      outside.focus();
+      pane.render();
+      assert.strictEqual(doc.activeElement, outside, "outside focus survives");
+      action("set-core-2").focus();
+      action("set-core-2").click();
+      pane.render();
+      assert.isNull(card.querySelector('[data-map-focus-action="set-core-2"]'));
+      assert.equal(
+        card.querySelector('[data-map-core-rank="2"]')?.textContent,
+        getString("map-core-rank", { args: { rank: 2 } }),
+      );
+      assert.lengthOf(
+        doc.querySelectorAll(
+          '#citation-center-map [data-map-core-marker="W2"] line.map-reticle',
+        ),
+        4,
+        "the promoted core uses the same reticle as First Core",
+      );
+      assert.equal(
+        doc.querySelector(
+          '#citation-center-map [data-map-core-marker="W2"] .map-core-rank-label',
+        )?.textContent,
+        "2",
+      );
+      assert.strictEqual(
+        doc.activeElement,
+        card,
+        "replaced promotion action falls back to the card",
+      );
+      action("remove-core").focus();
+      pane.render();
+      assert.strictEqual(doc.activeElement, action("remove-core"));
+      action("openalex").focus();
+      const main = Zotero.getMainWindow();
+      main.focus();
+      await wait();
+      assert.isFalse(doc.hasFocus(), "fixture window is in the background");
+      const activeMain = main.document.activeElement;
+      pane.render();
+      assert.isFalse(
+        doc.hasFocus(),
+        "background redraw does not reactivate the Center",
+      );
+      assert.strictEqual(main.document.activeElement, activeMain);
+      center.focus();
+      await wait();
+      view.cardOpen = false;
+      pane.render();
+      assert.isTrue(card.hidden);
+    } finally {
+      MapPane.prototype.show = originalShow;
+    }
+  });
+});

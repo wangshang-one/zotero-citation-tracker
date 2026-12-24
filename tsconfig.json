@@ -1,0 +1,10 @@
+{
+  "extends": "zotero-types/entries/sandbox/",
+  "compilerOptions": {
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "tsBuildInfoFile": ".scaffold/cache/typescript/tsconfig.tsbuildinfo"
+  },
+  "include": ["src", "typings"],
+  "exclude": ["build", "addon"]
+}

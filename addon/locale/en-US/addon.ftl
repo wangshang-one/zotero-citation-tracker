@@ -1,0 +1,417 @@
+action-cancel = Cancel
+map-mode-expired = This direction's earlier view was released. A fresh base is loaded; previous expansions are not restored.
+map-expand-references = Expand References
+map-expand-citing = Expand Citing Works
+map-collapse = Collapse
+map-continue-base = Continue Root Neighborhood
+map-active-expansion = Current operation: { $source } · { $direction }
+map-read-source = Reading source details…
+map-read-works = { $direction } read: { $loaded }/{ $total } works
+map-read-works-unknown = { $direction } read: { $loaded } works; total unknown
+map-read-metadata = Metadata resolved: { $loaded }/{ $total } works
+map-references = References
+map-citing = Citations
+map-graph = Graph View
+map-fit = Fit View
+map-fullscreen = Expand Graph
+map-exit-fullscreen = Restore Layout
+map-ring-undated = Undated
+map-cited-by = Cited by { $count }
+map-set-current = Set as First Core
+map-year-label = Publication year
+map-year-all = All Years
+map-year-recent = Recent { $count } Years
+map-level-label = Exploration level
+map-level-value = Level { $count }
+map-level-progress = Loaded through level { $complete } of { $target }; { $pending } pending, { $failed } unresolved
+map-layout-free = Arrange by Citations
+map-lines-label = Lines
+map-lines-comet-aurora = Comet, Aurora
+map-lines-comet-ice = Comet, Ice
+map-lines-point-aurora = Light Point, Aurora
+map-lines-point-ice = Light Point, Ice
+map-lines-arrows = Arrows
+map-lines-note = Light travels from the cited work to the work that cites it.
+map-scope-label = Shown works
+map-scope-library = In Library ({ $count })
+map-scope-all-citations = All Citations ({ $count })
+map-scope-all-references = All References ({ $count })
+map-scope-pending = Only works found in your library so far are shown; { $count } are not checked yet.
+map-scope-none = None of these works was found in your library.
+map-set-second-core = Set as Second Core
+map-set-third-core = Set as Third Core
+map-remove-core = Remove Core
+map-overview-limit = Overview: showing { $shown } of { $total } works and { $edges } of { $totalEdges } relationships; select a core to prioritize its neighbors or reduce Level.
+map-level-state = Level { $target } requested; fully read through { $complete }. { $pending } sources pending, { $failed } unresolved; { $cores } promoted cores.
+map-year-summary = { $loaded } works loaded; { $visible } visible; { $hidden } hidden by year.
+map-core-rank = Core { $rank }
+map-edge-disputed = Conflicting evidence for this citation relationship
+map-node-monitored = Monitored
+map-scale-cited-by = Cited by
+map-scale-none = 0
+map-scale-max = { $count }
+map-branches-interrupted = Expanded branches that stopped short: { $count }. Open such a node to continue or collapse it.
+map-figure-unknown = —
+map-figure-cited-by = Cited By
+map-figure-cites-in-map = Cites in Map
+map-figure-cited-in-map = Cited in Map
+map-figure-published = Published
+map-refresh = Refresh Map
+map-detail = Selected paper
+map-close-detail = Close Details
+map-hidden = This paper is hidden by the current filters.
+map-hidden-level = This paper is outside the current Level. Increase Level to show it.
+map-reached-through = Reached through: { $works }
+map-reached-directly = Reached directly from the paper
+map-hidden-scope = Not among the works found in your library; shown under All
+map-show-hidden = Show in Map
+map-context-root = Root retained as context outside the current filter.
+map-disputed = Source snapshots disagree
+map-render-limit = This graph exceeds the current drawing limit. The same scope remains available in the list.
+map-render-error = The graph could not be drawn. The same scope remains available in the list.
+map-retry-render = Retry Graph Rendering
+map-reveal-pending = The requested work is not in this Map’s loaded scope. Continue loading if available; no scope or filter has been changed.
+map-state-loading = Loading Map relationships…
+map-state-partial = Some work metadata or reference lists remain unavailable. Continue / Retry revisits those reads.
+map-state-paused = Loading paused. Continue / Retry keeps accepted progress.
+map-state-error = Loading failed. The accepted graph is retained; Continue / Retry resumes the operation.
+map-state-unavailable = The source reference list is unavailable; this does not mean the paper has no references.
+map-refreshing = Replacement membership is staged; the previous graph remains visible.
+reference-center-filter-all = All
+reference-center-filter-all-references = All References
+reference-center-filter-local = In Library
+reference-center-filter-absent = Not in Library
+reference-center-filter-unknown = Unresolved
+reference-center-results = Direct references
+reference-center-refresh = Refresh References
+reference-center-reload = Reload Source
+reference-center-pause = Pause
+reference-center-continue = Continue / Retry
+reference-center-source-removed = The local source is unavailable. Retained references remain readable.
+reference-center-stale = The source DOI changed. These are retained results for the previous identity. Reload Source to read the current DOI.
+reference-center-no-doi = This paper has no usable DOI. You can still open its local location.
+reference-center-capacity = Reading paused because the retained-data budget was reached. Close unused Zotero Citation Tracker windows and retry.
+reference-center-state-unavailable = OpenAlex did not provide a reference list for this paper. This does not mean it has no references.
+reference-center-progress-list = Reading the reference list from OpenAlex…
+reference-center-progress-refresh = Refreshing the reference list; retained results stay visible…
+reference-center-progress-metadata = Resolved { $resolved } of { $total } references
+reference-center-state-paused = Reading paused; { $pending } references are still unresolved. Continue / Retry resumes them.
+reference-center-state-interrupted = Reading paused before a new reference list arrived; retained results stay. Continue / Retry reads it.
+reference-center-state-partial = { $missing } references have no OpenAlex metadata. Continue / Retry requests them again.
+reference-center-checking-library = Checking library status…
+window-collapse-sidebar = Collapse the left column
+window-expand-sidebar = Expand the left column
+reference-center-counts = Showing { $shown } of { $matching } matches · { $resolved } resolved / { $total } source references
+reference-center-no-matches = No references match the current filters.
+reference-center-show-more = Show More
+reference-center-metadata-pending = Reference ID known; metadata unresolved.
+reference-center-location-unavailable = This local location is no longer available. Reopen its location menu after the library updates.
+reference-center-action-error = The action could not be completed. Check Zotero’s error log and try again.
+reference-center-retry-local = Retry Local Status
+reference-center-index-failed = Library status could not be checked.
+reference-center-more = More…
+reference-center-already-local = { $title } is already in the selected library. Its existing collection locations were preserved.
+reference-center-no-import-doi = Import requires a usable DOI; reference exploration remains available.
+action-refresh-citations = Refresh Citations
+
+local-state-startup-failed = Zotero Citation Tracker could not open its local state safely, so monitoring and synchronization were not started. Your existing files were preserved.
+
+    Details: { $reason }
+
+    Fix the storage problem, then choose Retry. Choose Cancel to keep Zotero Citation Tracker stopped for this Zotero session.
+local-state-startup-retry = Retry
+local-state-startup-unknown-error = Unknown local storage error
+local-state-startup-previous-recovery = Zotero Citation Tracker could not verify the current local state.
+
+    Details: { $reason }
+
+    Verified previous revision { $revision }, committed at { $committedAt }, is available.
+
+    Restoring it may discard local changes made after that revision. Monitoring and synchronization remain stopped until you explicitly choose Restore Previous.
+local-state-startup-restore-previous = Restore Previous
+
+add-to-zotero-adding = Adding…
+add-to-zotero-finding-pdf = Finding PDF…
+add-to-zotero-added-with-pdf = Added · PDF attached
+add-to-zotero-added-no-pdf = Added · No PDF found
+add-to-zotero-added-pdf-failed = Added · PDF search failed
+add-to-zotero-existing = Already in Zotero
+add-to-zotero-existing-with-pdf = Already in Zotero · PDF attached
+add-to-zotero-no-doi = This citing work does not have a DOI.
+add-to-zotero-library-unavailable = The target Zotero library is unavailable.
+add-to-zotero-library-read-only = The target Zotero library is not editable.
+add-to-zotero-no-metadata = Zotero could not find metadata for this DOI.
+add-to-zotero-failed = Zotero could not add this citing work.
+add-to-zotero-collection-failed = Metadata was added, but the item could not be filed in the selected collection.
+citation-status-in-library = In Library
+citation-status-in-other-library = In Another Library
+citation-status-not-in-library = Not in Library
+citation-status-no-doi = No DOI
+citation-destination-title = Add Citing Work
+citation-destination-library = Library
+citation-destination-collection = Collection
+citation-destination-library-root = Library Root
+citation-destination-confirm = Add
+citation-destination-new = New Collection…
+citation-destination-create-unavailable = This Zotero version could not open the new-collection dialog. You can still choose an existing collection.
+citation-destination-created-refresh-failed = The collection was created, but its menu could not refresh. Reopen the collection menu to retry; no additional collection will be created.
+citation-destination-invalid = The selected destination is no longer valid. Please select an available library and collection.
+citation-destination-no-editable-library = No editable Zotero library is available.
+citation-action-add-to-library = Add to Library…
+citation-action-add-to-this-library = Add to This Library…
+citation-action-show-in-library = Show in Library
+citation-action-show-in-collection = Show in Collection
+citation-action-show-in-collections = Show in Collections…
+citation-action-show-in-collections-heading = Show in Collections:
+citation-action-show-in-locations = Show in Locations…
+citation-action-show-in-locations-heading = Show in Locations:
+citation-center-location-displayed = Displayed location: { $path }
+citation-center-location-other = Other location: { $path }
+
+auto-check-checked = { $count } checked
+auto-check-new-count =
+    { $count ->
+        [one] { $count } new citation
+       *[other] { $count } new citations
+    }
+auto-check-failed = { $count } failed
+auto-check-without-doi = { $count } without DOI
+auto-check-unavailable = { $count } currently unavailable from OpenAlex
+auto-check-complete = Automatic check complete
+notification-new-citations-title = New Citations
+notification-new-citations-summary = { $citations } new citations across { $papers } papers
+notification-new-citations-unread = They will remain unread until you explicitly mark them as read.
+
+item-check-no-doi = The item does not have a DOI.
+item-check-progress = Loaded { $loaded } of { $total } citations · Page { $page }
+
+action-mark-read = Mark as Read
+action-mark-read-scope = Marks this citing paper's currently known unread alerts as read across papers in this Zotero profile.
+action-mark-unread = Mark as Unread
+action-mark-unread-scope = Restores the alerts cleared by the recent Mark as Read action across papers in this Zotero profile.
+citation-center-unavailable-unread-work = Citation details unavailable ({ $id })
+citation-center-alternate-source = Source: { $source }
+action-official-page = Official Page
+
+result-new-citation-label = Unread Citation
+result-unread-label = Unread
+result-read-label = Read
+result-baseline-label = Baseline
+result-untitled-work = Untitled work
+result-unknown-date = Unknown date
+result-unread = { $count } unread
+result-filter-recent = Recent
+center-filter-monitored = Monitoring
+result-filter-all-citations = All Citations
+center-view-label = View
+center-view-citations = Citation List
+center-view-citations-map = Citation Map
+center-view-references = Reference List
+center-view-references-map = Reference Map
+center-filter-label = Filter
+result-filter-new = Unread
+result-filter-new-citations = Unread Citations
+result-filter-count = { $label } ({ $count })
+result-filter-in-library = In Library
+result-filter-not-in-library = Not in Library
+result-showing-count = Showing { $visible } of { $filtered } matching results · { $total } total
+result-load-more = Load More
+result-no-matches = No citation results match the current filter.
+result-baseline-established-at = Monitoring since: { $time }
+result-last-successful-check-at = Last checked: { $time }
+action-check-now = Check Now
+action-not-now = Not Now
+action-failed = Zotero Citation Tracker could not complete this action. Check Zotero's error log and try again.
+citation-feedback-dismiss = Dismiss message
+center-message-show = Show
+citation-window-waiting-check = Waiting for the citation check to start…
+citation-center-retained-paper = Not monitored · kept for reading
+citation-center-not-monitored = This paper is not monitored, so the Monitoring and Unread lists do not include it.
+citation-center-read-only = This paper is not monitored. Its citations are read on demand; nothing is recorded and no unread state is kept.
+citation-center-read-only-partial = { $loaded } of { $total } citations were read; Refresh Citations reads the same first pages again.
+citation-center-reading-citations = Reading citations… { $loaded } of { $total }
+citation-center-remote-paper = OpenAlex work · not in your library
+citation-center-results-changed = The citation results changed while loading. Refresh to load the current results.
+citation-navigation-unavailable = This item or collection is no longer available. Refresh the list and choose a current location.
+
+
+menu-check-paper = Check Citations for This Paper
+menu-refresh-paper = Refresh Citations for This Paper
+menu-retry-paper = Recheck Citations for This Paper
+menu-recheck-availability = Recheck Citation Availability
+menu-citation-requires-doi = Citation Monitoring Requires a Valid DOI
+menu-citation-unavailable-patent = Citation Monitoring Is Unavailable for Patents
+menu-open-citations-view = Open in Citation List
+menu-open-references-view = Open in Reference List
+menu-open-citations-map = Open in Citation Map
+menu-open-references-map = Open in Reference Map
+menu-open-center = Open Zotero Citation Tracker
+menu-view-new-citations =
+    { $count ->
+        [one] View { $count } Unread Citation
+       *[other] View { $count } Unread Citations
+    }
+menu-most-recent-unread-citation = Most Recent Unread Citation
+menu-open-in-openalex = Open in OpenAlex
+monitor-citation-details-unavailable = Citation details are not available on this device. Use Check Now to refresh them.
+
+citation-center-title = Zotero Citation Tracker
+citation-center-empty = No papers are currently monitored.
+citation-center-refresh-all = Check All
+projection-refresh-failed = View refresh failed. Saved data has been retained.
+projection-retry = Retry View
+citation-history-recovery-required = Citation history was upgraded. Run Sync Now to restore all item histories before citation checks and read actions resume.
+citation-center-refreshing-paper = Refreshing citations for { $title }
+citation-center-refresh-all-progress = Checking { $current }/{ $total }
+citation-center-refresh-all-failed = { $failed } of { $total } papers could not be checked.
+citation-center-refresh-all-ended =
+    { $count ->
+        [one] Check All ended: which papers are monitored is not known at the moment. { $count } paper was not checked.
+       *[other] Check All ended: which papers are monitored is not known at the moment. { $count } papers were not checked.
+    }
+citation-center-empty-detail = Monitor a paper to view it here.
+citation-center-resize-sidebar = Resize monitored-paper sidebar
+citation-center-no-recent-papers = No recently viewed papers yet. Select a paper to start the list.
+citation-center-no-unread-papers = No monitored paper has unread citations.
+citation-action-open-new-window = Open in New Window
+citation-center-select-paper = Select a paper to view its citation details.
+citation-center-restoring-details = Loading saved citation details…
+citation-center-load-cancelled = Citation detail loading was cancelled.
+citation-center-load-failed = Citation details could not be loaded. { $reason }
+citation-center-retry = Retry
+menu-monitor-paper = Monitor Citations for This Paper
+menu-monitor-paper-independently = Monitor This Paper Independently
+menu-monitor-papers = Monitor Citations for { $count } Selected Papers
+menu-stop-monitor-paper = Stop Monitoring This Paper
+menu-stop-monitor-paper-independently = Stop Monitoring This Paper Independently
+menu-stop-monitor-papers = Stop Monitoring Citations for { $count } Selected Papers
+menu-monitor-collection = Monitor This Collection
+menu-monitor-collections = Monitor { $count } Selected Collections
+menu-stop-monitor-collection = Stop Monitoring This Collection
+menu-stop-monitor-collections = Stop Monitoring { $count } Selected Collections
+monitor-status-paper-started = Monitoring “{ $title }”.
+monitor-status-paper-independent-started = Monitoring “{ $title }” independently. Collection monitoring still applies.
+monitor-status-paper-stopped = Stopped monitoring “{ $title }”.
+monitor-status-paper-independent-stopped = Stopped monitoring “{ $title }” independently. Collection monitoring still applies.
+monitor-status-papers-started = Monitoring { $count } selected papers.
+monitor-status-papers-stopped =
+    { $covered ->
+        [0] Stopped monitoring { $count } selected papers.
+        [one] Stopped monitoring { $count } selected papers independently. { $covered } stays monitored through a collection.
+       *[other] Stopped monitoring { $count } selected papers independently. { $covered } stay monitored through a collection.
+    }
+monitor-status-collection-started = Monitoring “{ $name }” and its subcollections.
+monitor-status-collection-stopped = Stopped monitoring “{ $name }”.
+monitor-status-collections-started = Monitoring { $count } selected collections and their subcollections.
+monitor-status-collections-stopped = Stopped monitoring { $count } selected collections.
+
+tracking-column-label = Citation Status
+tracking-status-checking = Checking…
+tracking-status-failed-action = Citation check did not finish. Right-click this paper to retry.
+tracking-status-failed-authentication = Citation checking requires attention. Review the OpenAlex API key in Zotero Citation Tracker settings.
+tracking-status-failed-rate-limit = OpenAlex temporarily limited requests. Zotero Citation Tracker will retry automatically.
+tracking-status-failed-network = Citation checking could not reach OpenAlex. Zotero Citation Tracker will retry automatically.
+tracking-status-not-checked-action = Citations have not been checked yet. Right-click this paper to check now.
+tracking-tooltip-unread = { $unread } unread citations
+tracking-tooltip-current = Citation check is up to date. Last checked: { $time }
+citation-coverage-missing-doi = Citation monitoring is unavailable. This item has no DOI. Add a DOI to resume automatic checks.
+citation-coverage-invalid-doi = Citation monitoring is unavailable. The DOI is invalid or incomplete. Correct the DOI to resume automatic checks.
+citation-coverage-openalex-not-found = Citation monitoring is temporarily unavailable. OpenAlex cannot reliably match this DOI. Zotero Citation Tracker will retry later, or you can retry now.
+citation-coverage-source-excludes-type = Citation monitoring is unavailable for this item. OpenAlex does not currently index patents.
+citation-availability-found = OpenAlex now recognizes this paper using DOI: { $doi }
+citation-availability-check-question = Would you like to check its citations now?
+citation-availability-not-found = OpenAlex could not find a work matching this DOI: { $doi }
+citation-availability-not-found-next = This paper remains excluded from automatic citation checks. You can recheck its availability later.
+citation-availability-unavailable = Citation monitoring remains unavailable for this paper.
+citation-availability-check-failed = Availability could not be checked.
+sync-export-picker-title = Export Zotero Citation Tracker Snapshot
+sync-export-file-filter = JSON files
+sync-export-working = Exporting sync data…
+sync-export-success = Sync data exported. Converted { $papers } papers, { $collections } collections, and { $citations } citation records.
+sync-export-success-skipped =
+    { $count ->
+        [one] Sync data exported with 1 record skipped. The skipped record is listed below.
+       *[other] Sync data exported with { $count } records skipped. The skipped records are listed below.
+    }
+sync-export-failed = Zotero Citation Tracker could not export sync data. No Zotero item data was changed.
+sync-export-diagnostic-paper = Paper
+sync-export-diagnostic-collection = Collection
+sync-export-diagnostic-citation = Citation record
+sync-export-reason-missing-object = The corresponding Zotero object was not found on this device.
+sync-export-reason-non-portable-path = The object does not have a portable Zotero sync path.
+sync-export-reason-invalid-record = The local citation record contains invalid data.
+sync-export-reason-duplicate-citation = Multiple local citation records refer to the same Zotero paper.
+sync-export-diagnostic-entry = { $source } { $reference }: { $reason }
+sync-import-working = Validating and merging sync data in memory…
+sync-import-picker-title = Preview Zotero Citation Tracker Snapshot Import
+sync-import-success = Preview only—nothing was imported. The in-memory merge contains { $monitoredPapers } monitored papers, { $monitoredCollections } monitored collections, { $citationRecords } citation records, { $knownWorks } known citing works, { $unreadWorks } unread works, and { $tombstones } stop-monitoring records.
+sync-import-invalid = Import preview stopped because the selected file is not valid Zotero Citation Tracker sync JSON. Local state was not changed.
+sync-import-clock-warning = Import preview stopped because the selected file contains a timestamp more than 24 hours in the future. Check the clocks on both devices. Local state was not changed.
+sync-import-conflict-document = Import preview stopped because this file belongs to a different Zotero Citation Tracker sync set. Local state was not changed.
+sync-import-conflict-seed = Import preview found conflicting OpenAlex seed IDs for the same Zotero paper. Local state was not changed.
+sync-import-conflict-mutation = Import preview found contradictory values with the same mutation stamp. Local state was not changed.
+sync-import-failed = Zotero Citation Tracker could not preview this sync import. Local state and Zotero item data were not changed.
+sync-import-apply-confirm = Apply this validated merge to local Zotero Citation Tracker state? Original Zotero items and collections will not be changed.
+sync-import-applying = Saving the validated merge to local Zotero Citation Tracker state…
+sync-import-apply-success = Import applied safely.
+sync-import-result-paper-targets = Updated paper targets
+sync-import-result-collection-targets = Updated collection targets
+sync-import-result-citations = Updated citation records
+sync-import-result-missing-targets = Retained unavailable targets
+sync-import-result-missing-citations = Retained unavailable citation records in portable state
+sync-now-working = Reading, merging, and verifying the shared sync document…
+sync-now-success = Sync completed safely in { $attempts } attempt(s). Local changes — papers: { $papersAdded } added, { $papersRemoved } removed, { $papersUnchanged } unchanged; collections: { $collectionsAdded } added, { $collectionsRemoved } removed, { $collectionsUnchanged } unchanged; citation records: { $citationsUpdated } updated, { $citationsUnchanged } unchanged. Read { $snapshots } hosted device snapshot(s). Retained { $missingTargets } unavailable target(s) and { $missingCitations } unavailable citation record(s).
+    { $written ->
+        [yes] Uploaded the merged state for this device.
+       *[no] No upload was needed because this device snapshot was already current.
+    }
+sync-now-failed-with-reason = Zotero Citation Tracker could not complete manual sync: { $reason }. Local citation checking remains available; original Zotero item data was not changed.
+sync-last-never = Never
+sync-recovery-syncing = Automatic sync is running…
+sync-recovery-retry = Automatic sync is waiting to retry after attempt { $attempts }. Next retry: { $time }
+sync-recovery-action-required = Automatic sync needs attention: { $reason }
+sync-import-apply-failed = Zotero Citation Tracker could not apply this import. Previous local plugin state was restored; Zotero item data was not changed.
+sync-import-apply-unavailable = Preview succeeded, but this result cannot be applied safely to the current local state. Nothing was changed.
+sync-import-apply-plan-failed = Preview succeeded, but Zotero Citation Tracker could not prepare the local application plan. Nothing was changed.
+
+openalex-error-authentication = OpenAlex authentication failed. Add or update your API key in Zotero Settings → Zotero Citation Tracker.
+openalex-error-rate-limit = OpenAlex rate limit reached. Please wait and try again.
+openalex-error-not-found = OpenAlex could not find this work. Check its DOI and try again.
+openalex-error-network = Could not connect to OpenAlex. Check your internet connection and try again.
+openalex-error-server = OpenAlex is temporarily unavailable. Please try again later.
+openalex-error-response = OpenAlex returned data in an unexpected format. The service may have changed; please update Zotero Citation Tracker or report the problem.
+openalex-error-http = OpenAlex rejected the request (HTTP { $status }). Verify the DOI and API key, then try again.
+openalex-error-unexpected = Zotero Citation Tracker encountered an unexpected error while retrieving OpenAlex data. Check Zotero’s error log and report the problem if it continues.
+openalex-health-authentication = OpenAlex monitoring is paused because the API key was rejected. Update it in Zotero Settings → Zotero Citation Tracker.
+openalex-health-rate-limit = OpenAlex monitoring is paused until the request allowance resets. Zotero Citation Tracker will resume automatically.
+openalex-health-unavailable = OpenAlex has remained unavailable across several attempts. Zotero Citation Tracker will keep retrying in the background.
+collection-tree-citation-badge = { $unread } unread citations across { $papers } monitored papers
+collection-tree-citation-current = { $papers } monitored papers, no unread citations
+collection-tree-monitored-unread = This collection is monitored recursively · { $papers } papers · { $unread } unread citations
+collection-tree-monitored-current = This collection is monitored recursively · { $papers } papers · no unread citations
+
+map-requires-doi = A valid DOI is required to open this paper in Citation Map.
+
+tracker-store-unavailable = The citation tracker store is not open, so nothing was changed.
+unread-state-unavailable = Unavailable
+unread-state-updating = Updating…
+tracker-store-choice-problem = The citation tracker store needs a decision before it can open ({ $problem }). Nothing was changed yet.
+tracker-store-choice-restorable = It can be restored to { $date }: { $papers } papers, { $changes } logged changes, account { $account }.
+tracker-store-choice-incomplete = Something that was already acknowledged may be missing from the restored state.
+tracker-store-choice-empty-warning = Starting empty sets every existing file aside and begins with no monitored papers and no reminders.
+tracker-store-choice-restore = Restore
+tracker-store-choice-empty = Start empty
+tracker-store-import-failed = Zotero Citation Tracker could not import its earlier state ({ $reason }). No store was opened and the earlier files were not changed.
+tracker-store-stopped = Zotero Citation Tracker could not open its store ({ $reason }). Monitoring was not started.
+tracker-store-recovered = Zotero Citation Tracker rebuilt its store from the last copy and the change log.
+tracker-store-writes-stopped = Zotero Citation Tracker stopped saving changes because its store failed. Restart Zotero; reminders stay readable.
+tracker-store-refresh-failed = Zotero Citation Tracker could not read its store again after a change ({ $reason }). Reminders and their actions are paused. Restart Zotero to resume them.
+tracker-store-detail-paused = Reminders are paused because the citation tracker store could not be read again. Restart Zotero to show them.
+map-unread-pending = { $label } (reading…)
+map-unread-unavailable = { $label } (unavailable)
+tracker-store-unresolved-targets =
+    { $count ->
+        [one] { $count } selected target has no library path, so nothing was changed.
+       *[other] { $count } selected targets have no library path, so nothing was changed.
+    }
+result-version-label = Another version: { $work }

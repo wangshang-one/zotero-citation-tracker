@@ -1,0 +1,122 @@
+[
+  {
+    "sample": 0,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "shared",
+    "mergeMs": 559,
+    "prepareMs": 592,
+    "maxUiTimerGapMs": 24,
+    "ticks": 37
+  },
+  {
+    "sample": 0,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "dedicated",
+    "mergeMs": 570,
+    "prepareMs": 50,
+    "maxUiTimerGapMs": 17,
+    "ticks": 36
+  },
+  {
+    "sample": 0,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "shared",
+    "mergeMs": 1860,
+    "prepareMs": 1946,
+    "maxUiTimerGapMs": 33,
+    "ticks": 123
+  },
+  {
+    "sample": 0,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "dedicated",
+    "mergeMs": 1814,
+    "prepareMs": 124,
+    "maxUiTimerGapMs": 52,
+    "ticks": 111
+  },
+  {
+    "sample": 1,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "shared",
+    "mergeMs": 533,
+    "prepareMs": 559,
+    "maxUiTimerGapMs": 48,
+    "ticks": 34
+  },
+  {
+    "sample": 1,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "dedicated",
+    "mergeMs": 599,
+    "prepareMs": 50,
+    "maxUiTimerGapMs": 22,
+    "ticks": 37
+  },
+  {
+    "sample": 1,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "shared",
+    "mergeMs": 1997,
+    "prepareMs": 2088,
+    "maxUiTimerGapMs": 29,
+    "ticks": 132
+  },
+  {
+    "sample": 1,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "dedicated",
+    "mergeMs": 2027,
+    "prepareMs": 148,
+    "maxUiTimerGapMs": 31,
+    "ticks": 128
+  },
+  {
+    "sample": 2,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "shared",
+    "mergeMs": 597,
+    "prepareMs": 632,
+    "maxUiTimerGapMs": 28,
+    "ticks": 40
+  },
+  {
+    "sample": 2,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "dedicated",
+    "mergeMs": 636,
+    "prepareMs": 50,
+    "maxUiTimerGapMs": 19,
+    "ticks": 40
+  },
+  {
+    "sample": 2,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "shared",
+    "mergeMs": 2064,
+    "prepareMs": 2149,
+    "maxUiTimerGapMs": 40,
+    "ticks": 136
+  },
+  {
+    "sample": 2,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "dedicated",
+    "mergeMs": 2120,
+    "prepareMs": 132,
+    "maxUiTimerGapMs": 53,
+    "ticks": 132
+  }
+]

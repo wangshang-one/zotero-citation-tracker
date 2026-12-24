@@ -1,0 +1,1227 @@
+/* Citation Center window layout. Shared component constants (buttons, chips,
+ * cards, badges, locations, empty states) live in sharedWindow.css; dynamic
+ * values the controller writes at runtime stay inline (sidebar grid columns,
+ * layout minimum width, progress display toggles, read-state opacity and
+ * badge kind colors). Text roles follow the native UI scale. */
+#citation-center-host {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  /* On a screen narrower than both pane minima the host scrolls horizontally
+   * instead of the native window growing off-screen. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  color: var(--fill-primary, CanvasText);
+  background: var(--material-background, Canvas);
+  color-scheme: light dark;
+}
+#citation-center-host > * {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Shell */
+#citation-center-layout {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  /* The host, not the viewport, owns this box: 100vh would overflow whenever
+   * window chrome or a horizontal scrollbar consumes height and would clip
+   * the bottom progress row. */
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: var(--ct-font-16);
+}
+#citation-center-projection-status {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: none;
+  padding: 6px 12px;
+  white-space: normal;
+  max-height: 20vh;
+  overflow: auto;
+}
+.cc-sidebar {
+  grid-column: 1;
+  grid-row: 2;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* header, list, pane footer (hidden while empty) */
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+/* Filters on the left, the collapse toggle at the row's right end (the same
+ * place as Reference Center's navigator toggle). */
+.cc-sidebar-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px var(--cc-pane-inset) 10px;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.2);
+}
+.cc-sidebar-header > .cc-pane-toggle {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+.cc-sidebar-filters {
+  display: flex;
+  align-items: center;
+  /* The layout measures scrollWidth as the header's natural minimum.
+   * Growing into spare space would make the current pane width its floor. */
+  flex: 0 1 auto;
+  gap: 6px;
+  /* Toolbar rows never wrap; a row that no longer fits is clipped. */
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+}
+/* Collapsed sidebar (2026-09-23): only the toggle strip remains; the
+ * controller narrows the grid column and retains the draggable divider. The batch
+ * progress overlay toggles an inline display, hence the override. */
+#citation-center-layout[data-sidebar-collapsed="true"] .cc-sidebar-header {
+  padding: 12px 4px 10px;
+  scrollbar-gutter: auto;
+  border-bottom: none;
+}
+#citation-center-layout[data-sidebar-collapsed="true"] .cc-sidebar-filters,
+#citation-center-layout[data-sidebar-collapsed="true"]
+  .cc-sidebar
+  > :not(.cc-sidebar-header) {
+  display: none !important;
+}
+#citation-center-paper-list {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  padding: 10px var(--cc-pane-inset) 14px;
+  /* Automatic selection reveal must preserve the same inset as initial layout. */
+  scroll-padding-block: 10px 14px;
+  box-sizing: border-box;
+}
+#citation-center-paper-list[data-citation-center-collapsing="true"] {
+  /* Keep rows above a folding card still while rows below follow its height. */
+  overflow-anchor: none;
+}
+/* With an unread marker to show, the rows scroll in a box of their own and the
+ * list's top inset stays free for the marker: it moves and covers no row. */
+#citation-center-paper-list:has(> .cc-paper-rows) {
+  position: relative;
+  overflow: visible;
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+#citation-center-paper-list > .cc-paper-rows {
+  position: absolute;
+  inset: 10px 0 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 var(--cc-pane-inset) 14px;
+  scroll-padding-block: 0 14px;
+  box-sizing: border-box;
+}
+#citation-center-paper-list[data-citation-center-collapsing="true"]
+  > .cc-paper-rows {
+  overflow-anchor: none;
+}
+#citation-center-paper-list > [data-unread-marker] {
+  position: absolute;
+  inset: 0 var(--cc-pane-inset) auto;
+  height: 10px;
+  margin: 0;
+  overflow: visible;
+  text-align: center;
+  white-space: nowrap;
+  font-size: var(--ct-font-11);
+  line-height: 10px;
+}
+#citation-center-splitter {
+  grid-column: 2;
+  grid-row: 2;
+  position: relative;
+  cursor: col-resize;
+  touch-action: none;
+  outline-offset: -2px;
+}
+#citation-center-splitter-line {
+  /* One visible boundary for idle, hover and fold-preview states; the full
+   * 8px splitter remains the hit target. The folded strip and toggle show
+   * the preview without a second highlighted sidebar edge. */
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+  background-color: rgba(127, 127, 127, 0.38);
+  pointer-events: none;
+}
+#citation-center-splitter-line[data-emphasized="true"] {
+  width: 2px;
+  background-color: Highlight;
+}
+/* Pointer focus can remain after resizing. Keep keyboard focus visible without
+ * treating persistent DOM focus as a permanently active divider line. */
+#citation-center-splitter:focus-visible {
+  outline: 1px dotted Highlight;
+}
+.cc-detail-pane {
+  grid-column: 3;
+  grid-row: 2;
+  display: grid;
+  /* The button row is clipped at the pane's width; it never widens the view
+   * under it, which would cut the Map off at its right. */
+  grid-template-columns: minmax(0, 1fr);
+  /* fixed button row, scrolling detail, pane footer (hidden while empty) */
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+/* The right pane's fixed button row: the same height and treatment as the
+ * sidebar header, clipped rather than wrapped when it no longer fits. */
+.cc-detail-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 12px var(--cc-pane-inset, 14px) 10px;
+  border-bottom: 1px solid rgba(127, 127, 127, 0.2);
+}
+.cc-detail-toolbar button {
+  white-space: nowrap;
+}
+/* The Maps' switch In Library | All: two of the row's buttons, kept together. */
+.cc-map-scope {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+}
+/* The View dropdown leads the button row (user decision 2026-09-23). */
+.cc-detail-toolbar > #citation-center-view-host {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+/* Pane footers overlay the pane's bottom (user review 2026-09-24): a
+ * footer that appears covers the content's last lines instead of shrinking
+ * the content above it. Footer material is owned by sharedWindow.css. */
+.cc-detail-pane,
+.cc-sidebar {
+  position: relative;
+}
+.cc-detail-pane > #citation-center-detail-footer,
+.cc-detail-pane > #citation-center-references-footer,
+.cc-detail-pane > #citation-center-map-footer,
+.cc-sidebar > #citation-center-sidebar-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+}
+/* Explicit rows: the two view scrollers share the middle row and only one
+ * is shown at a time. */
+.cc-detail-pane > #citation-center-detail-toolbar {
+  grid-row: 1;
+}
+.cc-detail-pane > main,
+.cc-detail-pane > #citation-center-map {
+  grid-row: 2;
+  grid-column: 1;
+}
+.cc-detail-pane > #citation-center-detail-footer {
+  grid-row: 3;
+}
+/* The same top inset as the sidebar's paper list (10px), so the first row
+ * on each side starts on one line (user review 2026-09-23). */
+#citation-center-detail,
+#citation-center-references {
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 10px var(--cc-pane-inset, 14px) 14px;
+  box-sizing: border-box;
+}
+/* Native symmetric gutters keep card edges aligned with fixed controls,
+ * including when a list starts or stops scrolling. The same reservation on
+ * the Map frame keeps switching views from changing the pane's inset. */
+.cc-sidebar-header,
+.cc-detail-toolbar,
+.cc-pane-footer,
+#citation-center-paper-list,
+.cc-paper-rows,
+#citation-center-detail,
+#citation-center-references,
+#citation-center-map {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+/* Match Zotero's item pane: thin scrollbars with native theme colors. */
+#citation-center-paper-list,
+.cc-paper-rows,
+#citation-center-detail,
+#citation-center-references {
+  scrollbar-color: var(--color-scrollbar) var(--color-scrollbar-background);
+}
+/* The References View scroller keeps the pane's column layout; children
+ * never shrink (a clipped row has no automatic minimum height). */
+/* No container gap: the block, the lines and the cards carry the same
+ * margins as in the Citations View, so both views share one rhythm. */
+#citation-center-references {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+#citation-center-references > * {
+  flex-shrink: 0;
+}
+#citation-center-references .reference-muted {
+  margin: 0 0 8px;
+  font-size: var(--ct-font-12);
+  line-height: 1.35;
+  opacity: 0.72;
+}
+#citation-center-references .reference-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+#citation-center-references .reference-controls:empty {
+  display: none;
+}
+
+.cc-list-status {
+  grid-column: 1 / -1;
+  margin: 0 0 8px;
+  opacity: 0.72;
+  font-size: var(--ct-font-12);
+  line-height: 1.35;
+}
+.cc-list-status:empty {
+  display: none;
+}
+
+/* Selected-paper information block: highlighted like the selected sidebar
+ * row (doc/CENTER_MERGE_PLAN.md, "Right pane"); it scrolls with the list. */
+#citation-center-paper-detail {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+.cc-detail-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0 0 var(--cc-card-gap, 8px);
+  padding: 12px 14px;
+  border-radius: 8px;
+  background-color: Highlight;
+  color: HighlightText;
+}
+.cc-detail-heading {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+.cc-detail-title {
+  font-size: var(--ct-font-17);
+  font-weight: 600;
+  line-height: 1.35;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cc-detail-sub {
+  min-width: 0;
+  opacity: 0.7;
+  font-size: var(--ct-font-12);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+/* Monitoring since and Last checked each on their own line (user review
+ * 2026-09-23), at the block's line spacing. */
+.cc-detail-meta {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  opacity: 0.72;
+  font-size: var(--ct-font-12);
+  line-height: 1.35;
+}
+
+/* Sidebar paper rows; opacity stays controller-owned. */
+.cc-paper-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  width: 100%;
+  min-height: 66px;
+  padding: 8px 10px;
+  margin-bottom: var(--cc-card-gap, 8px);
+  text-align: left;
+  border-radius: 8px;
+  border: 1px solid rgba(127, 127, 127, 0.28);
+  /* Native Windows buttons paint gradient images above background-color.
+   * Clear those layers so idle cards match results and Highlight stays visible. */
+  background: transparent;
+  color: inherit;
+  transition: opacity 120ms ease-out;
+  font-size: var(--ct-font-13);
+  line-height: 1.35;
+  /* A list of thousands of papers lays out only the rows in view. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 48px;
+}
+#citation-center-paper-list .cc-paper-row:hover:not([aria-current="true"]) {
+  background-color: rgba(127, 127, 127, 0.16);
+}
+.cc-paper-row[aria-current="true"] {
+  border-color: Highlight;
+  background-color: Highlight;
+  color: HighlightText;
+}
+#citation-center-paper-list .cc-paper-departure {
+  width: 100%;
+  overflow: hidden;
+  transition: height 300ms ease-in-out;
+}
+#citation-center-paper-list .cc-paper-departure > .cc-paper-row {
+  contain: layout paint;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-paper-row,
+  .cc-paper-departure {
+    transition: none;
+  }
+}
+.cc-paper-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  min-width: 0;
+  min-height: 48px;
+}
+.cc-paper-title {
+  /* Reserve two text lines even for short navigation titles. */
+  line-height: 1.35;
+  height: 2.7em;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cc-paper-loc {
+  min-width: 0;
+  margin-top: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ct-font-11);
+  font-weight: 400;
+  opacity: 0.68;
+}
+/* The list owns its trailing 14px inset. Intermediate cards retain 8px. */
+#citation-center-paper-list > .cc-paper-row:last-child,
+.cc-paper-rows > .cc-paper-row:last-child,
+#citation-center-detail .cc-card:last-child,
+#citation-center-references .cc-card:last-child {
+  margin-bottom: 0;
+}
+.cc-empty-detail {
+  opacity: 0.72;
+  padding: 12px;
+}
+.cc-empty-detail p {
+  margin: 0 0 12px;
+}
+
+/* Map views (doc/MAP_MERGE_PLAN.md): the graph fills the right pane below
+ * the button row; the expansion strip sits above the canvas and the node
+ * card floats over it. The drawing classes come from citationGraphSvg.ts. */
+/* The Map view (user decision 2026-09-24, revising the same day's stream):
+ * the pane is the graph's frame alone, inside the pane's inset with the
+ * same 10px top as the other views. Nothing scrolls; the wheel zooms
+ * everywhere in the frame, and a clicked node opens a popup card over the
+ * graph behind a scrim. */
+#citation-center-map {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 10px var(--cc-pane-inset, 14px) 12px;
+  box-sizing: border-box;
+}
+/* The popup card: centred over the frame, never taller than it, its own
+ * scroller when a long work needs one. */
+#citation-center-map .map-popup {
+  /* A panel over the sky, not part of it: it keeps the window's theme. */
+  color: CanvasText;
+  position: absolute;
+  z-index: 9;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(127, 127, 127, 0.38);
+  background: var(--material-background, Canvas);
+  box-shadow: 0 10px 30px var(--map-popup-shadow, rgba(0, 0, 0, 0.34));
+}
+/* The card's outside: one click on it closes the card and goes no further
+ * (user decision 2026-09-24). */
+#citation-center-map .map-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: var(--map-popup-scrim, rgba(0, 0, 0, 0.3));
+}
+#citation-center-map .map-popup p {
+  margin: 0 0 8px;
+  font-size: var(--ct-font-12);
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#citation-center-map .map-popup p:last-child {
+  margin-bottom: 0;
+}
+#citation-center-map .map-popup h2 {
+  margin: 0;
+}
+#citation-center-map .map-popup .cc-detail-heading {
+  /* The ✕ sits in the corner: the title stops short of it. */
+  margin: 0 0 8px;
+  padding-inline-end: 26px;
+}
+#citation-center-map .map-popup .cc-card-actions {
+  margin-top: 8px;
+}
+/* The four figures, the card's headline numbers. */
+#citation-center-map .map-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin: 10px 0;
+}
+#citation-center-map .map-figure {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#citation-center-map .map-figure-value {
+  font-size: var(--ct-font-20);
+  line-height: 1.15;
+}
+#citation-center-map .map-figure-label {
+  font-size: var(--ct-font-11);
+  opacity: 0.75;
+  white-space: nowrap;
+}
+#citation-center-map .map-corner {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  z-index: 6;
+}
+/* The look of the lines, as quiet as the symbols beside it. */
+#citation-center-map .map-corner menulist {
+  appearance: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  height: max(24px, calc(var(--ct-font-11) * 2));
+  min-height: 0;
+  margin: 0;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--ct-font-11);
+  opacity: 0.75;
+}
+#citation-center-map .map-corner menulist::part(label-box),
+#citation-center-map .map-corner menulist::part(label) {
+  margin: 0;
+  padding: 0;
+}
+#citation-center-map
+  .map-corner
+  menulist:is(:hover, :focus-visible, [open="true"]) {
+  background: rgba(127, 127, 127, 0.25);
+  opacity: 1;
+}
+/* Bare symbols, like a title bar's (user review 2026-09-24): no frame,
+ * no fill, a faint tint under the pointer. */
+#citation-center-map .map-corner button {
+  width: 24px;
+  min-height: 24px;
+  height: 24px;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 4px;
+  opacity: 0.75;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+#citation-center-map .map-corner button:hover,
+#citation-center-map .map-corner button:focus-visible {
+  background: rgba(127, 127, 127, 0.25);
+  opacity: 1;
+}
+/* A pressed one keeps the fill that its text colour is made for. */
+#citation-center-map .map-corner button[aria-pressed="true"] {
+  background: Highlight;
+  opacity: 1;
+}
+#citation-center-map .map-corner svg {
+  display: block;
+}
+#citation-center-map .map-corner-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  pointer-events: none;
+}
+#citation-center-map .map-native-expansion-icon {
+  display: block;
+  /* Host arrows fill 16/20; the 14px fit glyph fills 14/24 (~8px). */
+  width: 10px;
+  height: 10px;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+/* In-window fullscreen: the region alone, with its footer, fills the
+ * window; the layout columns are collapsed by the controller. */
+#citation-center-layout[data-map-fullscreen="true"] .cc-sidebar,
+#citation-center-layout[data-map-fullscreen="true"] #citation-center-splitter,
+#citation-center-layout[data-map-fullscreen="true"]
+  #citation-center-detail-toolbar {
+  display: none !important;
+}
+#citation-center-layout[data-map-fullscreen="true"] .cc-detail-pane {
+  grid-column: 1 / -1;
+}
+#citation-center-layout[data-map-fullscreen="true"] #citation-center-map {
+  padding: 8px;
+  scrollbar-gutter: auto;
+}
+/* The region: a rounded frame the graph is free inside; the canvas, the
+ * corner cluster, the strip, the scrim and the popup card sit within it,
+ * clipped to its corners. */
+#citation-center-map .map-surface {
+  /* The frame is the pane (user decision 2026-09-24): the map is the
+   * point and the card comes to it. */
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(127, 127, 127, 0.38);
+  border-radius: 10px;
+  /* SVG defs inherit native-window materials. Theme changes never render a
+   * Map or rebuild its card. */
+  --map-canvas: var(--material-background, Canvas);
+  --map-text: var(--fill-primary, CanvasText);
+  --map-year: #606a78;
+  --map-guide: rgba(91, 100, 114, 0.18);
+  --map-edge: #5b6472;
+  --map-edge-up: #b7600c;
+  --map-edge-down: #2563b8;
+  --map-related-opacity: 0.85;
+  --map-air: #6486a3;
+  --map-air-local: 0.55;
+  --map-air-active: 0.78;
+  --map-alert: #d18a15;
+  --map-alert-shoulder: #f0dbab;
+  --map-unknown: #747d89;
+  --map-contour: #626b78;
+  --map-selection: #374151;
+  --map-core: #176b91;
+  --map-selection-inner: #ffffff;
+  --map-deep-body: 1;
+  --map-dim-body: 1;
+  --map-deep-wash: 0.22;
+  --map-dim-wash: 0.68;
+  --map-dim-edge: 0.12;
+  --map-popup-scrim: rgba(0, 0, 0, 0.18);
+  --map-popup-shadow: rgba(0, 0, 0, 0.18);
+  background: var(--map-canvas);
+  color: var(--map-text);
+}
+#citation-center-map .map-graph {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+/* The moving light, over the whole graph; it cuts the bodies out itself. */
+#citation-center-map .map-flow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#citation-center-map svg {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+}
+#citation-center-map .map-panel-close {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 10px;
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  padding: 2px 8px;
+  z-index: 1;
+}
+/* The ring guides: one faint dashed circle per level, labelled at the top. */
+#citation-center-map .map-ring {
+  fill: none;
+  stroke: var(--map-guide);
+  stroke-width: 1;
+  stroke-dasharray: 4 6;
+}
+#citation-center-map .map-ring-label {
+  /* Years stay behind bodies; outlines track the actual canvas. */
+  fill: var(--map-year);
+  stroke: var(--map-canvas);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  text-anchor: middle;
+  font-family: inherit;
+}
+/* Every edge is faint at rest, the core paper's own among them; the
+ * selected node's light up. */
+#citation-center-map .map-edge {
+  stroke: var(--map-edge);
+  stroke-width: 1;
+  fill: none;
+  /* Measured against the sky: at 0.28 a line rendered as #383a41 at a
+   * contrast of 1.63, weaker than the faintest body at 2.03, so the
+   * structure the graph is about sank under the bodies once they took
+   * saturated colour. At 0.45 it renders as #4f5259 at 2.37, above the
+   * faintest body and below the mid scale, which is its proper place. */
+  opacity: 0.45;
+}
+/* A related edge is always the selection's upstream or downstream, which
+ * colour it below; this rule carries its weight and its opacity. Both are
+ * restrained (user review 2026-09-24: a core paper with forty citations
+ * lit forty opaque 2px lines converging on one point and buried the
+ * graph) — the colour alone already separates them from the dimmed rest. */
+#citation-center-map .map-related {
+  stroke-width: 1.5;
+  opacity: var(--map-related-opacity);
+}
+/* Two nodes that already cover each other have no line to show. */
+#citation-center-map .map-edge-hidden {
+  display: none;
+}
+/* Nodes retain screen size; body fill/size encode citation count, while
+ * membership/monitoring/unread state belongs to separate marks. */
+/* The colour bar: a strip in the frame's bottom-left saying what the
+ * tint and the node's size both mean. Small on purpose — the five-glyph
+ * key that stood inside the frame was withdrawn on 2026-09-24 for
+ * crowding the graph, and this is one strip with two numbers. It never
+ * takes the pointer, so a drag that begins over it still pans. */
+#citation-center-map .map-scale {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  font-size: var(--ct-font-11);
+  opacity: 0.85;
+}
+/* One line above the colour bar that says which way the light travels. */
+#citation-center-map .map-flow-note {
+  position: absolute;
+  left: 12px;
+  bottom: calc(12px + 1.5 * var(--ct-font-11));
+  z-index: 4;
+  pointer-events: none;
+  font-size: var(--ct-font-11);
+}
+#citation-center-map .map-scale-bar {
+  width: 140px;
+  height: 9px;
+  border-radius: 2px;
+  border: 1px solid rgba(127, 127, 127, 0.38);
+  /* The gradient is built from the same stops the nodes sample. */
+}
+/* A node is a small sphere (user decision 2026-09-24, replacing the ring,
+ * the centre dot, the monitoring halo and the red star). Its size and its
+ * body colour are how often the work was cited, read as a black body; the
+ * marks around it are what the work is to you. Theme materials distinguish
+ * membership from unread state; orange/blue relation strokes never repaint
+ * the citation-count body. */
+#citation-center-map .map-node-body {
+  /* An unknown citation count keeps the neutral fill: the bottom of an
+   * intensity scale would claim the work was barely cited. */
+  fill: var(--map-unknown);
+  stroke: none;
+}
+/* The shared light that makes a disc read as a ball. Kept gentle so the
+ * body's own colour still carries the scale. */
+#citation-center-map .map-node-light {
+  fill: url(#map-sphere-light);
+  stroke: none;
+  pointer-events: none;
+}
+/* The atmosphere: one ordered channel for what the work is to you. Absent
+ * for a work that is not yours, faint for a copy in your library, bright
+ * for one you monitor. */
+#citation-center-map .map-atmosphere {
+  fill: url(#map-atmosphere);
+  stroke: none;
+  pointer-events: none;
+  opacity: 0.3;
+}
+#citation-center-map .map-monitored .map-atmosphere {
+  /* Raised from 0.65 (user review 2026-09-24): the monitored step read
+   * too close to the library step it has to be told apart from. */
+  opacity: 0.9;
+}
+/* On an alerting body the channel drops to two steps, yours or not: the
+ * faint step cannot be told from the bright one beside a lit glow. */
+#citation-center-map .map-unread .map-atmosphere {
+  opacity: 0.9;
+}
+/* The alert: a new, unread citation of a monitored paper. The glow around
+ * the body survives a screenshot; the breath below adds motion. The state
+ * without motion is the breath's high point, so stopping it never makes the
+ * alert quieter. Each glow names the gradient for its own radius. */
+#citation-center-map .map-alert-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  stroke: none;
+  pointer-events: none;
+  opacity: var(--map-alert-strength, 1);
+}
+/* The breath. The body swells while its glow lights up and reaches out,
+ * because a 2px mark changing opacity is what the ring system did and
+ * what the user could not see. The amplitude is small on purpose: a
+ * body's size is how often the work was cited, and a pulse that crossed
+ * the gap between two counts would corrupt the channel it borrows. */
+@keyframes map-breath {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes map-corona {
+  0%,
+  100% {
+    transform: scale(var(--map-glow-low));
+    opacity: calc(0.3 * var(--map-alert-strength, 1));
+  }
+  50% {
+    transform: scale(1);
+    opacity: var(--map-alert-strength, 1);
+  }
+}
+@keyframes map-core-breath {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 0.85;
+  }
+}
+#citation-center-map .map-breath {
+  /* The group's own box, whose centre is the body's centre; the default
+   * view-box reference would scale the node about the viewport's origin. */
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* The period and the phase are the renderer's, because a redraw builds
+ * new elements and a stylesheet animation would start each one over. */
+#citation-center-map svg[data-map-motion="on"] .map-breath {
+  animation-name: map-breath;
+  /* A sine, half a wave from one keyframe to the next. */
+  animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  animation-iteration-count: infinite;
+}
+#citation-center-map svg[data-map-motion="on"] .map-alert-glow {
+  animation-name: map-corona;
+  animation-timing-function: cubic-bezier(0.37, 0, 0.63, 1);
+  animation-iteration-count: infinite;
+}
+#citation-center-map .map-reticle-breath {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: map-core-breath;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  pointer-events: none;
+}
+/* Motion is never the only carrier: with it off the glow stays, at its
+ * full reach and full strength. */
+@media (prefers-reduced-motion: reduce) {
+  #citation-center-map svg[data-map-motion="on"] .map-breath,
+  #citation-center-map svg[data-map-motion="on"] .map-alert-glow,
+  #citation-center-map .map-reticle-breath {
+    animation-name: none;
+  }
+}
+/* One clean set of ticks expands and fades gently on its own breath;
+ * no second wide stroke sits underneath to blur their edges. */
+#citation-center-map .map-reticle {
+  stroke: var(--map-core);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+#citation-center-map .map-core-rank-label {
+  fill: var(--map-text);
+  font-size: var(--ct-font-13);
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--map-canvas);
+  stroke-width: 3px;
+}
+#citation-center-map .map-context-core .map-sphere {
+  opacity: 0.42;
+}
+/* A branch beyond the base is drawn lighter; a body the selection does not
+ * touch steps back. `map-dim` follows `map-deep` so it wins on a node that
+ * is both. */
+#citation-center-map .map-deep {
+  opacity: 0.78;
+}
+#citation-center-map .map-dim {
+  opacity: 0.22;
+}
+#citation-center-map .map-edge.map-dim {
+  opacity: var(--map-dim-edge);
+}
+/* Dim/blur the stable background layer once, rather than filtering each edge. */
+#citation-center-map .map-background-edges[data-map-selected] {
+  filter: blur(var(--map-edge-blur, 0.45px));
+}
+#citation-center-map .map-background-edges[data-map-selected] .map-edge {
+  opacity: var(--map-dim-edge);
+}
+#citation-center-map .map-edge {
+  pointer-events: none;
+}
+/* Where light travels along the edges it shows their direction. */
+#citation-center-map svg[data-map-lines="flow"] .map-edge {
+  marker-end: none;
+}
+/* Evidence hover targets stay behind bodies even when painted edges are above
+ * them. Native node gestures therefore always win over a crossing stroke. */
+#citation-center-map .map-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 8;
+  pointer-events: stroke;
+}
+#citation-center-map .map-edge-hit.map-edge-hidden {
+  display: none;
+}
+#citation-center-map .map-edge-up {
+  stroke: var(--map-edge-up);
+}
+#citation-center-map .map-edge-down {
+  stroke: var(--map-edge-down);
+}
+#citation-center-map .map-node {
+  cursor: pointer;
+}
+
+/* Decorations never change pointer targets or citation radii. */
+#citation-center-map
+  :is(.map-body-contour, .map-selection, .map-selection-inner) {
+  fill: none;
+  pointer-events: none;
+}
+#citation-center-map .map-body-contour {
+  stroke: var(--map-contour);
+  stroke-width: 0.8;
+  opacity: 0.45;
+}
+#citation-center-map :is(.map-selection, .map-selection-inner) {
+  display: none;
+}
+#citation-center-map .map-selection {
+  stroke: var(--map-selection);
+  stroke-width: 1.5;
+}
+#citation-center-map .map-selection-inner {
+  stroke: var(--map-selection-inner);
+  stroke-width: 0.65;
+}
+#citation-center-map
+  :is(.map-selected, .map-match, .map-node:focus-visible)
+  :is(.map-selection, .map-selection-inner) {
+  display: block;
+}
+#citation-center-map .map-node:focus-visible {
+  outline: none;
+}
+/* Body and shading remain composited together. Essential marks have their own
+ * visibility budget and stay in node order, not above every body's layer. */
+#citation-center-map .map-node {
+  --map-body-opacity: 1;
+  --map-body-wash: 0;
+  --map-state-opacity: 1;
+  --map-alert-strength: 1;
+  opacity: 1;
+}
+#citation-center-map .map-node.map-deep {
+  --map-body-opacity: var(--map-deep-body);
+  --map-body-wash: var(--map-deep-wash);
+  --map-state-opacity: 0.78;
+}
+#citation-center-map .map-node.map-dim {
+  --map-body-opacity: var(--map-dim-body);
+  --map-body-wash: var(--map-dim-wash);
+  --map-state-opacity: 0.55;
+  --map-alert-strength: 0.7;
+  filter: blur(0.65px);
+}
+#citation-center-map .map-node.map-foreground {
+  --map-body-opacity: 1;
+  --map-body-wash: 0;
+  --map-state-opacity: 1;
+  --map-alert-strength: 1;
+  filter: none;
+}
+#citation-center-map .map-node:focus-visible {
+  filter: none;
+}
+#citation-center-map .map-sphere {
+  opacity: var(--map-body-opacity);
+}
+/* Light bodies stay opaque to hide edges behind them. A canvas-coloured wash
+ * softens their count colour without making the sphere transparent. */
+#citation-center-map .map-node-wash {
+  fill: var(--map-canvas);
+  opacity: var(--map-body-wash);
+  pointer-events: none;
+}
+#citation-center-map .map-atmosphere {
+  opacity: calc(var(--map-air-local) * var(--map-state-opacity));
+}
+#citation-center-map :is(.map-monitored, .map-unread) .map-atmosphere {
+  opacity: calc(var(--map-air-active) * var(--map-state-opacity));
+}
+#citation-center-map .map-scale {
+  opacity: 1;
+}
+#citation-center-map .map-scale-bar {
+  border-color: var(--map-contour);
+}
+@media (prefers-color-scheme: dark) {
+  #citation-center-map .map-surface {
+    --map-year: #b1b6bf;
+    --map-guide: rgba(150, 155, 165, 0.24);
+    --map-edge: #9aa0a6;
+    --map-edge-up: #e0891a;
+    --map-edge-down: #2f81f7;
+    --map-related-opacity: 0.75;
+    --map-air: #ffffff;
+    --map-air-local: 0.3;
+    --map-air-active: 0.9;
+    --map-alert: #ffd24a;
+    --map-alert-shoulder: #000000;
+    --map-unknown: #606775;
+    --map-contour: #a5acb8;
+    --map-selection: #f2f2f5;
+    --map-core: #7ad5f0;
+    --map-selection-inner: #202124;
+    --map-deep-body: 0.78;
+    --map-dim-body: 0.22;
+    --map-deep-wash: 0;
+    --map-dim-wash: 0;
+    --map-dim-edge: 0.22;
+    --map-popup-scrim: rgba(0, 0, 0, 0.3);
+    --map-popup-shadow: rgba(0, 0, 0, 0.34);
+  }
+}
+@media (forced-colors: active) {
+  #citation-center-map .map-background-edges[data-map-selected] {
+    filter: none;
+  }
+  #citation-center-map :is(.map-node.map-dim, .map-edge.map-dim) {
+    filter: none;
+  }
+  #citation-center-map .map-surface {
+    --map-canvas: Canvas;
+    --map-text: CanvasText;
+    --map-year: CanvasText;
+    --map-guide: GrayText;
+    --map-edge: CanvasText;
+    --map-edge-up: Highlight;
+    --map-edge-down: CanvasText;
+    --map-selection: Highlight;
+    --map-core: Highlight;
+    --map-selection-inner: Canvas;
+    --map-contour: CanvasText;
+    --map-air: CanvasText;
+    --map-alert: Highlight;
+    --map-dim-edge: 1;
+  }
+  #citation-center-map .map-node:is(.map-deep, .map-dim) {
+    --map-body-opacity: 1;
+    --map-state-opacity: 1;
+    --map-alert-strength: 1;
+  }
+  #citation-center-map .map-node-body {
+    fill: Canvas !important;
+    stroke: CanvasText;
+    stroke-width: 1;
+  }
+  #citation-center-map :is(.map-node-light, .map-node-wash, .map-scale) {
+    display: none;
+  }
+  #citation-center-map .map-node :is(.map-atmosphere, .map-alert-glow) {
+    fill: none;
+    stroke: CanvasText;
+    stroke-width: 1.5;
+    opacity: 1;
+  }
+  #citation-center-map .map-alert-glow {
+    stroke: Highlight;
+    stroke-dasharray: 3 2;
+  }
+  #citation-center-map
+    svg[data-map-motion="on"]
+    :is(.map-breath, .map-alert-glow) {
+    animation-name: none;
+  }
+  #citation-center-map .map-reticle-breath {
+    animation-name: none;
+  }
+}
+
+/* Native toolbar selectors retain selection machinery; shared skin follows below. */
+.cc-detail-toolbar menulist {
+  margin: 0;
+  font: inherit;
+  font-size: var(--ct-font-13);
+  align-self: center;
+  min-width: 0;
+}
+
+/* Keep location text legible: the read row already supplies its dimming. */
+.cc-paper-row[data-citation-center-read-state="read"] .cc-paper-loc,
+.cc-paper-row[aria-current="true"] .cc-paper-loc {
+  opacity: 1;
+}
+/* Insets keep keyboard focus visible inside clipped toolbar edges. */
+.cc-detail-toolbar button:focus-visible,
+.cc-sidebar-header button:focus-visible {
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  .cc-paper-row {
+    opacity: 1 !important;
+  }
+  .cc-paper-loc {
+    opacity: 1;
+  }
+}
+
+/* One toolbar geometry/skin for HTML actions and native single-choice controls.
+ * The menulist retains its native popup, selection and keyboard implementation. */
+#citation-center-host {
+  --ct-toolbar-control-height: max(28px, calc(var(--ct-font-13) * 2.15384615));
+  --ct-toolbar-height: calc(var(--ct-toolbar-control-height) + 23px);
+}
+.cc-sidebar-header,
+.cc-detail-toolbar {
+  box-sizing: border-box;
+  height: var(--ct-toolbar-height);
+  min-height: var(--ct-toolbar-height);
+}
+.cc-detail-toolbar :is(button, menulist),
+.cc-sidebar-header button:not(.cc-pane-toggle) {
+  box-sizing: border-box;
+  height: var(--ct-toolbar-control-height);
+  min-height: var(--ct-toolbar-control-height);
+}
+.cc-detail-toolbar menulist {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid rgba(127, 127, 127, 0.28);
+  border-radius: 6px;
+  background: var(--ct-control-background);
+  color: inherit;
+  line-height: 1.2;
+  box-shadow: none;
+}
+.cc-detail-toolbar menulist::part(label-box),
+.cc-detail-toolbar menulist::part(label) {
+  margin: 0;
+  padding: 0;
+}
+.cc-detail-toolbar menulist:not([disabled]):hover {
+  background: var(--ct-control-hover);
+}
+.cc-detail-toolbar menulist:not([disabled]):is(:active, [open="true"]) {
+  background: var(--ct-control-active);
+}
+.cc-detail-toolbar menulist[disabled] {
+  opacity: 0.6;
+}
+.cc-detail-toolbar menulist:not([disabled]):focus-visible {
+  outline: 2px solid AccentColor;
+  outline-offset: -2px;
+  box-shadow: none;
+}

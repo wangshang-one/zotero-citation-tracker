@@ -1,0 +1,52 @@
+(() => {
+  const mode = "wait-collections";
+  const rows = [];
+  Zotero.__columnTrace = {mode, rows};
+  const ids = new WeakMap(); let next = 0;
+  const state = (o) => ({instance: ids.get(o), id:o.id, tree:!!o.tree, initialized:o._initialized, uninitialized:o._uninitialized, loadingResolved:o._loadingDeferredResolved});
+  const log = (event, data={}) => rows.push({ms:Date.now(),event,...data});
+  const stack = () => new Error().stack;
+  function wrap(o) {
+    if (!o || ids.has(o) || typeof o._resetColumns !== "function") return;
+    ids.set(o, ++next); log("instance",state(o));
+    for (const name of ["_resetColumns","notify","waitForLoad","unregister"]) {
+      const original = o[name]; if (!original) continue;
+      o[name] = function(...args) {
+        if (name !== "notify" || args[1] === "itemtree") log(name,{...state(this),action:args[0],type:args[1],stack:stack()});
+        if(name === "waitForLoad" && mode === "wait-collections" && stack().includes("waitForNativeItemTree")) {
+          const win = Zotero.getMainWindows().find(w => w.ZoteroPane?.itemsView === this);
+          return (async () => {await win.ZoteroPane.collectionsView.waitForLoad(); log("collection-ready",state(this)); await original.apply(this,args); log("sequential-ready",state(this));})();
+        }
+        const result = original.apply(this,args);
+        if(name === "waitForLoad") result.then(()=>log("loaded",state(this)),()=>{});
+        return result;
+      };
+    }
+    const update = o.forceUpdate;
+    o.forceUpdate = function(callback,...args) {
+      const s=stack(); const target=s.includes("_resetColumns");
+      if(target) log("reset-scheduled",{...state(this),stack:s});
+      return update.call(this, callback && ((...cbArgs)=>{
+        if(target) log("reset-callback",state(this));
+        return callback(...cbArgs);
+      }),...args);
+    };
+  }
+  const registerObserver=Zotero.Notifier.registerObserver;
+  Zotero.Notifier.registerObserver=function(ref,...args){wrap(ref); return registerObserver.call(this,ref,...args);};
+  const trigger=Zotero.Notifier.trigger;
+  Zotero.Notifier.trigger=function(event,type,...args){
+    if(type==="itemtree") {for(const w of Zotero.getMainWindows())wrap(w.ZoteroPane?.itemsView);log("trigger",{event,type,stack:stack()});}
+    return trigger.call(this,event,type,...args);
+  };
+  for(const name of ["registerColumn","refreshColumns","unregisterColumn"]) {
+    const original=Zotero.ItemTreeManager[name];
+    Zotero.ItemTreeManager[name]=function(...args){
+      log(name,{key:args[0]?.dataKey || (typeof args[0]==="string"?args[0]:undefined),options:name==="registerColumn"?Object.keys(args[0]):undefined,stack:stack()});
+      if(mode==="suppress-register" && name==="registerColumn" && args[0].pluginID==="zotero-citation-tracker@wangshang-one") {log("suppressed");return "diagnostic-suppressed";}
+      return original.apply(this,args);
+    };
+  }
+  for(const w of Zotero.getMainWindows())wrap(w.ZoteroPane?.itemsView);
+  log("installed",{mode});
+})();

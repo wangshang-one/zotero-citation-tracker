@@ -1,0 +1,17 @@
+{
+  "version": "10.0.1",
+  "startupMessages": [],
+  "trace": {
+    "rows": [
+      {
+        "ms": 1788664817334,
+        "stage": "probe-installed",
+        "prior": []
+      },
+      {
+        "ms": 1788664817373,
+        "stage": "minimal-startup"
+      }
+    ]
+  }
+}

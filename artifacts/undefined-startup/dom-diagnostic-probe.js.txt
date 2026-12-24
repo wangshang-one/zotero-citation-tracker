@@ -1,0 +1,54 @@
+(() => {
+  const rows=[];
+  const safe = value => String(value).replace(/https?:\/\/[^\s"<>]+/g,"[URL omitted]");
+  const mark=(stage,extra={})=>rows.push({ms:Date.now(),stage,...extra});
+  const describe=reason=>({reasonType:typeof reason,message:safe(reason?.message ?? reason),stack:safe(reason?.stack ?? "")});
+  Zotero.__startupAudit={rows,mark};
+  mark("probe-installed",{prior:Services.console.getMessageArray().map(m=>m.message).filter(m=>/uncaught exception: undefined/.test(m))});
+  const listener={observe(message){
+    if(!/uncaught exception|TypeError|ReferenceError|\bError\b/.test(message.message))return;
+    let details={message:safe(message.message)};
+    try {const e=message.QueryInterface(Components.interfaces.nsIScriptError);details={...details,source:safe(e.sourceName),line:e.lineNumber,stack:safe(e.stack || ""),innerWindowID:e.innerWindowID};}catch(_){}
+    mark("console",details);
+  }};
+  Services.console.registerListener(listener);
+  const original=Zotero.logError;
+  Zotero.logError=function(error){mark("logError",{...describe(error),caller:safe(new Error().stack)});return original.apply(this,arguments);};
+  let debuggerInstance;
+  try {
+  const { addDebuggerToGlobal } = ChromeUtils.importESModule("resource://gre/modules/jsdebugger.sys.mjs");
+  const scope = Components.utils.Sandbox(Services.scriptSecurityManager.getSystemPrincipal(), { freshCompartment: true });
+  addDebuggerToGlobal(scope);
+  debuggerInstance = new scope.Debugger();
+  } catch(error) {mark("debugger-setup-error",describe(error));}
+  const windows=new WeakSet();
+  function attach(win){
+    if(windows.has(win))return;windows.add(win); try { debuggerInstance?.addDebuggee(win); } catch(error) { mark("debugger-attach-error",describe(error)); }
+    win.addEventListener("error",e=>mark("window-error",{...describe(e.error),message:safe(e.message),filename:safe(e.filename),line:e.lineno}));
+    win.addEventListener("unhandledrejection",e=>{
+      let sites={};
+      try {
+        const g=debuggerInstance.addDebuggee(Components.utils.getGlobalForObject(e.promise));
+        const p=g.makeDebuggeeValue(e.promise);
+        sites={allocation:safe(p.promiseAllocationSite),resolution:safe(p.promiseResolutionSite),state:p.promiseState};
+      } catch(err) {sites={probeError:safe(err)};}
+      mark("unhandledrejection",{...describe(e.reason),...sites});
+      if(e.reason === undefined) {
+        const elements=Array.from(win.document.querySelectorAll("[data-l10n-id]"));
+        const keys=elements.map(el=>({id:el.getAttribute("data-l10n-id"),args:JSON.parse(el.getAttribute("data-l10n-args") || "null")}));
+        win.document.l10n.formatMessages(keys).then(messages=>{
+          mark("dom-l10n-audit",{document:safe(win.document.documentURI),count:keys.length,missing:keys.filter((k,i)=>messages[i]===null).map(k=>k.id),missingElements:elements.filter((el,i)=>messages[i]===null).map(el=>({id:el.id,l10n:el.getAttribute("data-l10n-id"),tag:el.localName})),resources:Array.from(win.document.querySelectorAll('link[rel="localization"]')).map(el=>el.getAttribute("href"))});
+        },err=>mark("dom-l10n-audit-failure",describe(err)));
+      }
+
+      debuggerInstance?.removeAllDebuggees();
+    });
+  }
+  for(const win of Zotero.getMainWindows())attach(win);
+  const observer={observe(win){attach(win);}};
+  Services.obs.addObserver(observer,"domwindowopened");
+  for(const name of ["register"]){
+    const fn=Zotero.PreferencePanes[name];
+    Zotero.PreferencePanes[name]=function(...args){mark("PreferencePanes."+name);return fn.apply(this,args);};
+  }
+})();

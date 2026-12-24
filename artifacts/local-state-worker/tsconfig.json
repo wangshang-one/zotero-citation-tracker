@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "composite": false, "incremental": false },
+  "include": [
+    "../../src",
+    "./*.ts",
+    "../local-state-stage-a/fixture.ts",
+    "../../typings"
+  ]
+}

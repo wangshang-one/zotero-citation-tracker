@@ -1,0 +1,36 @@
+{
+  "version": "10.0.1",
+  "startupMessages": ["[JavaScript Error: \"uncaught exception: undefined\"]"],
+  "trace": {
+    "rows": [
+      {
+        "ms": 1788664773170,
+        "stage": "probe-installed",
+        "prior": []
+      },
+      {
+        "ms": 1788664773253,
+        "stage": "minimal-startup"
+      },
+      {
+        "ms": 1788664773342,
+        "stage": "unhandledrejection",
+        "reasonType": "undefined",
+        "message": "undefined",
+        "stack": "",
+        "allocation": "rebuildUnifiedPluginSource@chrome://zotero/content/xpcom/plugins.js:540:16\nregisterLocales@chrome://zotero/content/xpcom/plugins.js:507:31\nasync*Zotero.Plugins</this.init@chrome://zotero/content/xpcom/plugins.js:82:13\nasync*this.initComplete@chrome://zotero/content/xpcom/zotero.js:443:26\nthis.init@chrome://zotero/content/xpcom/zotero.js:416:18\n",
+        "resolution": "null",
+        "state": "rejected"
+      },
+      {
+        "ms": 1788664773352,
+        "stage": "console",
+        "message": "[JavaScript Error: \"uncaught exception: undefined\"]",
+        "source": "",
+        "line": 0,
+        "stack": "",
+        "innerWindowID": 4
+      }
+    ]
+  }
+}

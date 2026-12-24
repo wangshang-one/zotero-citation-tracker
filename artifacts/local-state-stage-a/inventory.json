@@ -1,0 +1,2231 @@
+{
+  "generatedAt": "2026-09-06T11:21:01.155Z",
+  "keys": [
+    "citationState",
+    "citationCoverageState",
+    "monitoredPapers",
+    "monitoredCollections",
+    "syncCanonicalState",
+    "syncDocumentId",
+    "syncLogicalClockState"
+  ],
+  "sources": [
+    {
+      "file": "addon/prefs.js",
+      "sha256": "ce412a2bd54f1e542d210066e02ab988a97aa7ae4dfbbf90baa68b90797faf3d"
+    },
+    {
+      "file": "src/modules/citationCoverageState.ts",
+      "sha256": "b197a32dae17f5af236f5f63aac6744ddaaf1dc09b52b0a0f44592c7ff41cc77"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "sha256": "4be5a52ee24192eba0f159434e03129caf0fe5153dbd18da393cf47f3014f1db"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "sha256": "c684c8d1cfb7f815e2e932cd69555a790842d3f576d1ef3bf5cb8473c1e6d68e"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationIndex.ts",
+      "sha256": "131efd573b302321ad815832ff0095f96f34e6243bb642e682ff1298f5b295de"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "sha256": "270a0dc524b3f460c3add0dd2596a6001ef9e7e536f99361d9962e48431a367d"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "sha256": "244aef42f1bbda738a5602504c1d10f890f24750bf1547b4d68dce7a0e697271"
+    },
+    {
+      "file": "src/modules/preferenceSyncPresentation.ts",
+      "sha256": "f77704e289c374b52c85454de24b92f8aa2c8d288aeccff6f905d6b23303e4b2"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "sha256": "00347e210bf553af26e5ad11a36ccc0dee247f86f25b6fb2b30e6bc2a4edfa36"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "sha256": "6e1fd6bf9f89dfdbe95e4cacbf6825a93ad641b5250e8b40692ec17f8ccaceb6"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "sha256": "1e2825accd4034039cbb10afd6f5f5fa00965711b187052a459790c465b63e55"
+    },
+    {
+      "file": "src/modules/syncCanonicalStateV2.ts",
+      "sha256": "511863712f6be879ea71752715d53bcb5819d5460176566c5767d658410df47b"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "sha256": "a1388f67fe5d514a4dbb60ece24f0ccdf270822a0988a72a476bbe542be4d102"
+    },
+    {
+      "file": "src/modules/syncImportV2.ts",
+      "sha256": "ce4a59e0ca5a261916e176d1b65fe549c3574152e7a9d84de3e244d432f83a04"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "sha256": "80243a4e8c24f24bbe8b8e1c4853760ab2dba43c6d52c855deb02cececc475a7"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "sha256": "34f3e23a9607969c0568e7735b9a106e9901534e1d72b4cea6fd3c91adb98541"
+    },
+    {
+      "file": "typings/prefs.d.ts",
+      "sha256": "cbb427164e31a4bc7d84b3a279d235dc82bc0a04ddc2c90941b4b6ec42e9a88d"
+    }
+  ],
+  "keyReferences": [
+    {
+      "file": "addon/prefs.js",
+      "line": 1,
+      "key": "citationState",
+      "context": "pref(\"citationState\", \"\")"
+    },
+    {
+      "file": "addon/prefs.js",
+      "line": 3,
+      "key": "citationCoverageState",
+      "context": "pref(\"citationCoverageState\", \"\")"
+    },
+    {
+      "file": "addon/prefs.js",
+      "line": 9,
+      "key": "monitoredCollections",
+      "context": "pref(\"monitoredCollections\", \"\")"
+    },
+    {
+      "file": "addon/prefs.js",
+      "line": 10,
+      "key": "monitoredPapers",
+      "context": "pref(\"monitoredPapers\", \"\")"
+    },
+    {
+      "file": "addon/prefs.js",
+      "line": 20,
+      "key": "syncDocumentId",
+      "context": "pref(\"syncDocumentId\", \"\")"
+    },
+    {
+      "file": "addon/prefs.js",
+      "line": 23,
+      "key": "syncLogicalClockState",
+      "context": "pref(\"syncLogicalClockState\", \"\")"
+    },
+    {
+      "file": "addon/prefs.js",
+      "line": 24,
+      "key": "syncCanonicalState",
+      "context": "pref(\"syncCanonicalState\", \"\")"
+    },
+    {
+      "file": "src/modules/citationCoverageState.ts",
+      "line": 193,
+      "key": "citationCoverageState",
+      "context": "getPref(\"citationCoverageState\")"
+    },
+    {
+      "file": "src/modules/citationCoverageState.ts",
+      "line": 244,
+      "key": "citationCoverageState",
+      "context": "citationCoverageState: localContent"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 140,
+      "key": "citationState",
+      "context": "getPref(\"citationState\")"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 384,
+      "key": "citationState",
+      "context": "citationState: JSON.stringify(state)"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 450,
+      "key": "citationState",
+      "context": "citationState: JSON.stringify(state)"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 479,
+      "key": "citationState",
+      "context": "citationState: JSON.stringify(state)"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 514,
+      "key": "citationState",
+      "context": "citationState: JSON.stringify(state)"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 89,
+      "key": "citationState",
+      "context": "citationState: CitationStateItemIndex"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 96,
+      "key": "citationState",
+      "context": "citationState.get"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 106,
+      "key": "citationState",
+      "context": "citationState = getCitationStateItemIndex()"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 112,
+      "key": "citationState",
+      "context": "paperSource(item, citationState)"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 142,
+      "key": "citationState",
+      "context": "citationState: CitationStateItemIndex | undefined"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 177,
+      "key": "citationState",
+      "context": "citationState ||= getCitationStateItemIndex()"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 178,
+      "key": "citationState",
+      "context": "paperSource(item, citationState)"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 276,
+      "key": "monitoredPapers",
+      "context": "stats?.monitoredPapers"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 297,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers = stats?.monitoredPapers || 0"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 297,
+      "key": "monitoredPapers",
+      "context": "stats?.monitoredPapers"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationBadges.ts",
+      "line": 310,
+      "key": "monitoredPapers",
+      "context": "papers: monitoredPapers"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationIndex.ts",
+      "line": 15,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers: number;"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationIndex.ts",
+      "line": 91,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers: 0"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationIndex.ts",
+      "line": 95,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers: current.monitoredPapers + direction"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationIndex.ts",
+      "line": 95,
+      "key": "monitoredPapers",
+      "context": "current.monitoredPapers"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationIndex.ts",
+      "line": 99,
+      "key": "monitoredPapers",
+      "context": "next.monitoredPapers"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationIndex.ts",
+      "line": 103,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers: next.monitoredPapers"
+    },
+    {
+      "file": "src/modules/collectionTreeCitationIndex.ts",
+      "line": 103,
+      "key": "monitoredPapers",
+      "context": "next.monitoredPapers"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 21,
+      "key": "monitoredPapers",
+      "context": "\"monitoredPapers\""
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 22,
+      "key": "monitoredCollections",
+      "context": "\"monitoredCollections\""
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 23,
+      "key": "citationState",
+      "context": "\"citationState\""
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 24,
+      "key": "citationCoverageState",
+      "context": "\"citationCoverageState\""
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 27,
+      "key": "citationCoverageState",
+      "context": "citationCoverageState: string;"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 31,
+      "key": "citationCoverageState",
+      "context": "\"citationCoverageState\""
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 47,
+      "key": "monitoredPapers",
+      "context": "current.monitoredPapers"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 49,
+      "key": "monitoredPapers",
+      "context": "invalid.push(\"monitoredPapers\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 52,
+      "key": "monitoredCollections",
+      "context": "current.monitoredCollections"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 54,
+      "key": "monitoredCollections",
+      "context": "invalid.push(\"monitoredCollections\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 57,
+      "key": "citationState",
+      "context": "current.citationState"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 59,
+      "key": "citationState",
+      "context": "invalid.push(\"citationState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 62,
+      "key": "citationCoverageState",
+      "context": "current.citationCoverageState"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 64,
+      "key": "citationCoverageState",
+      "context": "invalid.push(\"citationCoverageState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 74,
+      "key": "monitoredPapers",
+      "context": "invalid.includes(\"monitoredPapers\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 75,
+      "key": "monitoredPapers",
+      "context": "result.monitoredPapers"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 77,
+      "key": "monitoredCollections",
+      "context": "invalid.includes(\"monitoredCollections\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 78,
+      "key": "monitoredCollections",
+      "context": "result.monitoredCollections"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 80,
+      "key": "citationState",
+      "context": "invalid.includes(\"citationState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 81,
+      "key": "citationState",
+      "context": "result.citationState"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 83,
+      "key": "citationCoverageState",
+      "context": "invalid.includes(\"citationCoverageState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 84,
+      "key": "citationCoverageState",
+      "context": "result.citationCoverageState"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 94,
+      "key": "syncCanonicalState",
+      "context": "syncCanonicalState: store.read(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 94,
+      "key": "syncCanonicalState",
+      "context": "store.read(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 95,
+      "key": "syncDocumentId",
+      "context": "syncDocumentId: store.read(\"syncDocumentId\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 95,
+      "key": "syncDocumentId",
+      "context": "store.read(\"syncDocumentId\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 96,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers: store.read(\"monitoredPapers\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 96,
+      "key": "monitoredPapers",
+      "context": "store.read(\"monitoredPapers\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 97,
+      "key": "monitoredCollections",
+      "context": "monitoredCollections: store.read(\"monitoredCollections\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 97,
+      "key": "monitoredCollections",
+      "context": "store.read(\"monitoredCollections\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 98,
+      "key": "citationState",
+      "context": "citationState: store.read(\"citationState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 98,
+      "key": "citationState",
+      "context": "store.read(\"citationState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 99,
+      "key": "citationCoverageState",
+      "context": "citationCoverageState: store.read(\"citationCoverageState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 99,
+      "key": "citationCoverageState",
+      "context": "store.read(\"citationCoverageState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 102,
+      "key": "syncCanonicalState",
+      "context": "current.syncCanonicalState"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 105,
+      "key": "syncCanonicalState",
+      "context": "current.syncCanonicalState"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 108,
+      "key": "syncCanonicalState",
+      "context": "current.syncCanonicalState"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 157,
+      "key": "citationCoverageState",
+      "context": "key === \"citationCoverageState\""
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 121,
+      "key": "monitoredPapers",
+      "context": "\"monitoredPapers\""
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 121,
+      "key": "monitoredCollections",
+      "context": "\"monitoredCollections\""
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 125,
+      "key": "monitoredPapers",
+      "context": "\"monitoredPapers\""
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 125,
+      "key": "monitoredCollections",
+      "context": "\"monitoredCollections\""
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 129,
+      "key": "monitoredPapers",
+      "context": "\"monitoredPapers\""
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 129,
+      "key": "monitoredCollections",
+      "context": "\"monitoredCollections\""
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 194,
+      "key": "monitoredPapers",
+      "context": "readLocalEntries(\"monitoredPapers\", \"papers\")"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 195,
+      "key": "monitoredCollections",
+      "context": "readLocalEntries(\"monitoredCollections\", \"collections\")"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 220,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers: string;"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 220,
+      "key": "monitoredCollections",
+      "context": "monitoredCollections: string"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 246,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers: JSON.stringify({ papers })"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 247,
+      "key": "monitoredCollections",
+      "context": "monitoredCollections: JSON.stringify({ collections })"
+    },
+    {
+      "file": "src/modules/preferenceSyncPresentation.ts",
+      "line": 136,
+      "key": "syncCanonicalState",
+      "context": "getPref(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/preferenceSyncPresentation.ts",
+      "line": 139,
+      "key": "syncCanonicalState",
+      "context": "getPref(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 180,
+      "key": "citationState",
+      "context": "citationState: CitationStateItemIndex = getCitationStateItemIndex()"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 191,
+      "key": "citationState",
+      "context": "citationState.get"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 202,
+      "key": "citationState",
+      "context": "citationState.get"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 229,
+      "key": "citationState",
+      "context": "citationState: CitationStateItemIndex = getCitationStateItemIndex()"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 231,
+      "key": "citationState",
+      "context": "citationState.get"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 295,
+      "key": "citationState",
+      "context": "citationState = getCitationStateItemIndex()"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 296,
+      "key": "citationState",
+      "context": "centerPapers(mode, focusedItem, [], citationState)"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 300,
+      "key": "citationState",
+      "context": "centerPapers(mode, focusedItem, sidebarOrder, citationState)"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 845,
+      "key": "citationState",
+      "context": "citationState = getCitationStateItemIndex()"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 1096,
+      "key": "citationState",
+      "context": "citationState = getCitationStateItemIndex()"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 1133,
+      "key": "citationState",
+      "context": "citationState.get"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 1220,
+      "key": "citationState",
+      "context": "cachedPaperResults(paper.item, citationState)"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 1539,
+      "key": "citationState",
+      "context": "citationState.get"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 1574,
+      "key": "citationState",
+      "context": "citationState = getCitationStateItemIndex()"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 1613,
+      "key": "citationState",
+      "context": "citationState = getCitationStateItemIndex()"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 1616,
+      "key": "citationState",
+      "context": "citationState = getCitationStateItemIndex()"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 62,
+      "key": "syncCanonicalState",
+      "context": "\"syncCanonicalState\""
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 63,
+      "key": "syncDocumentId",
+      "context": "\"syncDocumentId\""
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 64,
+      "key": "monitoredPapers",
+      "context": "\"monitoredPapers\""
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 65,
+      "key": "monitoredCollections",
+      "context": "\"monitoredCollections\""
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 66,
+      "key": "citationState",
+      "context": "\"citationState\""
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 151,
+      "key": "monitoredPapers",
+      "context": "current.monitoredPapers"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 155,
+      "key": "monitoredCollections",
+      "context": "current.monitoredCollections"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 158,
+      "key": "citationState",
+      "context": "citationState = parseCitationState(current.citationState)"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 158,
+      "key": "citationState",
+      "context": "current.citationState"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 260,
+      "key": "citationState",
+      "context": "citationState.seeds"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 269,
+      "key": "citationState",
+      "context": "citationState.seeds"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 284,
+      "key": "syncCanonicalState",
+      "context": "syncCanonicalState: state.canonicalContent"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 285,
+      "key": "syncDocumentId",
+      "context": "syncDocumentId: state.documentId"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 286,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers: JSON.stringify({ papers: sortedPapers })"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 287,
+      "key": "monitoredCollections",
+      "context": "monitoredCollections: JSON.stringify({ collections: sortedCollections })"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 288,
+      "key": "citationState",
+      "context": "citationState: JSON.stringify(citationState)"
+    },
+    {
+      "file": "src/modules/syncApply.ts",
+      "line": 288,
+      "key": "citationState",
+      "context": "JSON.stringify(citationState)"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 31,
+      "key": "citationCoverageState",
+      "context": "\"citationCoverageState\""
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 31,
+      "key": "syncLogicalClockState",
+      "context": "\"syncLogicalClockState\""
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 51,
+      "key": "syncCanonicalState",
+      "context": "[\n  \"syncCanonicalState\",\n  \"syncDocumentId\",\n  \"monitoredPapers\",\n  \"monitoredCollections\",\n  \"citationState\",\n  \"citationCoverageState\",\n  \"syncLogicalClockState\",\n]"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 52,
+      "key": "syncDocumentId",
+      "context": "[\n  \"syncCanonicalState\",\n  \"syncDocumentId\",\n  \"monitoredPapers\",\n  \"monitoredCollections\",\n  \"citationState\",\n  \"citationCoverageState\",\n  \"syncLogicalClockState\",\n]"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 53,
+      "key": "monitoredPapers",
+      "context": "[\n  \"syncCanonicalState\",\n  \"syncDocumentId\",\n  \"monitoredPapers\",\n  \"monitoredCollections\",\n  \"citationState\",\n  \"citationCoverageState\",\n  \"syncLogicalClockState\",\n]"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 54,
+      "key": "monitoredCollections",
+      "context": "[\n  \"syncCanonicalState\",\n  \"syncDocumentId\",\n  \"monitoredPapers\",\n  \"monitoredCollections\",\n  \"citationState\",\n  \"citationCoverageState\",\n  \"syncLogicalClockState\",\n]"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 55,
+      "key": "citationState",
+      "context": "[\n  \"syncCanonicalState\",\n  \"syncDocumentId\",\n  \"monitoredPapers\",\n  \"monitoredCollections\",\n  \"citationState\",\n  \"citationCoverageState\",\n  \"syncLogicalClockState\",\n]"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 56,
+      "key": "citationCoverageState",
+      "context": "[\n  \"syncCanonicalState\",\n  \"syncDocumentId\",\n  \"monitoredPapers\",\n  \"monitoredCollections\",\n  \"citationState\",\n  \"citationCoverageState\",\n  \"syncLogicalClockState\",\n]"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 57,
+      "key": "syncLogicalClockState",
+      "context": "[\n  \"syncCanonicalState\",\n  \"syncDocumentId\",\n  \"monitoredPapers\",\n  \"monitoredCollections\",\n  \"citationState\",\n  \"citationCoverageState\",\n  \"syncLogicalClockState\",\n]"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 74,
+      "key": "monitoredPapers",
+      "context": "previous.monitoredPapers"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 74,
+      "key": "monitoredPapers",
+      "context": "next.monitoredPapers"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 75,
+      "key": "monitoredCollections",
+      "context": "previous.monitoredCollections"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 75,
+      "key": "monitoredCollections",
+      "context": "next.monitoredCollections"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 76,
+      "key": "citationState",
+      "context": "previous.citationState"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 76,
+      "key": "citationState",
+      "context": "next.citationState"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 77,
+      "key": "citationCoverageState",
+      "context": "previous.citationCoverageState"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 77,
+      "key": "citationCoverageState",
+      "context": "next.citationCoverageState"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 145,
+      "key": "citationCoverageState",
+      "context": "citationCoverageState: serializeCitationCoverageState(\n        mergeLocalCoverageRecords(\n          bundle.document.coverageRecords,\n          current.citationCoverageState,\n          resolver,\n        ),\n      )"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 148,
+      "key": "citationCoverageState",
+      "context": "current.citationCoverageState"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 152,
+      "key": "syncLogicalClockState",
+      "context": "syncLogicalClockState: serializeObservedSyncLogicalClock(\n        bundle.document.maxSequence,\n        current.syncLogicalClockState,\n      )"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 154,
+      "key": "syncLogicalClockState",
+      "context": "current.syncLogicalClockState"
+    },
+    {
+      "file": "src/modules/syncCanonicalStateV2.ts",
+      "line": 33,
+      "key": "syncCanonicalState",
+      "context": "getPref(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 45,
+      "key": "syncCanonicalState",
+      "context": "getPref(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 52,
+      "key": "syncCanonicalState",
+      "context": "getPref(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 57,
+      "key": "syncDocumentId",
+      "context": "getPref(\"syncDocumentId\")"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 58,
+      "key": "syncDocumentId",
+      "context": "setPref(\"syncDocumentId\", documentId)"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 62,
+      "key": "syncDocumentId",
+      "context": "getPref(\"syncDocumentId\")"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 65,
+      "key": "syncDocumentId",
+      "context": "setPref(\"syncDocumentId\", normalized)"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 69,
+      "key": "syncDocumentId",
+      "context": "setPref(\"syncDocumentId\", generated)"
+    },
+    {
+      "file": "src/modules/syncImportV2.ts",
+      "line": 29,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers: number;"
+    },
+    {
+      "file": "src/modules/syncImportV2.ts",
+      "line": 30,
+      "key": "monitoredCollections",
+      "context": "monitoredCollections: number;"
+    },
+    {
+      "file": "src/modules/syncImportV2.ts",
+      "line": 90,
+      "key": "monitoredPapers",
+      "context": "monitoredPapers: 0"
+    },
+    {
+      "file": "src/modules/syncImportV2.ts",
+      "line": 91,
+      "key": "monitoredCollections",
+      "context": "monitoredCollections: 0"
+    },
+    {
+      "file": "src/modules/syncImportV2.ts",
+      "line": 99,
+      "key": "monitoredPapers",
+      "context": "summary.monitoredPapers"
+    },
+    {
+      "file": "src/modules/syncImportV2.ts",
+      "line": 100,
+      "key": "monitoredCollections",
+      "context": "summary.monitoredCollections"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 58,
+      "key": "syncLogicalClockState",
+      "context": "setPref(\"syncLogicalClockState\", JSON.stringify(state))"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 63,
+      "key": "syncLogicalClockState",
+      "context": "getPref(\"syncLogicalClockState\")"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 76,
+      "key": "syncLogicalClockState",
+      "context": "getPref(\"syncLogicalClockState\")"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 81,
+      "key": "syncLogicalClockState",
+      "context": "getPref(\"syncLogicalClockState\")"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 85,
+      "key": "syncLogicalClockState",
+      "context": "setPref(\"syncLogicalClockState\", canonical)"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 9,
+      "key": "citationState",
+      "context": "\"citationState\""
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 10,
+      "key": "citationCoverageState",
+      "context": "\"citationCoverageState\""
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 11,
+      "key": "monitoredCollections",
+      "context": "\"monitoredCollections\""
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 12,
+      "key": "monitoredPapers",
+      "context": "\"monitoredPapers\""
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 15,
+      "key": "syncCanonicalState",
+      "context": "\"syncCanonicalState\""
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 17,
+      "key": "syncCanonicalState",
+      "context": "\"syncCanonicalState\""
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 55,
+      "key": "syncCanonicalState",
+      "context": "\"syncCanonicalState\""
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 59,
+      "key": "syncCanonicalState",
+      "context": "writes.set(\"syncCanonicalState\", canonicalContent)"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 66,
+      "key": "syncCanonicalState",
+      "context": "\"syncCanonicalState\""
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 110,
+      "key": "monitoredPapers",
+      "context": "Object.hasOwn(localWrites, \"monitoredPapers\")"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 111,
+      "key": "monitoredCollections",
+      "context": "Object.hasOwn(localWrites, \"monitoredCollections\")"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 115,
+      "key": "citationState",
+      "context": "Object.hasOwn(localWrites, \"citationState\")"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 118,
+      "key": "citationCoverageState",
+      "context": "Object.hasOwn(localWrites, \"citationCoverageState\")"
+    },
+    {
+      "file": "typings/prefs.d.ts",
+      "line": 10,
+      "key": "citationState",
+      "context": "\"citationState\": string;"
+    },
+    {
+      "file": "typings/prefs.d.ts",
+      "line": 12,
+      "key": "citationCoverageState",
+      "context": "\"citationCoverageState\": string;"
+    },
+    {
+      "file": "typings/prefs.d.ts",
+      "line": 18,
+      "key": "monitoredCollections",
+      "context": "\"monitoredCollections\": string;"
+    },
+    {
+      "file": "typings/prefs.d.ts",
+      "line": 19,
+      "key": "monitoredPapers",
+      "context": "\"monitoredPapers\": string;"
+    },
+    {
+      "file": "typings/prefs.d.ts",
+      "line": 29,
+      "key": "syncDocumentId",
+      "context": "\"syncDocumentId\": string;"
+    },
+    {
+      "file": "typings/prefs.d.ts",
+      "line": 32,
+      "key": "syncLogicalClockState",
+      "context": "\"syncLogicalClockState\": string;"
+    },
+    {
+      "file": "typings/prefs.d.ts",
+      "line": 33,
+      "key": "syncCanonicalState",
+      "context": "\"syncCanonicalState\": string;"
+    }
+  ],
+  "calls": [
+    {
+      "file": "src/hooks.ts",
+      "line": 772,
+      "call": "initializeSyncLogicalClock",
+      "expression": "initializeSyncLogicalClock()"
+    },
+    {
+      "file": "src/hooks.ts",
+      "line": 798,
+      "call": "recoverCorruptedLocalStateFromCanonicalV2",
+      "expression": "recoverCorruptedLocalStateFromCanonicalV2()"
+    },
+    {
+      "file": "src/modules/automaticCheck.ts",
+      "line": 91,
+      "call": "getPref",
+      "expression": "getPref(\"autoCheckIntervalHours\")"
+    },
+    {
+      "file": "src/modules/automaticCheck.ts",
+      "line": 96,
+      "call": "getPref",
+      "expression": "getPref(\"checkMode\")"
+    },
+    {
+      "file": "src/modules/automaticCheck.ts",
+      "line": 102,
+      "call": "getPref",
+      "expression": "getPref(\"autoCheckRecoveryState\")"
+    },
+    {
+      "file": "src/modules/automaticCheck.ts",
+      "line": 111,
+      "call": "setPref",
+      "expression": "setPref(\n    \"autoCheckRecoveryState\",\n    serializeAutomaticCheckRecoveryState(state),\n  )"
+    },
+    {
+      "file": "src/modules/automaticCheck.ts",
+      "line": 305,
+      "call": "getPref",
+      "expression": "getPref(\"autoCheckLastRun\")"
+    },
+    {
+      "file": "src/modules/automaticCheck.ts",
+      "line": 329,
+      "call": "setPref",
+      "expression": "setPref(\"autoCheckLastRun\", completedAt)"
+    },
+    {
+      "file": "src/modules/automaticCheck.ts",
+      "line": 351,
+      "call": "setPref",
+      "expression": "setPref(\"autoCheckLastAttempt\", new Date(now).toISOString())"
+    },
+    {
+      "file": "src/modules/automaticCheck.ts",
+      "line": 470,
+      "call": "setPref",
+      "expression": "setPref(\"autoCheckLastRun\", completedAt)"
+    },
+    {
+      "file": "src/modules/automaticCheck.ts",
+      "line": 504,
+      "call": "getPref",
+      "expression": "getPref(\"autoCheckLastRun\")"
+    },
+    {
+      "file": "src/modules/citationCenterView.ts",
+      "line": 147,
+      "call": "markCitationRead",
+      "expression": "markCitationRead(seedOpenAlexId, work.id)"
+    },
+    {
+      "file": "src/modules/citationCheckDiagnostics.ts",
+      "line": 47,
+      "call": "getPref",
+      "expression": "getPref(\"citationCheckDiagnostics\")"
+    },
+    {
+      "file": "src/modules/citationCheckDiagnostics.ts",
+      "line": 82,
+      "call": "setPref",
+      "expression": "setPref(\"citationCheckDiagnostics\", content)"
+    },
+    {
+      "file": "src/modules/citationCoverageState.ts",
+      "line": 193,
+      "call": "getPref",
+      "expression": "getPref(\"citationCoverageState\")"
+    },
+    {
+      "file": "src/modules/citationCoverageState.ts",
+      "line": 243,
+      "call": "commitSyncStatePreferences",
+      "expression": "commitSyncStatePreferences(\n    { citationCoverageState: localContent },\n    canonicalContent,\n    undefined,\n    { kind: \"check-status\", targets: [record] },\n    false,\n  )"
+    },
+    {
+      "file": "src/modules/citationResultCache.ts",
+      "line": 236,
+      "call": "this.io.read",
+      "expression": "this.io.read(path)"
+    },
+    {
+      "file": "src/modules/citationResultCache.ts",
+      "line": 281,
+      "call": "(store || defaultCitationResultCacheStore()).read",
+      "expression": "(store || defaultCitationResultCacheStore()).read(\n      seedOpenAlexId,\n    )"
+    },
+    {
+      "file": "src/modules/citationResultCache.ts",
+      "line": 346,
+      "call": "cacheStore.write",
+      "expression": "cacheStore.write(entry)"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 140,
+      "call": "getPref",
+      "expression": "getPref(\"citationState\")"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 310,
+      "call": "recordCitationChecks",
+      "expression": "recordCitationChecks([\n    { seedOpenAlexId, citingOpenAlexIds, item, totalCount },\n  ])"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 383,
+      "call": "commitSyncStatePreferences",
+      "expression": "commitSyncStatePreferences(\n    { citationState: JSON.stringify(state) },\n    prepareCanonicalCitationStates(\n      [...changedSeedIds].map((seedId) => [seedId, state.seeds[seedId]]),\n    ),\n    undefined,\n    notifyUi\n      ? {\n          kind: \"citations\",\n          targets: [...changedTargets.values()],\n        }\n      : false,\n  )"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 449,
+      "call": "commitSyncStatePreferences",
+      "expression": "commitSyncStatePreferences(\n    { citationState: JSON.stringify(state) },\n    prepareCanonicalCitationState(seedId, seed),\n    undefined,\n    {\n      kind: \"view-status\",\n      targets: seed.zoteroItem\n        ? [{ libraryID: seed.zoteroItem.libraryID, key: seed.zoteroItem.key }]\n        : undefined,\n    },\n  )"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 478,
+      "call": "commitSyncStatePreferences",
+      "expression": "commitSyncStatePreferences(\n    { citationState: JSON.stringify(state) },\n    prepareCanonicalCitationState(seedId, seed),\n    undefined,\n    {\n      kind: \"view-status\",\n      targets: seed.zoteroItem\n        ? [{ libraryID: seed.zoteroItem.libraryID, key: seed.zoteroItem.key }]\n        : undefined,\n    },\n  )"
+    },
+    {
+      "file": "src/modules/citationState.ts",
+      "line": 513,
+      "call": "commitSyncStatePreferences",
+      "expression": "commitSyncStatePreferences(\n      { citationState: JSON.stringify(state) },\n      prepareCanonicalCitationStates(Object.entries(state.seeds)),\n      undefined,\n      {\n        kind: \"view-status\",\n        targets: [...changedTargets.values()],\n      },\n    )"
+    },
+    {
+      "file": "src/modules/collectionMonitoringObserver.ts",
+      "line": 94,
+      "call": "removeMonitoredCollectionRefs",
+      "expression": "removeMonitoredCollectionRefs(references)"
+    },
+    {
+      "file": "src/modules/doi.ts",
+      "line": 125,
+      "call": "recordCitationCoverageSuccess",
+      "expression": "recordCitationCoverageSuccess(item, work.id)"
+    },
+    {
+      "file": "src/modules/doi.ts",
+      "line": 129,
+      "call": "recordCitationCoverageUnavailable",
+      "expression": "recordCitationCoverageUnavailable(item, \"openalex-not-found\")"
+    },
+    {
+      "file": "src/modules/doi.ts",
+      "line": 380,
+      "call": "recordCitationChecks",
+      "expression": "recordCitationChecks(\n      fetchedChecks.map((fetched) => ({\n        seedOpenAlexId: fetched.seedOpenAlexId,\n        citingOpenAlexIds: fetched.works.map((work) => work.id),\n        citingWorks: fetched.works.map((work) => ({\n          id: work.id,\n          publicationDate: work.publication_date,\n        })),\n        item: {\n          libraryID: fetched.libraryID,\n          key: fetched.itemKey,\n          title: fetched.itemTitle,\n          doi: fetched.doi,\n        },\n        totalCount: fetc"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 94,
+      "call": "store.read",
+      "expression": "store.read(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 95,
+      "call": "store.read",
+      "expression": "store.read(\"syncDocumentId\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 96,
+      "call": "store.read",
+      "expression": "store.read(\"monitoredPapers\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 97,
+      "call": "store.read",
+      "expression": "store.read(\"monitoredCollections\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 98,
+      "call": "store.read",
+      "expression": "store.read(\"citationState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 99,
+      "call": "store.read",
+      "expression": "store.read(\"citationCoverageState\")"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 160,
+      "call": "store.write",
+      "expression": "store.write(key, value)"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 161,
+      "call": "store.read",
+      "expression": "store.read(key)"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 170,
+      "call": "store.write",
+      "expression": "store.write(key, value)"
+    },
+    {
+      "file": "src/modules/monitoredCollections.ts",
+      "line": 14,
+      "call": "setCollectionMonitored",
+      "expression": "setCollectionMonitored(collection, true)"
+    },
+    {
+      "file": "src/modules/monitoredCollections.ts",
+      "line": 20,
+      "call": "setCollectionMonitored",
+      "expression": "setCollectionMonitored(collection, false)"
+    },
+    {
+      "file": "src/modules/monitoredCollections.ts",
+      "line": 26,
+      "call": "setCollectionsMonitored",
+      "expression": "setCollectionsMonitored(collections, true)"
+    },
+    {
+      "file": "src/modules/monitoredCollections.ts",
+      "line": 32,
+      "call": "setCollectionsMonitored",
+      "expression": "setCollectionsMonitored(collections, false)"
+    },
+    {
+      "file": "src/modules/monitoredPapers.ts",
+      "line": 12,
+      "call": "setPaperMonitored",
+      "expression": "setPaperMonitored(item, true)"
+    },
+    {
+      "file": "src/modules/monitoredPapers.ts",
+      "line": 16,
+      "call": "setPaperMonitored",
+      "expression": "setPaperMonitored(item, false)"
+    },
+    {
+      "file": "src/modules/monitoredPapers.ts",
+      "line": 20,
+      "call": "setPapersMonitored",
+      "expression": "setPapersMonitored(items, true)"
+    },
+    {
+      "file": "src/modules/monitoredPapers.ts",
+      "line": 24,
+      "call": "setPapersMonitored",
+      "expression": "setPapersMonitored(items, false)"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 132,
+      "call": "getPref",
+      "expression": "getPref(pref)"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 262,
+      "call": "commitSyncStatePreferences",
+      "expression": "commitSyncStatePreferences(\n    localStatePreferenceValues(states),\n    canonicalContent,\n    undefined,\n    undefined,\n    false,\n  )"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 312,
+      "call": "setPref",
+      "expression": "setPref(\n    \"monitoringMigrationVersion\",\n    LEGACY_SYNCED_SETTINGS_MIGRATION_VERSION,\n  )"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 317,
+      "call": "getPref",
+      "expression": "getPref(\"monitoringMigrationVersion\")"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 324,
+      "call": "getPref",
+      "expression": "getPref(\"monitoringMigrationVersion\")"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 358,
+      "call": "commitSyncStatePreferences",
+      "expression": "commitSyncStatePreferences(\n      localStatePreferenceValues(nextStates),\n      undefined,\n    )"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 416,
+      "call": "setPapersMonitored",
+      "expression": "setPapersMonitored([item], monitored)"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 461,
+      "call": "setCollectionsMonitored",
+      "expression": "setCollectionsMonitored([collection], monitored)"
+    },
+    {
+      "file": "src/modules/monitoringState.ts",
+      "line": 540,
+      "call": "removeMonitoredCollectionRefs",
+      "expression": "removeMonitoredCollectionRefs([{ libraryID, key }])"
+    },
+    {
+      "file": "src/modules/openAlexConnectionState.ts",
+      "line": 42,
+      "call": "getPref",
+      "expression": "getPref(\"openAlexConnectionState\")"
+    },
+    {
+      "file": "src/modules/openAlexConnectionState.ts",
+      "line": 43,
+      "call": "setPref",
+      "expression": "setPref(\"openAlexConnectionState\", content)"
+    },
+    {
+      "file": "src/modules/openAlexConnectionState.ts",
+      "line": 44,
+      "call": "clearPref",
+      "expression": "clearPref(\"openAlexConnectionState\")"
+    },
+    {
+      "file": "src/modules/openAlexConnectionState.ts",
+      "line": 141,
+      "call": "store.read",
+      "expression": "store.read()"
+    },
+    {
+      "file": "src/modules/openAlexConnectionState.ts",
+      "line": 162,
+      "call": "store.write",
+      "expression": "store.write(JSON.stringify(state))"
+    },
+    {
+      "file": "src/modules/openAlexConnectionState.ts",
+      "line": 191,
+      "call": "store.write",
+      "expression": "store.write(JSON.stringify(state))"
+    },
+    {
+      "file": "src/modules/openAlexConnectionState.ts",
+      "line": 201,
+      "call": "store.write",
+      "expression": "store.write(JSON.stringify(next))"
+    },
+    {
+      "file": "src/modules/openAlexCredentialStore.ts",
+      "line": 56,
+      "call": "getPref",
+      "expression": "getPref(\"openAlexApiKey\")"
+    },
+    {
+      "file": "src/modules/openAlexCredentialStore.ts",
+      "line": 69,
+      "call": "clearPref",
+      "expression": "clearPref(\"openAlexApiKey\")"
+    },
+    {
+      "file": "src/modules/openAlexCredentialStore.ts",
+      "line": 76,
+      "call": "clearPref",
+      "expression": "clearPref(\"openAlexApiKey\")"
+    },
+    {
+      "file": "src/modules/openAlexCredentialStore.ts",
+      "line": 93,
+      "call": "clearPref",
+      "expression": "clearPref(\"openAlexApiKey\")"
+    },
+    {
+      "file": "src/modules/preferenceDeveloperToolsController.ts",
+      "line": 135,
+      "call": "currentSyncApplyPreferencesV2",
+      "expression": "currentSyncApplyPreferencesV2()"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 238,
+      "call": "setPref",
+      "expression": "setPref(\"syncMode\", mode)"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 242,
+      "call": "getPref",
+      "expression": "getPref(\"syncMode\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 264,
+      "call": "getPref",
+      "expression": "getPref(\"automaticSyncIntervalMinutes\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 282,
+      "call": "getPref",
+      "expression": "getPref(\"syncLastSuccessAt\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 288,
+      "call": "getPref",
+      "expression": "getPref(\"syncDeviceId\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 304,
+      "call": "getPref",
+      "expression": "getPref(\"syncMode\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 315,
+      "call": "getPref",
+      "expression": "getPref(\"automaticSyncIntervalMinutes\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 629,
+      "call": "getPref",
+      "expression": "getPref(\"supabaseProjectUrl\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 632,
+      "call": "getPref",
+      "expression": "getPref(\"supabasePublishableKey\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 634,
+      "call": "getPref",
+      "expression": "getPref(\"supabaseEmail\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 665,
+      "call": "getPref",
+      "expression": "getPref(\"syncMode\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 747,
+      "call": "setPref",
+      "expression": "setPref(\"syncLastSuccessAt\", new Date().toISOString())"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 751,
+      "call": "getPref",
+      "expression": "getPref(\"syncMode\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 752,
+      "call": "getPref",
+      "expression": "getPref(\"automaticSyncIntervalMinutes\")"
+    },
+    {
+      "file": "src/modules/preferenceHostedSyncController.ts",
+      "line": 821,
+      "call": "setPref",
+      "expression": "setPref(\n      \"automaticSyncIntervalMinutes\",\n      Number(automaticSyncFrequency.value),\n    )"
+    },
+    {
+      "file": "src/modules/preferenceScript.ts",
+      "line": 36,
+      "call": "getPref",
+      "expression": "getPref(\"autoCheckLastRun\")"
+    },
+    {
+      "file": "src/modules/preferenceScript.ts",
+      "line": 74,
+      "call": "getPref",
+      "expression": "getPref(\"checkMode\")"
+    },
+    {
+      "file": "src/modules/preferenceScript.ts",
+      "line": 123,
+      "call": "getPref",
+      "expression": "getPref(\"autoCheckIntervalHours\")"
+    },
+    {
+      "file": "src/modules/preferenceScript.ts",
+      "line": 222,
+      "call": "setPref",
+      "expression": "setPref(\n      \"checkMode\",\n      checkMode.value === \"automatic\" ? \"automatic\" : \"manual\",\n    )"
+    },
+    {
+      "file": "src/modules/preferenceScript.ts",
+      "line": 230,
+      "call": "setPref",
+      "expression": "setPref(\"autoCheckIntervalHours\", Number(interval.value))"
+    },
+    {
+      "file": "src/modules/preferenceSyncPresentation.ts",
+      "line": 136,
+      "call": "getPref",
+      "expression": "getPref(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/preferenceSyncPresentation.ts",
+      "line": 139,
+      "call": "getPref",
+      "expression": "getPref(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 153,
+      "call": "setPref",
+      "expression": "setPref(\"citationCenterWindowMaximized\", true)"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 157,
+      "call": "setPref",
+      "expression": "setPref(\"citationCenterWindowMaximized\", false)"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 162,
+      "call": "setPref",
+      "expression": "setPref(\"citationCenterWindowWidth\", Math.round(window.outerWidth))"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 165,
+      "call": "setPref",
+      "expression": "setPref(\"citationCenterWindowHeight\", Math.round(window.outerHeight))"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 336,
+      "call": "getPref",
+      "expression": "getPref(\"citationCenterWindowWidth\")"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 342,
+      "call": "getPref",
+      "expression": "getPref(\"citationCenterWindowHeight\")"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 344,
+      "call": "getPref",
+      "expression": "getPref(\"citationCenterWindowMaximized\")"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 346,
+      "call": "getPref",
+      "expression": "getPref(\"citationCenterSidebarRatio\")"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 468,
+      "call": "setPref",
+      "expression": "setPref(\n                \"citationCenterSidebarRatio\",\n                String(preferredSidebarRatio),\n              )"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 472,
+      "call": "clearPref",
+      "expression": "clearPref(\"citationCenterSidebarWidth\")"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 526,
+      "call": "clearPref",
+      "expression": "clearPref(\"citationCenterSidebarWidth\")"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 527,
+      "call": "clearPref",
+      "expression": "clearPref(\"citationCenterSidebarRatio\")"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 591,
+      "call": "getPref",
+      "expression": "getPref(\"citationCenterSidebarWidth\")"
+    },
+    {
+      "file": "src/modules/resultsDialog.ts",
+      "line": 1521,
+      "call": "markAllCitationsRead",
+      "expression": "markAllCitationsRead(data.seedOpenAlexId)"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 26,
+      "call": "getPref",
+      "expression": "getPref(\"runtimeCleanupVersion\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 28,
+      "call": "clearPref",
+      "expression": "clearPref(key)"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 33,
+      "call": "clearPref",
+      "expression": "clearPref(\"citationCheckDiagnostics\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 35,
+      "call": "setPref",
+      "expression": "setPref(\"runtimeCleanupVersion\", RUNTIME_CLEANUP_VERSION)"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 38,
+      "call": "getPref",
+      "expression": "getPref(\"syncDeviceIdentityVersion\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 42,
+      "call": "setPref",
+      "expression": "setPref(\"syncDeviceId\", createSyncDeviceId())"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 43,
+      "call": "setPref",
+      "expression": "setPref(\"syncDeviceIdentityVersion\", DEVICE_IDENTITY_VERSION)"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 46,
+      "call": "getPref",
+      "expression": "getPref(\"supabaseTransportInitialized\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 47,
+      "call": "clearPref",
+      "expression": "clearPref(\"automaticSyncRecoveryState\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 48,
+      "call": "clearPref",
+      "expression": "clearPref(\"syncLastSuccessAt\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 49,
+      "call": "setPref",
+      "expression": "setPref(\"syncMode\", \"manual\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 50,
+      "call": "setPref",
+      "expression": "setPref(\"supabaseTransportInitialized\", true)"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 53,
+      "call": "getPref",
+      "expression": "getPref(\"checkMode\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 55,
+      "call": "setPref",
+      "expression": "setPref(\"checkMode\", \"automatic\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 58,
+      "call": "getPref",
+      "expression": "getPref(\"syncMode\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 60,
+      "call": "setPref",
+      "expression": "setPref(\"syncMode\", \"manual\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 63,
+      "call": "getPref",
+      "expression": "getPref(\"automaticSyncRecoveryState\")"
+    },
+    {
+      "file": "src/modules/runtimePreferenceCleanup.ts",
+      "line": 68,
+      "call": "clearPref",
+      "expression": "clearPref(\"automaticSyncRecoveryState\")"
+    },
+    {
+      "file": "src/modules/supabaseRuntime.ts",
+      "line": 50,
+      "call": "getPref",
+      "expression": "getPref(\"supabaseProjectUrl\")"
+    },
+    {
+      "file": "src/modules/supabaseRuntime.ts",
+      "line": 51,
+      "call": "getPref",
+      "expression": "getPref(\"supabasePublishableKey\")"
+    },
+    {
+      "file": "src/modules/supabaseRuntime.ts",
+      "line": 52,
+      "call": "getPref",
+      "expression": "getPref(\"supabaseEmail\")"
+    },
+    {
+      "file": "src/modules/supabaseRuntime.ts",
+      "line": 107,
+      "call": "setPref",
+      "expression": "setPref(\"supabaseProjectUrl\", projectUrl.trim())"
+    },
+    {
+      "file": "src/modules/supabaseRuntime.ts",
+      "line": 108,
+      "call": "setPref",
+      "expression": "setPref(\"supabasePublishableKey\", publishableKey.trim())"
+    },
+    {
+      "file": "src/modules/supabaseRuntime.ts",
+      "line": 109,
+      "call": "setPref",
+      "expression": "setPref(\"supabaseEmail\", normalizedEmail)"
+    },
+    {
+      "file": "src/modules/supabaseSyncTransactionV2.ts",
+      "line": 142,
+      "call": "currentSyncApplyPreferencesV2",
+      "expression": "currentSyncApplyPreferencesV2()"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 64,
+      "call": "store.read",
+      "expression": "store.read(key)"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 110,
+      "call": "store.read",
+      "expression": "store.read(key)"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 194,
+      "call": "currentSyncApplyPreferencesV2",
+      "expression": "currentSyncApplyPreferencesV2(store)"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 197,
+      "call": "store.write",
+      "expression": "store.write(key, plan.preferences[key])"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 198,
+      "call": "store.read",
+      "expression": "store.read(key)"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 207,
+      "call": "store.write",
+      "expression": "store.write(key, previous[key])"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 208,
+      "call": "store.read",
+      "expression": "store.read(key)"
+    },
+    {
+      "file": "src/modules/syncAutomatic.ts",
+      "line": 34,
+      "call": "getPref",
+      "expression": "getPref(\"syncMode\")"
+    },
+    {
+      "file": "src/modules/syncAutomatic.ts",
+      "line": 58,
+      "call": "getPref",
+      "expression": "getPref(\"automaticSyncIntervalMinutes\")"
+    },
+    {
+      "file": "src/modules/syncAutomatic.ts",
+      "line": 63,
+      "call": "getPref",
+      "expression": "getPref(\"automaticSyncIntervalMinutes\")"
+    },
+    {
+      "file": "src/modules/syncAutomatic.ts",
+      "line": 79,
+      "call": "getPref",
+      "expression": "getPref(\"automaticSyncRecoveryState\")"
+    },
+    {
+      "file": "src/modules/syncAutomatic.ts",
+      "line": 82,
+      "call": "setPref",
+      "expression": "setPref(\"automaticSyncRecoveryState\", \"\")"
+    },
+    {
+      "file": "src/modules/syncAutomatic.ts",
+      "line": 88,
+      "call": "setPref",
+      "expression": "setPref(\"automaticSyncRecoveryState\", serializeSyncRecoveryState(state))"
+    },
+    {
+      "file": "src/modules/syncAutomatic.ts",
+      "line": 140,
+      "call": "setPref",
+      "expression": "setPref(\"syncLastSuccessAt\", new Date().toISOString())"
+    },
+    {
+      "file": "src/modules/syncCanonicalStateV2.ts",
+      "line": 33,
+      "call": "getPref",
+      "expression": "getPref(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/syncCanonicalStateV2.ts",
+      "line": 36,
+      "call": "observeSyncLogicalSequence",
+      "expression": "observeSyncLogicalSequence(bundle.document.maxSequence)"
+    },
+    {
+      "file": "src/modules/syncCanonicalStateV2.ts",
+      "line": 50,
+      "call": "nextSyncLogicalSequence",
+      "expression": "nextSyncLogicalSequence(bundle.document.maxSequence)"
+    },
+    {
+      "file": "src/modules/syncCoverageBootstrapV2.ts",
+      "line": 83,
+      "call": "getPref",
+      "expression": "getPref(\"syncCoverageBootstrapVersion\")"
+    },
+    {
+      "file": "src/modules/syncCoverageBootstrapV2.ts",
+      "line": 161,
+      "call": "setPref",
+      "expression": "setPref(\"syncCoverageBootstrapVersion\", SYNC_COVERAGE_BOOTSTRAP_VERSION)"
+    },
+    {
+      "file": "src/modules/syncCoverageBootstrapV2.ts",
+      "line": 163,
+      "call": "getPref",
+      "expression": "getPref(\"syncCoverageBootstrapVersion\")"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 45,
+      "call": "getPref",
+      "expression": "getPref(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 52,
+      "call": "getPref",
+      "expression": "getPref(\"syncCanonicalState\")"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 57,
+      "call": "getPref",
+      "expression": "getPref(\"syncDocumentId\")"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 58,
+      "call": "setPref",
+      "expression": "setPref(\"syncDocumentId\", documentId)"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 62,
+      "call": "getPref",
+      "expression": "getPref(\"syncDocumentId\")"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 65,
+      "call": "setPref",
+      "expression": "setPref(\"syncDocumentId\", normalized)"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 69,
+      "call": "setPref",
+      "expression": "setPref(\"syncDocumentId\", generated)"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 93,
+      "call": "observeSyncLogicalSequence",
+      "expression": "observeSyncLogicalSequence(canonical.document.maxSequence)"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 102,
+      "call": "currentSyncDocumentIdV2",
+      "expression": "currentSyncDocumentIdV2()"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 105,
+      "call": "nextSyncLogicalSequence",
+      "expression": "nextSyncLogicalSequence()"
+    },
+    {
+      "file": "src/modules/syncExportV2.ts",
+      "line": 117,
+      "call": "io.read",
+      "expression": "io.read(path)"
+    },
+    {
+      "file": "src/modules/syncIdentity.ts",
+      "line": 17,
+      "call": "getPref",
+      "expression": "getPref(\"syncDeviceId\")"
+    },
+    {
+      "file": "src/modules/syncIdentity.ts",
+      "line": 20,
+      "call": "setPref",
+      "expression": "setPref(\"syncDeviceId\", current)"
+    },
+    {
+      "file": "src/modules/syncIdentity.ts",
+      "line": 25,
+      "call": "setPref",
+      "expression": "setPref(\"syncDeviceId\", generated)"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 58,
+      "call": "setPref",
+      "expression": "setPref(\"syncLogicalClockState\", JSON.stringify(state))"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 63,
+      "call": "getPref",
+      "expression": "getPref(\"syncLogicalClockState\")"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 76,
+      "call": "getPref",
+      "expression": "getPref(\"syncLogicalClockState\")"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 81,
+      "call": "getPref",
+      "expression": "getPref(\"syncLogicalClockState\")"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 85,
+      "call": "setPref",
+      "expression": "setPref(\"syncLogicalClockState\", canonical)"
+    },
+    {
+      "file": "src/modules/syncLogicalClock.ts",
+      "line": 116,
+      "call": "observeSyncLogicalSequence",
+      "expression": "observeSyncLogicalSequence(next)"
+    },
+    {
+      "file": "src/modules/syncRealtime.ts",
+      "line": 135,
+      "call": "getPref",
+      "expression": "getPref(\"syncMode\")"
+    },
+    {
+      "file": "src/modules/syncRealtime.ts",
+      "line": 269,
+      "call": "getPref",
+      "expression": "getPref(\"syncMode\")"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 64,
+      "call": "store.read",
+      "expression": "store.read(key)"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 70,
+      "call": "store.write",
+      "expression": "store.write(key, value)"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 72,
+      "call": "store.read",
+      "expression": "store.read(key)"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 83,
+      "call": "store.write",
+      "expression": "store.write(key, previousValue)"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 84,
+      "call": "store.read",
+      "expression": "store.read(key)"
+    }
+  ],
+  "adapters": [
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 37,
+      "expression": "read: getPref"
+    },
+    {
+      "file": "src/modules/localStateRecoveryV2.ts",
+      "line": 38,
+      "expression": "write: setPref"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 86,
+      "expression": "read: getPref"
+    },
+    {
+      "file": "src/modules/syncApplyV2.ts",
+      "line": 87,
+      "expression": "write: setPref"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 26,
+      "expression": "read: getPref"
+    },
+    {
+      "file": "src/modules/syncStateTransaction.ts",
+      "line": 27,
+      "expression": "write: setPref"
+    }
+  ],
+  "limits": "Syntax inventory, not a proof of complete data flow. Dynamic adapter calls and imported mutation callers require manual review."
+}

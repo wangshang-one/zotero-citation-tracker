@@ -1,0 +1,122 @@
+[
+  {
+    "sample": 0,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "previous",
+    "mergeMs": 423,
+    "prepareMs": 40,
+    "maxUiTimerGapMs": 22,
+    "ticks": 26
+  },
+  {
+    "sample": 0,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "current",
+    "mergeMs": 287,
+    "prepareMs": 41,
+    "maxUiTimerGapMs": 17,
+    "ticks": 18
+  },
+  {
+    "sample": 0,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "previous",
+    "mergeMs": 1418,
+    "prepareMs": 109,
+    "maxUiTimerGapMs": 28,
+    "ticks": 89
+  },
+  {
+    "sample": 0,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "current",
+    "mergeMs": 991,
+    "prepareMs": 118,
+    "maxUiTimerGapMs": 23,
+    "ticks": 62
+  },
+  {
+    "sample": 1,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "previous",
+    "mergeMs": 461,
+    "prepareMs": 39,
+    "maxUiTimerGapMs": 16,
+    "ticks": 29
+  },
+  {
+    "sample": 1,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "current",
+    "mergeMs": 293,
+    "prepareMs": 44,
+    "maxUiTimerGapMs": 42,
+    "ticks": 14
+  },
+  {
+    "sample": 1,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "previous",
+    "mergeMs": 1403,
+    "prepareMs": 113,
+    "maxUiTimerGapMs": 40,
+    "ticks": 86
+  },
+  {
+    "sample": 1,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "current",
+    "mergeMs": 956,
+    "prepareMs": 104,
+    "maxUiTimerGapMs": 27,
+    "ticks": 59
+  },
+  {
+    "sample": 2,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "previous",
+    "mergeMs": 419,
+    "prepareMs": 40,
+    "maxUiTimerGapMs": 23,
+    "ticks": 26
+  },
+  {
+    "sample": 2,
+    "papers": 3,
+    "relationships": 3000,
+    "mode": "current",
+    "mergeMs": 277,
+    "prepareMs": 39,
+    "maxUiTimerGapMs": 20,
+    "ticks": 17
+  },
+  {
+    "sample": 2,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "previous",
+    "mergeMs": 1443,
+    "prepareMs": 101,
+    "maxUiTimerGapMs": 36,
+    "ticks": 90
+  },
+  {
+    "sample": 2,
+    "papers": 10,
+    "relationships": 10000,
+    "mode": "current",
+    "mergeMs": 943,
+    "prepareMs": 105,
+    "maxUiTimerGapMs": 17,
+    "ticks": 60
+  }
+]

@@ -1,0 +1,2206 @@
+import { getString } from "../utils/locale";
+import { htmlElement } from "./windowDom";
+import type { PaperMapSession, PaperMapState } from "./paperMapSession";
+import type { MapExploration, MapLevel, MapYearRange } from "./mapExploration";
+import {
+  projectCitationGraph,
+  type GraphNode,
+  type GraphProjection,
+} from "./citationGraph";
+import {
+  CitationGraphSvg,
+  GraphRenderingLimit,
+  graphCitationRamp,
+  graphCitationMaximum,
+  type GraphCamera,
+} from "./citationGraphSvg";
+import { graphYear, type MapLayout } from "./citationGraphLayout";
+import {
+  CitationGraphFlow,
+  MAP_LINES_CHOICES,
+  mapLinesChoice,
+  type MapLinesChoice,
+} from "./citationGraphFlow";
+import { relationshipDoi } from "./relationshipData";
+import { indexedItem, type LocalCitationLibraryIndex } from "./citationLibrary";
+import {
+  zoteroNavigationDestinationsForItems,
+  type ZoteroNavigationDestination,
+} from "./citationNavigation";
+import { normalizePublicHttpUrl } from "./externalUrl";
+import { openAlexErrorMessage } from "./openalex";
+import type { PaneFooter } from "./paneFooter";
+import {
+  MAP_FILTER_CHOICES,
+  paperLocationLabel,
+  showPaperLocation,
+  type MapFilter,
+  type MapScope,
+} from "./citationCenterView";
+import { createWindowDropdown, type WindowDropdown } from "./windowDropdown";
+import { runAsyncUiAction } from "./asyncUiAction";
+import { trackerPaperMonitored as isPaperEffectivelyMonitored } from "./trackerStoreAccess";
+import {
+  citationStateItemIdentity,
+  getCitationStateItemIndex,
+} from "./citationState";
+import { unreadCitationNodes } from "./mapNodeStates";
+import {
+  ensureTrackerLibraryIndex,
+  registerUnreadView,
+  subscribeTrackerAvailability,
+  trackerMonitoringSnapshot,
+  trackerCitations,
+  trackerItemPath,
+  trackerLibraryIndex,
+  trackerProjectionAvailability,
+  trackerStoreEnabled,
+  trackerStoreSuspended,
+  trackUnreadViewWork,
+  unreadAvailability,
+  unreadReadPublishable,
+  unreadReadStamp,
+  type UnreadReadStamp,
+} from "./trackerStoreAccess";
+import { renderTitle, titleText } from "./richTitle";
+import { publicationTicket, publishIf } from "../utils/publication";
+
+/** What the host's button row shows for the shown graph. */
+export interface MapToolbarState {
+  /** The filter in effect, and what each choice counts in the shown scope. */
+  readonly filter: MapFilter;
+  readonly counts: Record<MapFilter, number>;
+  /** The works of each scope at the current Level and Year, without the core
+   * paper, before the filter and the drawing limit. */
+  readonly scopeCounts: Record<MapScope, number>;
+  readonly refreshEnabled: boolean;
+  /** A read failed: Refresh Map carries the Unresolved colour. */
+  readonly attention: boolean;
+  readonly year: MapYearRange;
+  readonly level: MapLevel;
+  readonly completeLevel: number;
+  readonly pending: number;
+  readonly failed: number;
+  readonly loadedCount: number;
+  readonly visibleCount: number;
+  readonly yearHiddenCount: number;
+  /** False while the unread highlights are not authoritative: under the
+   * tracker store switch, until the cards of the monitored papers in view
+   * have been read (design item 2 of stage 1, package 3). */
+  readonly unreadReady: boolean;
+  /** True when, of the reads that keep `unreadReady` false, one failed (it
+   * is retried) or the store's projection is suspended: the unread state is
+   * unavailable rather than still arriving. */
+  readonly unreadFailed: boolean;
+  /** True while the highlights and count are the values a write made
+   * behind, kept until their read replaces them: shown, not acted on. */
+  readonly unreadUpdating: boolean;
+}
+
+/** The Citations Map's unread count and highlights under the tracker store
+ * switch, read from the cards of the papers in view (design package 3, T5). */
+export const mapUnreadView = registerUnreadView({
+  id: "map",
+  fields: [
+    {
+      id: "unread-count",
+      kind: "unread-work-count",
+      inputs: ["citations", "library-index", "selection"],
+    },
+    {
+      id: "unread-nodes",
+      kind: "unread-works",
+      inputs: ["citations", "library-index", "selection"],
+    },
+  ],
+  // Read when asked for: this module can load before the Center's view.
+  get filters() {
+    return [...MAP_FILTER_CHOICES];
+  },
+});
+
+/** After a failed card read the map shows the unread state as unavailable,
+ * then reads again after this pause, so a lasting failure is not retried on
+ * every frame. */
+const FAILED_CARD_READ_RETRY_MS = 2000;
+
+/** What the pane needs from the Citations & References Center window that
+ * hosts it as a Map view (doc/archive/MAP_MERGE_PLAN.md). */
+export interface MapPaneHost {
+  readonly window: Window;
+  readonly closed: boolean;
+  /** Embedded panes can remain mounted while another view is showing. */
+  showing?(): boolean;
+  /** The current library index, for locations and monitored papers. */
+  readonly index?: LocalCitationLibraryIndex;
+  /** The index that says which works are in the library: the current one, or
+   * the last one while a new scan runs. */
+  readonly membershipIndex?: LocalCitationLibraryIndex;
+  scheduleRender(): void;
+  report(error: unknown): void;
+  /** Set as First Core: the node joins the list and is selected; the
+   * view stays, so the graph redraws around it. */
+  setCurrentPaper(node: {
+    id: string;
+    title?: string | null;
+    doi?: string | null;
+  }): void;
+  exploration(): MapExploration | undefined;
+  /** Changes the scope of both Maps, as the toolbar's switch does. */
+  setScope(scope: MapScope): void;
+  /** Changes how the lines of both Maps show their direction. */
+  setLines(choice: MapLinesChoice): void;
+  /** Changes how both Maps arrange their works. */
+  setLayout(layout: MapLayout): void;
+  toolbar(state: MapToolbarState): void;
+  /** Where a location failure reports: the pane's surface. */
+  feedbackAnchor(): Element | null;
+  /** The corner button: the region alone fills the window, or the layout
+   * returns; the host tells the pane the state through `setFullscreen`. */
+  toggleFullscreen(): void;
+}
+
+type MapSymbol = "layout" | "fit" | "fullscreen" | "exit";
+
+interface MapView {
+  readonly renderer: CitationGraphSvg;
+  /** Last visible size used by this renderer's camera, never a hidden zero. */
+  surfaceSize?: { width: number; height: number };
+  selected?: string;
+  /** Whether the selected node's popup card is open. Closing the card
+   * keeps the selection and its upstream/downstream colouring (user
+   * decision 2026-09-24): the card covers the very relations it explains. */
+  cardOpen?: boolean;
+  filter: MapFilter;
+  /** The first read has ended: from then on Free keeps every place. */
+  settled: boolean;
+  /** The layout and scope the renderer's camera belongs to, and the cameras of
+   * the others that have shown works. */
+  cameraKey: string;
+  readonly cameras: Map<string, GraphCamera>;
+  /** The camera still has to be fitted, once works are shown. */
+  unfitted: boolean;
+  /** The camera was fitted to places of Free that were not final. Unless the
+   * reader moves it, it is fitted once more when they are. */
+  provisional: boolean;
+  renderingError?: "limit" | "error";
+  /** Only graph/index/filter/mark changes require rebuilding the SVG. */
+  drawing?: {
+    graph: NonNullable<PaperMapState["graph"]>;
+    index: LocalCitationLibraryIndex | undefined;
+    filter: MapFilter;
+    mapScope: MapScope;
+    layout: MapLayout;
+    settling: boolean;
+    monitored: Set<string>;
+    unread: Set<string>;
+    scope: GraphProjection;
+    visible: GraphProjection;
+    displayScope: GraphProjection;
+    overview: ReturnType<typeof mapDrawingOverview>;
+    parents: Map<string, string>;
+    explorationKey: string;
+    limited: boolean;
+    overviewFocus?: string;
+  };
+}
+
+/** Recent-year projections expire when the local calendar year changes. */
+export function mapExplorationDrawingKey(
+  exploration: Pick<MapExploration, "level" | "year" | "cores"> | undefined,
+  currentYear: number,
+): string {
+  if (!exploration) return "1:all:";
+  const key = `${exploration.level}:${exploration.year}:${exploration.cores.join(",")}`;
+  return exploration.year === "all" ? key : `${key}:${currentYear}`;
+}
+
+function sameMarks(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((id) => b.has(id));
+}
+
+/** Bounded drawing only. The session keeps every accepted fact, and the
+ * selected node and promoted cores take precedence in the overview. */
+export function mapDrawingOverview(
+  scope: GraphProjection,
+  visible: GraphProjection,
+  priorities: readonly string[],
+  parents: ReadonlyMap<string, string> = new Map(),
+): {
+  scope: GraphProjection;
+  visible: GraphProjection;
+  limited: boolean;
+} {
+  if (scope.nodes.length <= 200 && visible.edges.length <= 2000)
+    return { scope, visible, limited: false };
+  const nodes = new Map(scope.nodes.map((node) => [node.id, node]));
+  const visibleIds = new Set(visible.nodes.map((node) => node.id));
+  const kept = new Set<string>();
+  const add = (id: string): void => {
+    if (!nodes.has(id) || kept.has(id)) return;
+    const path: string[] = [];
+    const visited = new Set<string>();
+    let next: string | undefined = id;
+    while (next && nodes.has(next) && !kept.has(next) && !visited.has(next)) {
+      path.push(next);
+      visited.add(next);
+      const parent: string | undefined = parents.get(next);
+      // A year filter can hide an ancestor. Do not reintroduce it merely to
+      // complete a path in the bounded drawing.
+      next = parent && visibleIds.has(parent) ? parent : undefined;
+    }
+    if (path.length > 200 - kept.size) return;
+    for (const member of path) kept.add(member);
+  };
+  for (const id of priorities) add(id);
+  const selected = priorities.at(-1);
+  // Spread every prefix of a sorted group across its whole range. This also
+  // keeps an edge-source ordering from monopolizing a high-degree selection.
+  const spread = <T>(items: readonly T[]): T[] => {
+    const ordered: T[] = [];
+    const ranges: [number, number][] = [[0, items.length]];
+    for (let index = 0; index < ranges.length; index++) {
+      const [start, end] = ranges[index];
+      if (start >= end) continue;
+      const middle = Math.floor((start + end) / 2);
+      ordered.push(items[middle]);
+      ranges.push([start, middle], [middle + 1, end]);
+    }
+    return ordered;
+  };
+  const fill = (candidates: readonly GraphNode[]) => {
+    if (kept.size >= 200) return;
+    const buckets = new Map<string, GraphNode[]>();
+    for (const node of candidates) {
+      if (kept.has(node.id)) continue;
+      const year = graphYear(node.metadata?.publicationDate ?? undefined);
+      const key = `${node.depth}:${year ?? "?"}:${parents.get(node.id) ?? ""}`;
+      const bucket = buckets.get(key) ?? [];
+      bucket.push(node);
+      buckets.set(key, bucket);
+    }
+    const groups = spread(
+      [...buckets]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([, bucket]) =>
+          spread(
+            bucket.sort(
+              (a, b) =>
+                (a.metadata?.publicationDate ?? "").localeCompare(
+                  b.metadata?.publicationDate ?? "",
+                ) || a.id.localeCompare(b.id),
+            ),
+          ),
+        ),
+    );
+    for (let offset = 0; kept.size < 200; offset++) {
+      let remaining = false;
+      for (const group of groups) {
+        if (offset >= group.length) continue;
+        remaining = true;
+        add(group[offset].id);
+        if (kept.size === 200) break;
+      }
+      if (!remaining) break;
+    }
+  };
+  if (selected) {
+    const adjacent = new Set<string>();
+    for (const edge of visible.edges) {
+      if (edge.citing === selected) adjacent.add(edge.referenced);
+      if (edge.referenced === selected) adjacent.add(edge.citing);
+    }
+    fill(visible.nodes.filter((node) => adjacent.has(node.id)));
+  }
+  fill(visible.nodes);
+  fill(scope.nodes);
+  const shown = new Set(
+    visible.nodes.filter((node) => kept.has(node.id)).map((node) => node.id),
+  );
+  const edges: GraphProjection["edges"][number][] = [];
+  const eligible = (edge: GraphProjection["edges"][number]) =>
+    shown.has(edge.citing) && shown.has(edge.referenced);
+  // Reserve the edge budget for the selected paper and admitted parent paths
+  // before taking unrelated lines in source order.
+  if (selected)
+    for (const edge of visible.edges) {
+      if (edges.length === 2000) break;
+      if (
+        eligible(edge) &&
+        (edge.citing === selected || edge.referenced === selected)
+      )
+        edges.push(edge);
+    }
+  if (edges.length < 2000)
+    for (const edge of visible.edges) {
+      if (edges.length === 2000) break;
+      if (
+        eligible(edge) &&
+        edge.citing !== selected &&
+        edge.referenced !== selected &&
+        (parents.get(edge.citing) === edge.referenced ||
+          parents.get(edge.referenced) === edge.citing)
+      )
+        edges.push(edge);
+    }
+  if (edges.length < 2000)
+    for (const edge of visible.edges) {
+      if (edges.length === 2000) break;
+      if (
+        eligible(edge) &&
+        edge.citing !== selected &&
+        edge.referenced !== selected &&
+        parents.get(edge.citing) !== edge.referenced &&
+        parents.get(edge.referenced) !== edge.citing
+      )
+        edges.push(edge);
+    }
+  return {
+    scope: {
+      ...scope,
+      nodes: scope.nodes.filter((node) => kept.has(node.id)),
+      edges: scope.edges.filter(
+        (edge) => kept.has(edge.citing) && kept.has(edge.referenced),
+      ),
+    },
+    visible: {
+      ...visible,
+      nodes: visible.nodes.filter((node) => shown.has(node.id)),
+      edges,
+    },
+    limited: true,
+  };
+}
+
+/**
+ * The Map view (doc/archive/MAP_MERGE_PLAN.md): the pane is the graph's frame alone
+ * (user decision 2026-09-24, retiring the scrolling stream), and clicking a
+ * node opens a **popup card** over the graph behind a scrim, closed by its
+ * ✕, by Escape or by a click anywhere outside it. Nothing else is drawn
+ * over the graph (user decision 2026-09-24, withdrawing the strip's key
+ * and summary the same day): lasting conditions — an interrupted root
+ * read, stopped branches — live in the pane's footer. It
+ * renders one session (a paper and a direction) at a time and keeps a
+ * renderer, selection and filter per session; the host owns the sessions,
+ * the button row and the footer.
+ */
+export class MapPane {
+  readonly surface: HTMLElement;
+  /** The popup card over the graph and the scrim that closes it. */
+  private readonly card: HTMLElement;
+  /** The colour bar: what the nodes' colour and size both mean, and the
+   * top of this graph's own scale, which it names. */
+  private readonly scale: HTMLElement;
+  private readonly scaleMaximum: HTMLElement;
+  private readonly scrim: HTMLElement;
+  private readonly graph: HTMLElement;
+  /** The light along the edges of the shown graph, and the line that says
+   * which way it travels. */
+  private readonly flow: CitationGraphFlow;
+  private readonly flowNote: HTMLElement;
+  /** How both Maps show the direction of a citation: travelling light in one
+   * of four looks, or arrows. */
+  private readonly lines: WindowDropdown;
+  /** Switches both Maps between the year rings and Free. */
+  private readonly layoutButton: HTMLButtonElement;
+  private readonly fullscreenButton: HTMLButtonElement;
+  private readonly views = new Map<PaperMapSession, MapView>();
+  private observer?: ResizeObserver;
+  private yearTimer?: number;
+  private calendarYear = new Date().getFullYear();
+  private disposed = false;
+  private session?: PaperMapSession;
+  private scope: MapScope = "all";
+  private layout: MapLayout = "rings";
+  private pendingReveal?: string;
+  private shownNotices = new Set<string>();
+  /** The node the open card describes, so a render only moves focus when
+   * the card actually opens or closes. */
+  private openCardFor?: string;
+  private openCardSession?: PaperMapSession;
+  /**
+   * Under the tracker store switch: the unread works of each monitored paper
+   * in view, from its cards, read when a render needs them. An entry without
+   * `unread` is a read still running, one the store could not answer yet
+   * (`pending`, read again with its next publication), or one that failed
+   * (`failed`, read again after a pause). A publication that names the paper
+   * drops its entry, and showing another graph drops them all, so a read they
+   * overtook is dropped and read again.
+   */
+  private readonly storeCards = new Map<
+    string,
+    {
+      read: number;
+      stamp: UnreadReadStamp;
+      unread?: Set<string>;
+      failed?: boolean;
+      pending?: boolean;
+    }
+  >();
+  /** The unread works a write made behind, kept, marked as updating, while
+   * the read that replaces them runs (design R1, R2). */
+  private readonly retainedCards = new Map<
+    string,
+    { stamp: UnreadReadStamp; unread: Set<string> }
+  >();
+  private storeReads = 0;
+  /** The Center library index the cards above were read under. */
+  private storeCardsIndex?: LocalCitationLibraryIndex;
+  private readonly storeRetryTimers = new Set<number>();
+  private unsubscribeStore?: () => void;
+  private unreadMarker?: HTMLElement;
+
+  constructor(
+    private readonly host: MapPaneHost,
+    private readonly container: HTMLElement,
+    private readonly footer: PaneFooter,
+  ) {
+    // The frame: a bounded rectangle the graph is free inside, and the
+    // whole pane (user decision 2026-09-24). The wheel zooms everywhere in
+    // it; nothing scrolls.
+    this.surface = this.element("section");
+    this.surface.className = "map-surface";
+    this.graph = this.element("div");
+    this.graph.className = "map-graph";
+    // The corner cluster: the look of the lines, then the layout, the graph's
+    // camera action and fullscreen, as symbols with accessible labels.
+    const corner = this.element("div");
+    corner.className = "map-corner";
+    this.lines = createWindowDropdown(this.host.window.document, {
+      data: "data-map-lines-choice",
+      label: getString("map-lines-label"),
+      choices: MAP_LINES_CHOICES.map((value) => ({
+        value,
+        label: getString(`map-lines-${value}`),
+      })),
+      onCommand: (value) => this.host.setLines(mapLinesChoice(value)),
+    });
+    this.lines.title = getString("map-lines-note");
+    // Fit to View (user decision 2026-09-24: the one camera action — the
+    // whole graph centred in the frame at a fitting size, the view a graph
+    // opens with) and Expand Graph / Restore Layout, with accessible labels.
+    this.layoutButton = this.symbol(
+      "layout",
+      "map-layout-free",
+      "data-map-layout",
+      () => this.host.setLayout(this.layout === "free" ? "rings" : "free"),
+    );
+    this.setLayout(this.layout);
+    corner.append(
+      this.lines,
+      this.layoutButton,
+      this.symbol("fit", "map-fit", "data-map-fit", () => this.fit()),
+    );
+    this.fullscreenButton = this.symbol(
+      "fullscreen",
+      "map-fullscreen",
+      "data-map-fullscreen",
+      () => this.host.toggleFullscreen(),
+    );
+    corner.append(this.fullscreenButton);
+    // The scrim: the popup's outside. A click on it closes the card and
+    // goes no further (user decision 2026-09-24) — it must not select
+    // another node, clear the selection or pan.
+    this.scrim = this.element("div");
+    this.scrim.className = "map-scrim";
+    this.scrim.dataset.mapScrim = "true";
+    this.scrim.hidden = true;
+    this.scrim.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.closeCard();
+    });
+    this.card = this.element("section");
+    this.card.className = "map-popup";
+    this.card.dataset.mapCard = "node";
+    // Not aria-modal: the button row, the sidebar and the footer stay
+    // reachable while the card is open.
+    this.card.setAttribute("role", "dialog");
+    this.card.setAttribute("aria-label", getString("map-detail"));
+    this.card.tabIndex = -1;
+    this.card.hidden = true;
+    // The colour bar (user request 2026-09-24): the citation scale the
+    // node tint and the node size share, in the frame's bottom-left.
+    this.scale = this.element("div");
+    this.scale.className = "map-scale";
+    this.scale.dataset.mapScale = "true";
+    this.scale.hidden = true;
+    const bar = this.element("span");
+    bar.className = "map-scale-bar";
+    bar.setAttribute("aria-hidden", "true");
+    // The bar is the scale the nodes sample, so it is built by sampling it:
+    // the bodies start above the ramp's own black (`CITATION_SCALE_FLOOR`),
+    // and a bar built from the raw stops would show a black no body can take
+    // and misplace every colour after it.
+    bar.style.backgroundImage = `linear-gradient(to right, ${graphCitationRamp().join(", ")})`;
+    this.scaleMaximum = this.element("span");
+    this.scaleMaximum.dataset.mapScaleMax = "true";
+    this.scale.append(
+      this.element("span", getString("map-scale-cited-by")),
+      this.element("span", getString("map-scale-none")),
+      bar,
+      this.scaleMaximum,
+    );
+    this.flowNote = this.element("div", getString("map-lines-note"));
+    this.flowNote.className = "map-flow-note";
+    this.flowNote.hidden = true;
+    this.flow = new CitationGraphFlow(this.host.window, () => {
+      this.flowNote.hidden = !this.flow.directing;
+    });
+    this.surface.append(
+      this.graph,
+      corner,
+      this.flowNote,
+      this.scale,
+      this.scrim,
+      this.card,
+    );
+    container.append(this.surface);
+    container.addEventListener("keydown", this.keyDown);
+    // The region follows the left pane and the window; the shown graph
+    // keeps its centre and scale (doc/archive/MAP_REGION_PLAN.md).
+    const Observer = (
+      this.host.window as unknown as { ResizeObserver?: typeof ResizeObserver }
+    ).ResizeObserver;
+    if (Observer) {
+      this.observer = new Observer(() => {
+        this.reconcileSurfaceSize();
+      });
+      this.observer.observe(this.surface);
+    }
+    if (trackerStoreEnabled()) {
+      // A write or a publication makes reads of an older generation behind:
+      // they are dropped and read again (design R2); the values of the last
+      // quiet point stay, marked as updating, until their read replaces
+      // them. A change of the inputs that say which papers are in view and
+      // monitored repaints as well.
+      const inputs = () =>
+        `${trackerLibraryIndex().kind} ${trackerProjectionAvailability()} ${trackerMonitoringSnapshot().pending}`;
+      let shown = inputs();
+      this.unsubscribeStore = subscribeTrackerAvailability(() => {
+        const now = inputs();
+        let changed = now !== shown;
+        shown = now;
+        for (const [path, entry] of this.storeCards)
+          if (entry.pending || !unreadReadPublishable(entry.stamp)) {
+            this.storeCards.delete(path);
+            changed = true;
+            if (
+              entry.unread &&
+              !this.retainedCards.has(path) &&
+              unreadAvailability(entry.stamp) === "updating"
+            )
+              this.retainedCards.set(path, {
+                stamp: entry.stamp,
+                unread: entry.unread,
+              });
+          }
+        for (const [path, entry] of this.retainedCards)
+          if (unreadAvailability(entry.stamp) !== "updating") {
+            this.retainedCards.delete(path);
+            changed = true;
+          }
+        if (changed && !this.disposed && !this.host.closed)
+          this.host.scheduleRender();
+      });
+    }
+  }
+
+  /** Show and observer notifications reconcile one view against its own size. */
+  private reconcileSurfaceSize(): void {
+    if (this.disposed || this.host.closed) return;
+    const next = {
+      width: this.surface.clientWidth,
+      height: this.surface.clientHeight,
+    };
+    const view = this.session && this.views.get(this.session);
+    if (
+      !view ||
+      this.host.showing?.() === false ||
+      next.width <= 0 ||
+      next.height <= 0
+    )
+      return;
+    const previous = view.surfaceSize ?? { width: 0, height: 0 };
+    if (previous.width === next.width && previous.height === next.height)
+      return;
+    view.renderer.resized(previous, next);
+    view.surfaceSize = next;
+  }
+
+  private readonly keyDown = (rawEvent: Event): void => {
+    const event = rawEvent as KeyboardEvent;
+    if (
+      this.disposed ||
+      this.host.closed ||
+      event.key !== "Escape" ||
+      !this.session
+    )
+      return;
+    if (!this.views.get(this.session)?.cardOpen) return;
+    // The card consumes Escape before the owner's fullscreen listener.
+    event.preventDefault();
+    this.closeCard();
+  };
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.syncYearTimer(false);
+    this.release(() => this.unsubscribeStore?.());
+    this.unsubscribeStore = undefined;
+    this.storeCards.clear();
+    this.retainedCards.clear();
+    for (const timer of this.storeRetryTimers)
+      this.release(() => this.host.window.clearTimeout(timer));
+    this.storeRetryTimers.clear();
+    this.release(() => this.flow.dispose());
+    this.release(() => this.observer?.disconnect());
+    this.observer = undefined;
+    this.release(() =>
+      this.container.removeEventListener("keydown", this.keyDown),
+    );
+    for (const view of this.views.values())
+      this.release(() => view.renderer.dispose());
+    this.views.clear();
+    this.session = undefined;
+    this.pendingReveal = undefined;
+    this.release(() => this.reset());
+  }
+
+  private release(action: () => void): void {
+    try {
+      action();
+    } catch (error) {
+      try {
+        Zotero.logError(error as Error);
+      } catch {
+        /* Continue releasing. */
+      }
+    }
+  }
+
+  private syncYearTimer(active: boolean): void {
+    if (!active) {
+      if (this.yearTimer !== undefined)
+        this.host.window.clearTimeout(this.yearTimer);
+      this.yearTimer = undefined;
+      return;
+    }
+    if (this.yearTimer !== undefined) return;
+    const now = new Date();
+    const nextYear = new Date(now.getFullYear() + 1, 0, 1).getTime();
+    // Re-arm daily because a single timeout cannot span an entire year.
+    this.yearTimer = this.host.window.setTimeout(
+      () => {
+        this.yearTimer = undefined;
+        if (
+          this.disposed ||
+          this.host.closed ||
+          this.host.showing?.() === false
+        )
+          return;
+        const year = new Date().getFullYear();
+        if (year !== this.calendarYear) {
+          this.calendarYear = year;
+          this.host.scheduleRender();
+        }
+        this.syncYearTimer(
+          Boolean(this.session && this.host.exploration()?.year !== "all"),
+        );
+      },
+      Math.min(86_400_000, Math.max(1, nextYear - now.getTime())),
+    );
+  }
+
+  /** Reflect in-window expansion with the host's outward/inward arrows. */
+  setFullscreen(on: boolean): void {
+    this.fullscreenButton.replaceChildren(
+      this.icon(on ? "exit" : "fullscreen"),
+    );
+    const label = getString(on ? "map-exit-fullscreen" : "map-fullscreen");
+    this.fullscreenButton.setAttribute("aria-label", label);
+    this.fullscreenButton.title = label;
+    this.fullscreenButton.setAttribute("aria-pressed", String(on));
+  }
+
+  /** Whether the popup card is open (its Escape closes the card first). */
+  hasOpenCard(): boolean {
+    return Boolean(this.session && this.views.get(this.session)?.cardOpen);
+  }
+
+  /** The ✕, the scrim and Escape all end here: the card closes, the node
+   * stays selected and its colouring stays on the graph. */
+  private closeCard(): void {
+    const view = this.session && this.views.get(this.session);
+    if (!view?.cardOpen) return;
+    view.cardOpen = false;
+    this.pendingReveal = undefined;
+    this.host.scheduleRender();
+  }
+
+  private hideCard(): void {
+    this.card.hidden = true;
+    this.scrim.hidden = true;
+    this.card.replaceChildren();
+    this.openCardFor = undefined;
+    this.openCardSession = undefined;
+  }
+
+  /** Layout and Fit are custom glyphs; expand/restore reuse Zotero's paired
+   * content-expansion icons, not operating-system title-bar buttons. */
+  private icon(kind: MapSymbol): HTMLSpanElement {
+    const frame = this.element("span");
+    frame.className = "map-corner-icon";
+    frame.setAttribute("aria-hidden", "true");
+    frame.append(this.iconGraphic(kind));
+    return frame;
+  }
+
+  private iconGraphic(kind: MapSymbol): SVGElement | HTMLImageElement {
+    if (kind === "fullscreen" || kind === "exit") {
+      const image = this.element("img");
+      image.className = "map-native-expansion-icon";
+      image.src =
+        "chrome://zotero/skin/20/universal/" +
+        (kind === "fullscreen" ? "maximize.svg" : "minimize.svg");
+      image.alt = "";
+      image.setAttribute("aria-hidden", "true");
+      return image;
+    }
+    const svgNs = "http://www.w3.org/2000/svg";
+    // Gecko's sandbox typings omit the SVG tag map although chrome supports SVG.
+    const svg = this.host.window.document.createElementNS(
+      svgNs,
+      "svg",
+    ) as unknown as SVGElement;
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    // Fit is a ring around a dot; Free is three works and their lines.
+    const paths =
+      kind === "fit"
+        ? [
+            "M12 5 A7 7 0 1 1 11.99 5",
+            "M12 12 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0",
+          ]
+        : [
+            "M7 8 L17 7 L12 17.5 Z",
+            [
+              [7, 8],
+              [17, 7],
+              [12, 17.5],
+            ]
+              .map(
+                ([x, y]) => `M${x} ${y} m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0`,
+              )
+              .join(" "),
+          ];
+    paths.forEach((d, index) => {
+      const path = this.host.window.document.createElementNS(
+        svgNs,
+        "path",
+      ) as unknown as SVGElement;
+      path.setAttribute("d", d);
+      if (index === 1) path.setAttribute("fill", "currentColor");
+      svg.append(path);
+    });
+    return svg;
+  }
+
+  private symbol(
+    kind: MapSymbol,
+    label: "map-fit" | "map-fullscreen" | "map-layout-free",
+    data: string,
+    action: () => void,
+  ): HTMLButtonElement {
+    const button = this.element("button");
+    button.append(this.icon(kind));
+    button.type = "button";
+    button.setAttribute(data, "true");
+    button.setAttribute("aria-label", getString(label));
+    button.title = getString(label);
+    button.addEventListener("click", () => {
+      if (!this.disposed && !this.host.closed) action();
+    });
+    return button;
+  }
+
+  /** Shows a session's graph, creating its renderer on first use; the
+   * previously shown renderer keeps its layout but drops its drawing. */
+  show(session: PaperMapSession, reveal?: string): void {
+    if (this.disposed || this.host.closed) return;
+    if (this.session && this.session !== session) {
+      const previous = this.views.get(this.session);
+      previous?.renderer.suspend();
+      if (previous) previous.drawing = undefined;
+      // Reads started for the previous graph are overtaken by the
+      // navigation: their results are dropped, and this graph reads anew.
+      this.storeCards.clear();
+      this.retainedCards.clear();
+    }
+    this.session = session;
+    this.pendingReveal = reveal;
+    const view = this.viewFor(session);
+    this.graph.replaceChildren(view.renderer.svg, this.flow.canvas);
+    this.flow.show(view.renderer);
+    this.reconcileSurfaceSize();
+    this.host.scheduleRender();
+  }
+
+  setLines(choice: MapLinesChoice): void {
+    this.lines.value = choice;
+    this.flow.setChoice(choice);
+  }
+
+  /** Arranges both Maps by year or by the relations alone. */
+  setLayout(layout: MapLayout): void {
+    this.layoutButton.setAttribute("aria-pressed", String(layout === "free"));
+    if (this.layout === layout) return;
+    this.layout = layout;
+    if (this.session) this.host.scheduleRender();
+  }
+
+  /** A hidden Map retains its drawing, but needs no calendar wake-up and no
+   * animation frame. */
+  hide(): void {
+    this.flow.hide();
+    this.syncYearTimer(false);
+  }
+
+  /** The layout and selection the capacity budget accounts for. */
+  retainedView(session: PaperMapSession): unknown {
+    const view = this.views.get(session);
+    return view
+      ? {
+          layout: view.renderer.retainedView(),
+          cameras: [...view.cameras],
+          selected: view.selected,
+          filter: view.filter,
+        }
+      : undefined;
+  }
+
+  /** Releases a disposed or evicted session's drawing and positions. */
+  forget(session: PaperMapSession): void {
+    this.views.get(session)?.renderer.dispose();
+    this.views.delete(session);
+    if (this.session === session) {
+      this.session = undefined;
+      this.syncYearTimer(false);
+      this.flow.release();
+      this.graph.replaceChildren();
+      this.scale.hidden = true;
+      this.hideCard();
+    }
+  }
+
+  /** Nothing to show: no paper, or one without a usable identity. */
+  reset(): void {
+    if (this.session) {
+      const view = this.views.get(this.session);
+      view?.renderer.suspend();
+      if (view) view.drawing = undefined;
+    }
+    this.storeCards.clear();
+    this.retainedCards.clear();
+    this.session = undefined;
+    this.syncYearTimer(false);
+    this.pendingReveal = undefined;
+    this.flow.release();
+    this.graph.replaceChildren();
+    this.scale.hidden = true;
+    this.hideCard();
+    this.footer.setProgress(null);
+    this.footer.setStatus("render-error", null);
+    this.footer.setStatus("map-base-read", null);
+    this.footer.setStatus("map-branches", null);
+    this.footer.setStatus("map-level", null);
+    this.footer.setStatus("map-scope", null);
+    for (const text of this.shownNotices)
+      this.footer.announce(`notice:${text}`, null);
+    this.shownNotices.clear();
+  }
+
+  setFilter(filter: MapFilter): void {
+    const view = this.session && this.views.get(this.session);
+    if (!view) return;
+    this.pendingReveal = undefined;
+    view.filter = filter;
+    this.host.scheduleRender();
+  }
+
+  /** Shows every work, or only those saved in a library. Nothing is read or
+   * laid out anew; every work keeps its place. */
+  setScope(scope: MapScope): void {
+    if (this.scope === scope) return;
+    this.scope = scope;
+    if (this.session) this.host.scheduleRender();
+  }
+
+  fit(): void {
+    const view = this.session && this.views.get(this.session);
+    if (view) this.fitView(view);
+  }
+
+  private fitView(view: MapView): void {
+    const shown = view.drawing?.overview.visible.nodes;
+    view.renderer.fit(
+      this.scope === "library" && shown
+        ? new Set(shown.map((node) => node.id))
+        : undefined,
+    );
+    view.provisional = Boolean(view.drawing?.settling);
+  }
+
+  private cameraKey(): string {
+    return `${this.layout}:${this.scope}`;
+  }
+
+  /** Each scope has its own camera in each layout: a switch exchanges them, and
+   * one without a camera is fitted as soon as it shows a work beside the core
+   * paper. A fit waits until the reader lets go. */
+  private syncCamera(view: MapView): void {
+    const key = this.cameraKey();
+    const provisional = () => view.provisional && !view.renderer.readerView;
+    if (view.cameraKey !== key) {
+      if (!view.unfitted && !provisional())
+        view.cameras.set(view.cameraKey, view.renderer.camera);
+      const camera = view.cameras.get(key);
+      view.cameraKey = key;
+      view.unfitted = !camera;
+      view.provisional = false;
+      if (camera) view.renderer.camera = camera;
+    }
+    if (view.renderer.dragging) return;
+    if (provisional() && !view.drawing!.settling) view.unfitted = true;
+    if (view.unfitted && view.drawing!.overview.visible.nodes.length > 1) {
+      this.fitView(view);
+      view.unfitted = false;
+    }
+  }
+
+  private viewFor(session: PaperMapSession): MapView {
+    let view = this.views.get(session);
+    if (view) return view;
+    const renderer = new CitationGraphSvg(
+      this.host.window.document,
+      (id, card) => {
+        if (this.host.closed || this.session !== session) return;
+        const current = this.views.get(session);
+        if (!current) return;
+        current.selected = id || undefined;
+        // A click reads the graph — it selects the node and colours its
+        // relations, with nothing drawn over them; the card is the
+        // right-click's (user decision 2026-09-24). A click on the empty
+        // canvas clears the selection.
+        current.cardOpen = Boolean(id) && Boolean(card);
+        this.pendingReveal = undefined;
+        this.host.scheduleRender();
+      },
+      () => {
+        // A fit that waited for the drop. After a switch that is not drawn
+        // yet, its drawing does this.
+        const current = this.views.get(session);
+        if (
+          this.session === session &&
+          current?.drawing &&
+          current.cameraKey === this.cameraKey()
+        )
+          this.syncCamera(current);
+      },
+    );
+    view = {
+      renderer,
+      filter: "all",
+      settled: false,
+      cameraKey: this.cameraKey(),
+      cameras: new Map(),
+      unfitted: true,
+      provisional: false,
+    };
+    this.views.set(session, view);
+    return view;
+  }
+
+  private element<K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    text?: string,
+  ): HTMLElementTagNameMap[K] {
+    return htmlElement(this.host.window.document, tag, text);
+  }
+
+  private button(label: string, action: () => unknown): HTMLButtonElement {
+    const button = this.element("button", label);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      void runAsyncUiAction(
+        async () => {
+          if (!this.disposed && !this.host.closed) await action();
+        },
+        (error) => this.host.report(error),
+      );
+    });
+    return button;
+  }
+
+  private doi(node: GraphNode): string {
+    try {
+      return relationshipDoi(node.metadata?.doi || "");
+    } catch {
+      return "";
+    }
+  }
+
+  private localItems(node: GraphNode): Zotero.Item[] {
+    const doi = this.doi(node);
+    if (!doi) return [];
+    return (this.host.index?.get(doi) ?? []).flatMap((match) => {
+      const item = indexedItem(match);
+      if (!item) return [];
+      try {
+        return relationshipDoi(String(item.getField("DOI"))) === doi
+          ? [item]
+          : [];
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  /** The two states the graph draws beyond membership: monitored papers
+   * (their local copies are effectively monitored) and, through the map's
+   * own edges, their unread citations. */
+  private nodeStates(scope: GraphProjection | undefined): {
+    monitored: Set<string>;
+    unread: Set<string>;
+    /** False while a monitored paper's cards are still being read. */
+    ready: boolean;
+    /** A read that keeps `ready` false failed, or the store is suspended. */
+    failed: boolean;
+    /** Of the values shown, some are kept from before a write, until their
+     * read replaces them. */
+    updating: boolean;
+  } {
+    const monitored = new Set<string>();
+    const unreadByMonitored = new Map<string, Set<string>>();
+    if (!scope)
+      return {
+        monitored,
+        unread: new Set(),
+        ready: true,
+        failed: false,
+        updating: false,
+      };
+    const store = trackerStoreEnabled();
+    // Without a ready projection the map cannot tell monitored papers, so
+    // it cannot confirm that none of them has unread citations.
+    const projection = trackerMonitoringSnapshot().pending
+      ? "unavailable"
+      : store
+        ? trackerProjectionAvailability()
+        : "current";
+    if (projection === "unavailable")
+      return {
+        monitored,
+        unread: new Set(),
+        ready: false,
+        failed: trackerStoreSuspended(),
+        updating: false,
+      };
+    if (store) {
+      // Which nodes are local papers comes from the Center's library index.
+      // While its scan runs or after it failed, that membership is not
+      // known, so no unread state can be confirmed; a new index takes fresh
+      // card reads (design R1).
+      if (this.host.index !== this.storeCardsIndex) {
+        this.storeCardsIndex = this.host.index;
+        this.storeCards.clear();
+        this.retainedCards.clear();
+      }
+      if (!this.host.index)
+        return {
+          monitored,
+          unread: new Set(),
+          ready: false,
+          failed: false,
+          updating: false,
+        };
+    }
+    let ready = true;
+    let failed = false;
+    let updating = projection === "updating";
+    let index: ReturnType<typeof getCitationStateItemIndex> | undefined;
+    for (const node of scope.nodes) {
+      const items = this.localItems(node).filter(
+        (item) => isPaperEffectivelyMonitored(item) === true,
+      );
+      if (!items.length) continue;
+      monitored.add(node.id);
+      const unread = new Set<string>();
+      for (const item of items) {
+        if (store) {
+          const works = this.storeUnread(item);
+          if (works === "failed") failed = true;
+          if (typeof works === "string") {
+            ready = false;
+            continue;
+          }
+          if (works.updating) updating = true;
+          for (const id of works.unread) unread.add(id);
+          continue;
+        }
+        index ??= getCitationStateItemIndex();
+        for (const id of index.get(
+          citationStateItemIdentity(item.libraryID, item.key),
+        )?.snapshot.unreadWorkIds ?? [])
+          unread.add(id.toUpperCase());
+      }
+      if (unread.size) unreadByMonitored.set(node.id, unread);
+    }
+    return {
+      monitored,
+      // Only a complete set of current reads may highlight, or the values a
+      // write made behind, marked as updating (design R1).
+      unread: ready
+        ? unreadCitationNodes(scope.edges, unreadByMonitored)
+        : new Set(),
+      ready,
+      failed,
+      updating: ready && updating,
+    };
+  }
+
+  /**
+   * While the unread state of the shown graph is not current, the map says so
+   * with one visible marker; the graph itself stays (design R1). Without the
+   * tracker store switch that is while the monitored set is pending.
+   */
+  private paintUnreadAvailability(
+    availability: "current" | "updating" | "unavailable",
+  ): void {
+    if (this.disposed) return;
+    this.container.setAttribute("data-unread-availability", availability);
+    if (availability === "current") {
+      this.unreadMarker?.remove();
+      this.unreadMarker = undefined;
+      return;
+    }
+    if (!this.unreadMarker) {
+      const marker = this.element("span");
+      marker.setAttribute("data-unread-marker", "");
+      marker.setAttribute("role", "status");
+      marker.className = "map-unread-unavailable";
+      marker.style.cssText =
+        "position: absolute; inset-block-start: 8px; inset-inline-start: 8px; z-index: 2; font-size: smaller; pointer-events: none";
+      this.surface.append(marker);
+      this.unreadMarker = marker;
+    }
+    this.unreadMarker.textContent = getString(
+      availability === "updating"
+        ? "unread-state-updating"
+        : "unread-state-unavailable",
+    );
+  }
+
+  /**
+   * The unread works of a monitored paper from the store's cards; "pending"
+   * while they are being read (then the read starts, and its arrival
+   * repaints), "failed" after a read failed: that repaints at once, to show
+   * the unread state as unavailable, and reads again after a pause. While
+   * a read runs after a write, the works of the last quiet point are given,
+   * marked as updating.
+   */
+  private storeUnread(
+    item: Zotero.Item,
+  ): { unread: Set<string>; updating: boolean } | "pending" | "failed" {
+    const path = trackerItemPath(item.libraryID, item.key);
+    if (!path) return "failed";
+    const known = this.storeCards.get(path);
+    if (known) {
+      // The map declares the library index: a read counts while the index
+      // it was taken under is built (design R1).
+      const availability = known.unread
+        ? unreadAvailability(known.stamp)
+        : "unavailable";
+      if (availability !== "unavailable")
+        return {
+          unread: known.unread!,
+          updating: availability === "updating",
+        };
+      return this.retainedUnread(path) ?? (known.failed ? "failed" : "pending");
+    }
+    ensureTrackerLibraryIndex();
+    const read = ++this.storeReads;
+    const stamp = unreadReadStamp({ index: true });
+    this.storeCards.set(path, { read, stamp });
+    // The read's own entry stands for its request and for the graph shown.
+    const ticket = publicationTicket(
+      () => this.storeCards.get(path)?.read,
+      () => unreadReadPublishable(stamp),
+      // A window is closed before it is unloaded, which disposes the pane.
+      () => this.disposed || this.host.closed || this.host.window.closed,
+    );
+    const reread = () => {
+      this.storeCards.delete(path);
+      this.host.scheduleRender();
+    };
+    void trackUnreadViewWork(
+      this.host.window,
+      "map",
+      trackerCitations(path),
+    ).then((cards) => {
+      if (cards.kind === "failed") Zotero.logError(cards.error);
+      publishIf(ticket, () => {
+        if (cards.kind === "pending") {
+          // The projection may have been published since the store answered.
+          if (trackerProjectionAvailability() === "current") reread();
+          else this.storeCards.set(path, { read, stamp, pending: true });
+          return;
+        }
+        this.retainedCards.delete(path);
+        if (cards.kind === "value")
+          this.storeCards.set(path, {
+            read,
+            stamp,
+            unread: new Set(
+              cards.value
+                .filter((card) => card.unread)
+                .map((card) => card.work.toUpperCase()),
+            ),
+          });
+        else {
+          // A failed read makes the paper's unread state unavailable (R1).
+          this.storeCards.set(path, { read, stamp, failed: true });
+          const timer = this.host.window.setTimeout(() => {
+            this.storeRetryTimers.delete(timer);
+            publishIf(ticket, reread);
+          }, FAILED_CARD_READ_RETRY_MS);
+          this.storeRetryTimers.add(timer);
+        }
+        this.host.scheduleRender();
+      });
+    });
+    return this.retainedUnread(path) ?? "pending";
+  }
+
+  /** The values a write made behind, while they may still be shown. */
+  private retainedUnread(
+    path: string,
+  ): { unread: Set<string>; updating: true } | undefined {
+    const retained = this.retainedCards.get(path);
+    return retained && unreadAvailability(retained.stamp) === "updating"
+      ? { unread: retained.unread, updating: true }
+      : undefined;
+  }
+
+  private membership(node: GraphNode): "local" | "absent" | "unknown" {
+    const doi = this.doi(node);
+    const index = this.host.membershipIndex;
+    if (!doi || !index) return "unknown";
+    return index.get(doi)?.length ? "local" : "absent";
+  }
+
+  /** A node's title as words. The hover text, the accessible label and
+   * the SVG's own `<title>` are all plain text, so the markup Zotero
+   * keeps in a title is stripped rather than printed. */
+  private nodeTitle(node: GraphNode): string {
+    return titleText(node.metadata?.title || node.id);
+  }
+
+  /** The notices this render collected replace the previous render's: a
+   * condition announces once when it appears and clears when it goes. */
+  private applyNotices(notices: readonly string[], progress?: string): void {
+    const session = this.session;
+    const read = session?.state.readProgress;
+    this.footer.setProgress(
+      progress
+        ? {
+            text: progress,
+            ...(read?.total !== undefined && read.total > 0
+              ? {
+                  value: Math.min(read.completed, read.total),
+                  max: read.total,
+                }
+              : {}),
+            control:
+              session?.state.phase === "loading"
+                ? {
+                    label: getString("reference-center-pause"),
+                    action: () => {
+                      if (
+                        !this.disposed &&
+                        !this.host.closed &&
+                        this.host.showing?.() !== false &&
+                        this.session === session &&
+                        session.state.phase === "loading"
+                      )
+                        if (this.host.exploration())
+                          this.host.exploration()!.pauseByUser();
+                        else session.cancel();
+                    },
+                  }
+                : undefined,
+          }
+        : null,
+    );
+    const current = new Set(notices);
+    for (const text of this.shownNotices)
+      if (!current.has(text)) this.footer.announce(`notice:${text}`, null);
+    for (const text of current)
+      this.footer.announce(`notice:${text}`, { text, role: "status" });
+    this.shownNotices = current;
+  }
+
+  private readProgressText(state: PaperMapState): string {
+    const read = state.readProgress;
+    if (!read) return getString("map-state-loading");
+    if (read.stage === "source") return getString("map-read-source");
+    if (read.stage === "metadata")
+      return getString("map-read-metadata", {
+        args: { loaded: read.completed, total: read.total ?? 0 },
+      });
+    const direction = getString(
+      this.session?.direction === "references"
+        ? "map-references"
+        : "map-citing",
+    );
+    return getString(
+      read.total === undefined ? "map-read-works-unknown" : "map-read-works",
+      {
+        args: {
+          direction,
+          loaded: read.completed,
+          total: read.total ?? 0,
+        },
+      },
+    );
+  }
+
+  render(): void {
+    if (this.disposed || this.host.closed) return;
+    const session = this.session;
+    const view = session && this.views.get(session);
+    if (!session || !view) {
+      this.syncYearTimer(false);
+      return;
+    }
+    const state: PaperMapState = session.state;
+    const exploration = this.host.exploration();
+    const notices: string[] = [];
+    const busy = state.phase === "loading" || state.refreshing;
+    if (state.phase === "unavailable")
+      notices.push(getString("map-state-unavailable"));
+    if (state.error) notices.push(openAlexErrorMessage(state.error));
+    const drawing = view.drawing;
+    const scope = state.graph
+      ? drawing?.graph === state.graph
+        ? drawing.scope
+        : projectCitationGraph(state.graph)
+      : undefined;
+    // The bar names this graph's own top count (user question 2026-09-24,
+    // on a bar that read 0 to 1000 whatever the graph held). With no known
+    // count there is no scale, so no node is coloured and the bar goes.
+    const citationMaximum = scope
+      ? graphCitationMaximum(
+          scope.nodes.map((node) => node.metadata?.citedByCount),
+        )
+      : 0;
+    this.scale.hidden = !scope || citationMaximum <= 0;
+    this.scaleMaximum.textContent = getString("map-scale-max", {
+      args: { count: citationMaximum },
+    });
+    const states = this.nodeStates(scope);
+    const currentYear = new Date().getFullYear();
+    this.calendarYear = currentYear;
+    this.syncYearTimer(
+      this.host.showing?.() !== false &&
+        exploration !== undefined &&
+        exploration.year !== "all",
+    );
+    const explorationKey = mapExplorationDrawingKey(exploration, currentYear);
+    // Not in Library waits while only works in the library are shown.
+    const filter =
+      this.scope === "library" && view.filter === "absent"
+        ? "all"
+        : view.filter;
+    // The first read ends when the base has been read, as far as it can be. A
+    // pause or an error is not its end: what follows can still bring the
+    // relations that make the groups. A later refresh or expansion does not
+    // reopen it.
+    view.settled ||= ["ready", "partial", "unavailable"].includes(
+      state.basePhase ?? state.phase,
+    );
+    const settling = this.layout === "free" && !view.settled;
+    const reuseDrawing = Boolean(
+      drawing &&
+      drawing.graph === state.graph &&
+      drawing.index === this.host.membershipIndex &&
+      drawing.filter === filter &&
+      drawing.mapScope === this.scope &&
+      drawing.layout === this.layout &&
+      drawing.settling === settling &&
+      drawing.explorationKey === explorationKey &&
+      (!drawing.limited || drawing.overviewFocus === view.selected) &&
+      sameMarks(drawing.monitored, states.monitored) &&
+      sameMarks(drawing.unread, states.unread),
+    );
+    const allowed =
+      state.graph && scope && exploration?.visibleIds(state.graph, scope);
+    const root =
+      state.graph?.scope.kind === "paper" ? state.graph.scope.root : "";
+    const coreContext = new Set(exploration?.cores ?? []);
+    if (root) coreContext.add(root);
+    const yearCutoff =
+      exploration?.year === "all" || !exploration
+        ? undefined
+        : currentYear - exploration.year + 1;
+    const inLevel = (node: GraphNode) => !allowed || allowed.has(node.id);
+    const yearMatches = (node: GraphNode) => {
+      if (yearCutoff === undefined) return true;
+      const year = graphYear(node.metadata?.publicationDate ?? undefined);
+      return year !== undefined && year >= yearCutoff && year <= currentYear;
+    };
+    const inYear = (node: GraphNode) =>
+      coreContext.has(node.id) || yearMatches(node);
+    const inScope = (node: GraphNode) =>
+      this.scope === "all" ||
+      node.id === root ||
+      this.membership(node) === "local";
+    const displayScope = reuseDrawing
+      ? drawing!.displayScope
+      : state.graph
+        ? projectCitationGraph(
+            state.graph,
+            (node) => inLevel(node) && inScope(node),
+          )
+        : undefined;
+    const visible = reuseDrawing
+      ? drawing!.visible
+      : state.graph
+        ? projectCitationGraph(
+            state.graph,
+            (node) =>
+              inLevel(node) &&
+              inYear(node) &&
+              inScope(node) &&
+              (filter === "all"
+                ? true
+                : filter === "unread"
+                  ? // Without an unread state the choice cannot narrow the
+                    // graph: its nodes stay, under the unavailable marker
+                    // (design R1).
+                    !states.ready || states.unread.has(node.id)
+                  : this.membership(node) === filter),
+          )
+        : undefined;
+    if (
+      scope &&
+      view.selected &&
+      !scope.nodes.some((n) => n.id === view.selected)
+    )
+      view.selected = undefined;
+    if (
+      scope &&
+      this.pendingReveal &&
+      scope.nodes.some((n) => n.id === this.pendingReveal)
+    ) {
+      view.selected = this.pendingReveal;
+      view.cardOpen = true;
+      this.pendingReveal = undefined;
+    }
+    if (this.pendingReveal && scope)
+      notices.push(getString("map-reveal-pending"));
+    if (visible?.contextRoot) notices.push(getString("map-context-root"));
+    // Accepted expansion provenance anchors the local year-ring wedges and
+    // keeps the limited overview representative of distinct branches.
+    const parents = reuseDrawing ? drawing!.parents : new Map<string, string>();
+    if (!reuseDrawing && scope && state.graph) {
+      const depthOf = new Map(scope.nodes.map((n) => [n.id, n.depth]));
+      for (const neighborhood of [...state.graph.neighborhoods].sort(
+        (a, b) =>
+          a.source.localeCompare(b.source) || a.key.localeCompare(b.key),
+      )) {
+        if (neighborhood.key === "base") continue;
+        const sourceDepth = depthOf.get(neighborhood.source);
+        if (sourceDepth === undefined) continue;
+        for (const id of neighborhood.ids)
+          if (!parents.has(id) && depthOf.get(id) === sourceDepth + 1)
+            parents.set(id, neighborhood.source);
+      }
+    }
+    const overview = reuseDrawing
+      ? drawing!.overview
+      : displayScope && visible
+        ? mapDrawingOverview(
+            displayScope,
+            visible,
+            [root, ...(exploration?.cores ?? []), view.selected ?? ""],
+            parents,
+          )
+        : undefined;
+    if (overview?.limited)
+      notices.push(
+        getString("map-overview-limit", {
+          args: {
+            shown: overview.scope.nodes.length,
+            total: displayScope!.nodes.length,
+            edges: overview.visible.edges.length,
+            totalEdges: visible!.edges.length,
+          },
+        }),
+      );
+    // The counts are the citations or references at the current Level and
+    // Year, not the core paper (user review 2026-09-24: the List said 4, the
+    // Map said 5).
+    const counts: Record<MapFilter, number> = { all: 0, unread: 0, absent: 0 };
+    const scopeCounts: Record<MapScope, number> = { library: 0, all: 0 };
+    let unchecked = 0;
+    for (const node of scope?.nodes ?? []) {
+      if (node.id === root || !inLevel(node) || !inYear(node)) continue;
+      const membership = this.membership(node);
+      scopeCounts.all += 1;
+      if (membership === "local") scopeCounts.library += 1;
+      if (membership === "unknown" && this.doi(node)) unchecked += 1;
+      if (!inScope(node)) continue;
+      counts.all += 1;
+      if (states.unread.has(node.id)) counts.unread += 1;
+      if (membership === "absent") counts.absent += 1;
+    }
+    this.footer.setStatus(
+      "map-scope",
+      this.scope === "all"
+        ? null
+        : unchecked
+          ? getString("map-scope-pending", { args: { count: unchecked } })
+          : this.host.membershipIndex && scopeCounts.all && !scopeCounts.library
+            ? getString("map-scope-none")
+            : null,
+    );
+    const levelProgress = exploration?.progress(state, scope);
+    this.host.toolbar({
+      filter,
+      counts,
+      scopeCounts,
+      refreshEnabled: !busy && state.phase !== "disposed",
+      attention: Boolean(state.error),
+      year: exploration?.year ?? "all",
+      level: exploration?.level ?? 1,
+      ...(levelProgress ?? {
+        completeLevel: 0,
+        pending: 0,
+        failed: 0,
+      }),
+      loadedCount: scope?.nodes.filter((node) => node.id !== root).length ?? 0,
+      visibleCount:
+        visible?.nodes.filter((node) => node.id !== root).length ?? 0,
+      yearHiddenCount:
+        displayScope?.nodes.filter((node) => node.id !== root && !inYear(node))
+          .length ?? 0,
+      unreadReady: states.ready && !states.updating,
+      unreadFailed: !states.ready && states.failed,
+      unreadUpdating: states.updating,
+    });
+    this.paintUnreadAvailability(
+      !scope || (states.ready && !states.updating)
+        ? "current"
+        : states.updating
+          ? "updating"
+          : "unavailable",
+    );
+    if (!scope || !visible || !displayScope) {
+      this.applyNotices(
+        notices,
+        state.phase === "loading" ? this.readProgressText(state) : undefined,
+      );
+      this.hideCard();
+      return;
+    }
+    const labels = new Map(
+      scope.nodes.map((n) => [
+        n.id,
+        getString(`reference-center-filter-${this.membership(n)}`),
+      ]),
+    );
+    // The rings are publication years around the root's year; a root
+    // without one orders the years by the view's direction. The hover text
+    // carries what the node no longer labels.
+    const byId = new Map(scope.nodes.map((n) => [n.id, n]));
+    const coreName = (id: string): string => {
+      const promoted = exploration?.cores.indexOf(id) ?? -1;
+      const rank = root && id === root ? 1 : promoted >= 0 ? promoted + 2 : 0;
+      return rank ? getString("map-core-rank", { args: { rank } }) : "";
+    };
+    const tooltip = (id: string): string => {
+      const node = byId.get(id);
+      const work = node?.metadata;
+      const authors = work?.authors ?? [];
+      const lines = [
+        node ? this.nodeTitle(node) : id,
+        authors.length
+          ? authors.slice(0, 3).join(", ") +
+            (authors.length > 3 ? " et al." : "")
+          : "",
+        [work?.publicationDate?.slice(0, 4), work?.venue]
+          .filter(Boolean)
+          .join(" · "),
+        typeof work?.citedByCount === "number"
+          ? getString("map-cited-by", { args: { count: work.citedByCount } })
+          : "",
+        node ? (labels.get(id) ?? "") : "",
+        states.monitored.has(id) ? getString("map-node-monitored") : "",
+        states.unread.has(id) ? getString("result-new-citation-label") : "",
+        coreName(id),
+      ];
+      return lines.filter(Boolean).join("\n");
+    };
+    if (!view.renderingError) {
+      try {
+        if (reuseDrawing) view.renderer.setSelection(view.selected);
+        else {
+          view.renderer.render(
+            overview!.scope,
+            overview!.visible,
+            root,
+            view.selected,
+            labels,
+            new Set<string>(),
+            new Map(scope.nodes.map((n) => [n.id, this.nodeTitle(n)])),
+            {
+              layout: this.layout,
+              settling,
+              layoutScope: scope,
+              parents,
+              memberships: new Map(
+                scope.nodes.map((n) => [n.id, this.membership(n)]),
+              ),
+              monitored: states.monitored,
+              unread: states.unread,
+              coreRanks: new Map(
+                (exploration?.cores ?? []).map((id, i) => [id, i + 2]),
+              ),
+              contextCores: new Set(
+                [...coreContext].filter((id) => {
+                  const node = byId.get(id);
+                  return node !== undefined && !yearMatches(node);
+                }),
+              ),
+              rootYear: graphYear(
+                byId.get(root)?.metadata?.publicationDate ?? undefined,
+              ),
+              yearOrder: session.direction === "references" ? "desc" : "asc",
+              undatedLabel: getString("map-ring-undated"),
+              tooltip,
+              accessibleLabel: (id) =>
+                [
+                  byId.get(id) ? this.nodeTitle(byId.get(id)!) : id,
+                  byId.get(id)?.metadata?.publicationDate?.slice(0, 4),
+                  labels.get(id),
+                  states.monitored.has(id)
+                    ? getString("map-node-monitored")
+                    : "",
+                  states.unread.has(id)
+                    ? getString("result-new-citation-label")
+                    : "",
+                  coreName(id),
+                ]
+                  .filter(Boolean)
+                  .join("; "),
+              disputedLabel: getString("map-edge-disputed"),
+            },
+          );
+          view.drawing = {
+            graph: state.graph!,
+            index: this.host.membershipIndex,
+            filter,
+            mapScope: this.scope,
+            layout: this.layout,
+            settling,
+            monitored: states.monitored,
+            unread: states.unread,
+            scope,
+            visible,
+            displayScope,
+            overview: overview!,
+            parents,
+            explorationKey,
+            limited: overview!.limited,
+            overviewFocus: view.selected,
+          };
+          this.syncCamera(view);
+        }
+      } catch (error) {
+        view.drawing = undefined;
+        view.renderingError =
+          error instanceof GraphRenderingLimit ? "limit" : "error";
+        if (!(error instanceof GraphRenderingLimit))
+          Zotero.logError(error as Error);
+      }
+    }
+    // A drawing failure is a lasting condition with its remedy.
+    this.footer.setStatus(
+      "render-error",
+      view.renderingError
+        ? [
+            this.host.window.document.createTextNode(
+              getString(
+                view.renderingError === "limit"
+                  ? "map-render-limit"
+                  : "map-render-error",
+              ) + " ",
+            ),
+            this.button(getString("map-retry-render"), () => {
+              view.renderingError = undefined;
+              this.host.scheduleRender();
+            }),
+          ]
+        : null,
+    );
+    // The stream's graph card is retired (user decision 2026-09-24): the
+    // operation in progress is the footer's progress row, and the two
+    // lasting conditions are footer statuses carrying their own remedy.
+    const activeBranch = state.active
+      ? getString("map-active-expansion", {
+          args: {
+            source: this.workTitle(state, state.active.source),
+            direction: getString(
+              state.active.direction === "references"
+                ? "map-references"
+                : "map-citing",
+            ),
+          },
+        })
+      : "";
+    this.applyNotices(
+      notices,
+      state.phase === "loading"
+        ? [
+            this.readProgressText(state),
+            activeBranch ||
+              (state.refreshing ? getString("map-refreshing") : ""),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : undefined,
+    );
+    const basePhase = (["paused", "partial", "error"] as const).find(
+      (phase) => phase === (state.basePhase ?? state.phase),
+    );
+    this.footer.setStatus(
+      "map-base-read",
+      basePhase
+        ? [
+            this.host.window.document.createTextNode(
+              getString(`map-state-${basePhase}`) + " ",
+            ),
+            this.button(getString("map-continue-base"), () => {
+              void session
+                .resumeBase()
+                .then(() => this.host.exploration()?.continueByUser());
+            }),
+          ]
+        : null,
+    );
+    // A branch that stopped short is continued or collapsed from its own
+    // node's card, so the footer says how many wait rather than repeating
+    // their controls.
+    const interrupted = state.expansions.filter((branch) =>
+      ["idle", "paused", "partial", "error", "unavailable"].includes(
+        branch.phase,
+      ),
+    );
+    this.footer.setStatus(
+      "map-branches",
+      interrupted.length
+        ? getString("map-branches-interrupted", {
+            args: { count: interrupted.length },
+          })
+        : null,
+    );
+    this.footer.setStatus(
+      "map-level",
+      exploration && (exploration.level > 1 || exploration.cores.length)
+        ? getString("map-level-state", {
+            args: {
+              complete: levelProgress?.completeLevel ?? 0,
+              target: exploration.level,
+              pending: levelProgress?.pending ?? 0,
+              failed: levelProgress?.failed ?? 0,
+              cores: exploration.cores.length,
+            },
+          })
+        : null,
+    );
+    this.renderDetail(
+      state,
+      scope,
+      inLevel,
+      inScope,
+      visible,
+      overview!.visible,
+      view,
+      root,
+      parents,
+    );
+  }
+
+  /** The work's title in this graph, falling back to its identity. */
+  private workTitle(state: PaperMapState, id: string): string {
+    return (
+      state.graph?.works.find((work) => work.value.id === id)?.value.title || id
+    );
+  }
+
+  /** The popup card (user decision 2026-09-24, replacing the stream's node
+   * card): clicking a node opens it centred over the graph behind a scrim,
+   * and its ✕, Escape or a click outside close it while the node stays
+   * selected. It carries the work's identity (title, authors, date · venue,
+   * DOI), four figures (OpenAlex citations, what it cites and what cites it
+   * in this map, the year), the state badges the graph draws, and the
+   * actions: Show in Collection / Library, Official Page, OpenAlex, Set as
+   * Core Paper, Expand or Continue per direction and Collapse. */
+  private renderDetail(
+    state: PaperMapState,
+    scope: GraphProjection,
+    inLevel: (node: GraphNode) => boolean,
+    inScope: (node: GraphNode) => boolean,
+    visible: GraphProjection,
+    drawn: GraphProjection,
+    view: MapView,
+    root: string,
+    parents: ReadonlyMap<string, string>,
+  ): void {
+    const document = this.host.window.document;
+    const hadFocus = this.card.contains(document.activeElement);
+    const focusedAction =
+      document.hasFocus() && hadFocus
+        ? (document.activeElement as HTMLElement | null)?.dataset.mapFocusAction
+        : undefined;
+    const previous = this.openCardFor;
+    const previousSession = this.openCardSession;
+    const selected = view.cardOpen
+      ? scope.nodes.find((n) => n.id === view.selected)
+      : undefined;
+    this.card.replaceChildren();
+    this.card.hidden = !selected;
+    this.scrim.hidden = !selected;
+    this.openCardFor = selected?.id;
+    this.openCardSession = selected ? this.session : undefined;
+    if (!selected) {
+      // The card had the focus and is gone: hand it back to its node.
+      if (hadFocus && previous && document.hasFocus()) {
+        // Gecko's typings omit focus on an SVG element although chrome
+        // supports it; the node groups are focusable (tabindex, role).
+        const group = this.graph.querySelector(
+          `[data-map-node="${previous}"]`,
+        ) as (Element & { focus?: (options?: FocusOptions) => void }) | null;
+        group?.focus?.({ preventScroll: true });
+      }
+      return;
+    }
+    const card = this.card;
+    const close = this.button("✕", () => this.closeCard());
+    close.dataset.mapFocusAction = "close";
+    close.classList.add("map-panel-close");
+    close.setAttribute("aria-label", getString("map-close-detail"));
+    card.append(close);
+    const data = selected.metadata;
+    const heading = this.element("div");
+    heading.className = "cc-detail-heading";
+    const title = this.element("h2");
+    title.className = "cc-detail-title";
+    // The card shows the title itself, so it takes the raw one and
+    // renders its markup; `nodeTitle` is the words, for plain-text places.
+    renderTitle(title, selected.metadata?.title || selected.id);
+    heading.append(title);
+    const authors = data?.authors ?? [];
+    if (authors.length) {
+      const line = this.element(
+        "div",
+        authors.slice(0, 6).join(" | ") + (authors.length > 6 ? " et al." : ""),
+      );
+      line.className = "cc-detail-sub";
+      heading.append(line);
+    }
+    const published = [data?.publicationDate, data?.venue]
+      .filter(Boolean)
+      .join(" · ");
+    if (published) {
+      const line = this.element("div", published);
+      line.className = "cc-detail-sub";
+      heading.append(line);
+    }
+    const doi = this.doi(selected) || data?.doi || "";
+    if (doi) {
+      const line = this.element("div", `DOI: ${doi}`);
+      line.className = "cc-detail-sub";
+      heading.append(line);
+    }
+    card.append(heading);
+    // The figures: each number means one thing, and the map's own two are
+    // named apart from OpenAlex's total.
+    const unknown = getString("map-figure-unknown");
+    const figures = this.element("div");
+    figures.className = "map-figures";
+    figures.dataset.mapFigures = "true";
+    for (const [value, label] of [
+      [
+        typeof data?.citedByCount === "number"
+          ? String(data.citedByCount)
+          : unknown,
+        getString("map-figure-cited-by"),
+      ],
+      [
+        String(drawn.edges.filter((e) => e.citing === selected.id).length),
+        getString("map-figure-cites-in-map"),
+      ],
+      [
+        String(drawn.edges.filter((e) => e.referenced === selected.id).length),
+        getString("map-figure-cited-in-map"),
+      ],
+      [
+        data?.publicationDate?.slice(0, 4) || unknown,
+        getString("map-figure-published"),
+      ],
+    ] as const) {
+      const cell = this.element("div");
+      cell.className = "map-figure";
+      const number = this.element("strong", value);
+      number.className = "map-figure-value";
+      const caption = this.element("span", label);
+      caption.className = "map-figure-label";
+      cell.append(number, caption);
+      figures.append(cell);
+    }
+    card.append(figures);
+    const hiddenByLevel = !inLevel(selected);
+    const hiddenByScope = !hiddenByLevel && !inScope(selected);
+    const hiddenByFilter =
+      !hiddenByLevel && !visible.nodes.some((n) => n.id === selected.id);
+    if (hiddenByLevel || hiddenByFilter)
+      card.append(
+        this.element(
+          "p",
+          getString(
+            hiddenByLevel
+              ? "map-hidden-level"
+              : hiddenByScope
+                ? "map-hidden-scope"
+                : "map-hidden",
+          ),
+        ),
+      );
+    else if (
+      this.scope === "library" &&
+      selected.id !== root &&
+      !drawn.edges.some(
+        (edge) =>
+          edge.citing === selected.id || edge.referenced === selected.id,
+      )
+    ) {
+      // The works that led here are hidden, so the card names them.
+      const way: string[] = [];
+      for (
+        let id = parents.get(selected.id);
+        id && id !== root;
+        id = parents.get(id)
+      )
+        way.push(titleText(this.workTitle(state, id)));
+      card.append(
+        this.element(
+          "p",
+          way.length
+            ? getString("map-reached-through", {
+                args: { works: way.join(", ") },
+              })
+            : getString("map-reached-directly"),
+        ),
+      );
+    }
+    const items = this.localItems(selected);
+    const destinations: ZoteroNavigationDestination[] = items.length
+      ? zoteroNavigationDestinationsForItems(items)
+      : [];
+    const status = this.element("div");
+    status.className = "cc-card-status";
+    const membership = this.membership(selected);
+    const badge = this.element(
+      "span",
+      getString(`reference-center-filter-${membership}`),
+    );
+    badge.className = "cc-badge";
+    badge.dataset.referenceMembership = membership;
+    status.append(badge);
+    const promotedRank =
+      this.host.exploration()?.cores.indexOf(selected.id) ?? -1;
+    const coreRank =
+      root && selected.id === root
+        ? 1
+        : promotedRank >= 0
+          ? promotedRank + 2
+          : undefined;
+    if (coreRank) {
+      const core = this.element(
+        "span",
+        getString("map-core-rank", {
+          args: { rank: coreRank },
+        }),
+      );
+      core.className = "cc-badge";
+      core.dataset.mapCoreRank = String(coreRank);
+      status.append(core);
+    }
+    // The states the graph draws (halo, star), in the cards' words.
+    const nodeStates = this.nodeStates(scope);
+    for (const [kind, string] of [
+      ["monitored", "map-node-monitored"],
+      ["unread", "result-new-citation-label"],
+    ] as const) {
+      if (!nodeStates[kind].has(selected.id)) continue;
+      const mark = this.element("span", getString(string));
+      mark.className = "cc-badge";
+      mark.dataset.mapState = kind;
+      status.append(mark);
+    }
+    if (destinations.length) {
+      const location = this.element(
+        "span",
+        destinations.map((destination) => destination.label).join("; "),
+      );
+      location.className = "cc-location";
+      location.setAttribute("data-location-layout", "row");
+      status.append(location);
+    }
+    card.append(status);
+    if (!data && !selected.id.startsWith("local:"))
+      card.append(
+        this.element("p", getString("reference-center-metadata-pending")),
+      );
+    const actions = this.element("div");
+    actions.className = "cc-card-actions";
+    actions.dataset.mapActionRow = "links";
+    const coreActions = this.element("div");
+    coreActions.className = "cc-card-actions";
+    coreActions.dataset.mapActionRow = "cores";
+    const readActions = this.element("div");
+    readActions.className = "cc-card-actions";
+    readActions.dataset.mapActionRow = "read";
+    if (hiddenByFilter) {
+      const reveal = this.button(getString("map-show-hidden"), () => {
+        this.host.exploration()?.setYear("all");
+        this.setFilter("all");
+        if (hiddenByScope) this.host.setScope("all");
+      });
+      reveal.dataset.mapDetailAction = "show-hidden";
+      reveal.dataset.mapFocusAction = "show-hidden";
+      actions.append(reveal);
+    }
+    if (destinations.length) {
+      const location = this.button(paperLocationLabel(destinations), () =>
+        showPaperLocation(
+          location,
+          items.length ? zoteroNavigationDestinationsForItems(items) : [],
+          this.host.feedbackAnchor(),
+        ),
+      );
+      location.dataset.mapDetailAction = "location";
+      location.dataset.mapFocusAction = "location";
+      actions.append(location);
+    }
+    const url = normalizePublicHttpUrl(data?.landingPageUrl || data?.doi);
+    if (url) {
+      const official = this.button(getString("action-official-page"), () =>
+        Zotero.launchURL(url),
+      );
+      official.dataset.mapFocusAction = "official";
+      actions.append(official);
+    }
+    if (!selected.id.startsWith("local:")) {
+      const openAlex = this.button("OpenAlex", () =>
+        Zotero.launchURL(`https://openalex.org/${selected.id}`),
+      );
+      openAlex.dataset.mapFocusAction = "openalex";
+      actions.append(openAlex);
+    }
+    if (!selected.id.startsWith("local:") && selected.id !== root) {
+      const current = this.button(getString("map-set-current"), () =>
+        this.host.setCurrentPaper({
+          id: selected.id,
+          title: data?.title,
+          doi: data?.doi,
+        }),
+      );
+      current.dataset.mapDetailAction = "set-current";
+      current.dataset.mapFocusAction = "set-current";
+      coreActions.append(current);
+    }
+    // Core promotions extend this Map in its current direction. The level
+    // scheduler and promotions share the same per-source read job.
+    if (!selected.id.startsWith("local:")) {
+      const exploration = this.host.exploration();
+      if (exploration?.canPromote(selected.id)) {
+        const rank = exploration.cores.length + 2;
+        const promote = this.button(
+          getString(rank === 2 ? "map-set-second-core" : "map-set-third-core"),
+          () => exploration.promote(selected.id),
+        );
+        promote.dataset.mapDetailAction = `set-core-${rank}`;
+        promote.dataset.mapFocusAction = `set-core-${rank}`;
+        coreActions.append(promote);
+      }
+      if (exploration?.cores.includes(selected.id)) {
+        const remove = this.button(getString("map-remove-core"), () =>
+          exploration.removeCore(selected.id),
+        );
+        remove.dataset.mapFocusAction = "remove-core";
+        coreActions.append(remove);
+      }
+      const branch = state.expansions.find(
+        (b) =>
+          b.source === selected.id && b.direction === this.session?.direction,
+      );
+      if (
+        branch &&
+        ["error", "unavailable", "partial", "paused"].includes(branch.phase)
+      ) {
+        const retry = this.button(
+          getString("reference-center-continue"),
+          () => {
+            const session = this.session;
+            if (!session) return;
+            void session
+              .expand(selected.id, session.direction)
+              .then(() => exploration?.continueByUser());
+          },
+        );
+        retry.dataset.mapFocusAction = "continue-core";
+        readActions.append(retry);
+      }
+    }
+    for (const row of [actions, coreActions, readActions]) {
+      if (row.childElementCount) card.append(row);
+    }
+    // Opening the card moves the focus into it; a redraw while it is open
+    // leaves the focus where the user put it.
+    if (
+      document.hasFocus() &&
+      (previous !== selected.id || previousSession !== this.session)
+    )
+      this.card.focus({ preventScroll: true });
+    else if (focusedAction && document.hasFocus()) {
+      const replacement = [
+        ...this.card.querySelectorAll<HTMLButtonElement>(
+          "[data-map-focus-action]",
+        ),
+      ].find((button) => button.dataset.mapFocusAction === focusedAction);
+      (replacement && !replacement.disabled ? replacement : this.card).focus({
+        preventScroll: true,
+      });
+    }
+  }
+}

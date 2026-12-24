@@ -1,0 +1,428 @@
+/* Ratios preserve the default hierarchy while following native UI size. */
+:where(#citation-center-host) {
+  --ct-control-background: var(--color-button, rgba(127, 127, 127, 0.14));
+  --ct-control-hover: color-mix(
+    in srgb,
+    var(--ct-control-background),
+    CanvasText 8%
+  );
+  --ct-control-active: color-mix(
+    in srgb,
+    var(--ct-control-background),
+    CanvasText 14%
+  );
+  --ct-font-10: calc(var(--zotero-font-size, 1rem) * 0.76923077);
+  --ct-font-11: calc(var(--zotero-font-size, 1rem) * 0.84615385);
+  --ct-font-12: calc(var(--zotero-font-size, 1rem) * 0.92307692);
+  --ct-font-13: calc(var(--zotero-font-size, 1rem) * 1);
+  --ct-font-14: calc(var(--zotero-font-size, 1rem) * 1.07692308);
+  --ct-font-16: calc(var(--zotero-font-size, 1rem) * 1.23076923);
+  --ct-font-17: calc(var(--zotero-font-size, 1rem) * 1.30769231);
+  --ct-font-20: calc(var(--zotero-font-size, 1rem) * 1.53846154);
+}
+
+/* The one place the shared visual constants live (Stage D of
+ * doc/CITATION_CENTER_MIGRATION_PLAN.md). Loaded by citationCenter.xhtml
+ before each window's own sheet;
+ * window-specific layout stays in those sheets. Element rules are scoped to
+ * the three HTML host roots through :where(), which adds no specificity, so
+ * native XUL widgets and Zotero custom elements in the same chrome documents
+ * keep their own theming while cc-* classes still override these bases.
+ *
+ * Native button theming keeps a fixed control height, so wrapped labels
+ * overflow the drawn box; the plugin therefore owns its button drawing. */
+:where(#citation-center-host) button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  min-height: 28px;
+  flex-shrink: 0;
+  margin: 0;
+  padding: 5px 10px;
+  border: 1px solid rgba(127, 127, 127, 0.28);
+  border-radius: 6px;
+  background-color: var(--ct-control-background);
+  font: inherit;
+  color: inherit;
+  font-size: var(--ct-font-13);
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+/* Hover/active never repaint a control whose Highlight fill states selection;
+ * those fills are the aria-pressed/aria-current contracts below. */
+:where(#citation-center-host)
+  button:hover:not(:disabled):not([aria-pressed="true"]):not(
+    [aria-current="true"]
+  ):not(.cc-primary):not([data-citation-read-action]):not(
+    [data-attention="true"]
+  ) {
+  background-color: var(--ct-control-hover);
+}
+:where(#citation-center-host)
+  button:active:not(:disabled):not([aria-pressed="true"]):not(
+    [aria-current="true"]
+  ):not(.cc-primary):not([data-citation-read-action]):not(
+    [data-attention="true"]
+  ) {
+  background-color: var(--ct-control-active);
+}
+:where(#citation-center-host) button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+/* Citing-card read actions use the same state colours as their badges. */
+:where(#citation-center-host) button[data-citation-read-action="read"] {
+  background-color: #287e4f;
+  border-color: #287e4f;
+  color: white;
+}
+:where(#citation-center-host) button[data-citation-read-action="unread"] {
+  background-color: #666;
+  border-color: #666;
+  color: white;
+}
+:where(#citation-center-host)
+  button[data-citation-read-action="read"]:hover:not(:disabled) {
+  background-color: #2b8051;
+}
+:where(#citation-center-host)
+  button[data-citation-read-action="unread"]:hover:not(:disabled) {
+  background-color: #707070;
+}
+:where(#citation-center-host)
+  button[data-citation-read-action]:active:not(:disabled) {
+  filter: brightness(0.88);
+}
+:where(#citation-center-host) button[aria-pressed="true"] {
+  background-color: Highlight;
+  border-color: Highlight;
+  color: HighlightText;
+}
+/* Native Windows buttons paint gradient images above background-color; a
+ * button with a fill of its own shows that fill. */
+:where(#citation-center-host)
+  button:is(
+    [aria-pressed="true"],
+    [data-citation-read-action],
+    [data-attention="true"]
+  ) {
+  background-image: none;
+}
+:where(#citation-center-host) :focus-visible {
+  outline: 2px solid AccentColor;
+  outline-offset: 2px;
+}
+:where(#citation-center-host) [hidden] {
+  display: none !important;
+}
+.cc-quiet {
+  /* Secondary actions remain fully legible; reserve dimming for disabled. */
+  font-weight: 400;
+}
+/* Every window's left column collapses to this small toggle (user decision
+ * 2026-09-23); the state lives only for that window's session. */
+.cc-pane-toggle {
+  min-height: 24px;
+  padding: 2px 7px;
+  font-size: var(--ct-font-12);
+  line-height: 1;
+}
+/* A card's or row's one main action: an accent border and weight, not the
+ * Highlight fill, which is reserved for selection and pressed filters (user
+ * decision 2026-09-24: three meanings had shared one look). */
+.cc-primary {
+  border-color: AccentColor;
+  font-weight: 600;
+}
+:where(#citation-center-host) .cc-primary:hover:not(:disabled) {
+  background-color: var(--ct-control-hover);
+}
+/* Toolbar rows never wrap (user decision 2026-09-23): buttons keep one-line
+ * labels and a row that no longer fits is clipped at its end, leading items
+ * first. List rows and card actions are not toolbars and still wrap. */
+.cc-sidebar-filters {
+  overflow: hidden;
+}
+.cc-sidebar-filters button {
+  white-space: nowrap;
+}
+.cc-load-more {
+  display: none;
+  min-height: 30px;
+  padding: 5px 12px;
+  margin: 6px 0 12px;
+  border-radius: 6px;
+  font-size: var(--ct-font-13);
+}
+
+/* Result cards. One vertical rhythm for every card and the paper block in
+ * both views (user review 2026-09-23): text lines sit 4px apart, a control
+ * row gets 8px above it, and cards (and the block) are 8px apart. */
+/* Preserve the title's normal baseline/line box while positioning only scripts.
+ * Scope to rendered titles, never metadata, graph labels or item field data. */
+:where(#citation-center-host) [data-rich-title] :is(sub, sup) {
+  font-size: 75%;
+  line-height: 0;
+  vertical-align: baseline;
+  position: relative;
+}
+:where(#citation-center-host) [data-rich-title] sub {
+  bottom: -0.2em;
+}
+:where(#citation-center-host) [data-rich-title] sup {
+  top: -0.4em;
+}
+.cc-card {
+  padding: 12px 14px;
+  border: 1px solid rgba(127, 127, 127, 0.28);
+  border-radius: 8px;
+  margin-bottom: var(--cc-card-gap, 8px);
+}
+.cc-card h3 {
+  font-size: var(--ct-font-14);
+  font-weight: 600;
+  margin: 0 0 4px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.cc-card-meta {
+  opacity: 0.72;
+  font-size: var(--ct-font-12);
+  line-height: 1.35;
+  margin: 0 0 4px;
+}
+.cc-card-doi {
+  overflow-wrap: anywhere;
+}
+.cc-card-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
+  min-height: 18px;
+  margin: 0 0 8px;
+  overflow: hidden;
+}
+.cc-card-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Badges never shrink beside a flexible location path; the kind color is
+ * data, written inline by Citation Center or keyed off membership here. */
+.cc-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  margin: 0;
+  border-radius: 999px;
+  color: white;
+  font-size: var(--ct-font-10);
+  font-weight: 700;
+}
+.cc-badge[data-reference-membership] {
+  background: #727272;
+}
+.cc-badge[data-reference-membership="local"] {
+  background: #287e4f;
+}
+.cc-badge[data-reference-membership="unknown"] {
+  background: #9a6b16;
+}
+/* The Map node card's state badges, in the citation cards' colours. */
+.cc-badge[data-map-state="monitored"] {
+  background: #5577aa;
+}
+.cc-badge[data-map-state="unread"] {
+  background: #0d8082;
+}
+/* A control whose run stopped short or failed (a paused, partial or failed
+ * reference read, a stale source, a failed Map read) carries the Unresolved
+ * badge's colour: the lasting reminder lives on the control, the footer only
+ * announces the change (user decision 2026-09-23). */
+:where(#citation-center-host) button[data-attention="true"] {
+  background-color: #9a6b16;
+  border-color: #9a6b16;
+  color: white;
+}
+/* Keep the persistent attention signal while providing pointer feedback. */
+:where(#citation-center-host)
+  button[data-attention="true"]:hover:not(:disabled) {
+  background-color: #9a6b16;
+  filter: brightness(1.08);
+}
+:where(#citation-center-host)
+  button[data-attention="true"]:active:not(:disabled) {
+  background-color: #9a6b16;
+  filter: brightness(0.88);
+}
+
+/* Location paths beside badges */
+.cc-location {
+  display: inline-block;
+  margin: 0 6px 7px 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.75;
+  font-size: var(--ct-font-11);
+  line-height: 1.35;
+}
+.cc-location[data-location-layout="block"] {
+  display: block;
+  margin: 0 0 8px;
+}
+.cc-location[data-location-layout="row"] {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  max-width: none;
+}
+
+/* Empty and de-emphasized states */
+.cc-empty {
+  opacity: 0.72;
+  padding: 12px 0;
+}
+.cc-dim {
+  opacity: 0.72;
+  font-size: var(--ct-font-13);
+}
+
+/* A detail pane's plain message: the paper's title, one line of text and an
+ * optional button. Restoring saved details, a load failure and an
+ * unavailable cache each rendered their own near-identical inline styles,
+ * which drifted (two widths, two title margins) without any decision behind
+ * the difference; the shell owns them here instead. */
+.cc-detail-message {
+  max-width: 640px;
+  padding: 12px;
+}
+.cc-detail-message h2 {
+  font-size: var(--ct-font-17);
+  line-height: 1.35;
+  margin: 0 0 12px;
+}
+.cc-detail-message p {
+  margin: 0 0 12px;
+}
+.cc-detail-message > :last-child {
+  margin-bottom: 0;
+}
+
+/* Pane progress footers. Each split pane of the two Centers reports its own
+ * running read at its bottom edge: the footer sits in the auto-sized second
+ * row of a .cc-pane grid (or after a flex column's scroller), so it never
+ * scrolls with the content and takes no space once hidden. */
+.cc-pane {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+.cc-pane-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px var(--cc-pane-inset, 14px) 10px;
+  border-top: 1px solid rgba(127, 127, 127, 0.2);
+}
+.cc-pane-progress progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 6px;
+}
+.cc-pane-progress-text {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ct-font-11);
+  opacity: 0.82;
+}
+
+/* Both Center panes share one base inset for controls, cards and footers;
+ * citationCenter.css reserves matching native scrollbar gutters. */
+:where(#citation-center-host) {
+  --cc-pane-inset: 14px;
+  --cc-card-gap: 8px;
+}
+/* Pane footers (doc/CENTER_MERGE_PLAN.md, "Footers"): the one place for a
+ * pane's transient information. Rows: the progress row above, persistent
+ * status rows, then dismissible messages (three at most). The footer is
+ * hidden while empty and can never grow into the pane. */
+.cc-pane-footer {
+  display: flex;
+  flex-direction: column;
+  max-height: 45%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  border-top: 1px solid rgba(127, 127, 127, 0.2);
+  /* An overlay over the pane's content (2026-09-24). */
+  background: var(--material-background, Canvas);
+}
+/* Trial glass material: tint only the backdrop so controls stay sharp.
+ * Use Zotero's actual theme colour, including a manually selected theme.
+ * Older engines retain the opaque background above. No blur animation. */
+@supports (backdrop-filter: blur(16px)) and
+  (background: color-mix(in srgb, Canvas 75%, transparent)) {
+  .cc-pane-footer {
+    background: color-mix(
+      in srgb,
+      var(--material-background, Canvas) 75%,
+      transparent
+    );
+    backdrop-filter: blur(16px) saturate(150%);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .cc-pane-footer {
+    background: var(--material-background, Canvas);
+    backdrop-filter: none;
+  }
+}
+.cc-pane-footer .cc-pane-progress {
+  border-top: none;
+}
+.cc-pane-footer .cc-pane-progress button {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+}
+.cc-pane-status {
+  margin: 0;
+  padding: 6px var(--cc-pane-inset, 14px);
+  font-size: var(--ct-font-12);
+  opacity: 0.82;
+  overflow-wrap: anywhere;
+}
+.cc-pane-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 6px var(--cc-pane-inset, 14px);
+  padding: 8px 10px;
+  border: 1px solid GrayText;
+  border-radius: 6px;
+  font-size: var(--ct-font-12);
+  overflow-wrap: anywhere;
+}
+.cc-pane-message > span:first-child {
+  flex: 1 1 200px;
+  min-width: 0;
+}

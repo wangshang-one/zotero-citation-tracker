@@ -1,0 +1,136 @@
+{
+  "generatedAt": "2026-09-06T11:39:54.746Z",
+  "zotero": "10.0.1",
+  "cases": [
+    {
+      "name": "valid",
+      "matched": true,
+      "outcome": "accepted"
+    },
+    {
+      "name": "truncated",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "unknown field",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "missing chunk",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "hash mismatch",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "clock behind",
+      "matched": true,
+      "outcome": "rejected"
+    },
+    {
+      "name": "invalid uuid",
+      "matched": true,
+      "outcome": "rejected"
+    }
+  ],
+  "scenarios": [
+    {
+      "works": 6000,
+      "payloadMiB": 1.0578718185424805,
+      "baselineResidentMiB": 449.3125,
+      "peakResidentMiB": 673.484375,
+      "sampledIncreaseMiB": 224.171875,
+      "metrics": {
+        "prepareMs": {
+          "p50": 88.27800000000207,
+          "p95": 99.51990000000023,
+          "max": 105.48870000000079
+        },
+        "totalMs": {
+          "p50": 361.0748999999996,
+          "p95": 428.6725000000006,
+          "max": 434.0652
+        },
+        "reloadMs": {
+          "p50": 101.28539999999975,
+          "p95": 114.27610000000004,
+          "max": 117.66139999999996
+        },
+        "maximumTimerDelayMs": {
+          "p50": 6.41359999999986,
+          "p95": 32.18859999999859,
+          "max": 40.851300000000265
+        }
+      }
+    },
+    {
+      "works": 30000,
+      "payloadMiB": 5.372051239013672,
+      "baselineResidentMiB": 556.4765625,
+      "peakResidentMiB": 780.2421875,
+      "sampledIncreaseMiB": 223.765625,
+      "metrics": {
+        "prepareMs": {
+          "p50": 401.71229999999923,
+          "p95": 424.79189999999653,
+          "max": 426.1577999999972
+        },
+        "totalMs": {
+          "p50": 1657.9268000000047,
+          "p95": 1702.8045000000056,
+          "max": 1724.397299999997
+        },
+        "reloadMs": {
+          "p50": 421.0598000000027,
+          "p95": 453.1489999999976,
+          "max": 480.7965000000004
+        },
+        "maximumTimerDelayMs": {
+          "p50": 6.922399999995832,
+          "p95": 8.10030000000188,
+          "max": 11.273600000000442
+        }
+      }
+    },
+    {
+      "works": 146000,
+      "payloadMiB": 26.452475547790527,
+      "baselineResidentMiB": 675.71875,
+      "peakResidentMiB": 1478.671875,
+      "sampledIncreaseMiB": 802.953125,
+      "metrics": {
+        "prepareMs": {
+          "p50": 2977.686400000064,
+          "p95": 3175.0654000000795,
+          "max": 3196.6251999999804
+        },
+        "totalMs": {
+          "p50": 11708.897300000011,
+          "p95": 12286.815399999992,
+          "max": 12569.806999999972
+        },
+        "reloadMs": {
+          "p50": 2980.3972000000067,
+          "p95": 3155.8387999999977,
+          "max": 3431.266099999979
+        },
+        "maximumTimerDelayMs": {
+          "p50": 20.378900000010617,
+          "p95": 25.26300000003539,
+          "max": 26.56950000001234
+        }
+      }
+    }
+  ],
+  "caveats": [
+    "Whole-process RSS sampled every 10 ms; sampling can miss short peaks.",
+    "Fixture setup is excluded from per-transaction samples.",
+    "Prototype keeps synthetic payload in worker; production UI/cache and mutation preparation not included.",
+    "Timer delay measures event-loop responsiveness, not exact JS task duration."
+  ]
+}

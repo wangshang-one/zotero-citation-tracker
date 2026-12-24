@@ -1,0 +1,54 @@
+<?xml version="1.0"?>
+<?xml-stylesheet href="chrome://global/skin/" type="text/css"?> <?xml-stylesheet
+href="chrome://zotero/skin/zotero.css" type="text/css"?> <?xml-stylesheet
+href="chrome://zotero-platform/content/zotero.css" type="text/css"?>
+<window
+  xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+  xmlns:html="http://www.w3.org/1999/xhtml"
+  class="zotero-dialog"
+  windowtype="citationtracker:destination"
+>
+  <script>
+    Services.scriptloader.loadSubScript(
+      "chrome://zotero/content/include.js",
+      this,
+    );
+    Services.scriptloader.loadSubScript(
+      "chrome://zotero/content/customElements.js",
+      this,
+    );
+  </script>
+  <dialog id="citationDestinationDialog" buttons="extra2,cancel,accept">
+    <vbox style="min-width: 28em; padding: 12px" flex="1">
+      <label
+        id="citationDestinationLibraryLabel"
+        control="citationDestinationLibrary"
+        style="margin-inline: 0"
+      />
+      <menulist
+        id="citationDestinationLibrary"
+        native="true"
+        style="margin-inline: 0; margin-bottom: 12px"
+      >
+        <menupopup />
+      </menulist>
+      <label
+        id="citationDestinationCollectionLabel"
+        control="citationDestinationCollection"
+        style="margin-inline: 0"
+      />
+      <menulist
+        id="citationDestinationCollection"
+        native="true"
+        style="margin-inline: 0"
+      >
+        <menupopup />
+      </menulist>
+      <html:p
+        id="citationDestinationPath"
+        style="max-width: 38em; overflow-wrap: anywhere; margin: 8px 0 0"
+      />
+      <html:p id="citationDestinationError" role="alert" hidden="true" />
+    </vbox>
+  </dialog>
+</window>

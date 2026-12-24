@@ -1,0 +1,45 @@
+{
+  "fileBytes": 6769391,
+  "known": {
+    "papers": 292,
+    "relationships": 23015,
+    "mean": 78.8,
+    "p10": 0,
+    "p25": 1,
+    "median": 9,
+    "p75": 37,
+    "p90": 114,
+    "p95": 205,
+    "p99": 1212,
+    "max": 4910,
+    "zero": 63,
+    "over1000": 4,
+    "shareOfTopTenth": 0.809
+  },
+  "reportedBySource": {
+    "papers": 292,
+    "relationships": 22204,
+    "mean": 76,
+    "p10": 0,
+    "p25": 1,
+    "median": 9,
+    "p75": 36,
+    "p90": 107,
+    "p95": 198,
+    "p99": 1203,
+    "max": 4910,
+    "zero": 63,
+    "over1000": 3,
+    "shareOfTopTenth": 0.809
+  },
+  "meanInterval95": [42, 127.4],
+  "lognormal": {
+    "mu": 2.829,
+    "sigma": 1.732
+  },
+  "readShare": 0.911,
+  "distinctCitingWorks": 16969,
+  "targets": 22,
+  "coverageRecords": 291,
+  "stampDevices": 3
+}

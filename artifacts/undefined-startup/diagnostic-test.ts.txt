@@ -1,0 +1,17 @@
+import { assert } from "chai";
+
+const startupMessages = Services.console.getMessageArray().map(m => m.message)
+  .filter(m => /uncaught exception: undefined/.test(m));
+
+const startupTrace = JSON.parse(JSON.stringify((Zotero as unknown as {__startupAudit?: unknown}).__startupAudit ?? null));
+
+describe("Undefined startup exception diagnosis", function () {
+  it("records whether the target exception occurs before any test", async function () {
+    const trace = startupTrace;
+    await Zotero.File.putContentsAsync(
+      "D:\\GitHub\\zotero-citation-tracker\\.scaffold\\undefined-audit.json",
+      JSON.stringify({version: Zotero.version, startupMessages, trace}, null, 2),
+    );
+    assert.deepEqual(startupMessages, [], JSON.stringify(startupMessages));
+  });
+});

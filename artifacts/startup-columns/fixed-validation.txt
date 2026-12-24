@@ -1,0 +1,34 @@
+startup-columns-fixed.log
+   → main-window native tree readiness
+     ✔ waits for collection selection before reading the item's current load 0ms
+     ✔ does not accept a stale window after abort during collection load 1ms
+     ✔ does not accept a stale window after close during collection load 0ms
+     ✔ does not accept a stale window after replace during collection load 1ms
+     ✔ does not accept a stale window after abort during item load 0ms
+     ✔ does not accept a stale window after close during item load 1ms
+     ✔ does not accept a stale window after replace during item load 1ms
+     ✔ does not start loading an already cancelled window 0ms
+     ✔ propagates a load failure so attachment can roll back and retry 0ms
+   → Native startup column regression audit
+     ✔ has no target error recorded during isolated cold startup 1ms
+     ✔ keeps one registered status column across repeated window hooks and a second main window 958ms
+     ✔ registers, refreshes and unregisters native columns after readiness 1935ms
+     ✔ confirms native reset still rejects if its tree vanishes before the callback 1ms
+ ✖ Test run completed - 420 passed, 1 failed
+startup-columns-fixed-repeat.log
+   → main-window native tree readiness
+     ✔ waits for collection selection before reading the item's current load 0ms
+     ✔ does not accept a stale window after abort during collection load 0ms
+     ✔ does not accept a stale window after close during collection load 1ms
+     ✔ does not accept a stale window after replace during collection load 0ms
+     ✔ does not accept a stale window after abort during item load 1ms
+     ✔ does not accept a stale window after close during item load 0ms
+     ✔ does not accept a stale window after replace during item load 0ms
+     ✔ does not start loading an already cancelled window 0ms
+     ✔ propagates a load failure so attachment can roll back and retry 0ms
+   → Native startup column regression audit
+     ✔ has no target error recorded during isolated cold startup 0ms
+     ✔ keeps one registered status column across repeated window hooks and a second main window 966ms
+     ✔ registers, refreshes and unregisters native columns after readiness 1964ms
+     ✔ confirms native reset still rejects if its tree vanishes before the callback 0ms
+ ✖ Test run completed - 420 passed, 1 failed

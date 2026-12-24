@@ -1,0 +1,2257 @@
+import { assert } from "chai";
+import {
+  recordCitationChecks,
+  markCitationRead,
+  getCitationStateItemIndex,
+} from "../src/modules/citationState";
+import { persistCitationResultCacheWrites } from "../src/modules/citationResultCache";
+import { CitationViewChecks } from "../src/modules/citationViewChecks";
+import { OpenAlexRequestCancelledError } from "../src/modules/openalex";
+import { notifyCitationUiChanged } from "../src/modules/citationUiInvalidation";
+import {
+  showCitationCenter,
+  disposeCitationCenter,
+  isCitationNotificationCovered,
+} from "../src/modules/resultsDialog";
+import {
+  citationCenterSidebarWidthFromRatio,
+  defaultCitationCenterSidebarWidth,
+  citationCenterWindowDimension,
+  CITATION_CENTER_MIN_WIDTH,
+  CITATION_CENTER_SIDEBAR_DEFAULT_MIN_WIDTH,
+  CITATION_CENTER_DETAIL_MIN_WIDTH,
+  CITATION_CENTER_SPLITTER_WIDTH,
+} from "../src/modules/citationCenterModel";
+import { getPref, setPref, clearPref } from "../src/utils/prefs";
+import { getString } from "../src/utils/locale";
+import { CenterSidebar, type SidebarPaper } from "../src/modules/centerSidebar";
+import { CenterCleanup } from "../src/modules/centerCleanup";
+
+/** The result filter is a native menulist (windowDropdown.ts): fixtures set
+ * its value and commit with "command", as the Map fixtures do. */
+type FilterDropdown = XULMenuListElement;
+function resultFilterControl(window: Window): FilterDropdown {
+  return window.document.querySelector(
+    "[data-center-filter]",
+  ) as FilterDropdown;
+}
+function pickResultFilter(window: Window, value: string): void {
+  const control = resultFilterControl(window);
+  control.value = value;
+  const event = window.document.createEvent("Event");
+  event.initEvent("command", true, true);
+  control.dispatchEvent(event);
+}
+function currentResultFilter(window: Window): string {
+  return resultFilterControl(window).value;
+}
+import { recordCitationCoverageSuccess } from "../src/modules/citationCoverageState";
+import {
+  setPapersMonitored,
+  initializeMonitoringState,
+} from "../src/modules/monitoringState";
+import {
+  bindCitationResultList,
+  CitationResultListModel,
+} from "../src/modules/citationResultList";
+
+async function frame(window: Window): Promise<void> {
+  // Native test windows may be occluded, which suspends animation frames.
+  // Let native resize events settle without depending on document visibility.
+  await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
+  // Occluded test windows may defer resize events; exercise the controller
+  // explicitly after native sizing. The minimum-size assertion runs before this.
+  const event = window.document.createEvent("Event");
+  event.initEvent("resize", false, false);
+  window.dispatchEvent(event);
+  await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
+}
+
+async function openCenter(): Promise<Window> {
+  const opened: Window[] = [];
+  const observer = {
+    observe(subject: unknown, topic: string) {
+      if (topic === "domwindowopened") opened.push(subject as Window);
+    },
+  };
+  Services.ww.registerNotification(observer);
+  try {
+    await showCitationCenter().catch((cause) => {
+      assert.equal(String(cause), "Citation Center opens successfully");
+    });
+    // Its page can come later than one frame when the computer is busy.
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const center = opened.find(
+        (window) =>
+          !window.closed &&
+          window.document.getElementById("citation-center-layout"),
+      );
+      if (center) {
+        await frame(center);
+        return center;
+      }
+      assert.isBelow(Date.now(), deadline, "the Citation Center has its page");
+      await Zotero.Promise.delay(10);
+    }
+  } finally {
+    Services.ww.unregisterNotification(observer);
+  }
+}
+
+function splitterPointerFixture(window: Window) {
+  const splitter = window.document.getElementById(
+    "citation-center-splitter",
+  ) as HTMLElement;
+  const captured = new Set<number>();
+  let failCapture = false;
+  let frameSeed = 0;
+  const frames = new Map<number, FrameRequestCallback>();
+  Object.defineProperties(window, {
+    requestAnimationFrame: {
+      value: (callback: FrameRequestCallback) => {
+        const id = ++frameSeed;
+        frames.set(id, callback);
+        return id;
+      },
+    },
+    cancelAnimationFrame: { value: (id: number) => frames.delete(id) },
+  });
+  const flush = () => {
+    const pending = [...frames.values()];
+    frames.clear();
+    for (const callback of pending) callback(0);
+  };
+  // Synthetic pointer events cannot acquire OS capture. Stub that boundary;
+  // actual controller listeners and native window layout remain in use.
+  Object.defineProperties(splitter, {
+    setPointerCapture: {
+      value: (id: number) => {
+        if (failCapture) throw new Error("Injected pointer capture failure");
+        captured.add(id);
+      },
+    },
+    hasPointerCapture: { value: (id: number) => captured.has(id) },
+    releasePointerCapture: { value: (id: number) => captured.delete(id) },
+  });
+  const send = (
+    type: string,
+    overrides: Record<string, unknown> = {},
+    flushFrame = true,
+  ) => {
+    const event = window.document.createEvent("Event");
+    event.initEvent(type, true, true);
+    for (const [key, value] of Object.entries({
+      pointerId: 1,
+      button: 0,
+      buttons: 1,
+      clientX:
+        type === "pointerdown" ? splitter.getBoundingClientRect().left : 0,
+      ...overrides,
+    }))
+      Object.defineProperty(event, key, { value });
+    splitter.dispatchEvent(event);
+    if (flushFrame) flush();
+  };
+  return {
+    splitter,
+    captured,
+    send,
+    flush,
+    frames,
+    rejectCapture: () => {
+      failCapture = true;
+    },
+  };
+}
+
+describe("Citation Center native resize", function () {
+  this.timeout(15000);
+  const globals = globalThis as typeof globalThis & {
+    addon?: unknown;
+    ztoolkit?: unknown;
+  };
+  let previousAddon: unknown;
+  let previousToolkit: unknown;
+  // The viewing history is switched off for these fixtures (limit 0) so
+  // every window opens on All, as the row-click assertions expect.
+  const keys = [
+    "citationCenterSidebarRatio",
+    "citationCenterSidebarWidth",
+    "centerRecentPapers",
+    "recentPapersLimit",
+  ] as const;
+  let saved: unknown[];
+
+  afterEach(function () {
+    disposeCitationCenter();
+  });
+
+  before(function () {
+    previousAddon = globals.addon;
+    previousToolkit = globals.ztoolkit;
+    const addon = (
+      Zotero as unknown as { CitationTracker: { data: { ztoolkit: unknown } } }
+    ).CitationTracker;
+    globals.addon = addon;
+    globals.ztoolkit = addon.data.ztoolkit;
+    saved = keys.map((key) => getPref(key));
+    setPref("recentPapersLimit", 0);
+    setPref("centerRecentPapers", "");
+  });
+
+  after(function () {
+    disposeCitationCenter();
+    keys.forEach((key, index) => {
+      const value = saved[index];
+      if (value === undefined) clearPref(key);
+      else setPref(key, value as never);
+    });
+    if (previousAddon === undefined) delete globals.addon;
+    else globals.addon = previousAddon;
+    if (previousToolkit === undefined) delete globals.ztoolkit;
+    else globals.ztoolkit = previousToolkit;
+  });
+
+  it("releases acquired resources when initialization fails before the ready bridge", async function () {
+    this.timeout(30000);
+    const register = CenterCleanup.prototype.register;
+    const slots = [
+      "sidebar",
+      "index",
+      "references",
+      "map",
+      "referenceIndexSubscription",
+      "projection",
+      "status",
+      "layout",
+      "ui",
+      "requests",
+    ] as const;
+    for (const failedSlot of slots) {
+      const acquired: string[] = [],
+        released: string[] = [];
+      CenterCleanup.prototype.register = function (slot, action) {
+        acquired.push(slot);
+        register.call(this, slot, () => {
+          action();
+          released.push(slot);
+        });
+        if (slot === failedSlot)
+          throw new Error(`Injected initialization failure: ${slot}`);
+      };
+      try {
+        await showCitationCenter();
+        const deadline = Date.now() + 3000;
+        while (
+          (!acquired.includes(failedSlot) ||
+            released.length !== acquired.length) &&
+          Date.now() < deadline
+        )
+          await new Promise<void>((resolve) =>
+            Zotero.getMainWindow().setTimeout(resolve, 20),
+          );
+        assert.include(
+          acquired,
+          failedSlot,
+          "the injected acquisition was reached",
+        );
+        assert.sameMembers(
+          released,
+          acquired,
+          `all resources released after ${failedSlot}`,
+        );
+        assert.lengthOf(
+          released,
+          new Set(released).size,
+          "teardown is idempotent",
+        );
+      } finally {
+        CenterCleanup.prototype.register = register;
+        disposeCitationCenter();
+      }
+    }
+    const window = await openCenter();
+    assert.isFalse(
+      window.closed,
+      "a fresh window still initializes after failures",
+    );
+    window.close();
+  });
+
+  it("guards retained sidebar popup commands on closure and disposal", async function () {
+    const window = await openCenter();
+    let closed = false,
+      opened = 0,
+      locations = 0;
+    const item = new Zotero.Item("journalArticle");
+    item.libraryID = Zotero.Libraries.userLibraryID;
+    item.setField("title", "Sidebar command fixture");
+    await item.saveTx();
+    const collection = new Zotero.Collection({
+      libraryID: item.libraryID,
+      name: "Sidebar command collection",
+    });
+    await collection.saveTx();
+    const sidebar = new CenterSidebar<SidebarPaper>(
+      {
+        document: window.document,
+        get closed() {
+          return closed;
+        },
+        papers: () => [],
+        selectedKey: () => "",
+        recentKeys: () => [],
+        monitoredCount: () => 0,
+        currentView: () => "citations",
+        select() {},
+        openInNewWindow() {
+          opened++;
+        },
+        openDestination() {
+          locations++;
+        },
+        announce() {},
+        refreshActionsChanged() {},
+        ensureFits() {},
+      },
+      "recent",
+    );
+    const retained: Element[] = [];
+    const invoke = (commands: Element[]) => {
+      for (const command of commands) {
+        const event = window.document.createEvent("Event");
+        event.initEvent("command", true, true);
+        command.dispatchEvent(event);
+      }
+    };
+    const capture = (paper: SidebarPaper) => {
+      const event = window.document.createEvent("MouseEvent");
+      event.initMouseEvent(
+        "contextmenu",
+        true,
+        true,
+        window,
+        0,
+        0,
+        0,
+        0,
+        0,
+        false,
+        false,
+        false,
+        false,
+        2,
+        null,
+      );
+      (
+        sidebar as unknown as {
+          openContextMenu(event: MouseEvent, paper: SidebarPaper): void;
+        }
+      ).openContextMenu(event, paper);
+      const commands = [
+        ...window.document.getElementById("citation-tracker-location-popup")!
+          .children,
+      ].filter((node) => node.getAttribute("disabled") !== "true");
+      retained.push(...commands);
+      // Retain actual native entry listeners independently of popup visibility
+      // and native command bubbling, as an already queued command would be.
+      for (const command of commands) command.remove();
+      invoke(commands);
+      return commands.length;
+    };
+    try {
+      assert.equal(
+        capture({
+          key: "W1",
+          title: "Remote",
+          remote: { id: "W1", doi: "" },
+          monitored: false,
+          unreadCount: 0,
+        }),
+        1,
+      );
+      const local = {
+        key: String(item.id),
+        title: "Local",
+        item,
+        monitored: false,
+        unreadCount: 0,
+      };
+      assert.equal(capture(local), 2, "direct library and new-window commands");
+      item.setCollections([collection.id]);
+      await item.saveTx();
+      assert.isAtLeast(
+        capture(local),
+        2,
+        "mapped collection destination commands",
+      );
+      assert.equal(opened, 3);
+      assert.isAtLeast(locations, 2);
+      const before = { opened, locations };
+      closed = true;
+      invoke(retained);
+      assert.deepEqual({ opened, locations }, before);
+      closed = false;
+      sidebar.dispose();
+      assert.notExists(
+        window.document.getElementById("citation-tracker-location-popup"),
+      );
+      invoke(retained);
+      assert.deepEqual(
+        { opened, locations },
+        before,
+        "removed menu nodes cannot call a disposed owner",
+      );
+    } finally {
+      sidebar.dispose();
+      await item.eraseTx();
+      await collection.eraseTx();
+      window.close();
+    }
+  });
+
+  it("follows live native text size without replacing controls or the user's split", async function () {
+    const previous = Zotero.Prefs.get("fontSize")!;
+    setPref("citationCenterSidebarRatio", "0.4");
+    Zotero.Prefs.set("fontSize", "1.00");
+    const window = await openCenter();
+    try {
+      const document = window.document;
+      const control = document.getElementById("citation-center-filter-all")!;
+      const sidebar = document.querySelector(".cc-sidebar")!;
+      const width = sidebar.getBoundingClientRect().width;
+      (control as HTMLElement).focus();
+      const active = document.activeElement;
+      const size = parseFloat(window.getComputedStyle(control)!.fontSize);
+      Zotero.Prefs.set("fontSize", "1.50");
+      // No synthetic resize: the typography event must trigger its own update.
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
+      assert.strictEqual(
+        document.getElementById("citation-center-filter-all"),
+        control,
+      );
+      assert.strictEqual(document.activeElement, active);
+      assert.closeTo(
+        parseFloat(window.getComputedStyle(control)!.fontSize),
+        size * 1.5,
+        0.1,
+      );
+      assert.closeTo(sidebar.getBoundingClientRect().width, width, 1);
+      assert.equal(getPref("citationCenterSidebarRatio"), "0.4");
+    } finally {
+      window.close();
+      Zotero.Prefs.set("fontSize", previous);
+    }
+  });
+
+  it("fits empty sidebar headers and ignores later calls after owner disposal", async function () {
+    const window = await openCenter();
+    let fits = 0,
+      actions = 0;
+    const sidebar = new CenterSidebar<SidebarPaper>(
+      {
+        document: window.document,
+        closed: false,
+        papers: () => [],
+        selectedKey: () => "",
+        recentKeys: () => [],
+        monitoredCount: () => 260,
+        currentView: () => "citations",
+        select() {},
+        openInNewWindow() {},
+        openDestination() {},
+        announce() {},
+        refreshActionsChanged: () => actions++,
+        ensureFits: () => fits++,
+      },
+      "recent",
+    );
+    sidebar.render();
+    sidebar.chooseFilter("unread");
+    assert.equal(
+      fits,
+      2,
+      "empty Recent and Unread both fit the updated header",
+    );
+    assert.include(
+      window.document.getElementById("citation-center-filter-all")!
+        .textContent!,
+      "260",
+    );
+    sidebar.dispose();
+    sidebar.render();
+    sidebar.chooseFilter("monitored");
+    sidebar.applyView("references");
+    assert.equal(fits, 2);
+    assert.equal(actions, 2);
+    assert.equal(sidebar.filter, "unread");
+    window.close();
+  });
+
+  it("clears divider highlighting after pointer leave despite retained focus", async function () {
+    const window = await openCenter();
+    const { splitter, send } = splitterPointerFixture(window);
+    const line = window.document.getElementById(
+      "citation-center-splitter-line",
+    ) as HTMLElement;
+    const idleColor = window.getComputedStyle(line)!.backgroundColor;
+    const highlighted = () => line.getAttribute("data-emphasized") === "true";
+    send("pointerenter");
+    assert.isTrue(highlighted());
+    assert.notEqual(window.getComputedStyle(line)!.backgroundColor, idleColor);
+    // Focus may survive a mouse gesture. It must not latch the line's active
+    // colour; keyboard focus is represented independently by :focus-visible.
+    splitter.focus();
+    send("pointerdown");
+    send("pointerleave");
+    assert.isTrue(highlighted(), "capture keeps the drag highlighted");
+    send("pointerup");
+    assert.equal(window.document.activeElement, splitter);
+    assert.isFalse(highlighted());
+    assert.equal(window.getComputedStyle(line)!.backgroundColor, idleColor);
+    assert.equal(window.getComputedStyle(line)!.width, "1px");
+    if (splitter.matches(":focus-visible")) {
+      assert.equal(window.getComputedStyle(splitter)!.outlineStyle, "dotted");
+    }
+    send("pointerenter");
+    assert.isTrue(
+      highlighted(),
+      "hover still highlights without another focus",
+    );
+    send("pointerleave");
+    assert.isFalse(highlighted());
+    send("pointerdown");
+    send("pointercancel");
+    assert.isFalse(
+      highlighted(),
+      "cancellation also clears the drag highlight",
+    );
+    window.close();
+  });
+
+  it("aligns pane insets and the collapse toggle before and after list overflow", async function () {
+    const window = await openCenter();
+    const doc = window.document;
+    const sidebar = doc.querySelector<HTMLElement>(".cc-sidebar")!;
+    const list = doc.getElementById("citation-center-paper-list")!;
+    const toggle = doc.getElementById("citation-center-sidebar-toggle")!;
+    const detailPane = doc.querySelector<HTMLElement>(".cc-detail-pane")!;
+    const detail = doc.getElementById("citation-center-detail")!;
+    // Isolated layout probes use the real card class and native scrollers.
+    const row = doc.createElementNS("http://www.w3.org/1999/xhtml", "button");
+    row.className = "cc-paper-row";
+    row.textContent = "Layout probe";
+    list.replaceChildren(row);
+    const card = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    card.className = "cc-card";
+    detail.replaceChildren(card);
+    const checkEdges = () => {
+      const left = row.getBoundingClientRect();
+      const right = card.getBoundingClientRect();
+      const sidebarBox = sidebar.getBoundingClientRect();
+      const detailBox = detailPane.getBoundingClientRect();
+      assert.closeTo(toggle.getBoundingClientRect().right, left.right, 1);
+      const inset = left.left - sidebarBox.left;
+      assert.isAtLeast(inset, 14);
+      assert.closeTo(sidebarBox.right - left.right, inset, 1);
+      assert.closeTo(right.left - detailBox.left, inset, 1);
+      assert.closeTo(detailBox.right - right.right, inset, 1);
+      return left.right;
+    };
+    const leftHeader = doc.querySelector(".cc-sidebar-header")!;
+    const rightHeader = doc.querySelector(".cc-detail-toolbar")!;
+    assert.closeTo(
+      leftHeader.getBoundingClientRect().bottom,
+      rightHeader.getBoundingClientRect().bottom,
+      0.5,
+      "actual toolbar divider bottoms align",
+    );
+    assert.closeTo(
+      row.getBoundingClientRect().top,
+      card.getBoundingClientRect().top,
+      0.5,
+      "first content edges align",
+    );
+    const originalEdge = checkEdges();
+    const spacer = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    spacer.setAttribute("style", `height: ${list.clientHeight * 2}px`);
+    list.append(spacer);
+    assert.isAbove(list.scrollHeight, list.clientHeight);
+    row.scrollIntoView({ block: "start" });
+    assert.closeTo(
+      row.getBoundingClientRect().top - list.getBoundingClientRect().top,
+      10,
+      0.5,
+      "automatic selection reveal preserves the top inset",
+    );
+    assert.closeTo(
+      checkEdges(),
+      originalEdge,
+      1,
+      "scrolling preserves alignment",
+    );
+    list.insertBefore(spacer, row);
+    list.scrollTop = list.scrollHeight;
+    assert.closeTo(
+      list.getBoundingClientRect().bottom - row.getBoundingClientRect().bottom,
+      14,
+      1,
+      "the final sidebar card leaves only the list's bottom inset",
+    );
+    const detailSpacer = spacer.cloneNode(true);
+    detail.insertBefore(detailSpacer, card);
+    detail.scrollTop = detail.scrollHeight;
+    assert.closeTo(
+      detail.getBoundingClientRect().bottom -
+        card.getBoundingClientRect().bottom,
+      14,
+      1,
+      "the final result card has the same trailing inset",
+    );
+    detail.removeChild(detailSpacer);
+    spacer.remove();
+    assert.closeTo(checkEdges(), originalEdge, 1);
+    (toggle as HTMLButtonElement).click();
+    assert.equal(
+      window.getComputedStyle(toggle.parentElement!)?.scrollbarGutter,
+      "auto",
+    );
+    assert.equal(sidebar.getBoundingClientRect().width, 36);
+    (toggle as HTMLButtonElement).click();
+    checkEdges();
+  });
+
+  it("keeps the user's ratio across shrinking, growing and resetting", async function () {
+    setPref("citationCenterSidebarRatio", "0.4");
+    setPref("citationCenterSidebarWidth", 0);
+    const window = await openCenter();
+    const layout = window.document.getElementById(
+      "citation-center-layout",
+    ) as HTMLElement;
+    const splitter = window.document.getElementById(
+      "citation-center-splitter",
+    )!;
+    const host = window.document.getElementById(
+      "citation-center-host",
+    ) as HTMLElement;
+    window.resizeTo(500, window.outerHeight);
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
+    // No window minimum (2026-09-23): the window shrinks and the host
+    // scrolls sideways to the layout's pane minima instead.
+    assert.isBelow(
+      window.innerWidth,
+      CITATION_CENTER_MIN_WIDTH,
+      JSON.stringify({
+        state: window.windowState,
+        normal: window.STATE_NORMAL,
+        inner: window.innerWidth,
+        outer: window.outerWidth,
+      }),
+    );
+    assert.isAtLeast(
+      host.scrollWidth,
+      CITATION_CENTER_DETAIL_MIN_WIDTH + CITATION_CENTER_SPLITTER_WIDTH,
+      "a user split does not retain the default sidebar floor",
+    );
+    assert.isAtLeast(
+      layout.clientWidth,
+      CITATION_CENTER_DETAIL_MIN_WIDTH + CITATION_CENTER_SPLITTER_WIDTH,
+    );
+    await frame(window);
+    // Collapsing the sidebar narrows its column to the toggle strip and
+    // lowers the layout minimum; expanding restores the remembered ratio.
+    const toggle = window.document.getElementById(
+      "citation-center-sidebar-toggle",
+    ) as HTMLButtonElement;
+    toggle.click();
+    await frame(window);
+    assert.equal(layout.getAttribute("data-sidebar-collapsed"), "true");
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(
+      window.getComputedStyle(
+        window.document.getElementById("citation-center-paper-list")!,
+      )?.display,
+      "none",
+    );
+    assert.isBelow(layout.clientWidth, CITATION_CENTER_MIN_WIDTH);
+    toggle.click();
+    await frame(window);
+    assert.equal(layout.getAttribute("data-sidebar-collapsed"), "false");
+    assert.isAtLeast(
+      layout.clientWidth,
+      CITATION_CENTER_DETAIL_MIN_WIDTH + CITATION_CENTER_SPLITTER_WIDTH,
+    );
+    assert.equal(
+      Number(splitter.getAttribute("aria-valuenow")),
+      citationCenterSidebarWidthFromRatio(
+        0.4,
+        layout.clientWidth,
+        Number(splitter.getAttribute("aria-valuemin")),
+      ),
+    );
+    assert.equal(getPref("citationCenterSidebarRatio"), "0.4");
+    window.resizeTo(
+      Math.min(1400, window.screen.availWidth),
+      window.outerHeight,
+    );
+    await frame(window);
+    assert.equal(
+      Number(splitter.getAttribute("aria-valuenow")),
+      citationCenterSidebarWidthFromRatio(
+        0.4,
+        layout.clientWidth,
+        Number(splitter.getAttribute("aria-valuemin")),
+      ),
+    );
+    assert.equal(getPref("citationCenterSidebarRatio"), "0.4");
+    const event = window.document.createEvent("Event");
+    event.initEvent("dblclick", true, true);
+    splitter.dispatchEvent(event);
+    assert.equal(getPref("citationCenterSidebarRatio"), "");
+    disposeCitationCenter();
+  });
+
+  it("shrinks a widened sidebar and resets its actual width to the adaptive default", async function () {
+    setPref("citationCenterSidebarRatio", "0.45");
+    setPref("citationCenterSidebarWidth", 0);
+    const window = await openCenter();
+    window.resizeTo(
+      Math.min(1600, window.screen.availWidth),
+      window.outerHeight,
+    );
+    await frame(window);
+    const layout = window.document.getElementById(
+      "citation-center-layout",
+    ) as HTMLElement;
+    const splitter = window.document.getElementById(
+      "citation-center-splitter",
+    ) as HTMLElement;
+    const width = () => Number(splitter.getAttribute("aria-valuenow"));
+    const minimum = () => Number(splitter.getAttribute("aria-valuemin"));
+    const initialWidth = width();
+    const initialMinimum = minimum();
+    assert.isBelow(initialMinimum, initialWidth - 32);
+    splitter.dispatchEvent(
+      new window.KeyboardEvent("keydown", {
+        key: "ArrowRight",
+        shiftKey: true,
+      }),
+    );
+    assert.isAbove(width(), initialWidth);
+    assert.equal(
+      minimum(),
+      initialMinimum,
+      "spare space is not header content",
+    );
+    splitter.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true }),
+    );
+    assert.equal(width(), initialWidth);
+    splitter.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true }),
+    );
+    assert.isBelow(width(), initialWidth);
+    splitter.dispatchEvent(
+      new window.MouseEvent("dblclick", { bubbles: true }),
+    );
+    await frame(window);
+    assert.equal(getPref("citationCenterSidebarRatio"), "");
+    assert.isAtLeast(
+      width(),
+      defaultCitationCenterSidebarWidth(layout.clientWidth),
+    );
+    const filters = window.document.querySelector<HTMLElement>(
+      ".cc-sidebar-filters",
+    )!;
+    assert.isAtMost(filters.scrollWidth, filters.clientWidth + 1);
+    assert.isBelow(width(), initialWidth);
+    assert.closeTo(
+      window.document
+        .querySelector<HTMLElement>(".cc-sidebar")!
+        .getBoundingClientRect().width,
+      width(),
+      1,
+    );
+  });
+
+  it("lets pointer resizing clip the header while defaults still fit it", async function () {
+    clearPref("citationCenterSidebarRatio");
+    setPref("citationCenterSidebarWidth", 0);
+    const window = await openCenter();
+    window.resizeTo(
+      Math.min(1600, window.screen.availWidth),
+      window.outerHeight,
+    );
+    await frame(window);
+    const { splitter, send } = splitterPointerFixture(window);
+    const layout = window.document.getElementById(
+      "citation-center-layout",
+    ) as HTMLElement;
+    const sidebar = window.document.querySelector<HTMLElement>(".cc-sidebar")!;
+    const filters = window.document.querySelector<HTMLElement>(
+      ".cc-sidebar-filters",
+    )!;
+    const width = () => Number(splitter.getAttribute("aria-valuenow"));
+    const defaultWidth = width();
+    assert.isAbove(defaultWidth, CITATION_CENTER_SIDEBAR_DEFAULT_MIN_WIDTH);
+    assert.isAtMost(filters.scrollWidth, filters.clientWidth + 1);
+    const moveTo = (width: number) =>
+      send("pointermove", {
+        clientX: layout.getBoundingClientRect().left + width,
+      });
+    send("pointerdown");
+    moveTo(defaultWidth + 48);
+    assert.isAbove(width(), defaultWidth);
+    moveTo(120);
+    assert.equal(width(), 120);
+    assert.isAbove(filters.scrollWidth, filters.clientWidth);
+    send("pointerup", { buttons: 0 });
+    const ratio = getPref("citationCenterSidebarRatio");
+    await frame(window);
+    assert.equal(width(), 120);
+    assert.closeTo(sidebar.getBoundingClientRect().width, width(), 1);
+    await showCitationCenter();
+    await frame(window);
+    assert.equal(width(), 120);
+    assert.equal(getPref("citationCenterSidebarRatio"), ratio);
+    const toggle = window.document.getElementById(
+      "citation-center-sidebar-toggle",
+    ) as HTMLButtonElement;
+    toggle.click();
+    toggle.click();
+    await frame(window);
+    assert.equal(width(), 120);
+    splitter.dispatchEvent(
+      new window.MouseEvent("dblclick", { bubbles: true }),
+    );
+    await frame(window);
+    assert.equal(width(), defaultWidth);
+    assert.isAtMost(filters.scrollWidth, filters.clientWidth + 1);
+    assert.equal(getPref("citationCenterSidebarRatio"), "");
+  });
+
+  it("previews collapse without losing the saved split and drags the strip open again", async function () {
+    setPref("citationCenterSidebarRatio", "0.45");
+    setPref("citationCenterSidebarWidth", 0);
+    const window = await openCenter();
+    window.resizeTo(
+      Math.min(1600, window.screen.availWidth),
+      window.outerHeight,
+    );
+    await frame(window);
+    const { splitter, send } = splitterPointerFixture(window);
+    const layout = window.document.getElementById(
+      "citation-center-layout",
+    ) as HTMLElement;
+    const toggle = window.document.getElementById(
+      "citation-center-sidebar-toggle",
+    ) as HTMLButtonElement;
+    const width = () => Number(splitter.getAttribute("aria-valuenow"));
+    const originalWidth = width();
+    const originalRatio = getPref("citationCenterSidebarRatio");
+    const moveTo = (value: number) =>
+      send("pointermove", {
+        clientX: layout.getBoundingClientRect().left + value,
+      });
+    send("pointerdown");
+    moveTo(50);
+    assert.equal(width(), 36);
+    assert.equal(layout.getAttribute("data-sidebar-collapse-preview"), "true");
+    moveTo(70);
+    assert.equal(width(), 36, "hysteresis keeps the preview stable");
+    moveTo(85);
+    assert.equal(width(), 85);
+    assert.equal(layout.getAttribute("data-sidebar-collapse-preview"), "false");
+    moveTo(50);
+    window.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    assert.equal(width(), originalWidth);
+    assert.equal(getPref("citationCenterSidebarRatio"), originalRatio);
+    assert.equal(layout.getAttribute("data-sidebar-collapsed"), "false");
+    send("pointerdown");
+    moveTo(50);
+    send("pointerup", { buttons: 0 });
+    assert.equal(layout.getAttribute("data-sidebar-collapsed"), "true");
+    assert.equal(layout.getAttribute("data-sidebar-collapse-preview"), "false");
+    assert.equal(getPref("citationCenterSidebarRatio"), originalRatio);
+    assert.isFalse(splitter.hidden);
+    assert.isAbove(splitter.getBoundingClientRect().width, 0);
+    splitter.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "ArrowLeft" }),
+    );
+    assert.equal(
+      layout.getAttribute("data-sidebar-collapsed"),
+      "true",
+      "left arrow cannot unfold a collapsed sidebar",
+    );
+    splitter.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "ArrowRight" }),
+    );
+    assert.equal(width(), originalWidth);
+    toggle.click();
+    send("pointerdown");
+    moveTo(70);
+    send("pointercancel", { buttons: 0 });
+    assert.equal(width(), 36);
+    assert.equal(layout.getAttribute("data-sidebar-collapsed"), "true");
+    send("pointerdown");
+    moveTo(200);
+    send("pointerup", { buttons: 0 });
+    assert.equal(width(), 200);
+    assert.equal(layout.getAttribute("data-sidebar-collapsed"), "false");
+    const narrowRatio = getPref("citationCenterSidebarRatio");
+    toggle.click();
+    splitter.dispatchEvent(
+      new window.MouseEvent("dblclick", { bubbles: true }),
+    );
+    assert.equal(layout.getAttribute("data-sidebar-collapsed"), "false");
+    const filters = window.document.querySelector<HTMLElement>(
+      ".cc-sidebar-filters",
+    )!;
+    assert.isAtMost(filters.scrollWidth, filters.clientWidth + 1);
+    assert.equal(getPref("citationCenterSidebarRatio"), "");
+    // Folding is window-local; reopening retains only the expanded ratio.
+    setPref("citationCenterSidebarRatio", narrowRatio);
+    toggle.click();
+    disposeCitationCenter();
+    const reopened = await openCenter();
+    assert.equal(
+      reopened.document
+        .getElementById("citation-center-layout")!
+        .getAttribute("data-sidebar-collapsed"),
+      "false",
+    );
+    assert.equal(getPref("citationCenterSidebarRatio"), narrowRatio);
+  });
+
+  it("keeps the grab offset, batches pointer moves per frame and flushes the last move on release", async function () {
+    setPref("citationCenterSidebarRatio", "0.4");
+    setPref("citationCenterSidebarWidth", 0);
+    const window = await openCenter();
+    window.resizeTo(
+      Math.min(1600, window.screen.availWidth),
+      window.outerHeight,
+    );
+    await frame(window);
+    const { splitter, send, frames, flush } = splitterPointerFixture(window);
+    const width = () => Number(splitter.getAttribute("aria-valuenow"));
+    const initial = width();
+    const ratio = getPref("citationCenterSidebarRatio");
+    const start = splitter.getBoundingClientRect().left + 3;
+    send("pointerdown", { clientX: start });
+    send("pointermove", { clientX: start }, false);
+    assert.equal(frames.size, 0);
+    assert.equal(width(), initial, "pressing off-centre does not jump");
+    const mutations = new window.MutationObserver(() => {});
+    mutations.observe(splitter, {
+      attributes: true,
+      attributeFilter: ["aria-valuenow"],
+    });
+    send("pointermove", { clientX: start + 20 }, false);
+    send("pointermove", { clientX: start + 40 }, false);
+    assert.equal(frames.size, 1);
+    assert.equal(width(), initial);
+    assert.equal(getPref("citationCenterSidebarRatio"), ratio);
+    flush();
+    assert.equal(width(), initial + 40);
+    assert.equal(
+      mutations.takeRecords().length,
+      1,
+      "one width update for a pointer burst",
+    );
+    send("pointermove", { clientX: start + 55 }, false);
+    send("pointerup", { buttons: 0 });
+    assert.equal(frames.size, 0);
+    assert.equal(width(), initial + 55);
+    assert.notEqual(getPref("citationCenterSidebarRatio"), ratio);
+    mutations.disconnect();
+  });
+
+  it("ends splitter gestures on lost capture, missing buttons, cancellation and disposal", async function () {
+    setPref("citationCenterSidebarRatio", "0.45");
+    setPref("citationCenterSidebarWidth", 0);
+    const window = await openCenter();
+    window.resizeTo(
+      Math.min(1600, window.screen.availWidth),
+      window.outerHeight,
+    );
+    await frame(window);
+    const { splitter, send, captured, rejectCapture } =
+      splitterPointerFixture(window);
+    const layout = window.document.getElementById(
+      "citation-center-layout",
+    ) as HTMLElement;
+    layout.style.userSelect = "text";
+    const width = () => Number(splitter.getAttribute("aria-valuenow"));
+    const moveTo = (value: number, buttons = 1) =>
+      send("pointermove", {
+        clientX: layout.getBoundingClientRect().left + value,
+        buttons,
+      });
+    for (const interruption of ["lostpointercapture", "missing-buttons"]) {
+      send("pointerdown");
+      moveTo(400);
+      assert.equal(layout.style.userSelect, "none");
+      if (interruption === "lostpointercapture") {
+        captured.clear();
+        send(interruption);
+      } else moveTo(600, 0);
+      assert.equal(layout.style.userSelect, "text", interruption);
+      assert.isFalse(captured.has(1));
+      assert.equal(width(), 400);
+      moveTo(650);
+      assert.equal(width(), 400, "hover after interruption cannot resize");
+    }
+    const ratio = getPref("citationCenterSidebarRatio");
+    send("pointerdown");
+    moveTo(500);
+    send("pointercancel", { buttons: 0 });
+    assert.equal(getPref("citationCenterSidebarRatio"), ratio);
+    assert.equal(width(), 400);
+    assert.equal(layout.style.userSelect, "text", "cancellation");
+    rejectCapture();
+    send("pointerdown");
+    moveTo(550);
+    assert.equal(width(), 400);
+    assert.equal(layout.style.userSelect, "text", "capture failure");
+    assert.isFalse(captured.has(1));
+    // A new window gives the disposal path a successful capture boundary.
+    disposeCitationCenter();
+    const second = await openCenter();
+    const secondFixture = splitterPointerFixture(second);
+    const secondLayout = second.document.getElementById(
+      "citation-center-layout",
+    ) as HTMLElement;
+    secondLayout.style.userSelect = "text";
+    secondFixture.send("pointerdown");
+    disposeCitationCenter();
+    await new Promise<void>((resolve) =>
+      Zotero.getMainWindow().setTimeout(resolve, 50),
+    );
+    assert.equal(secondLayout.style.userSelect, "text", "disposal");
+    assert.isFalse(secondFixture.captured.has(1));
+    assert.equal(getPref("citationCenterSidebarRatio"), ratio);
+  });
+
+  it("keeps loaded cards and a surviving reading anchor when a visible citation disappears", async function () {
+    const window = await openCenter();
+    const document = window.document;
+    const scroller = document.getElementById(
+      "citation-center-detail",
+    ) as HTMLElement;
+    scroller.replaceChildren();
+    const container = document.createElement("div");
+    container.id = "fixture-items";
+    const status = document.createElement("span");
+    status.id = "fixture-status";
+    const more = document.createElement("button");
+    more.id = "fixture-more";
+    scroller.append(container, status, more);
+    const entries = Array.from({ length: 140 }, (_, i) => ({
+      id: `W${i}`,
+      value: i,
+      temporalStatus: "known" as const,
+      libraryStatus: "not-in-library" as const,
+    }));
+    const model = new CitationResultListModel(entries);
+    const render = bindCitationResultList(
+      document,
+      "fixture",
+      model,
+      (entry) => ({
+        tag: "article",
+        namespace: "html",
+        properties: { textContent: entry.id },
+        styles: { height: "100px" },
+      }),
+    );
+    more.click();
+    assert.equal(container.children.length, 100);
+    const mutations = new window.MutationObserver(() => {});
+    mutations.observe(container, { childList: true, subtree: true });
+    render();
+    assert.isEmpty(
+      mutations.takeRecords(),
+      "unchanged cards are not moved or rebuilt",
+    );
+    mutations.disconnect();
+    const survivor = container.children[66] as HTMLElement;
+    scroller.scrollTop =
+      (container.children[65] as HTMLElement).getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top;
+    const before =
+      survivor.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top;
+    model.replaceEntries(entries.filter((entry) => entry.id !== "W65"));
+    render();
+    assert.equal(container.children.length, 100);
+    assert.strictEqual(
+      container.querySelector('[data-citation-result-entry-id="W66"]'),
+      survivor,
+    );
+    assert.closeTo(
+      survivor.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top,
+      before,
+      1,
+    );
+    assert.isAbove(scroller.scrollTop, 5000);
+    const retainedTop = scroller.scrollTop;
+    more.click();
+    assert.closeTo(
+      scroller.scrollTop,
+      retainedTop,
+      1,
+      "Load More preserves reading",
+    );
+    for (const filter of ["not-in-library", "all", "all"] as const) {
+      scroller.scrollTop = 1600;
+      assert.isAbove(scroller.scrollTop, 1000, "fixture overflows");
+      model.setFilter(filter);
+      render({ resetReadingPosition: true });
+      assert.equal(scroller.scrollTop, 0, "explicit filter starts at top");
+      assert.equal(container.children.length, 50, "filter resets loaded batch");
+    }
+    model.loadNext();
+    const reversed = [...entries].reverse();
+    model.replaceEntries(reversed);
+    render();
+    assert.deepEqual(
+      [...container.children].map((card) =>
+        card.getAttribute("data-citation-result-entry-id"),
+      ),
+      reversed.slice(0, 100).map((entry) => entry.id),
+      "changed order still moves the cards",
+    );
+  });
+
+  it("reuses unchanged sidebar rows with current actions, updates changed rows and follows new ordering", async function () {
+    const window = await openCenter();
+    type Paper = SidebarPaper & { revision: number };
+    let papers: Paper[] = Array.from({ length: 260 }, (_, index) => ({
+      key: `remote:id:W${index + 1}`,
+      title: `Synthetic paper ${index + 1}`,
+      remote: { id: `W${index + 1}`, doi: "" },
+      monitored: true,
+      unreadCount: 0,
+      revision: 1,
+    }));
+    let selected = papers[0].key;
+    let clicked: Paper | undefined;
+    const sidebar = new CenterSidebar<Paper>(
+      {
+        document: window.document,
+        closed: false,
+        papers: () => papers,
+        selectedKey: () => selected,
+        recentKeys: () => [],
+        monitoredCount: () => papers.length,
+        currentView: () => "citations",
+        select: (paper) => {
+          clicked = paper;
+        },
+        openInNewWindow: () => {},
+        openDestination: () => {},
+        announce: () => {},
+        refreshActionsChanged: () => {},
+        ensureFits: () => {},
+      },
+      "monitored",
+    );
+    const list = window.document.getElementById("citation-center-paper-list")!;
+    const timer = window.performance;
+    if (!timer) throw new Error("Native sidebar performance timer unavailable");
+    const start = timer.now();
+    sidebar.render();
+    list.getBoundingClientRect();
+    const firstRenderMs = Number((timer.now() - start).toFixed(2));
+    const originalRows = [...list.children];
+    list.scrollTop = 1200;
+    const readingPosition = list.scrollTop;
+    assert.isAbove(readingPosition, 0);
+    sidebar.render();
+    assert.closeTo(
+      list.scrollTop,
+      readingPosition,
+      0.5,
+      "passive redraw does not reveal an offscreen selection",
+    );
+    sidebar.revealSelectedAtTop();
+    sidebar.render();
+    assert.closeTo(
+      list.scrollTop,
+      0,
+      0.5,
+      "explicit navigation still reveals the first selected card with its inset",
+    );
+    const idleStyle = window.getComputedStyle(originalRows[1])!;
+    const selectedStyle = window.getComputedStyle(originalRows[0])!;
+    assert.equal(
+      idleStyle.backgroundImage,
+      "none",
+      "native button fill is cleared",
+    );
+    assert.equal(idleStyle.backgroundColor, "rgba(0, 0, 0, 0)");
+    assert.equal(selectedStyle.backgroundImage, "none");
+    assert.notEqual(
+      selectedStyle.backgroundColor,
+      idleStyle.backgroundColor,
+      "selection fill is visible above the native button theme",
+    );
+    const originalTitle =
+      originalRows[0].querySelector(".cc-paper-title")!.firstChild;
+    const mutations = new window.MutationObserver(() => {});
+    mutations.observe(list, { childList: true, subtree: true });
+    const reusedMs: number[] = [];
+    try {
+      for (let i = 0; i < 5; i++) {
+        papers = papers.map((paper) => ({ ...paper, revision: i + 2 }));
+        selected = papers[i + 1].key;
+        const start = timer.now();
+        sidebar.render();
+        list.getBoundingClientRect();
+        reusedMs.push(Number((timer.now() - start).toFixed(2)));
+        assert.isEmpty(
+          mutations.takeRecords(),
+          "unchanged rows and title children stay in place",
+        );
+        assert.strictEqual(
+          originalRows[0].querySelector(".cc-paper-title")!.firstChild,
+          originalTitle,
+        );
+      }
+      assert.equal(originalRows[5].getAttribute("aria-current"), "true");
+      (originalRows[0] as HTMLButtonElement).click();
+      assert.strictEqual(
+        clicked,
+        papers[0],
+        "the reused listener sees the current paper object",
+      );
+      papers[0] = {
+        ...papers[0],
+        title: "<i>Updated fixture</i>",
+        unreadCount: 1,
+      };
+      sidebar.render();
+      assert.notStrictEqual(list.children[0], originalRows[0]);
+      assert.strictEqual(list.children[1], originalRows[1]);
+      assert.exists(list.children[0].querySelector("i"));
+      assert.equal(
+        list.children[0]
+          .querySelector(".cc-paper-title")!
+          .getAttribute("title"),
+        "Updated fixture",
+      );
+      const label = list.children[0].getAttribute("aria-label")!;
+      assert.include(label, "Updated fixture");
+      assert.notInclude(label, "<i>");
+      assert.include(label, getString("result-unread", { args: { count: 1 } }));
+      assert.equal(
+        list.children[0].getAttribute("data-citation-center-read-state"),
+        "unread",
+      );
+      papers = [...papers].reverse().slice(0, 258);
+      sidebar.render();
+      assert.deepEqual(
+        [...list.children].map((row) =>
+          row.getAttribute("data-citation-center-paper-key"),
+        ),
+        papers.map((paper) => paper.key),
+      );
+      this.test!.title += ` metrics=${JSON.stringify({ rows: 260, firstRenderMs, reusedMs })}`;
+    } finally {
+      mutations.disconnect();
+      sidebar.dispose();
+    }
+  });
+
+  it("folds a read row in the middle while keeping rows above still", async function () {
+    const window = await openCenter();
+    const papers: SidebarPaper[] = ["Above", "Read", "Below"].map(
+      (title, index) => ({
+        key: `remote:id:W${index + 1}`,
+        title,
+        remote: { id: `W${index + 1}`, doi: "" },
+        monitored: true,
+        unreadCount: 1,
+      }),
+    );
+    let selected = papers[1].key;
+    const sidebar = new CenterSidebar<SidebarPaper>(
+      {
+        document: window.document,
+        closed: false,
+        papers: () => papers,
+        selectedKey: () => selected,
+        recentKeys: () => [],
+        monitoredCount: () => papers.length,
+        currentView: () => "citations",
+        select: () => {},
+        openInNewWindow: () => {},
+        openDestination: () => {},
+        announce: () => {},
+        refreshActionsChanged: () => {},
+        ensureFits: () => {},
+      },
+      "unread",
+    );
+    try {
+      const list = window.document.getElementById(
+        "citation-center-paper-list",
+      )!;
+      const row = (key: string) =>
+        [...list.querySelectorAll<HTMLElement>(".cc-paper-row")].find(
+          (candidate) =>
+            candidate.getAttribute("data-citation-center-paper-key") === key,
+        );
+      sidebar.render();
+      papers[1] = { ...papers[1], unreadCount: 0 };
+      sidebar.render();
+      const above = row(papers[0].key)!;
+      const read = row(papers[1].key)!;
+      const below = row(papers[2].key)!;
+      const aboveTop = above.getBoundingClientRect().top;
+      const belowTop = below.getBoundingClientRect().top;
+      selected = papers[2].key;
+      sidebar.releaseRetained();
+      sidebar.render();
+      assert.strictEqual(row(papers[0].key), above);
+      assert.strictEqual(row(papers[1].key), read);
+      assert.strictEqual(row(papers[2].key), below);
+      assert.equal(below.getAttribute("aria-current"), "true");
+      assert.equal(read.getAttribute("data-citation-center-leaving"), "true");
+      assert.equal(
+        list.getAttribute("data-citation-center-collapsing"),
+        "true",
+      );
+      const wrapper = read.parentElement as HTMLElement;
+      assert.include(wrapper.className, "cc-paper-departure");
+      assert.strictEqual(wrapper.parentElement, list);
+      assert.equal(wrapper.style.height, "0px");
+      assert.equal(read.style.height, "", "the card keeps its own layout");
+      assert.equal(
+        window.getComputedStyle(wrapper)?.transitionProperty,
+        "height",
+      );
+      assert.isNotEmpty(read.querySelector(".cc-paper-content")?.textContent);
+      assert.notEqual(window.getComputedStyle(read)!.opacity, "0");
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)")?.matches)
+        assert.include(
+          window.getComputedStyle(wrapper)!.transitionDuration,
+          "0.3s",
+        );
+      sidebar.render();
+      assert.strictEqual(
+        read.parentElement,
+        wrapper,
+        "a rerender keeps the fold",
+      );
+      assert.closeTo(above.getBoundingClientRect().top, aboveTop, 1);
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 600));
+      assert.isUndefined(row(papers[1].key));
+      assert.closeTo(above.getBoundingClientRect().top, aboveTop, 1);
+      assert.isBelow(below.getBoundingClientRect().top, belowTop - 20);
+      assert.isNull(list.getAttribute("data-citation-center-collapsing"));
+
+      // A child opacity transition may bubble before the wrapper's height
+      // transition. Only the latter is allowed to finish the departure.
+      selected = papers[0].key;
+      sidebar.render();
+      papers[0] = { ...papers[0], unreadCount: 0 };
+      sidebar.render();
+      selected = papers[2].key;
+      sidebar.releaseRetained();
+      sidebar.render();
+      const departing = row(papers[0].key)!;
+      const secondWrapper = departing.parentElement!;
+      const end = (target: Element, propertyName: string) => {
+        const event = window.document.createEvent("Event");
+        event.initEvent("transitionend", true, true);
+        Object.defineProperty(event, "propertyName", { value: propertyName });
+        target.dispatchEvent(event);
+      };
+      end(departing, "opacity");
+      assert.strictEqual(departing.parentElement, secondWrapper);
+      end(secondWrapper, "height");
+      assert.isUndefined(row(papers[0].key));
+      assert.isNull(list.getAttribute("data-citation-center-collapsing"));
+    } finally {
+      sidebar.dispose();
+    }
+  });
+
+  it("migrates a saved pixel width once after the actual window loads", async function () {
+    setPref("citationCenterSidebarRatio", "");
+    // Above the header row's floor, so the migrated ratio is the width's.
+    setPref("citationCenterSidebarWidth", 600);
+    const window = await openCenter();
+    const layout = window.document.getElementById(
+      "citation-center-layout",
+    ) as HTMLElement;
+    const splitter = window.document.getElementById(
+      "citation-center-splitter",
+    )!;
+    const width = Number(splitter.getAttribute("aria-valuenow"));
+    assert.closeTo(
+      Number(getPref("citationCenterSidebarRatio")),
+      width / (layout.clientWidth - 8),
+      0.001,
+    );
+    assert.equal(getPref("citationCenterSidebarWidth"), 0);
+    disposeCitationCenter();
+  });
+
+  it("keeps overview and two same-DOI item windows independent across sidebar navigation and reopen", async function () {
+    const previousCoverage = getPref("citationCoverageState");
+    const previousState = getPref("citationState");
+    const previousCanonical = getPref("syncCanonicalState");
+    const a = new Zotero.Item("journalArticle");
+    const c = new Zotero.Item("journalArticle");
+    const windows: Window[] = [];
+    const ownedWindows = new Set<Window>();
+    const classifiers = new Map<Window, () => void>();
+    // Native progress windows also emit domwindowopened. Count only this
+    // feature's loaded document, retaining identities after window closure.
+    const classify = (window: Window) => {
+      if (
+        !window.closed &&
+        window.document.documentURI ===
+          "chrome://citationtracker/content/citationCenter.xhtml"
+      ) {
+        ownedWindows.add(window);
+        const listener = classifiers.get(window);
+        if (listener) window.removeEventListener("load", listener);
+        classifiers.delete(window);
+      }
+    };
+    const centerWindows = () => {
+      for (const window of windows) classify(window);
+      return windows.filter((window) => ownedWindows.has(window));
+    };
+    let notification: Zotero.ProgressWindow | undefined;
+    const observer = {
+      observe(subject: unknown, topic: string) {
+        if (topic !== "domwindowopened") return;
+        const window = subject as Window;
+        windows.push(window);
+        const loaded = () => classify(window);
+        classifiers.set(window, loaded);
+        window.addEventListener("load", loaded);
+        classify(window);
+      },
+    };
+    Services.ww.registerNotification(observer);
+    const windowLog = () =>
+      JSON.stringify(
+        windows.map((window, index) => ({
+          index,
+          closed: window.closed,
+          url: window.closed ? "closed" : window.document.documentURI,
+          title: window.closed ? "closed" : window.document.title,
+          key: window.closed
+            ? "closed"
+            : window.document.documentElement?.getAttribute(
+                "data-citation-window-key",
+              ),
+        })),
+      );
+    try {
+      for (const [item, title] of [
+        [a, "Window fixture A"],
+        [c, "Window fixture C"],
+      ] as const) {
+        item.setField("title", title);
+        item.setField("DOI", "10.1000/window-fixture");
+        await item.saveTx();
+        await recordCitationCoverageSuccess(item, "W123");
+      }
+      await initializeMonitoringState();
+      await setPapersMonitored([a, c], true);
+      for (const ids of [["W456"], ["W456", "W789"]]) {
+        await recordCitationChecks(
+          [a, c].map((item) => ({
+            item: {
+              libraryID: item.libraryID,
+              key: item.key,
+              title: item.getDisplayTitle(),
+              doi: "10.1000/window-fixture",
+            },
+            seedOpenAlexId: "W123",
+            citingOpenAlexIds:
+              item === c && ids.length > 1 ? [...ids, "W900"] : ids,
+          })),
+        );
+      }
+      await persistCitationResultCacheWrites(
+        [a, c].map((item) => ({
+          checkedAt: getCitationStateItemIndex().get(
+            `${item.libraryID}:${item.key}`,
+          )!.status.lastCheckedAt,
+          seedOpenAlexId: "W123",
+          totalCount: item === c ? 3 : 2,
+          libraryID: item.libraryID,
+          itemKey: item.key,
+          itemTitle: item.getDisplayTitle(),
+          doi: "10.1000/window-fixture",
+          // A simulates an existing unread alert whose cached metadata is lost.
+          works: (item === c ? ["W456", "W789", "W900"] : ["W456"]).map(
+            (id) => ({
+              id: `https://openalex.org/${id}`,
+              title: id,
+              doi: null,
+              publication_date: "2026-09-01",
+              primary_location: null,
+              best_oa_location: null,
+            }),
+          ),
+        })),
+      );
+      await Promise.all([
+        showCitationCenter(),
+        showCitationCenter({ focusedItem: a }),
+        showCitationCenter({ focusedItem: c, unread: true }),
+        showCitationCenter({ focusedItem: a }),
+      ]);
+      for (const window of windows) await frame(window);
+      const centers = centerWindows().filter((window) =>
+        window.document.documentElement?.hasAttribute(
+          "data-citation-window-key",
+        ),
+      );
+      assert.lengthOf(centers, 3);
+      const find = (key: string) =>
+        centers.find(
+          (window) =>
+            window.document.documentElement?.getAttribute(
+              "data-citation-window-key",
+            ) === key,
+        )!;
+      const overview = find("overview");
+      const wa = find(`paper:${a.libraryID}:${a.key}`);
+      const wc = find(`paper:${c.libraryID}:${c.key}`);
+      assert.exists(wa);
+      assert.exists(wc);
+      assert.equal(
+        wc.document
+          .getElementById("citation-center-filter-unread")
+          ?.getAttribute("aria-pressed"),
+        "true",
+        "a paper-specific unread entry opens the left Unread list",
+      );
+      assert.equal(currentResultFilter(wc), "new");
+      assert.equal(overview.document.title, getString("citation-center-title"));
+      assert.equal(wa.document.title, getString("citation-center-title"));
+      assert.equal(
+        overview.getComputedStyle(
+          overview.document.getElementById("citation-center-filter-all")!,
+        )?.borderRadius,
+        "6px",
+        "shared stylesheet applied to the chrome-hosted window",
+      );
+      assert.exists(
+        overview.document.getElementById("citation-center-refresh-all"),
+      );
+      // Refresh All is offered in paper windows too since 2026-09-23.
+      assert.exists(wa.document.getElementById("citation-center-refresh-all"));
+      assert.exists(wc.document.getElementById("citation-center-refresh-all"));
+      assert.isFalse(
+        isCitationNotificationCovered({
+          libraryID: a.libraryID,
+          key: a.key,
+          workIds: ["W999"],
+        }),
+      );
+      assert.equal(
+        wa.document.documentElement?.getAttribute("data-citation-selected-key"),
+        `${a.libraryID}:${a.key}`,
+      );
+      assert.equal(
+        wc.document.documentElement?.getAttribute("data-citation-selected-key"),
+        `${c.libraryID}:${c.key}`,
+      );
+      assert.notEqual(
+        (wa.document.querySelector("aside") as HTMLElement).style.display,
+        "none",
+      );
+      assert.isFalse(
+        (wa.document.getElementById("citation-center-splitter") as HTMLElement)
+          .hidden,
+      );
+      const stableRow = wa.document.querySelector(
+        `[data-citation-center-paper-key="${a.libraryID}:${a.key}"]`,
+      );
+      const checkAll = wa.document.getElementById(
+        "citation-center-refresh-all",
+      )!;
+      checkAll.textContent = "fixture stale action";
+      notifyCitationUiChanged({
+        kind: "check-status",
+        targets: [{ libraryID: a.libraryID, key: a.key }],
+      });
+      await frame(wa);
+      assert.equal(
+        checkAll.textContent,
+        getString("citation-center-refresh-all"),
+      );
+      assert.strictEqual(
+        wa.document.querySelector(
+          `[data-citation-center-paper-key="${a.libraryID}:${a.key}"]`,
+        ),
+        stableRow,
+        "check-status updates actions without rebuilding unchanged sidebar rows",
+      );
+      const countBeforeSidebarClick = centerWindows().length;
+      const rawCountBeforeProgress = windows.length;
+      notification = new Zotero.ProgressWindow({
+        window: overview,
+        closeOnClick: true,
+      });
+      notification.changeHeadline("Multi-window counting fixture");
+      notification.show();
+      const progressDeadline = Date.now() + 3000;
+      while (
+        !windows.some(
+          (window) =>
+            !window.closed &&
+            window.document.documentURI ===
+              "chrome://zotero/content/progressWindow.xhtml",
+        ) &&
+        Date.now() < progressDeadline
+      )
+        await frame(wa);
+      assert.isAbove(
+        windows.length,
+        rawCountBeforeProgress,
+        "a real unrelated progress window is observed",
+      );
+      assert.equal(
+        centerWindows().length,
+        countBeforeSidebarClick,
+        "progress windows do not count as Citation Tracker windows",
+      );
+      // The right pane's button row stays fixed above the scrolling detail
+      // (doc/archive/CENTER_MERGE_PLAN.md, "Right pane"); Mark All as Read is gone.
+      const toolbar = wa.document.getElementById(
+        "citation-center-detail-toolbar",
+      )!;
+      const detailMain = wa.document.getElementById("citation-center-detail")!;
+      assert.isAtMost(
+        toolbar.getBoundingClientRect().bottom,
+        detailMain.getBoundingClientRect().top + 1,
+        "the button row sits above the scrolling detail",
+      );
+      // The View dropdown leads the right pane's button row (user decision
+      // 2026-09-23); the row has no Map button any more.
+      assert.exists(
+        toolbar.querySelector(
+          "#citation-center-view-host:first-child [data-center-view]",
+        ),
+      );
+      assert.isNull(
+        wa.document.querySelector(".cc-sidebar [data-center-view]"),
+      );
+      const choice = toolbar.querySelector(
+        'menulist[data-center-view="true"]',
+      ) as import("../src/modules/windowDropdown").WindowDropdown;
+      assert.exists(choice);
+      const popup = choice.querySelector("menupopup")!;
+      const year = toolbar.querySelector(
+        'menulist[data-map-year="true"]',
+      ) as XULMenuListElement;
+      assert.exists(year, "year trial uses a native menulist");
+      assert.equal(
+        year.namespaceURI,
+        "http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul",
+      );
+      const previousYear = year.value;
+      try {
+        year.value = "5";
+        assert.equal(year.selectedItem?.getAttribute("value"), "5");
+        assert.equal(
+          year.label,
+          getString("map-year-recent", { args: { count: 5 } }),
+        );
+        year.value = "all";
+        assert.equal(year.label, getString("map-year-all"));
+      } finally {
+        year.value = previousYear;
+      }
+
+      const original = choice.value;
+      const alternate = Array.from(popup.children).find(
+        (item) => item.getAttribute("value") !== original,
+      )!;
+      const value = alternate.getAttribute("value")!;
+      const label = alternate.getAttribute("label")!;
+      try {
+        choice.value = value;
+        assert.strictEqual(choice.selectedItem, alternate);
+        choice.setOptionLabel(value, "Renamed view (12)");
+        assert.equal(choice.label, "Renamed view (12)");
+        choice.value = value;
+        assert.strictEqual(choice.selectedItem, alternate);
+        choice.setOptionHidden(original, true);
+        assert.equal(
+          popup
+            .querySelector('[value="' + original + '"]')!
+            .getAttribute("hidden"),
+          "true",
+        );
+      } finally {
+        choice.setOptionHidden(original, false);
+        choice.setOptionLabel(value, label);
+        choice.value = original;
+      }
+      assert.isNull(toolbar.querySelector("[data-center-map]"));
+      assert.exists(toolbar.querySelector("#citation-center-refresh-selected"));
+      assert.isNull(
+        wa.document.getElementById("citation-center-mark-all-read"),
+      );
+      assert.exists(
+        wa.document.querySelector(
+          "#citation-center-paper-detail .cc-detail-info",
+        ),
+        "the highlighted paper block leads the detail",
+      );
+      pickResultFilter(wa, "all");
+      assert.equal(
+        resultFilterControl(wa).getAttribute("data-filter-active"),
+        "false",
+        "All Citations is not a narrowing choice",
+      );
+      pickResultFilter(wa, "new");
+      await frame(wa);
+      const cardA = () =>
+        wa.document.querySelector(
+          '[data-citation-result-entry-id="https://openalex.org/W789"]',
+        );
+      assert.include(
+        cardA()?.textContent || "",
+        getString("citation-center-unavailable-unread-work", {
+          args: { id: "W789" },
+        }),
+      );
+      // Under Unread, marking the selected paper's last unread citation
+      // read keeps its row in place, reading as read, until the user
+      // navigates (user decision 2026-09-24); the chip count updates.
+      const unreadChip = wa.document.getElementById(
+        "citation-center-filter-unread",
+      ) as HTMLButtonElement;
+      unreadChip.click();
+      await frame(wa);
+      const rowA = () =>
+        wa.document.querySelector(
+          `[data-citation-center-paper-key="${a.libraryID}:${a.key}"]`,
+        );
+      assert.exists(rowA(), "A is listed under Unread while unread");
+      const markReadButton = [
+        ...wa.document.querySelectorAll(".cc-card-actions button"),
+      ].find((button) =>
+        button.textContent?.includes(getString("action-mark-read")),
+      );
+      assert.equal(
+        markReadButton?.textContent,
+        getString("action-mark-read"),
+        "the action has a stable label without a changing count",
+      );
+      assert.equal(
+        markReadButton?.getAttribute("title"),
+        getString("action-mark-read-scope"),
+        "the tooltip explains the action's cross-paper scope",
+      );
+      assert.equal(
+        markReadButton?.getAttribute("data-citation-read-action"),
+        "read",
+      );
+      assert.equal(
+        wa.getComputedStyle(markReadButton!)?.backgroundColor,
+        "rgb(40, 126, 79)",
+      );
+      assert.equal(
+        cardA()!.querySelector(".cc-card-status .cc-badge")?.textContent,
+        getString("result-unread-label"),
+      );
+      await markCitationRead("W123", "W789", {
+        libraryID: a.libraryID,
+        key: a.key,
+      });
+      await frame(wa);
+      assert.exists(
+        cardA(),
+        "the acknowledged fallback card stays until navigation",
+      );
+      assert.notInclude(cardA()!.textContent!, getString("action-mark-read"));
+      assert.include(cardA()!.textContent!, getString("action-mark-unread"));
+      assert.equal(
+        cardA()!.querySelector(".cc-card-status .cc-badge")?.textContent,
+        getString("result-read-label"),
+      );
+      assert.include(resultFilterControl(wa).textContent!, "(0)");
+      const markUnreadButton = [...cardA()!.querySelectorAll("button")].find(
+        (button) => button.textContent === getString("action-mark-unread"),
+      ) as HTMLButtonElement;
+      assert.equal(
+        markUnreadButton.getAttribute("data-citation-read-action"),
+        "unread",
+      );
+      assert.equal(
+        wa.getComputedStyle(markUnreadButton)?.backgroundColor,
+        "rgb(102, 102, 102)",
+      );
+      markUnreadButton.click();
+      for (let attempt = 0; attempt < 20; attempt++) {
+        if (
+          getCitationStateItemIndex().get(`${a.libraryID}:${a.key}`)?.status
+            .unreadCount === 1
+        )
+          break;
+        await frame(wa);
+      }
+      await frame(wa);
+      assert.include(cardA()!.textContent!, getString("action-mark-read"));
+      assert.notInclude(cardA()!.textContent!, getString("action-mark-unread"));
+      assert.include(resultFilterControl(wa).textContent!, "(1)");
+      assert.equal(
+        rowA()?.getAttribute("data-citation-center-read-state"),
+        "unread",
+      );
+      await markCitationRead("W123", "W789", {
+        libraryID: a.libraryID,
+        key: a.key,
+      });
+      await frame(wa);
+      // A changed header rebuilds the detail model; transient retention must
+      // survive this rerender, but must not survive navigation to another paper.
+      a.setField("title", "Renamed window fixture A");
+      await a.saveTx();
+      notifyCitationUiChanged({ kind: "library-scope" });
+      await frame(wa);
+      assert.include(
+        wa.document.querySelector(".cc-detail-info")!.textContent!,
+        "Renamed window fixture A",
+      );
+      assert.exists(cardA(), "a detail rebuild preserves the read card");
+      assert.equal(
+        rowA()?.getAttribute("data-citation-center-read-state"),
+        "read",
+        "the marked paper stays listed under Unread, reading as read",
+      );
+      assert.equal(
+        unreadChip.textContent,
+        getString("result-filter-count", {
+          args: { label: getString("result-filter-new"), count: 1 },
+        }),
+        "only C's unrelated unread citation remains",
+      );
+      assert.equal(
+        getCitationStateItemIndex().get(`${c.libraryID}:${c.key}`)?.status
+          .unreadCount,
+        1,
+      );
+      assert.deepEqual(
+        getCitationStateItemIndex().get(`${c.libraryID}:${c.key}`)?.snapshot
+          .unreadWorkIds,
+        ["W900"],
+      );
+      const rowC = wa.document.querySelector(
+        `[data-citation-center-paper-key="${c.libraryID}:${c.key}"]`,
+      ) as HTMLButtonElement;
+      rowC.click();
+      assert.isNull(
+        wa.document.getElementById("citation-center-paper-detail"),
+        "old writable detail must leave before the new paper's async render",
+      );
+      assert.equal(rowC.getAttribute("aria-current"), "true");
+      assert.equal(rowA()?.getAttribute("aria-current"), "false");
+      assert.equal(
+        rowA()?.getAttribute("data-citation-center-leaving"),
+        "true",
+        "the read row closes after the next row is selected",
+      );
+      await new Promise<void>((resolve) => wa.setTimeout(resolve, 600));
+      assert.isNull(rowA(), "navigating away finishes removing the read row");
+      assert.equal(
+        centerWindows().length,
+        countBeforeSidebarClick,
+        windowLog(),
+      );
+      assert.equal(
+        wa.document.documentElement?.getAttribute("data-citation-selected-key"),
+        `${c.libraryID}:${c.key}`,
+      );
+      // Sidebar navigation must not retitle the window: the native title bar
+      // shows the fixed product name, not the selected paper.
+      assert.equal(wa.document.title, getString("citation-center-title"));
+      const pressedSidebarFilter = (window: Window) =>
+        window.document.querySelector(
+          '.cc-sidebar-filters [aria-pressed="true"]',
+        )?.id;
+      const sourceSidebarFilter = pressedSidebarFilter(wa);
+      assert.isString(sourceSidebarFilter);
+      const row = wa.document.querySelector(
+        `[data-citation-center-paper-key="${c.libraryID}:${c.key}"]`,
+      )!;
+      row.dispatchEvent(new wa.MouseEvent("contextmenu", { bubbles: true }));
+      const openNew = wa.document.getElementById(
+        "citation-tracker-location-popup",
+      )?.firstElementChild;
+      assert.exists(openNew);
+      openNew!.dispatchEvent(new wa.Event("command"));
+      await frame(wa);
+      const independent = centerWindows().at(-1)!;
+      await frame(independent);
+      assert.equal(
+        centerWindows().length,
+        countBeforeSidebarClick + 1,
+        windowLog(),
+      );
+      assert.notEqual(independent, wa);
+      assert.notEqual(independent, wc);
+      assert.equal(
+        pressedSidebarFilter(independent),
+        sourceSidebarFilter,
+        "the new window opens with the source window's sidebar filter",
+      );
+      assert.equal(
+        wa.document.documentElement?.getAttribute("data-citation-selected-key"),
+        `${c.libraryID}:${c.key}`,
+      );
+      independent.close();
+      // A newer sidebar action wins over an already-queued unread request.
+      const pendingUnread = showCitationCenter({
+        focusedItem: a,
+        unread: true,
+      });
+      (
+        wa.document.querySelector(
+          `[data-citation-center-paper-key="${c.libraryID}:${c.key}"]`,
+        ) as HTMLButtonElement
+      ).click();
+      await pendingUnread;
+      await frame(wa);
+      assert.equal(
+        wa.document.documentElement?.getAttribute("data-citation-selected-key"),
+        `${c.libraryID}:${c.key}`,
+        "queued unread cannot replace a later sidebar selection",
+      );
+      await showCitationCenter({ focusedItem: a, unread: true });
+      await frame(wa);
+      assert.equal(
+        pressedSidebarFilter(wa),
+        "citation-center-filter-unread",
+        "reusing a paper window for unread also switches the left list",
+      );
+      assert.equal(
+        wa.document.documentElement?.getAttribute("data-citation-selected-key"),
+        `${a.libraryID}:${a.key}`,
+      );
+      assert.equal(
+        currentResultFilter(wa),
+        "new",
+        "explicit unread overrides A's saved All filter after switching back",
+      );
+      assert.equal(
+        resultFilterControl(wa).getAttribute("data-filter-active"),
+        "true",
+        "a narrowing filter shows as pressed",
+      );
+
+      // Delay cancelled consumers to exercise cleanup after a newer refresh starts.
+      const originalRun = CitationViewChecks.prototype.run;
+      const pendingLoads: Array<{
+        fail: (error: Error) => void;
+        progress: (value: {
+          phase: "running";
+          page: number;
+          loaded: number;
+          total: number;
+        }) => void;
+      }> = [];
+      CitationViewChecks.prototype.run = function (_key, _execute, progress) {
+        return new Promise((_resolve, reject) =>
+          pendingLoads.push({ fail: reject, progress }),
+        );
+      };
+      try {
+        (
+          wa.document.getElementById(
+            "citation-center-refresh-selected",
+          ) as HTMLButtonElement
+        ).click();
+        assert.lengthOf(pendingLoads, 1);
+        (
+          wa.document.querySelector(
+            `[data-citation-center-paper-key="${c.libraryID}:${c.key}"]`,
+          ) as HTMLButtonElement
+        ).click();
+        await frame(wa);
+        (
+          wa.document.getElementById(
+            "citation-center-refresh-selected",
+          ) as HTMLButtonElement
+        ).click();
+        assert.lengthOf(pendingLoads, 2);
+        pendingLoads[0].fail(new OpenAlexRequestCancelledError());
+        pendingLoads[0].progress({
+          phase: "running",
+          page: 9,
+          loaded: 999,
+          total: 999,
+        });
+        await frame(wa);
+        assert.equal(
+          (
+            wa.document.getElementById(
+              "citation-center-detail-progress",
+            ) as HTMLElement
+          ).style.display,
+          "grid",
+          "old cleanup must not hide C's progress",
+        );
+        assert.notInclude(
+          wa.document.getElementById("citation-center-detail-progress-text")!
+            .textContent,
+          "999",
+        );
+        await showCitationCenter({ focusedItem: c, newWindow: true });
+        const closing = windows[windows.length - 1];
+        await frame(closing);
+        (
+          closing.document.getElementById(
+            "citation-center-refresh-selected",
+          ) as HTMLButtonElement
+        ).click();
+        assert.lengthOf(pendingLoads, 3);
+        const closingDocument = closing.document;
+        closing.close();
+        // Native close schedules normal teardown; measure only callbacks arriving
+        // after that lifecycle has finished, not the teardown's own DOM cleanup.
+        await frame(wa);
+        assert.isTrue(closing.closed);
+        const originalGetElement = closingDocument.getElementById;
+        let queriesAfterClose = 0;
+        closingDocument.getElementById = function (id) {
+          queriesAfterClose++;
+          return originalGetElement.call(this, id);
+        };
+        try {
+          pendingLoads[2].progress({
+            phase: "running",
+            page: 1,
+            loaded: 1,
+            total: 2,
+          });
+          pendingLoads[2].fail(new OpenAlexRequestCancelledError());
+          await frame(wa);
+          assert.equal(
+            queriesAfterClose,
+            0,
+            "late callbacks must not touch a closed document",
+          );
+          assert.equal(
+            (
+              wa.document.getElementById(
+                "citation-center-detail-progress",
+              ) as HTMLElement
+            ).style.display,
+            "grid",
+            "closing another window cannot clear this refresh",
+          );
+        } finally {
+          closingDocument.getElementById = originalGetElement;
+        }
+        pendingLoads[1].fail(new OpenAlexRequestCancelledError());
+        await frame(wa);
+        assert.equal(
+          (
+            wa.document.getElementById(
+              "citation-center-detail-progress",
+            ) as HTMLElement
+          ).style.display,
+          "none",
+        );
+      } finally {
+        pendingLoads.forEach((pending) =>
+          pending.fail(new OpenAlexRequestCancelledError()),
+        );
+        CitationViewChecks.prototype.run = originalRun;
+      }
+      const select = async (item: Zotero.Item) => {
+        (
+          overview.document.querySelector(
+            `[data-citation-center-paper-key="${item.libraryID}:${item.key}"]`,
+          ) as HTMLButtonElement
+        ).click();
+        await frame(overview);
+      };
+      await select(a);
+      await select(c);
+      await select(a);
+      assert.equal(
+        overview.document.documentElement?.getAttribute(
+          "data-citation-selected-key",
+        ),
+        `${a.libraryID}:${a.key}`,
+      );
+      for (const window of [overview, wa, wc]) {
+        assert.isNull(
+          window.document.getElementById("citation-center-navigation"),
+        );
+        assert.isNull(window.document.getElementById("citation-center-back"));
+        assert.isNull(
+          window.document.getElementById("citation-center-forward"),
+        );
+        assert.isNull(
+          window.document.getElementById("citation-center-open-separate"),
+        );
+        const layout = window.document.getElementById(
+          "citation-center-layout",
+        )!;
+        const sidebar = layout.querySelector("aside")!;
+        assert.closeTo(
+          sidebar.getBoundingClientRect().top,
+          layout.getBoundingClientRect().top,
+          1,
+        );
+        assert.exists(
+          window.document.getElementById("citation-center-projection-status"),
+        );
+      }
+      const status = overview.document.getElementById(
+        "citation-center-projection-status",
+      )! as HTMLElement;
+      const originalTitle = a.getDisplayTitle;
+      const waitFor = async (predicate: () => boolean) => {
+        const deadline = Date.now() + 3000;
+        while (!predicate() && Date.now() < deadline)
+          await new Promise<void>((resolve) =>
+            overview.setTimeout(resolve, 20),
+          );
+        assert.isTrue(predicate(), "expected view status transition");
+      };
+      try {
+        a.getDisplayTitle = () => {
+          throw new Error("Injected sidebar rendering failure");
+        };
+        notifyCitationUiChanged({ kind: "library-scope" });
+        await waitFor(() => status.style.display === "block");
+        assert.isAbove(status.getBoundingClientRect().height, 0);
+        assert.isAtLeast(
+          overview.document.querySelector("aside")!.getBoundingClientRect().top,
+          status.getBoundingClientRect().bottom - 1,
+        );
+      } finally {
+        a.getDisplayTitle = originalTitle;
+      }
+      (status.querySelector("button") as HTMLButtonElement).click();
+      await waitFor(() => status.style.display === "none");
+      assert.closeTo(
+        overview.document.querySelector("aside")!.getBoundingClientRect().top,
+        overview.document
+          .getElementById("citation-center-layout")!
+          .getBoundingClientRect().top,
+        1,
+      );
+
+      const oldCount = centerWindows().length;
+      await showCitationCenter({ focusedItem: a });
+      await frame(wa);
+      assert.equal(
+        wa.document.documentElement?.getAttribute("data-citation-selected-key"),
+        `${a.libraryID}:${a.key}`,
+      );
+      assert.equal(centerWindows().length, oldCount, windowLog());
+      wa.close();
+      await showCitationCenter({ focusedItem: a });
+      await waitFor(() => centerWindows().length > oldCount);
+      await frame(centerWindows().at(-1)!);
+      assert.isFalse(wc.closed);
+      assert.equal(
+        wc.document.documentElement?.getAttribute("data-citation-selected-key"),
+        `${c.libraryID}:${c.key}`,
+      );
+      assert.isAbove(centerWindows().length, oldCount);
+
+      // Window size is never remembered: neither local resizing nor any
+      // stale preference replaces the shared computed opening geometry, and
+      // the sidebar ratio still follows its own preference.
+      const reopened = centerWindows().at(-1)!;
+      reopened.close();
+      overview.restore();
+      overview.resizeTo(1100, 780);
+      await frame(overview);
+      const splitter = overview.document.getElementById(
+        "citation-center-splitter",
+      )!;
+      splitter.dispatchEvent(
+        new overview.KeyboardEvent("keydown", { key: "ArrowRight" }),
+      );
+      const ratio = getPref("citationCenterSidebarRatio");
+      for (let cycle = 0; cycle < 3; cycle++) {
+        await showCitationCenter({ focusedItem: a });
+        const paper = windows[windows.length - 1];
+        await frame(paper);
+        assert.approximately(
+          paper.innerWidth,
+          citationCenterWindowDimension(paper.screen.availWidth, 980, 0.9),
+          4,
+        );
+        assert.approximately(
+          paper.innerHeight,
+          citationCenterWindowDimension(paper.screen.availHeight, 720, 0.88),
+          4,
+        );
+        assert.equal(paper.windowState, paper.STATE_NORMAL);
+        const paperSplitter = paper.document.getElementById(
+          "citation-center-splitter",
+        )!;
+        const overviewLayout = overview.document.getElementById(
+          "citation-center-layout",
+        )!;
+        const paperLayout = paper.document.getElementById(
+          "citation-center-layout",
+        )!;
+        assert.approximately(
+          Number(paperSplitter.getAttribute("aria-valuenow")) /
+            paperLayout.clientWidth,
+          Number(splitter.getAttribute("aria-valuenow")) /
+            overviewLayout.clientWidth,
+          0.01,
+        );
+        paperSplitter.dispatchEvent(
+          new paper.KeyboardEvent("keydown", { key: "ArrowRight" }),
+        );
+        assert.equal(getPref("citationCenterSidebarRatio"), ratio);
+        paperSplitter.dispatchEvent(
+          new paper.MouseEvent("dblclick", { bubbles: true }),
+        );
+        assert.equal(getPref("citationCenterSidebarRatio"), ratio);
+        paper.resizeTo(1250, 850);
+        await frame(paper);
+        paper.close();
+        await frame(overview);
+        assert.isFalse(wc.closed);
+      }
+    } finally {
+      notification?.close();
+      Services.ww.unregisterNotification(observer);
+      for (const [window, listener] of classifiers)
+        if (!window.closed) window.removeEventListener("load", listener);
+      classifiers.clear();
+      disposeCitationCenter();
+      await setPapersMonitored(
+        [a, c].filter((item) => Boolean(item.id)),
+        false,
+      );
+      for (const item of [a, c]) if (item.id) await item.eraseTx();
+      if (previousCoverage === undefined) clearPref("citationCoverageState");
+      else setPref("citationCoverageState", previousCoverage);
+      if (previousState === undefined) clearPref("citationState");
+      else setPref("citationState", previousState);
+      if (previousCanonical === undefined) clearPref("syncCanonicalState");
+      else setPref("syncCanonicalState", previousCanonical);
+    }
+  });
+});

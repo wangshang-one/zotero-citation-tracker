@@ -1,0 +1,605 @@
+<linkset>
+  <html:link rel="localization" href="__addonRef__-preferences.ftl" />
+</linkset>
+<vbox
+  class="main-section citationtracker-preferences"
+  onload="Zotero.__addonInstance__.hooks.onPrefsEvent('load', { window })"
+>
+  <html:style>
+    .citationtracker-preferences { max-width: 800px; }
+    .citationtracker-field-row { display: grid; grid-template-columns:
+    max-content max-content; align-items: center; gap: 6px; justify-content:
+    start; } .citationtracker-field-row input { width: 300px; max-width: 100%;
+    box-sizing: border-box; } .citationtracker-sync-field-row { width: 590px;
+    max-width: 100%; grid-template-columns: max-content minmax(0, 1fr); }
+    .citationtracker-sync-field-row input { width: 100%; min-width: 0; }
+    .citationtracker-openalex-connection-row { gap: 8px; }
+    .citationtracker-openalex-status-grid { display: grid;
+    grid-template-columns: max-content minmax(0, 1fr); column-gap: 5px; row-gap:
+    8px; margin-top: 12px; color: var(--fill-secondary, #666); }
+    #citationtracker-supabase-publishable-key::-moz-reveal { margin-inline: 10px
+    6px; } .citationtracker-path-row { display: grid; grid-template-columns:
+    max-content minmax(0, 1fr) max-content; align-items: center; gap: 6px; }
+    .citationtracker-path-row input { width: 100%; min-width: 0; box-sizing:
+    border-box; } .citationtracker-note { margin: 4px 0 0; color:
+    var(--fill-secondary, #666); line-height: 1.45; }
+    .citationtracker-group-note { margin: 0 0 10px; }
+    .citationtracker-subheading { margin: 16px 0 6px; font-size: 1em;
+    font-weight: 600; } .citationtracker-first-subheading { margin-top: 0; }
+    .citationtracker-button-row { gap: 8px; } .citationtracker-status-row {
+    display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px;
+    margin-top: 8px; color: var(--fill-secondary, #666); }
+    .citationtracker-status-value { overflow-wrap: anywhere; }
+    .citationtracker-actions { margin-top: 12px; } .citationtracker-mode-row {
+    margin-top: 16px; gap: 6px; } .citationtracker-mode-options { gap: 4px;
+    margin-top: 4px; } .citationtracker-sync-status { display: block;
+    margin-top: 8px; } .citationtracker-sync-diagnostics { margin: 6px 0 0 18px;
+    padding-left: 18px; line-height: 1.45; color: var(--fill-secondary, #666); }
+    .citationtracker-sync-diagnostics-heading { margin-top: 8px; }
+    .citationtracker-sync-result-list { margin: 5px 0 0; padding-left: 22px;
+    line-height: 1.5; } .citationtracker-device-issues { margin: 5px 0 0 18px;
+    padding-left: 18px; color: var(--fill-secondary, #666); line-height: 1.45; }
+    .citationtracker-device-list { display: grid; gap: 8px; margin-top: 8px; }
+    .citationtracker-device-row { display: block; }
+    .citationtracker-device-summary { min-width: 0; overflow-wrap: anywhere; }
+    .citationtracker-device-name { font-weight: 600; }
+    .citationtracker-device-detail { display: block; color:
+    var(--fill-secondary, #666); } .citationtracker-device-actions { display:
+    grid; grid-template-columns: repeat(2, 110px); margin-top: 4px; }
+  </html:style>
+
+  <groupbox aria-labelledby="citationtracker-check-title">
+    <label>
+      <html:h2
+        id="citationtracker-check-title"
+        data-l10n-id="pref-title"
+      ></html:h2>
+    </label>
+    <vbox class="indented-pref">
+      <hbox class="citationtracker-mode-row" align="center">
+        <html:span
+          id="citationtracker-check-mode-label"
+          data-l10n-id="pref-check-mode-heading"
+        ></html:span>
+        <radiogroup
+          id="citationtracker-check-mode"
+          orient="horizontal"
+          aria-labelledby="citationtracker-check-mode-label"
+        >
+          <radio value="manual" data-l10n-id="pref-manual-check" />
+          <radio value="automatic" data-l10n-id="pref-automatic-check" />
+        </radiogroup>
+      </hbox>
+      <vbox id="citationtracker-manual-check-options">
+        <hbox class="citationtracker-button-row citationtracker-actions">
+          <button id="citationtracker-run-now" data-l10n-id="pref-run-now" />
+        </hbox>
+      </vbox>
+      <vbox
+        id="citationtracker-automatic-check-options"
+        class="citationtracker-mode-options"
+        hidden="true"
+      >
+        <html:label
+          class="citationtracker-field-row"
+          for="citationtracker-check-interval"
+        >
+          <html:span data-l10n-id="pref-check-frequency"></html:span>
+          <menulist id="citationtracker-check-interval" native="true">
+            <menupopup>
+              <menuitem value="6" data-l10n-id="pref-frequency-6-hours" />
+              <menuitem value="12" data-l10n-id="pref-frequency-12-hours" />
+              <menuitem value="24" data-l10n-id="pref-frequency-daily" />
+              <menuitem value="72" data-l10n-id="pref-frequency-3-days" />
+              <menuitem value="168" data-l10n-id="pref-frequency-weekly" />
+            </menupopup>
+          </menulist>
+        </html:label>
+      </vbox>
+      <vbox>
+        <html:div class="citationtracker-status-row">
+          <html:span data-l10n-id="pref-last-check"></html:span>
+          <html:span
+            id="citationtracker-last-check-value"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-not-checked"
+          ></html:span>
+        </html:div>
+        <html:p
+          id="citationtracker-check-recovery-status"
+          class="citationtracker-note"
+          aria-live="polite"
+          hidden="hidden"
+        ></html:p>
+      </vbox>
+    </vbox>
+  </groupbox>
+
+  <groupbox aria-labelledby="citationtracker-openalex-title">
+    <label>
+      <html:h2
+        id="citationtracker-openalex-title"
+        data-l10n-id="pref-openalex-heading"
+      ></html:h2>
+    </label>
+    <vbox class="indented-pref">
+      <hbox class="citationtracker-openalex-connection-row" align="center">
+        <html:label
+          class="citationtracker-field-row"
+          for="citationtracker-api-key"
+        >
+          <html:span data-l10n-id="pref-openalex-api-key"></html:span>
+          <html:input
+            id="citationtracker-api-key"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </html:label>
+        <button
+          id="citationtracker-check-openalex-connection"
+          data-l10n-id="pref-openalex-check-connection"
+        />
+      </hbox>
+      <html:div class="citationtracker-openalex-status-grid">
+        <html:span data-l10n-id="pref-openalex-status"></html:span>
+        <html:span
+          id="citationtracker-openalex-status-value"
+          class="citationtracker-status-value"
+          aria-live="polite"
+        ></html:span>
+        <html:span
+          id="citationtracker-openalex-credits-label"
+          data-l10n-id="pref-openalex-credits"
+          hidden="hidden"
+        ></html:span>
+        <html:span
+          id="citationtracker-openalex-credits-value"
+          class="citationtracker-status-value"
+          hidden="hidden"
+        ></html:span>
+        <html:span
+          id="citationtracker-openalex-last-checked-label"
+          data-l10n-id="pref-openalex-last-checked"
+          hidden="hidden"
+        ></html:span>
+        <html:span
+          id="citationtracker-openalex-last-checked-value"
+          class="citationtracker-status-value"
+          hidden="hidden"
+        ></html:span>
+        <html:span
+          id="citationtracker-openalex-next-retry-label"
+          data-l10n-id="pref-openalex-next-retry"
+          hidden="hidden"
+        ></html:span>
+        <html:span
+          id="citationtracker-openalex-next-retry-value"
+          class="citationtracker-status-value"
+          hidden="hidden"
+        ></html:span>
+      </html:div>
+    </vbox>
+  </groupbox>
+
+  <groupbox aria-labelledby="citationtracker-sync-title">
+    <label>
+      <html:h2
+        id="citationtracker-sync-title"
+        data-l10n-id="pref-sync-heading"
+      ></html:h2>
+    </label>
+    <vbox class="indented-pref">
+      <html:label
+        class="citationtracker-field-row citationtracker-sync-field-row"
+        for="citationtracker-supabase-project-url"
+      >
+        <html:span data-l10n-id="pref-supabase-project-url"></html:span>
+        <html:input
+          id="citationtracker-supabase-project-url"
+          type="text"
+          spellcheck="false"
+        />
+      </html:label>
+      <html:label
+        class="citationtracker-field-row citationtracker-sync-field-row"
+        for="citationtracker-supabase-publishable-key"
+      >
+        <html:span data-l10n-id="pref-supabase-publishable-key"></html:span>
+        <html:input
+          id="citationtracker-supabase-publishable-key"
+          type="password"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </html:label>
+      <html:label
+        class="citationtracker-field-row citationtracker-sync-field-row"
+        for="citationtracker-supabase-email"
+      >
+        <html:span data-l10n-id="pref-supabase-email"></html:span>
+        <html:input
+          id="citationtracker-supabase-email"
+          type="email"
+          autocomplete="username"
+          spellcheck="false"
+        />
+      </html:label>
+      <html:label
+        class="citationtracker-field-row citationtracker-sync-field-row"
+        for="citationtracker-supabase-password"
+      >
+        <html:span data-l10n-id="pref-supabase-password"></html:span>
+        <html:input
+          id="citationtracker-supabase-password"
+          type="password"
+          autocomplete="current-password"
+          spellcheck="false"
+        />
+      </html:label>
+      <hbox class="citationtracker-button-row citationtracker-actions">
+        <button
+          id="citationtracker-supabase-sign-in"
+          data-l10n-id="pref-supabase-sign-in"
+        />
+        <button
+          id="citationtracker-supabase-sign-out"
+          data-l10n-id="pref-supabase-sign-out"
+          disabled="true"
+        />
+        <button
+          id="citationtracker-check-sync-configuration"
+          data-l10n-id="pref-sync-configuration-check"
+          disabled="true"
+        />
+      </hbox>
+      <html:div
+        id="citationtracker-sync-configuration-status"
+        class="citationtracker-note citationtracker-sync-status"
+        aria-live="polite"
+      ></html:div>
+      <hbox class="citationtracker-mode-row" align="center">
+        <html:span
+          id="citationtracker-sync-mode-label"
+          data-l10n-id="pref-sync-mode-heading"
+        ></html:span>
+        <radiogroup
+          id="citationtracker-sync-mode"
+          orient="horizontal"
+          aria-labelledby="citationtracker-sync-mode-label"
+        >
+          <radio value="manual" data-l10n-id="pref-manual-sync-enabled" />
+          <radio value="automatic" data-l10n-id="pref-automatic-sync-enabled" />
+        </radiogroup>
+      </hbox>
+      <vbox
+        id="citationtracker-manual-sync-options"
+        class="citationtracker-mode-options"
+      >
+        <hbox class="citationtracker-button-row">
+          <button
+            id="citationtracker-sync-now"
+            data-l10n-id="pref-sync-now"
+            disabled="true"
+          />
+        </hbox>
+      </vbox>
+      <vbox
+        id="citationtracker-automatic-sync-options"
+        class="citationtracker-mode-options"
+        hidden="true"
+      >
+        <html:label
+          class="citationtracker-field-row"
+          for="citationtracker-automatic-sync-frequency"
+        >
+          <html:span data-l10n-id="pref-automatic-sync-frequency"></html:span>
+          <menulist
+            id="citationtracker-automatic-sync-frequency"
+            native="true"
+            disabled="disabled"
+          >
+            <menupopup>
+              <menuitem value="0" data-l10n-id="pref-sync-realtime" />
+              <menuitem value="1" data-l10n-id="pref-sync-every-1-minute" />
+              <menuitem value="5" data-l10n-id="pref-sync-every-5-minutes" />
+              <menuitem value="10" data-l10n-id="pref-sync-every-10-minutes" />
+              <menuitem value="15" data-l10n-id="pref-sync-every-15-minutes" />
+            </menupopup>
+          </menulist>
+        </html:label>
+      </vbox>
+      <html:div
+        id="citationtracker-manual-sync-status"
+        class="citationtracker-note citationtracker-sync-status citationtracker-status-value"
+        aria-live="polite"
+      ></html:div>
+      <html:h3
+        class="citationtracker-subheading"
+        data-l10n-id="pref-sync-devices-heading"
+      ></html:h3>
+      <hbox class="citationtracker-button-row">
+        <button
+          id="citationtracker-refresh-sync-devices"
+          data-l10n-id="pref-sync-devices-refresh"
+          disabled="true"
+        />
+      </hbox>
+      <html:div
+        id="citationtracker-sync-devices-status"
+        class="citationtracker-note citationtracker-sync-status"
+        aria-live="polite"
+      ></html:div>
+      <html:div
+        id="citationtracker-sync-devices-list"
+        class="citationtracker-device-list"
+      ></html:div>
+    </vbox>
+  </groupbox>
+
+  <groupbox aria-labelledby="citationtracker-sync-storage-title">
+    <label>
+      <html:h2
+        id="citationtracker-sync-storage-title"
+        data-l10n-id="pref-sync-storage-heading"
+      ></html:h2>
+    </label>
+    <vbox class="indented-pref">
+      <html:h3
+        class="citationtracker-subheading citationtracker-first-subheading"
+        data-l10n-id="pref-sync-storage-local-heading"
+      ></html:h3>
+      <vbox id="citationtracker-sync-storage-metrics">
+        <html:div class="citationtracker-status-row"
+          ><html:span data-l10n-id="pref-storage-monitored"></html:span
+          ><html:span
+            id="citationtracker-statistics-monitored"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-storage-loading"
+          ></html:span
+        ></html:div>
+        <html:div class="citationtracker-status-row"
+          ><html:span data-l10n-id="pref-storage-saved"></html:span
+          ><html:span
+            id="citationtracker-statistics-saved"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-storage-loading"
+          ></html:span
+        ></html:div>
+        <html:div class="citationtracker-status-row"
+          ><html:span data-l10n-id="pref-storage-pressure"></html:span
+          ><html:span
+            id="citationtracker-statistics-pressure"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-storage-loading"
+          ></html:span
+        ></html:div>
+
+        <html:div class="citationtracker-status-row">
+          <html:span
+            data-l10n-id="pref-sync-storage-recorded-works"
+          ></html:span>
+          <html:span
+            id="citationtracker-sync-storage-known-works-value"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-storage-loading"
+          ></html:span>
+        </html:div>
+        <html:div class="citationtracker-status-row">
+          <html:span data-l10n-id="pref-sync-storage-local-stored"></html:span>
+          <html:span
+            id="citationtracker-local-state-stored-value"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-sync-storage-no-data"
+          ></html:span>
+        </html:div>
+        <html:div class="citationtracker-status-row">
+          <html:span
+            data-l10n-id="pref-sync-storage-local-available"
+          ></html:span>
+          <html:span
+            id="citationtracker-local-state-available-value"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-sync-storage-no-data"
+          ></html:span>
+        </html:div>
+      </vbox>
+      <html:div class="citationtracker-status-row"
+        ><html:span data-l10n-id="pref-storage-local-time"></html:span
+        ><html:span
+          id="citationtracker-statistics-local-time"
+          class="citationtracker-status-value"
+          data-l10n-id="pref-storage-loading"
+        ></html:span
+      ></html:div>
+      <html:div class="citationtracker-status-row"
+        ><html:span data-l10n-id="pref-storage-disk-time"></html:span
+        ><html:span
+          id="citationtracker-statistics-disk-time"
+          class="citationtracker-status-value"
+          data-l10n-id="pref-storage-loading"
+        ></html:span
+      ></html:div>
+      <html:div
+        id="citationtracker-statistics-local-status"
+        class="citationtracker-note"
+        aria-live="polite"
+      ></html:div>
+      <html:h3
+        class="citationtracker-subheading"
+        data-l10n-id="pref-sync-storage-hosted-heading"
+      ></html:h3>
+      <vbox id="citationtracker-sync-storage-hosted-metrics">
+        <html:div class="citationtracker-status-row">
+          <html:span data-l10n-id="pref-sync-storage-next-snapshot"></html:span>
+          <html:span
+            id="citationtracker-sync-storage-next-snapshot-value"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-sync-storage-no-data"
+          ></html:span>
+        </html:div>
+        <html:div class="citationtracker-status-row">
+          <html:span
+            data-l10n-id="pref-sync-storage-snapshot-status"
+          ></html:span>
+          <html:span
+            id="citationtracker-sync-storage-snapshot-status-value"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-sync-storage-no-data"
+          ></html:span>
+        </html:div>
+        <html:div class="citationtracker-status-row">
+          <html:span data-l10n-id="pref-sync-storage-hosted-total"></html:span>
+          <html:span
+            id="citationtracker-sync-storage-hosted-total-value"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-sync-storage-hosted-sign-in-value"
+          ></html:span>
+        </html:div>
+        <html:div class="citationtracker-status-row">
+          <html:span
+            data-l10n-id="pref-sync-storage-hosted-snapshots"
+          ></html:span>
+          <html:span
+            id="citationtracker-sync-storage-hosted-snapshots-value"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-sync-storage-hosted-sign-in-value"
+          ></html:span>
+        </html:div>
+        <html:div class="citationtracker-status-row">
+          <html:span
+            data-l10n-id="pref-sync-storage-hosted-cleanup"
+          ></html:span>
+          <html:span
+            id="citationtracker-sync-storage-hosted-cleanup-value"
+            class="citationtracker-status-value"
+            data-l10n-id="pref-sync-storage-hosted-sign-in-value"
+          ></html:span>
+        </html:div>
+      </vbox>
+      <html:div class="citationtracker-status-row"
+        ><html:span data-l10n-id="pref-storage-cloud-time"></html:span
+        ><html:span
+          id="citationtracker-statistics-cloud-time"
+          class="citationtracker-status-value"
+          data-l10n-id="pref-storage-loading"
+        ></html:span
+      ></html:div>
+      <hbox class="citationtracker-button-row"
+        ><button
+          id="citationtracker-refresh-statistics"
+          data-l10n-id="pref-storage-refresh" /><button
+          id="citationtracker-storage-dashboard"
+          data-l10n-id="pref-storage-dashboard"
+      /></hbox>
+      <hbox
+        id="citationtracker-sync-storage-actions"
+        class="citationtracker-button-row citationtracker-actions"
+        hidden="true"
+      >
+        <button
+          id="citationtracker-refresh-hosted-storage"
+          data-l10n-id="pref-sync-storage-hosted-refresh"
+          disabled="true"
+          hidden="true"
+        />
+        <button
+          id="citationtracker-maintain-sync-storage"
+          data-l10n-id="pref-sync-maintenance-run"
+          disabled="true"
+          hidden="true"
+        />
+      </hbox>
+      <html:div
+        id="citationtracker-sync-storage-hosted-status"
+        class="citationtracker-note citationtracker-sync-status"
+        aria-live="polite"
+      ></html:div>
+      <html:div
+        id="citationtracker-sync-storage-maintenance-status"
+        class="citationtracker-note citationtracker-sync-status"
+        aria-live="polite"
+      ></html:div>
+    </vbox>
+  </groupbox>
+
+  <groupbox aria-labelledby="citationtracker-sync-tools-title" hidden="true">
+    <label>
+      <html:h2
+        id="citationtracker-sync-tools-title"
+        data-l10n-id="pref-sync-tools-heading"
+      ></html:h2>
+    </label>
+    <html:p
+      class="citationtracker-note citationtracker-group-note"
+      data-l10n-id="pref-sync-tools-note"
+    ></html:p>
+    <hbox class="citationtracker-button-row">
+      <button
+        id="citationtracker-export-sync-data"
+        data-l10n-id="pref-export-sync-data"
+      />
+      <button
+        id="citationtracker-import-sync-data"
+        data-l10n-id="pref-import-sync-data"
+      />
+      <button
+        id="citationtracker-apply-sync-import"
+        data-l10n-id="pref-apply-sync-import"
+        disabled="true"
+      />
+    </hbox>
+    <html:span
+      id="citationtracker-export-sync-status"
+      class="citationtracker-note citationtracker-sync-status"
+      aria-live="polite"
+    ></html:span>
+    <html:ul
+      id="citationtracker-export-sync-diagnostics"
+      class="citationtracker-sync-diagnostics"
+      hidden="hidden"
+    ></html:ul>
+    <html:div
+      id="citationtracker-import-sync-status"
+      class="citationtracker-note citationtracker-sync-status"
+      aria-live="polite"
+    ></html:div>
+    <html:p
+      id="citationtracker-import-sync-diagnostics-heading"
+      class="citationtracker-note citationtracker-sync-diagnostics-heading"
+      data-l10n-id="pref-import-sync-diagnostics-heading"
+      hidden="hidden"
+    ></html:p>
+    <html:ul
+      id="citationtracker-import-sync-diagnostics"
+      class="citationtracker-sync-diagnostics"
+      hidden="hidden"
+    ></html:ul>
+  </groupbox>
+  <groupbox aria-labelledby="citationtracker-mcp-title">
+    <label
+      ><html:h2 id="citationtracker-mcp-title" data-l10n-id="pref-mcp-title"
+    /></label>
+    <vbox class="indented-pref">
+      <html:p
+        id="citationtracker-mcp-source"
+        class="citationtracker-note"
+        data-l10n-id="pref-mcp-source-unavailable"
+        aria-live="polite"
+      />
+      <html:p
+        id="citationtracker-mcp-status"
+        class="citationtracker-note"
+        data-l10n-id="pref-mcp-checking"
+        aria-live="polite"
+      />
+      <hbox class="citationtracker-actions"
+        ><button
+          id="citationtracker-mcp-open"
+          disabled="true"
+          data-l10n-id="pref-mcp-open"
+          aria-describedby="citationtracker-mcp-status"
+      /></hbox>
+    </vbox>
+  </groupbox>
+</vbox>
