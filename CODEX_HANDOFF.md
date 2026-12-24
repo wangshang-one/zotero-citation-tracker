@@ -23,13 +23,15 @@ cut off and when.
 
 **Next step:**
 
-1. The tests are being fitted to 17.13 (`brief-tests-17-13.md`, Claude Opus high, 2026-12-24).
-   Then their review in a fresh context, then the code of 2b-2 by a context that wrote no test.
-2. In parallel `public-release` ([roadmap](ROADMAP.md#public-release)).
-3. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18
+1. The tests are fitted to 17.13 (Claude Opus high; `tests-2b2-corrections-report.md`), and their
+   last edits have not run. First its four open runs (the sync groups, the 23 planted faults, the
+   whole default suite, the static checks), then their review in a fresh context, then the code
+   of 2b-2 by a context that wrote no test. Look at `mainWindowFocusRetention` ("notification
+   took focus"), which also failed alone.
+2. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18
    and of sections 17.7 to 17.13 of `client.md`. A review of 2b-1 by another model than the
    author's, as needed: tests and work were last reviewed by fresh contexts of Claude Opus.
-4. The failure of an opening shows in the tests only as "Tracker store opening failed"; the
+3. The failure of an opening shows in the tests only as "Tracker store opening failed"; the
    test should print its cause. Seen once under load (`trackerStoreRecovery`, "a write: a
    failure stops the store"); alone it passed three times.
    Realtime cannot run here. Its messages come through a seam that is marked so, and are seen
@@ -41,9 +43,8 @@ free a project place in Supabase; ask in time.
 ## State of the tree and of the delivery
 
 - The repository starts with one commit of 2026-12-24.
-- The last published version is 0.20.1 (2026-10-01). Everything after it is unreleased and
-  stands under 0.21.0 in the [changelog](CHANGELOG.md), which is prepared and not published:
-  the tag follows when the repository is public.
+- The repository is public, and 0.21.0 is published (2026-12-24); Zotero's own update brought it
+  to a computer of the user ([changelog](CHANGELOG.md)). `public-release` is done.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.
 
@@ -76,6 +77,5 @@ Families (2026-12-24, 11:47): Claude usable (week 71 %, reset 2026-12-25 14:00),
 ## Waits for the user
 
 Each point is described in its item of the roadmap: the look of the Map (`map-acceptance`),
-the look at the rest in Zotero (`desktop-acceptance`), the update on a second computer
-(`public-release`), the place in Supabase (`storage-sync`), and the upgrade to Zotero 11
+the look at the rest in Zotero (`desktop-acceptance`), the place in Supabase (`storage-sync`), and the upgrade to Zotero 11
 (`zotero-11`).

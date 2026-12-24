@@ -48,6 +48,14 @@ first to allow.
 
 <!-- github-release-notes-end -->
 
+Acceptance after publishing (2026-12-24): the
+[release](https://github.com/wangshang-one/zotero-citation-tracker/releases/tag/v0.21.0) was
+checked signed out: it is the latest one, the installation file has the hash that the update
+manifest names, and the manifest names 0.21.0 for Zotero up to 10.0.\*. Zotero's own **Check for
+Updates** then replaced an installed earlier version by 0.21.0 on one computer of the user. Not
+run: a clean installation of the published file, and a look at the indicators, the Citations
+Center and the context menus after the update.
+
 The notes and results of the single changes, the newest first:
 
 - When the sync service asks to wait (it answers "too many requests" or "unavailable"),

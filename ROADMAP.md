@@ -30,10 +30,9 @@ changed on evidence.
 - **`public`** (2026-12-23, last changed on 2026-12-24). The user makes both Zotero plugins
   public, because updating them across devices is too cumbersome. This one becomes public
   under its own name, as a new repository that starts with the present files; the earlier
-  commits, pull requests and releases are not needed in it. The old repository is deleted
-  by the user once the new one is checked. The plugin is for the
+  commits, pull requests and releases are not needed in it. The plugin is for the
   user's own use, and nobody else is to take part. Whoever wants to synchronize registers
-  at Supabase and sets up a project of their own. Item `public-release`.
+  at Supabase and sets up a project of their own. Done on 2026-12-24 with 0.21.0.
 
 **Storage and synchronization**
 
@@ -96,8 +95,8 @@ changed on evidence.
 - Synchronization is optional and ships unconfigured. Its present form has not been
   validated on two real devices; older partial runs do not count. That holds up no
   release, but it must not be called validated or ready for production.
-- Zotero updates the plugin by itself from the first public release on (item
-  `public-release`). Until then every installation is by hand.
+- Zotero updates the plugin by itself since 0.21.0, the first public release. What is
+  published reaches the user's computers without a further step.
 - The test of a digit's place in its status ring is retired: unread numbers are plain
   native text since 2026-11-10. Its strict criteria were never met, and the user accepted
   the look. Its centring is not taken up again
@@ -167,34 +166,6 @@ The packages inside stage 2 and the places of all other items are the lead's.
   with it on two computers.
 - **Function:** core.
 
-### `public-release`
-
-- **Purpose.** The plugin updates itself on every computer of the user. Zotero can only
-  fetch an update from an address that needs no sign-in.
-- **Decided by the user:** `public`, above.
-- **Prepared on 2026-12-24.** The present files were searched: no key, password, project
-  address, e-mail address, name of a computer, and no person, collection or article of the
-  real library. The README says that the plugin is for personal use, without support, and
-  that synchronization needs a Supabase project of one's own. The licences of what the
-  add-on contains come with the installation file. The commits, pull requests and releases
-  from before are kept outside this repository, on the user's computer.
-- **Old clones.** Every clone from before 2026-12-24, on every computer, is deleted and
-  cloned again, and nothing is pushed from it ([rule](AGENTS.md)).
-- **Version.** It goes on from 0.20.1, because an installed copy takes only a higher number:
-  the first public release is 0.21.0. `1.0.0` waits for the first version that is no longer
-  a preview.
-- **Done on 2026-12-24.** The new repository was checked in a fresh clone, the user deleted
-  the old one, and 0.21.0 is prepared.
-- **Remaining, in this order.** The user confirms that no old clone is left on any computer;
-  the repository becomes public, with issues and projects off and
-  workflows of outsiders only after approval; then the tag of 0.21.0; then the update on a second computer. The address of the update
-  names this repository already (`updateURL` in `zotero-plugin.config.ts`).
-- The release does not wait for `storage-sync`: the code of it is switched off in the
-  installation file.
-- **Order.** zotero-mcp-server is public since 2026-12-24; its releases follow later.
-- **Ends when** a new version arrives on a second computer by Zotero's own update.
-- **Function:** support.
-
 ### `map-acceptance`
 
 - **Purpose.** The user has judged the three new parts of the Map in Zotero, on real
@@ -241,7 +212,8 @@ The packages inside stage 2 and the places of all other items are the lead's.
     refresh and kept views;
   - the fold of a read paper in the left Unread list, reversing read and unread on a
     card, and View New Citations in a fresh and in a reused window;
-  - a clean installation, a restart, the context menus, and the upgrade over 0.20.0
+  - a clean installation of 0.21.0, a restart, the indicators, the Center and the context
+    menus after the update
     ([release checklist](doc/RELEASE_CHECKLIST.md#verify-the-published-release)); a later
     release replaces this point by its own;
   - the divider (shrinking, reset, keyboard, an interrupted drag), folding and reopening,
@@ -299,7 +271,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
 ### `mcp-read`
 
 - **Purpose.** The companion zotero-mcp-server reads the plugin's records on a real
-  library. The interface is built and unreleased
+  library. The interface is built and part of 0.21.0, and not accepted
   ([design](doc/design/LOCAL_STATE_DESIGN.md#source-owned-mcp-read-interface)).
 - **Limits.** The interface stays here, and consent, pairing and revocation stay with the
   companion. A read changes no citation, monitoring or synchronization state and asks no
@@ -328,7 +300,8 @@ The packages inside stage 2 and the places of all other items are the lead's.
 
 ### `maintenance`
 
-- **Dependencies.** Look at the present state of the update pull requests; the queue in
+- **Dependencies.** Five update pull requests are open since 2026-12-24 (four of them new major
+  versions: mocha 12, TypeScript 7, zotero-plugin-toolkit 7, @types/node 26); the queue in
   the [archive](doc/archive/HANDOFF_ARCHIVE.md) is old. Update one dependency at a time,
   with its checks. Advisories that concern development only are met by compatible updates,
   not by a forced step back.
