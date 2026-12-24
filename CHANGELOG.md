@@ -20,6 +20,10 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 - **Automatic synchronization over Realtime** no longer misses a change of another computer
   that comes just after connecting, and a connection that drops again and again is made
   anew after 5 seconds, then 15, 60 and 300, not every second.
+- For developers: `npm run measure:hosted` measures the new synchronization, which no
+  version has switched on yet, on an empty Supabase project
+  ([steps](doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project)). In
+  its server file the pushes of a second account no longer slow down with every row.
 
 Validation: `test/supabaseSession.test.ts` gives the answers of Supabase to a sign-in that
 has expired, was used or was revoked, and to a wrong password, through real requests to an
@@ -34,6 +38,10 @@ fail.
 its time before it listens to the table and drop every connection. Without the change the
 client is connected too early and connects 31 times in half a minute. Supabase's own service
 has not been seen with it; no version with it is published before that.
+The measurement ran here with 640,000 relationships against PostgreSQL 17 with a made-up
+sign-in service and Realtime (`npm run test:sync -- probe`), not on a real project. A case of
+`npm run test:server` counts the rows that a push of a second account reads: up to 50,110 for
+10 before, at most 100 now.
 
 ## 0.21.0 - 2026-12-24
 
