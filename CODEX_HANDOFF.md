@@ -7,8 +7,8 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-`storage-sync` ([roadmap](ROADMAP.md#storage-sync)), **stage 2, package 3, the
-cutover**. Risk: critical (the user's marks on all computers, and private data between
+`storage-sync` ([roadmap](ROADMAP.md#storage-sync)), **stage 2, package 4, the hosted
+measurements**. Risk: critical (the user's marks on all computers, and private data between
 accounts). Goal: the new local store and the new server tables hold the same rows on every
 computer, a click arrives within seconds, and nothing is lost whatever is
 cut off and when.
@@ -17,21 +17,23 @@ cut off and when.
   (`1ae5cc3`), 2b-1, the cycle of the client, and 2b-2, when it runs (`efd7926`).
 - **Nothing of it reaches the user.** The store is on only in `npm run test:tracker-store`,
   `test:sync` and `npm run build:store`, and nothing has run on a hosted project.
-- **Delivery 3a of package 3** is built (the commit that last changed
-  `preferenceTrackerSyncController.ts`): the settings that link a computer, the question
+- **Package 3** is built (`6bc4f67`): the settings that link a computer, the question
   about an import that cannot be made, and the notice after the update. Its design is in
   [the plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md) ("The settings", "Migration without
   loss") and in `package3\design.md`, Part C; its findings in `package3\findings-3a.md`, all
   closed. One part reaches users with the next version: a refused sign-in now says to sign in
   again ([changelog](CHANGELOG.md)). Nobody has seen the page or the questions on a screen.
+- **Delivery 3b,** two tools to run before a version is published, is not built: the last v2
+  synchronizations and the first start of the new version show the same
+  (`package3\design.md`, Part D;
+  [the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)).
 
-**Next step: package 3, delivery 3b** (on generated data and copies only).
+**Next step: package 4.**
 
-1. The interface of two tools that the user runs before a version is published: a comparison
-   that shows whether each computer holds what all of them had after the last synchronizations
-   of v2, and a dry run of the import on a copy of a real state. What they are for stands in
-   `package3\design.md`, Part B. The participant of the discussion confirms it; then tests,
-   their review, code, faults, confirmation and review as in 3a.
+1. What the hosted runs measure and record, and the scripts for them, tried on the local
+   server first: the list is in the roadmap and in stage 0 of
+   [the plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md). The runs wait for the place in
+   Supabase; the user types the password, and no model reads the connection.
 2. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
    of sections 17.7 to 17.14 of `client.md` with their work, and of `package3\design.md` with
    the work of 3a. A
@@ -47,9 +49,6 @@ cut off and when.
 5. Realtime cannot run here. Its messages come through a seam that is marked so, and are seen
    for the first time in package 4. The rate of double OpenAlex requests is reported
    (`checksMany`: 7 of 500 papers on two computers that start at once).
-
-After 2b come packages 3 and 4, both in the roadmap. Package 4 needs the user, who has to
-free a project place in Supabase; ask in time.
 
 ## State of the tree and of the delivery
 

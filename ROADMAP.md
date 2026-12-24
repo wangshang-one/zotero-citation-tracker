@@ -121,21 +121,12 @@ The packages inside stage 2 and the places of all other items are the lead's.
   checks, Map and read interface on it. It stands behind a build switch that is off in
   every build the user gets (`src/utils/trackerStoreSwitch.ts`). Of stage 2 the server's
   part (package 1), the client (package 2: what it needs from both sides, its cycle,
-  and when it runs) and of package 3 the settings, the question about an import that cannot
-  be made and the notice after the update (delivery 3a) are built.
+  and when it runs) and package 3 (the settings, the question about an import that cannot
+  be made and the notice after the update) are built.
   Nothing has run on a hosted project.
 - **Remaining, in this order:**
-  1. **Package 3, the cutover, built and tested on generated data only,** the current step,
-     in [the handoff](CODEX_HANDOFF.md). What remains is delivery 3b, two tools that the user
-     runs before the version is published: a comparison that shows whether each computer
-     holds what all of them had after the last synchronizations of v2, and a dry run of the
-     import on a copy of a real state, which also shows papers that two computers bound to
-     different OpenAlex works. The cutover drops the failures of checks
-     that v2 kept because of a refused OpenAlex key: v2 keeps them without the pause that
-     ends them in the store build. The fence against clients of v2, the device list, the
-     restore of overwritten decisions and a way out for two bindings are not built; the
-     [plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md) says why.
-  2. **Package 4, the hosted measurements,** in a scratch project: PostgreSQL 16 or
+  1. **Package 4, the hosted measurements,** the current step, in
+     [the handoff](CODEX_HANDOFF.md), in a scratch project: PostgreSQL 16 or
      newer, the default rights, Realtime with the policy (its real messages are seen here
      for the first time), the statement timeout, the speed, compression and egress, the
      number of Realtime messages (also when a channel drops as soon as it has subscribed:
@@ -145,13 +136,18 @@ The packages inside stage 2 and the places of all other items are the lead's.
      account (it stalled at 44 MiB before). CI runs `test:tracker-store` from here on;
      until then these tests run on this computer only. Nothing reaches the user before
      this package.
-  3. **The switch.** The cutover on the user's real account, the build switch on, and the
+  2. **The switch.** The cutover on the user's real account, the build switch on, and the
      delivery to the user. No real data moves before package 4 is done. Before it, in an
      isolated Zotero: an installed update shows that the old version of the plugin has ended
      before the new one starts, and the settings, the questions and **Open Settings** are
-     looked at on a screen.
-  4. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
-     and the hosted tables go only when the user confirms it.
+     looked at on a screen. Then the user follows
+     [the steps before publishing](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing).
+     The switch drops the failures of checks that v2 kept because of a refused OpenAlex key:
+     v2 keeps them without the pause that ends them in the store build.
+  3. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
+     and the hosted tables go only when the user confirms it, after the hosted snapshots have
+     been taken in once more
+     ([the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)).
 - **Before it is called validated,** go through the scenarios of the
   [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) and the
   [lifecycle matrix](doc/validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md) and mark each

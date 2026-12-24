@@ -262,7 +262,7 @@ Accepted, with the reason:
   quiet everywhere, also when the other computer had found it. It is in the list.
 - A paper under the exception for the first result page that had no complete check since:
   a computer that holds only its start stores all its citations as found now, and only the
-  known ones become quiet again. The dry run of the import counts such papers.
+  known ones become quiet again. The user marks them.
 - A store rebuilt without a start that it had only pulled shows these alerts after the
   next pull.
 - After a start in the last millisecond of the year 9999 no later time can be stored: a
@@ -500,7 +500,7 @@ fixtures of the merge exclude these.
 - A computer that holds another seed for a paper than the server goes on checking its own
   work, and that list stays on this computer. The settings name these papers. A way out
   is not built; as the server never replaces a seed, it can only end on the server's. The
-  dry run before publishing shows whether there are such papers.
+  last v2 synchronization before publishing fails on such a paper and so shows it.
 - When the store fails between the log and the commit of a link, nobody can say which
   account it holds until the next start, which takes the link from the log.
 - The first check of a paper with 50,000 citations holds the main thread once for about
@@ -601,7 +601,8 @@ hosted sync the first and last are left out.
 
 1. **Final v2 merge.** Before the new version is published, every computer that can be
    reached runs the existing v2 synchronization a last time, twice round, so that each
-   holds what all of them had. For other users the release notes say so.
+   holds what all of them had ([the steps](#the-steps-before-publishing)). For other users
+   the release notes say so.
 2. **Local.** The rows come from both the local components and the canonical v2
    state, because the canonical one is empty before the first hosted sync and the
    local one lacks papers whose items are gone from this computer. Where they differ,
@@ -639,6 +640,50 @@ hosted sync the first and last are left out.
    later incompatible format gets new function names.
 4. An offline device that returns after migration imports its old state and links in the
    same way.
+
+#### The steps before publishing
+
+No tool compares the hosted snapshots with what is imported, because the last v2
+synchronizations show it: each reads the snapshot of every device, retired ones too, ends
+with an error when it cannot read or merge one, and writes the whole result as the state
+that the import takes. The first start of the new version is the trial of the import: it
+builds the store beside its place, compares it with the old state, and asks when the old
+state cannot be taken. The user does this, on every computer that can be reached:
+
+1. Run the setup SQL (`supabase/sync/citation_tracker_sync.sql`) in the project
+   (PostgreSQL 16 or newer); it leaves the v2 tables as they are. Set synchronization and
+   checks to manual, and sign in. **Clean Retired Device Data** is not used any more,
+   because it deletes the snapshots of retired devices.
+2. Click **Sync Now** on one computer after the other, until one full round says on each that
+   no upload was needed, with the same number of hosted device snapshots. The number has to
+   be that of the stored device snapshots under Cloud Data, active and retired together. If a
+   computer of the device list has no snapshot, ask before going on. After an error stop and
+   report it; the details are in Zotero's error log. If two computers have bound one paper to
+   different OpenAlex works, the others go on, and the settings name the paper after the
+   link. If every computer stops with this error, do not publish.
+3. From then on read, monitor and check nothing in the old version. Install the new one by
+   hand on every one of these computers, the same package on all, and look at it before any
+   of them is linked: a link cannot be taken back, and some old states that stop the import
+   can be helped only by a corrected new version. Until a computer is linked, only look:
+   mark, monitor and check nothing.
+4. If the new version asks about the import, choose **Cancel**, not **Start Without**, and
+   report it. When the latest start ended with this **Cancel**, the old version can be put
+   back and goes on with its files. After an import, or after a message without a question,
+   it is not put back, because the next import could leave out what it wrote. If something is
+   wrong then, stop and report it: the old files are still there as they were, and the
+   corrected version comes with what is to be done.
+5. Link one computer, then the others. Then set the checks back to automatic on each
+   computer that had them so, and see one check pass run (**Check Now** will do). Then the
+   version is published.
+
+The last package of the old version is kept until the hosted v2 tables go. A computer that
+was away can have changed its snapshot after the last round, and neither the number of
+snapshots nor their list shows that. So immediately before the tables go, everything in them
+is taken in once more, whether or not something seems to be missing. This is done in an empty
+Zotero profile with an empty data directory of its own and automatic plugin updates off: the
+old version signs in and synchronizes there once, then the profile gets the new version,
+imports and links. The tables go only when all of this has ended without an error and the
+settings name no paper with two OpenAlex works; otherwise report it first.
 
 ## Stages and completion criteria
 
@@ -698,9 +743,9 @@ menu need at a start comes from small summaries.
 The risk class is R3: a mark made here and not yet pushed, or any mark without a
 linked account, exists only in this database.
 
-Done when the local import passes on fixtures and in a dry run on a copy of the
-real state, these cases pass, and lists, writes, import, start and recovery show no
-stall at 640,000 relationships (1,500,000 is measured and reported). "No stall" means,
+Done when the local import passes on fixtures and at the first start on the user's
+computers before publishing, these cases pass, and lists, writes, import, start and
+recovery show no stall at 640,000 relationships (1,500,000 is measured and reported). "No stall" means,
 by the user's decision of 2026-12-22 (no fixed limit for a pause; the design is judged,
 the time is its result): Zotero stays usable, no single step on the main thread grows
 with the number of stored relationships, work is not repeated for an unchanged input, and
@@ -720,7 +765,8 @@ switched on, may hold the window for about 1 s at that size (0.1 s at the size o
 - damage in the database, the copy and the log, alone and together, with and without a
   linked account; a full disk, a locked file and a newer schema;
 - Zotero's main window shows no stall (as above) from its start until the lists are there and a due
-  check pass runs, measured on a copy of the real state;
+  check pass runs, seen on the user's computers before publishing (the start at step 3, the
+  check pass at step 5 of [the steps](#the-steps-before-publishing));
 - an empty canonical state, unresolvable items, unbound histories, a pending
   recovery; the database missing after the import;
 - the critical cases of the read-state section, and unread counts equal to a full
