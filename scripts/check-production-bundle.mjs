@@ -16,6 +16,7 @@ const forbidden = [
   "changes.log",
   "citation-tracker-changes",
   ".importing",
+  "citation_tracker_sync_",
 ];
 
 const build = ".scaffold/build";

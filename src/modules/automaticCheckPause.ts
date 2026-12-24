@@ -1,10 +1,12 @@
 import { getPref, setPref } from "../utils/prefs";
 import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
+import { automaticCheckRetryDelayMs } from "./automaticCheckRecovery";
 
 /**
  * The check-wide pause of automatic OpenAlex requests under the tracker store
  * switch (design R3). A rate-limit pause ends at its time; a credential pause
- * ends on a credential change or at its designated retry. Both can hold at
+ * ends on a credential change, with a successful response to the present key or
+ * at its designated retry. Both can hold at
  * once; each ends only by its own release condition. It is kept in a
  * preference, as the per-paper retries are, so that a scheduler restart keeps
  * it.
@@ -83,11 +85,70 @@ export function storeAutomaticCheckPause(pause: AutomaticCheckPause): void {
   savePauses(pauses);
 }
 
-/** A credential change ends a credential pause, never a rate-limit pause. */
-export function endAutomaticCredentialPause(): void {
-  if (!trackerStoreEnabled()) return;
+/** Ends a credential pause, never a rate-limit pause; says whether one held. */
+export function endAutomaticCredentialPause(): boolean {
+  if (!trackerStoreEnabled()) return false;
   const pauses = loadPauses();
-  if (!pauses.authentication) return;
+  if (!pauses.authentication) return false;
   delete pauses.authentication;
   savePauses(pauses);
+  return true;
+}
+
+/**
+ * While OpenAlex as a whole fails, no paper is asked for by itself. The wait
+ * grows with the failures since the last citation list came. It is kept in
+ * memory only, so that a restart begins without it.
+ */
+let serviceWaitUntil = 0;
+let serviceFailures = 0;
+
+/** A request for a paper failed for a reason that holds for every other one. A
+ * failure during the wait, of a check by hand, changes nothing. */
+export function recordServiceFailure(now = Date.now()): void {
+  if (serviceWaitEnd(now) !== undefined) return;
+  serviceFailures += 1;
+  serviceWaitUntil =
+    now + (automaticCheckRetryDelayMs("server", serviceFailures) ?? 0);
+}
+
+/** The end of the wait that holds at `now`, or undefined. */
+export function serviceWaitEnd(now = Date.now()): number | undefined {
+  return now < serviceWaitUntil ? serviceWaitUntil : undefined;
+}
+
+/** The citation list of a paper came: the next wait is the shortest again. A
+ * lookup or a page can still come while the lists fail. */
+export function citationListCame(): void {
+  serviceFailures = 0;
+}
+
+export function clearServiceWait(): void {
+  serviceWaitUntil = 0;
+  serviceFailures = 0;
+}
+
+let released: ((byCredential: boolean) => void) | undefined;
+
+/** Sets what happens when the automatic checks may ask again earlier than
+ * planned; `byCredential`: the present key is not a refused one. */
+export function onAutomaticChecksReleased(listener: typeof released): void {
+  released = listener;
+}
+
+/** OpenAlex answered a request made here with the present key. Any answer ends
+ * the wait for the service; one that is no error ends the credential pause. */
+export function openAlexAnswered(successful: boolean): void {
+  if (!trackerStoreEnabled()) return;
+  const waited = serviceWaitEnd() !== undefined;
+  serviceWaitUntil = 0;
+  const byCredential = successful && endAutomaticCredentialPause();
+  if (waited || byCredential) released?.(byCredential);
+}
+
+/** Another key was stored: what the old one was refused for is over. */
+export function openAlexKeyChanged(): void {
+  if (!trackerStoreEnabled()) return;
+  endAutomaticCredentialPause();
+  released?.(true);
 }

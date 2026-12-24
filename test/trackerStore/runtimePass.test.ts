@@ -13,6 +13,7 @@ import { clearOpenAlexRequestAdmission } from "../../src/modules/openalex";
 import { stopTrackerRuntime } from "../../src/modules/trackerStore/runtime";
 import { oldState, day, supported } from "../legacyImportFixtures";
 import { PAPER_A, PAPER_B } from "../trackerStoreFixtures";
+import { oldestCheckFirst, randomOrder } from "./checkOrder";
 import {
   a,
   b,
@@ -27,6 +28,10 @@ import {
 } from "./fixtures";
 
 describe("store-backed automatic pass", function () {
+  beforeEach(oldestCheckFirst);
+
+  afterEach(randomOrder);
+
   it("F6 reads the interval once for due selection and applies a changed interval on the next pass", async function () {
     const library = fakeLibrary();
     const originalGet = Zotero.Prefs.get;

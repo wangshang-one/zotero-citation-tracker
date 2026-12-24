@@ -37,11 +37,18 @@ function nonempty(batch: RecordBatch): boolean {
   return Object.values(batch).some((rows) => rows.length > 0);
 }
 
+/** `LocalTrackerStore.localChanges` of a store from `openTrackerStore`. */
+export const localChanges = (store: TrackerStore): number =>
+  (store as LocalTrackerStore).localChanges;
+
 export class LocalTrackerStore implements TrackerStore {
   private queue: Promise<unknown> = Promise.resolve();
   private closing?: Promise<void>;
   private failed = false;
   private writer?: string;
+  /** The changes made here that were committed: those of `write`, `recordCheck`,
+   * `mark` and `moveLibrary` that changed a row. */
+  localChanges = 0;
   private readonly shutdown = () => this.close();
 
   constructor(
@@ -146,7 +153,10 @@ export class LocalTrackerStore implements TrackerStore {
       }
       return result;
     });
-    if (wrote) await step(this.env, "after-commit");
+    if (wrote) {
+      this.localChanges++;
+      await step(this.env, "after-commit");
+    }
     return result;
   }
 

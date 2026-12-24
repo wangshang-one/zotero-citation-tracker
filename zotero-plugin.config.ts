@@ -135,9 +135,10 @@ function syncTestEntries(): string[] {
     writeFileSync(
       `${folder}/computer-${n}.test.ts`,
       `import { startTrackerRuntime, stopTrackerRuntime } from "../../${store}/runtime";
+import * as checks from "../../test/trackerSync/checksLoad";
 import { createStoreSync } from "../../${store}/sync";
 (globalThis.syncTestLoads ??= []).push({
-  startTrackerRuntime, stopTrackerRuntime, createStoreSync,
+  startTrackerRuntime, stopTrackerRuntime, createStoreSync, checks,
 });
 `,
     );

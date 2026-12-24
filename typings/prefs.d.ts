@@ -39,6 +39,7 @@ declare namespace _ZoteroTypes {
       "syncMode": string;
       "automaticSyncIntervalMinutes": number;
       "automaticSyncRecoveryState": string;
+      "trackerSyncMemory": string;
     };
   }
 }

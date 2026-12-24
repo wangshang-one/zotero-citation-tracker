@@ -13,7 +13,11 @@ import {
 } from "./openAlexCredentialStore";
 import { sha256Hex } from "./syncHash";
 import { OpenAlexAdmission } from "./openAlexAdmission";
-import { storeAutomaticCheckPause } from "./automaticCheckPause";
+import {
+  citationListCame,
+  openAlexAnswered,
+  storeAutomaticCheckPause,
+} from "./automaticCheckPause";
 import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 import {
   relationshipQueryUrl,
@@ -330,6 +334,8 @@ function observeOpenAlexRequest(
   try {
     publishIf(openAlexCredentialTicket(apiKey), () => {
       if (observation.error) pauseAfterFailure(observation.error);
+      if (!observation.error || observation.error.kind === "not-found")
+        openAlexAnswered(!observation.error);
       requestObserver?.(observation);
     });
   } catch (error) {
@@ -698,6 +704,7 @@ export async function getCitingWorks(
     });
   }
 
+  citationListCame();
   return { meta: { count: totalCount, next_cursor: null }, results };
 }
 

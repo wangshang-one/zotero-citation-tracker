@@ -185,8 +185,8 @@ export function effectiveMonitoringIdentity(
 }
 
 export function buildEffectiveMonitoringSnapshot(
-  papers: readonly MonitoredPaperRef[],
-  collections: readonly MonitoredCollectionRef[],
+  papers: readonly Pick<MonitoredPaperRef, "libraryID" | "key">[],
+  collections: readonly Pick<MonitoredCollectionRef, "libraryID" | "key">[],
   adapter: EffectiveMonitoringAdapter = zoteroAdapter,
 ): EffectiveMonitoringSnapshot {
   const items = new Map<string, Zotero.Item>();

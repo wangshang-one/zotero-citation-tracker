@@ -20,8 +20,10 @@ import {
 } from "./effectiveMonitoringObservation";
 import { getItemDoi } from "./doi";
 import {
+  noteMonitoredSetChange,
   scheduleAutomaticCheckForNewMonitor,
   startAutomaticCitationChecks,
+  trackerChecksChanged,
 } from "./automaticCheck";
 import {
   notifyCitationUiChanged,
@@ -29,8 +31,10 @@ import {
 } from "./citationUiInvalidation";
 import type { SyncOperationGuard } from "./syncOperation";
 import {
+  activeTrackerRuntime,
   subscribeTrackerAvailability,
   trackerMonitoringRevision,
+  trackerPathTarget,
   trackerStoreEnabled,
 } from "./trackerStoreAccess";
 
@@ -61,6 +65,8 @@ const pendingChecks = new Map<string, string>();
 const pendingUiTargets = new Map<string, CitationUiChangeTarget>();
 let fullUiRefresh = false;
 const healthListeners = new Set<() => void>();
+/** The passes of the checks that wait for the reconciliation. */
+const reconciliationWaits = new Set<() => void>();
 
 function notifyHealth(): void {
   for (const listener of [...healthListeners]) {
@@ -86,7 +92,52 @@ function inputs(): string[] {
   return components.map(readLocalStateComponent);
 }
 
+/**
+ * Resolves when the reconciliation of what has changed by now has run or has failed
+ * once, so that a pass of the checks knows the papers and marks that a page brought.
+ */
+export async function monitoringReconciled(signal: AbortSignal): Promise<void> {
+  // A change that is just being published asks for it at the end of this turn.
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  while (task?.health.pending && !task.health.error && !signal.aborted)
+    await new Promise<void>((resolve) => {
+      const end = () => {
+        reconciliationWaits.delete(end);
+        signal.removeEventListener("abort", end);
+        resolve();
+      };
+      reconciliationWaits.add(end);
+      signal.addEventListener("abort", end);
+    });
+}
+
+function endReconciliationWaits(): void {
+  for (const end of [...reconciliationWaits]) end();
+}
+
+/** The new papers that a page turned on, itself or by a collection, with its time. */
+function addedByPage(added: readonly Zotero.Item[]): Map<Zotero.Item, number> {
+  const papers = new Map<Zotero.Item, number>();
+  const rules = activeTrackerRuntime()?.takeRulesTurnedOn();
+  if (!rules?.size || !added.length) return papers;
+  for (const at of [...new Set(rules.values())].sort((a, b) => b - a)) {
+    const targets = [...rules].flatMap(([path, time]) => {
+      const target = time === at ? trackerPathTarget(path) : undefined;
+      return target ? [target] : [];
+    });
+    const { itemIdentities } = buildEffectiveMonitoringSnapshot(
+      targets.filter(({ kind }) => kind === "items"),
+      targets.filter(({ kind }) => kind === "collections"),
+    );
+    for (const item of added)
+      if (itemIdentities.has(`${item.libraryID}:${item.key}`))
+        papers.set(item, at);
+  }
+  return papers;
+}
+
 function reconcile(): void {
+  if (trackerStoreEnabled()) trackerChecksChanged();
   const nextInputs = inputs();
   const valuesChanged =
     !published || nextInputs.some((value, i) => value !== published![i]);
@@ -135,7 +186,7 @@ function reconcile(): void {
     ? diffEffectiveMonitoringObservations(previous, next)
     : undefined;
   const pending = new Map(pendingChecks);
-  let allowChecks = true;
+  let allowChecks = !trackerStoreEnabled();
   try {
     hostedGuard?.throwIfCancelled();
   } catch {
@@ -193,6 +244,18 @@ function reconcile(): void {
   if (waiting) {
     waiting = false;
     startAutomaticCitationChecks();
+  }
+  if (trackerStoreEnabled()) {
+    const added = new Set(diff?.added);
+    const byPage = addedByPage([...added]);
+    if (diff)
+      noteMonitoredSetChange({
+        added: diff.added.filter((item) => !byPage.has(item)),
+        addedByPage: byPage,
+        // The comparison also names every new paper, which had no DOI in it.
+        doiChanged: diff.doiChanged.filter((item) => !added.has(item)),
+        removed: diff.removed,
+      });
   }
   if (pendingChecks.size) {
     const targets = [...pendingChecks.keys()].flatMap((id) => {
@@ -254,7 +317,10 @@ export function startMonitoringProjection(): void {
   stopMonitoringProjection();
   task = new DeferredStateTask(reconcile, {
     ...deferredStateTaskHost,
-    changed: notifyHealth,
+    changed: () => {
+      notifyHealth();
+      endReconciliationWaits();
+    },
   });
   unsubscribe = trackerStoreEnabled()
     ? subscribeTrackerAvailability(() => {
@@ -281,6 +347,7 @@ export function startMonitoringProjection(): void {
 export function stopMonitoringProjection(): void {
   task?.close();
   task = undefined;
+  endReconciliationWaits();
   unsubscribe?.();
   unsubscribe = undefined;
   observation = undefined;

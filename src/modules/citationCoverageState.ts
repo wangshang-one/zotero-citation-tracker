@@ -466,7 +466,12 @@ export function getCitationAvailability(
   const record = storedRecord(item);
   if (record?.identifier !== doi) return { kind: "unverified", doi };
   if (record.status === "supported" && record.seedOpenAlexId) {
-    return { kind: "available", doi, seedOpenAlexId: record.seedOpenAlexId };
+    // Another computer can have looked up another work for this DOI. The paper
+    // stays with the one that its citations belong to.
+    const seedOpenAlexId =
+      (trackerStoreEnabled() && trackerSummary(item)?.seed) ||
+      record.seedOpenAlexId;
+    return { kind: "available", doi, seedOpenAlexId };
   }
   if (record.reason === "openalex-not-found" && record.nextRecheckAt) {
     return {

@@ -37,6 +37,8 @@ import { classifyOpenAlexError } from "./openalex";
 import { runExclusiveCitationChecks } from "./citationCheckCoordinator";
 import type { WorkFacts } from "./trackerStore/contract";
 import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
+import { normalizeOpenAlexWorkId } from "./citationIdentifiers";
+import { trackerSummary } from "./trackerStoreAccess";
 import { LocalStateValidationError } from "./localStateValidation";
 
 export interface ItemCitationCheckResult {
@@ -132,6 +134,7 @@ export async function resolveItemOpenAlexIdentity(
       options.signal,
     );
     assertLookupStillCurrent(item, doi);
+    assertLookupKeepsWork(item, work.id);
     const coverage = await recordCitationCoverageSuccess(item, work.id);
     return { doi, seedOpenAlexId: coverage.seedOpenAlexId! };
   } catch (error) {
@@ -154,6 +157,20 @@ function assertLookupStillCurrent(item: Zotero.Item, doi: string): void {
   if (trackerStoreEnabled() && getItemDoi(item) !== doi)
     throw new LocalStateValidationError(
       "The DOI of the paper changed while it was looked up. The old answer was not recorded.",
+    );
+}
+
+/**
+ * Under the tracker store switch a paper keeps the work that its citations
+ * belong to: a lookup that finds another one records no coverage, so that no
+ * later check takes the old work for that of the present DOI.
+ */
+function assertLookupKeepsWork(item: Zotero.Item, found: string): void {
+  if (!trackerStoreEnabled()) return;
+  const seed = trackerSummary(item)?.seed;
+  if (seed && seed !== normalizeOpenAlexWorkId(found))
+    throw new LocalStateValidationError(
+      "Citation item binding changed; the old result was not committed.",
     );
 }
 

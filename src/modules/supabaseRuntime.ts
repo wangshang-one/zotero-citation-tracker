@@ -87,7 +87,7 @@ type HostedSyncSessionListener = (state: HostedSyncSessionState) => void;
 const sessionListeners = new Set<HostedSyncSessionListener>();
 
 export function getHostedSyncSessionState(): HostedSyncSessionState {
-  if (!hostedSyncIsConfigured()) return "unconfigured";
+  if (!hostedAccountIsConfigured()) return "unconfigured";
   if (transitioning) return "signed-out";
   if (runtime?.session.isSignedIn) return "signed-in";
   if (restorePromise) return "restoring";
@@ -150,12 +150,16 @@ function configuredRuntime(): HostedSyncRuntime {
   return runtime;
 }
 
-export function hostedSyncIsConfigured(): boolean {
-  // Under the tracker store switch hosted v2 sync is not offered, so no
-  // session is restored and Realtime does not connect.
-  if (trackerStoreEnabled()) return false;
+/** The project and the account, for whichever synchronization uses them. */
+export function hostedAccountIsConfigured(): boolean {
   const config = configuration();
   return Boolean(config.projectUrl && config.publishableKey && config.email);
+}
+
+export function hostedSyncIsConfigured(): boolean {
+  // Under the tracker store switch hosted v2 sync is not offered: it does not
+  // run and its Realtime does not connect.
+  return !trackerStoreEnabled() && hostedAccountIsConfigured();
 }
 
 export function hostedSyncIsSignedIn(): boolean {
@@ -204,7 +208,7 @@ export async function configureAndSignInHostedSync(
 }
 
 export async function restoreHostedSyncSession(): Promise<boolean> {
-  if (!hostedSyncIsConfigured()) return false;
+  if (!hostedAccountIsConfigured()) return false;
   const current = configuredRuntime();
   const epoch = sessionEpoch;
   if (current.session.isSignedIn) return true;

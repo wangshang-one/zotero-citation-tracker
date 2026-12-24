@@ -28,8 +28,12 @@ import type {
 import { StoreStoppedError } from "./contract";
 import { importLegacyState } from "./legacyImport";
 import type { LegacyState } from "./legacyImportContract";
+import { localChanges } from "./localTrackerStore";
 import { openTrackerStore } from "./openTrackerStore";
+import { readDeviceId } from "./deviceMarker";
+import type { TrackerSync } from "./scheduleContract";
 import { defaultStoreEnvironment } from "./storeEnvironment";
+import { synchronizeTracker } from "./syncProduction";
 import type {
   CheckStep,
   RuntimeEnvironment,
@@ -122,6 +126,14 @@ class Projection implements TrackerProjection {
       : { kind: "pending" };
   }
 
+  /** Whether the values read last show the paper or the collection as monitored. */
+  shows(path: ObjectPath): boolean {
+    return Boolean(
+      this.byPath.get(path)?.monitored ||
+      this.rules?.list.some((rule) => rule.monitored && rule.path === path),
+    );
+  }
+
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -185,6 +197,11 @@ class Runtime implements TrackerRuntime {
   private writesStopped = false;
   /** Writes submitted whose step has not started yet. */
   private writesWaiting = 0;
+  private readonly changeListeners = new Set<() => void>();
+  /** The rules that pages turned on, with the arrival of the page: those that no
+   * published reread holds yet, and those that one does. */
+  private rulesArrived = new Map<ObjectPath, number>();
+  private rulesShown = new Map<ObjectPath, number>();
   /** The card reads in flight, by paper, with the generation they belong to. */
   private readonly cardReads = new Map<
     ObjectPath,
@@ -228,7 +245,7 @@ class Runtime implements TrackerRuntime {
   }
 
   write(change: StoreChange | StoreChangeStep): Promise<void> {
-    return this.submit(async () =>
+    return this.submitLocal(async () =>
       this.store.write(
         "decide" in change ? await this.decided(change) : change,
       ),
@@ -249,7 +266,7 @@ class Runtime implements TrackerRuntime {
   }
 
   recordCheck(check: CheckResult, step?: CheckStep): Promise<CheckOutcome> {
-    return this.submit(async () => {
+    return this.submitLocal(async () => {
       if (!step) return this.store.recordCheck(check);
       const outcome = await this.store.recordCheck({
         ...check,
@@ -261,11 +278,39 @@ class Runtime implements TrackerRuntime {
   }
 
   mark(request: MarkRequest): Promise<boolean> {
-    return this.submit(() => this.store.mark(request));
+    return this.submitLocal(() => this.store.mark(request));
   }
 
   apply(batch: RecordBatch, cursor?: string): Promise<void> {
-    return this.submit(() => this.store.apply(batch, cursor));
+    return this.submit(async () => {
+      const turnedOn = await this.turnedOn(batch);
+      await this.store.apply(batch, cursor);
+      for (const path of turnedOn)
+        if (!this.rulesArrived.has(path))
+          this.rulesArrived.set(path, Date.now());
+    });
+  }
+
+  /** The rules of a page that the store does not hold as monitored yet. The
+   * projection says it, except while a committed write waits for its reread. */
+  private async turnedOn(batch: RecordBatch): Promise<ObjectPath[]> {
+    const paths = [...(batch.papers ?? []), ...(batch.collections ?? [])]
+      .filter((row) => row.monitored?.value)
+      .map((row) => row.path);
+    if (!paths.length || !this.coalesced)
+      return paths.filter((path) => !this.projection.shows(path));
+    const present = [
+      ...(await this.store.summaries()),
+      ...(await this.store.collections()),
+    ].filter((row) => row.monitored);
+    const monitored = new Set(present.map((row) => row.path));
+    return paths.filter((path) => !monitored.has(path));
+  }
+
+  takeRulesTurnedOn(): ReadonlyMap<ObjectPath, number> {
+    const taken = this.rulesShown;
+    this.rulesShown = new Map();
+    return taken;
   }
 
   renewCopy(): Promise<void> {
@@ -273,7 +318,7 @@ class Runtime implements TrackerRuntime {
   }
 
   moveLibrary(move: LibraryMove): Promise<void> {
-    return this.submit(() => this.store.moveLibrary(move));
+    return this.submitLocal(() => this.store.moveLibrary(move));
   }
 
   recountUnread(): Promise<ObjectPath[]> {
@@ -389,6 +434,29 @@ class Runtime implements TrackerRuntime {
     return failure instanceof StoreStoppedError || this.store.stopped;
   }
 
+  onLocalChange(listener: () => void): () => void {
+    this.changeListeners.add(listener);
+    return () => void this.changeListeners.delete(listener);
+  }
+
+  /** A change made here: tells the listeners as soon as it is committed. */
+  private submitLocal<T>(operation: () => Promise<T>): Promise<T> {
+    return this.submit(async () => {
+      const before = localChanges(this.store);
+      try {
+        return await operation();
+      } finally {
+        if (localChanges(this.store) !== before)
+          for (const listener of [...this.changeListeners])
+            try {
+              listener();
+            } catch (error) {
+              Zotero.logError(error as Error);
+            }
+      }
+    });
+  }
+
   private submit<T>(operation: () => Promise<T>): Promise<T> {
     const refusal = this.refusal();
     if (refusal) return Promise.reject(refusal);
@@ -475,6 +543,8 @@ class Runtime implements TrackerRuntime {
     const published = publishIf(ticket, () => {
       if (summaries && collections) {
         this.projection.replace(summaries, collections, revision);
+        this.rulesShown = new Map([...this.rulesArrived, ...this.rulesShown]);
+        this.rulesArrived.clear();
         this.projection.publish("all");
       } else this.suspend(failure?.error, collections, revision);
     });
@@ -547,6 +617,7 @@ interface Session {
   started: Promise<RuntimeStart>;
   store?: TrackerStore;
   runtime?: Runtime;
+  synchronization?: { stop(): void };
   closed?: Promise<void>;
 }
 
@@ -555,6 +626,12 @@ let session: Session | undefined;
 /** The running runtime of this load of the plugin, or undefined. */
 export function trackerRuntime(): TrackerRuntime | undefined {
   return session?.runtime;
+}
+
+/** The synchronization of the active runtime. In production `synchronizeTracker`
+ * answers it, so it is the whole `TrackerSync`. */
+export function trackerSync(): TrackerSync | undefined {
+  return session?.synchronization as TrackerSync | undefined;
 }
 
 export function startTrackerRuntime(
@@ -682,10 +759,26 @@ async function start(
     });
     return inertStart("projection-failed");
   }
+  const synchronize = environment.synchronize?.bind(environment);
+  const deviceId =
+    synchronize && !current.stopping
+      ? await readDeviceId(environment.store).catch((error: unknown) => {
+          Zotero.logError(error as Error);
+          return undefined;
+        })
+      : undefined;
   if (current.stopping) return inertStart("stopping");
   current.runtime = runtime;
   setActiveTrackerRuntime(runtime, () => runtime.restamp());
   setTrackerGatewayIdle(() => runtime.busy());
+
+  // 5. The synchronization, without which the runtime runs as well.
+  if (synchronize && deviceId !== undefined)
+    try {
+      current.synchronization = synchronize(runtime, deviceId);
+    } catch (error) {
+      Zotero.logError(error as Error);
+    }
   return { kind: "running", runtime };
 }
 
@@ -722,6 +815,13 @@ export function stopTrackerRuntime(): Promise<void> {
   if (current.closed) return current.closed;
   current.stopping = true;
   current.resolveStop();
+  const { synchronization } = current;
+  current.synchronization = undefined;
+  try {
+    synchronization?.stop();
+  } catch (error) {
+    Zotero.logError(error as Error);
+  }
   current.runtime?.closeAdmission();
   // Aborts the active pass at once; awaited below.
   const checks = stopAutomaticCitationChecks();
@@ -827,6 +927,7 @@ export function productionRuntimeEnvironment(): {
       loadLegacyState: () => loadTrackerLegacyState(root, worker),
       choose: async (opening) => chooseRecovery(opening),
       notify: showNotice,
+      synchronize: synchronizeTracker,
     },
     dispose: () => worker.close(),
   };

@@ -1,7 +1,7 @@
 import { clearPref, getPref } from "../utils/prefs";
 import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 import type { PublicationTicket } from "../utils/publication";
-import { endAutomaticCredentialPause } from "./automaticCheckPause";
+import { openAlexKeyChanged } from "./automaticCheckPause";
 
 const OPENALEX_ORIGIN = "https://api.openalex.org";
 const OPENALEX_REALM = "Citation Tracker OpenAlex API key";
@@ -109,8 +109,9 @@ export async function setOpenAlexApiKey(
   const normalized = apiKey.trim();
   if (normalized) await store.save(normalized);
   else await store.remove();
-  if (normalized !== currentApiKey) endAutomaticCredentialPause();
+  const changed = normalized !== currentApiKey;
   currentApiKey = normalized;
+  if (changed) openAlexKeyChanged();
   clearPref("openAlexApiKey");
 }
 

@@ -42,7 +42,9 @@ export interface SyncConnection {
  */
 export interface SyncMemory {
   account: StoreAccount;
-  /** The papers that the server holds under another OpenAlex work, sorted. */
+  /** The papers that the server holds under another OpenAlex work, sorted, as they
+   * were found since the last `link`. It begins with none, because this memory can
+   * outlive the store that held the other seed; what still holds is found again. */
   conflicts: ObjectPath[];
   /** Null until the first comparison of this link. */
   comparison: {
@@ -51,7 +53,8 @@ export interface SyncMemory {
     /**
      * `rejoined`: the two sides differed and the store joins again because of it.
      * The next comparison ends in one of the others: it never joins again a second
-     * time, also not after a restart in between.
+     * time, also not after a restart in between. Without this memory a cycle still
+     * joins again at most once, for whatever reason.
      * `differs`: they differed after that, too.
      */
     result: "equal" | "rejoined" | "differs";
@@ -113,23 +116,29 @@ export interface SyncStatus {
   /** Of the last operation; null when it reached its end. A cycle that reached its
    * end without asking the server anything changes neither this nor `lastSuccess`. */
   problem: SyncProblem | null;
-  /** The two sides differ although the store joined again. No further comparison
-   * is made until the next `link`, also of the same account, which ends it. */
+  /** The two sides differ although the store joined again, for this reason or in the
+   * same cycle for another. No further comparison is made until the next `link`, also
+   * of the same account, which ends it. */
   differs: boolean;
   /** The papers of `SyncMemory.conflicts`. This is no problem: everything else goes
-   * on, and so do the monitoring of these papers and all marks. */
+   * on, and so do the monitoring of these papers and all marks. A paper stays here
+   * until the next `link`, also of the same account. */
   conflicts: readonly ObjectPath[];
   /** The last look at the outbox saw an entry that is not acknowledged yet. */
   pending: boolean;
   /** Time in milliseconds of the last cycle that ended without a problem. */
   lastSuccess: number | null;
+  /** How many operations have ended that asked the server or failed. Any other
+   * operation leaves it. */
+  ended: number;
 }
 
 export interface StoreSync {
   /**
    * The user's act: joins the account of the user who is signed in at the call, links
    * the store to it, also in place of another account or document, and runs the first
-   * cycle, which sends the state of this store and brings that of the account. When
+   * cycle, which sends the state of this store and brings that of the account. It
+   * begins without the conflicts and the comparison of an earlier link. When
    * another user or nobody is signed in by the time of the joining or of the linking,
    * it rejects and the earlier link stays.
    *

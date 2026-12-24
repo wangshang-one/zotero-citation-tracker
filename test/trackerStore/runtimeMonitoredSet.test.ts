@@ -97,6 +97,7 @@ import { RelationshipService } from "../../src/modules/relationshipService";
 import { day, oldState, supported } from "../legacyImportFixtures";
 import { JOURNAL } from "../trackerStoreFixtures";
 import { pluginInstance } from "../pluginInstance";
+import { oldestCheckFirst, randomOrder } from "./checkOrder";
 import {
   cleanupRuntime,
   citingWork,
@@ -318,6 +319,7 @@ describe("F1 native monitored-set property", function () {
   let restoreSelection: (() => Promise<unknown>) | undefined;
 
   beforeEach(async function () {
+    oldestCheckFirst();
     groups.length =
       papers.length =
       scopes.length =
@@ -371,6 +373,7 @@ describe("F1 native monitored-set property", function () {
   });
 
   afterEach(async function () {
+    randomOrder();
     for (const release of releases) release();
     summariesGate = scanGate = undefined;
     stopNotices?.();
@@ -3562,12 +3565,9 @@ describe("F1 native monitored-set property", function () {
         // armed by the scheduler and wait for its ordinary work to finish.
         await whenUnreadViewSettled(undefined, "column");
         await turn();
+        // The paper of "target" was just checked: a list only narrows what is due.
         const expected =
-          order === "resume"
-            ? ["W9201"]
-            : order === "target"
-              ? ["W9201", "W9202"]
-              : ["W9201", "W9202", "W9206"];
+          order === "force" ? ["W9201", "W9202", "W9206"] : ["W9201"];
         const lastRun = Zotero.Prefs.get(preferences[3], true);
         await observe(async () => {
           // Allow the 15-second startup wake and shorter prompt wakes, but
@@ -3622,7 +3622,8 @@ describe("F1 native monitored-set property", function () {
           return paper;
         };
         const first = await make("ABCD2222", "W9201", false);
-        const second = await make("ABCD3333", "W9202", order !== "ordinary");
+        // A list of papers only narrows what is due; "forced" asks for all.
+        const second = await make("ABCD3333", "W9202", order === "forced");
         await runtime.write({
           collections: [{ path: scope.path, monitored: true }],
         });
@@ -3639,7 +3640,7 @@ describe("F1 native monitored-set property", function () {
           emptyAutomaticCheckRecoveryState(),
           ids[1],
           "server",
-          order === "ordinary" ? Date.now() - 86_400_000 : Date.now(),
+          order === "forced" ? Date.now() : Date.now() - 86_400_000,
         );
         Zotero.Prefs.set(
           preferences[1],

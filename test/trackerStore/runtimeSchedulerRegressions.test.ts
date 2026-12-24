@@ -21,6 +21,7 @@ import { OpenAlexRequestError } from "../../src/modules/openalex";
 import { stopTrackerRuntime } from "../../src/modules/trackerStore/runtime";
 import { day, oldState, supported } from "../legacyImportFixtures";
 import { PAPER_A, PAPER_B } from "../trackerStoreFixtures";
+import { oldestCheckFirst, randomOrder } from "./checkOrder";
 import {
   a,
   assertFresh,
@@ -55,6 +56,7 @@ describe("store scheduler failure and coverage eligibility", function () {
     );
 
   beforeEach(function () {
+    oldestCheckFirst();
     idA = automaticCheckTargetId(1, a.key);
     idB = automaticCheckTargetId(1, b.key);
     library = fakeLibrary();
@@ -88,6 +90,7 @@ describe("store scheduler failure and coverage eligibility", function () {
   });
 
   afterEach(async function () {
+    randomOrder();
     try {
       await stopAutomaticCitationChecks();
       await cleanupRuntime();

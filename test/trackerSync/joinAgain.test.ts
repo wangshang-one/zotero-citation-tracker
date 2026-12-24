@@ -268,6 +268,43 @@ describe("C5 joining again", function () {
     assert.isTrue(a.sync.status.differs);
   });
 
+  // Faults: only the kept preference ends the joining again, so without it one cycle
+  // fetches and sends everything for ever; each reason to join again has its own limit.
+  for (const [what, prepare] of [
+    [
+      "when the preference keeps nothing",
+      // Made up: a preference that cannot be written.
+      async () =>
+        Object.defineProperty(a, "memory", { get: () => null, set: () => {} }),
+    ],
+    [
+      "when the account was set back and differs as well",
+      async () => {
+        const { previous } = await account.push(foreign(1));
+        await a.cycle();
+        await setBack(account, previous);
+      },
+    ],
+  ] as const)
+    it(`joins once in a cycle ${what}`, async function () {
+      await prepare();
+      await lastingDifference(account);
+      let rejoined = 0;
+      a.onPoint = ({ name, when: moment }) => {
+        if (name !== "store.rejoin" || moment !== "before") return;
+        // Without a limit the cycle does not end by itself.
+        if (++rejoined === 3) a.sync.stop();
+      };
+      await a.sync.syncNow();
+      assert.equal(rejoined, 1);
+      assert.deepInclude(a.sync.status, {
+        problem: null,
+        differs: true,
+        running: false,
+      });
+      assert.lengthOf(await a.waiting(), 0);
+    });
+
   it("does not compare while something waits or another computer has gone on", async function () {
     a.files.time += 2 * WEEK;
     const other = foreign(3);

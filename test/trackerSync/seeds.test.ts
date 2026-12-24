@@ -5,6 +5,7 @@ import type {
   RecordBatch,
   WorkId,
 } from "../../src/modules/trackerStore/contract";
+import { killedNow } from "../legacyImportFixtures";
 import {
   assertCounts,
   assertSame,
@@ -451,6 +452,58 @@ describe("C8 two seeds for one paper", function () {
       a,
       { [PAPER_A]: { own: ["W1", "W2"], theirs: ["W11"] } },
       "the linked user again",
+    );
+  });
+
+  // Faults: a paper left out for ever because of a seed that the store does not hold any
+  // more; one that is forgotten only for another account, or only when the store has
+  // the same link still.
+  it("forgets with a link the two seeds of a store that is gone", async function () {
+    await account.push(theirs(PAPER_A, ["W11"]));
+    await a.check(PAPER_A, ["W1"]);
+    await a.cycle();
+    assert.deepEqual([...a.sync.status.conflicts], [PAPER_A]);
+
+    // The same profile with an empty store.
+    const b = await Computer.create("B", account);
+    b.memory = a.memory;
+    await b.check(PAPER_A, ["W2", "W11"], { seed: OTHER_SEED });
+    await b.link();
+    assert.deepEqual([...b.sync.status.conflicts], [], "an empty store");
+    assert.deepEqual(await b.list(PAPER_A), ["W11", "W2"]);
+    await assertSynced(account, [b], "an empty store");
+
+    // The same profile with its folder of an earlier day, which has the link.
+    const earlier = await killedNow(b.files);
+    await account.push(theirs(PAPER_B, ["W12"]));
+    await b.check(PAPER_B, ["W3"]);
+    await b.cycle();
+    await b.end();
+    b.files = earlier;
+    await b.start();
+    await b.cycle();
+    assert.deepEqual([...b.sync.status.conflicts], [PAPER_B], "until a link");
+    await b.check(PAPER_B, ["W4", "W12"], { seed: OTHER_SEED });
+    await b.link();
+    assert.deepEqual([...b.sync.status.conflicts], [], "an earlier folder");
+    assert.deepEqual(await b.list(PAPER_B), ["W12", "W4"]);
+    await assertSynced(account, [b], "an earlier folder");
+  });
+
+  // Faults: a link that forgets the two seeds and does not find them again; one that
+  // puts a citation into the other list before it does.
+  it("finds the two seeds again with a link to the same account", async function () {
+    await account.push(theirs(PAPER_A, ["W11"]));
+    await a.check(PAPER_A, ["W1"]);
+    await a.cycle();
+    await account.push(theirs(PAPER_A, ["W12"], 1));
+    await a.check(PAPER_A, ["W1", "W2"]);
+    await a.link();
+    await assertApart(
+      account,
+      a,
+      { [PAPER_A]: { own: ["W1", "W2"], theirs: ["W11", "W12"] } },
+      "linked again",
     );
   });
 

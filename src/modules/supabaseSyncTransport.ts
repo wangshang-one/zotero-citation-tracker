@@ -284,7 +284,7 @@ function requestError({
   return create("network", "The hosted-sync request could not be completed.");
 }
 
-async function defaultHttpRequest(
+export async function defaultHttpRequest(
   method: string,
   url: string,
   options: SupabaseHttpRequestOptions,

@@ -2,9 +2,7 @@
  * The synchronization client (syncContract.ts). Every step may be repeated from its
  * start, because the merge is idempotent on both sides, so after whatever breaks off
  * the next cycle begins again and nothing is remembered but the outbox and the cursor
- * in the store and `kept`.
- *
- * Nothing in the plugin calls it yet; only `npm run test:sync` reaches it.
+ * in the store and `kept`. When a cycle runs is syncSchedule.ts's.
  */
 import { SupabaseSyncTransport } from "../supabaseSyncTransport";
 import { SupabaseSyncError } from "../supabaseSyncTypes";
@@ -99,6 +97,7 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
     conflicts: [],
     pending: false,
     lastSuccess: null,
+    ended: 0,
   };
   const listeners = new Set<(status: SyncStatus) => void>();
   /** Settles all that waits when the client is stopped. */
@@ -347,8 +346,9 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
   }
 
   /** Compares the two sides when it is time for it. Answers true when they differ
-   * and the store has joined again because of it, which happens once. */
-  async function compare(): Promise<boolean> {
+   * and the store has joined again because of it, which happens once: not when it
+   * has `joinedAgain` in this cycle or, by what is kept, before. */
+  async function compare(joinedAgain: boolean): Promise<boolean> {
     const last = memory.comparison;
     if (
       memory.conflicts.length ||
@@ -363,7 +363,7 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
     const equal = canonicalJson(own) === canonicalJson(theirs);
     const result = equal
       ? "equal"
-      : last?.result === "rejoined"
+      : joinedAgain || last?.result === "rejoined"
         ? "differs"
         : "rejoined";
     // Kept before the store joins again, so that a restart does not repeat it.
@@ -379,7 +379,10 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
    * `revision`. Answers true when the store joined again: then everything read
    * here is out of date.
    */
-  async function round(revision: number): Promise<boolean> {
+  async function round(
+    revision: number,
+    joinedAgain: boolean,
+  ): Promise<boolean> {
     const account = await store((s) => s.account());
     if (!account) {
       tell(UNLINKED);
@@ -408,7 +411,7 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
         break;
       known = await pull(cursor);
     }
-    if (known !== null && (await compare())) return true;
+    if (known !== null && (await compare(joinedAgain))) return true;
     if (asked) tell({ lastSuccess: environment.now() });
     return false;
   }
@@ -417,7 +420,8 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
     let joinedAgain = false;
     for (;;)
       try {
-        if (!(await round(revision))) return;
+        if (!(await round(revision, joinedAgain))) return;
+        joinedAgain = true;
       } catch (error) {
         // Another document, or a cursor above the revision: the server's data were
         // set back when the document is still the linked one.
@@ -469,7 +473,10 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
         if (!stopped) Zotero.logError(error as Error);
         throw error;
       } finally {
-        tell({ running: false, ...((problem || asked) && { problem }) });
+        tell({
+          running: false,
+          ...((problem || asked) && { problem, ended: status.ended + 1 }),
+        });
       }
     });
     queue = operation.catch(() => {});
@@ -496,10 +503,15 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
         const present = await store((s) => s.account());
         await connectionOf(user);
         memory = memoryOf(account);
-        // The user's link permits a comparison again.
-        if (memory.comparison) await remember({ comparison: null });
+        // The user's link begins anew: what is still in conflict is found again, and
+        // a comparison is permitted.
+        if (memory.conflicts.length || memory.comparison)
+          await remember({ conflicts: [], comparison: null });
         if (sameAccount(present, account)) await store((s) => s.rejoin());
-        else await setAccount(account);
+        else {
+          await setAccount(account);
+          tell({ lastSuccess: null });
+        }
         linked = true;
         await cycle(Infinity);
       }).catch((error) => {
@@ -510,7 +522,7 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
     unlink: () =>
       operate(async () => {
         await setAccount(null);
-        tell({ ...UNLINKED, problem: null });
+        tell({ ...UNLINKED, problem: null, lastSuccess: null });
       }),
 
     syncNow(revision = Infinity) {

@@ -388,7 +388,27 @@ objections.
 
 One operation runs at a time (a cycle, linking, leaving). The client keeps nothing of
 its own but one preference, with the last comparison and the papers with two seeds;
-after a cut-off the next cycle starts from the beginning.
+after a cut-off the next cycle starts from the beginning. Linking begins this preference
+anew, because it can outlive the store that held the other seed.
+
+**When a cycle runs.** Only while the store is linked and synchronization is automatic:
+
+- 10 s after the start; 300 ms after the last change made here, at the latest 2 s after
+  the first; at a notice at once, and whenever the notices are connected (again), which
+  closes the gap before the subscription; 15 minutes after the last cycle.
+- After a failure the next cycle comes after 5, 15 and 60 s, then every 5 minutes.
+  Changes and notices ask for none meanwhile, because the retry carries them; for those
+  that come while the retry runs another cycle follows at once when it succeeds. The user's
+  button, a new connection of the notices, a sign-in and turning synchronization on do
+  not wait for the step.
+- A change counts from its commit, also when the lists cannot be read again after it;
+  what the client itself writes into the store counts as none.
+
+The notices are open while somebody is also signed in. They tell the change
+of the account row only, not its insertion or deletion. The saved session is restored
+when the first cycle needs it, or for the user who wants to link. The runtime ends the
+synchronization before it closes the store to writes. A cycle too many costs one
+request, a missed one waits for the next; so nothing here needs to be kept.
 
 **Seeds travel with citations.** Only a paper's row shows for which OpenAlex work its
 citations were found. So every batch, page of the store and page of the server that
@@ -442,7 +462,8 @@ the main thread; rows of a local library and mere placeholders do not count. The
 client compares when its outbox is empty and its cursor equals the revision of the
 summary: after every catch-up from zero, linking included, and weekly; not while a paper
 has two seeds, which makes both sides differ. On a difference it joins again once, a
-pull from revision 0 and a push of its own state, which the merge makes harmless. If the
+pull from revision 0 and a push of its own state, which the merge makes harmless; one
+cycle never does it twice, for whatever reason. If the
 next comparison differs again, the status says so, and the client compares no more until
 the user links again. Hashes per paper and group of works are left
 out: joining again is needed anyway, and they would need a second canonical form in
@@ -461,8 +482,8 @@ fixtures of the merge exclude these.
 - That the store joins again because of a difference is kept before it does so. If Zotero
   ends exactly between the two, the status shows a difference and the user links again. In
   the other order it could join again for ever.
-- A computer that holds another seed for a paper than the server cannot record its own
-  checks of that paper, and spends one request on it in each pass. A way out for the user
+- A computer that holds another seed for a paper than the server goes on checking its own
+  work, and that list stays on this computer. A way out for the user
   comes with the settings page; as the server never replaces a seed, it can only end on
   the server's.
 - When the store fails between the log and the commit of a link, nobody can say which
@@ -479,13 +500,58 @@ own tests.
 
 ### OpenAlex checks across computers
 
-Each computer works through its due papers (merged last checked older than the
-interval) in its own random order, in small batches, with jitter, and pulls
-before every scheduled batch so the merged last-checked values are current. The
-duplicate-request rate is measured in the multi-device tests (simultaneous
-start, sleep recovery, a large overdue queue). If the rate is material, an
-account-level lease (holder and expiry) is added; manual Check Now
-stays outside any lease.
+Requests grow with the papers and the interval, not with the computers or with what
+happens on them. No paper is left without a time or a reason the user sees.
+
+**One question gives the time of a paper**, or never. The wake, the list of a pass and
+the look directly before each request use it, so that they cannot disagree. A paper
+without a usable DOI has no time, and one that OpenAlex does not know none before its
+recheck date. Within that the first that applies decides:
+
+1. a DOI changed here: at once;
+2. a kept failure later than the last complete check: its retry, or never while it needs
+   the user. An older one is over, whichever computer made the check, and is deleted;
+   only a refused key belongs to this computer;
+3. no complete check: at once; otherwise the last one + the interval.
+
+Linked computers hold the same last checks, so the same paper falls due on all of them
+in the same second. So while synchronization is automatic, 2 and 3 come later by a time
+that each start draws from 0 to 10 minutes: counted from the due time, the start or,
+where a page turned the monitoring on, the arrival of that page, whichever is latest. A
+paper that is new here in another way does not wait, because only this computer knows it.
+
+**Events make no paper due.** A paper that becomes monitored or gets another DOI loses its
+kept failure and wakes a pass in 3 s, which asks the question. So a new computer does not
+ask again for what the pages bring with a fresh check, and a new OpenAlex key asks only for
+what is due or was refused by the old one. The user's Check Now alone asks for papers
+that are not due.
+
+**A pass** on a computer that is linked and synchronizes automatically first runs a cycle,
+unless one succeeded within a minute or a retry waits. On every computer it waits for the
+end of a running operation: between two pages a rule can be here and its checks not yet. A Check Now does not wait. The due papers come in a drawn
+order. A paper that a page brings a check for during the pass is left out.
+
+**OpenAlex as a whole** can fail: no connection, an error of the server, a rate limit. That
+is no property of the paper that was asked, so all papers wait: 5, 15, 30, 60, 180, then
+360 minutes, by the number of such failures since a citation list last came to its end. A list that then
+lacks works is a failure of its own paper and holds up no other. Any answer
+to a request made here, a 404 too, ends the wait early; a restart begins without it. A
+refused key pauses the checks until a request with the present key succeeds or another
+key is stored.
+
+**The stored seed decides which work is checked**, not the coverage, which another
+computer may have written for another work. A lookup that finds another work than this
+seed is refused each time and records nothing, so that no later check takes the old work
+for that of a corrected DOI; the paper then needs the user.
+
+**Accepted.** Two computers that wake with the same paper at the same moment both ask for
+it. With synchronization on manual a computer cannot know what others have asked since.
+A paper that always times out holds up the others at each of its retries. The rate of
+duplicate requests is measured in the multi-device tests (`test/trackerSync/checks.test.ts`:
+the ordinary day, a simultaneous start, a sleep; `checksMany.test.ts`: a large overdue
+queue). If the hosted
+step shows it to be material, an account-level lease (holder and expiry) is added;
+Check Now stays outside any lease.
 
 ### Capacity at 5,000 papers
 

@@ -7,48 +7,43 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-`storage-sync` ([roadmap](ROADMAP.md#storage-sync)), **stage 2, package 2, the client**.
-Risk: critical (the user's marks on all computers, and private data between accounts). Goal: the new local store and the new server tables hold the same
-rows on every computer, a click arrives within seconds, and nothing is lost whatever is
+`storage-sync` ([roadmap](ROADMAP.md#storage-sync)), **stage 2, package 3, the
+cutover**. Risk: critical (the user's marks on all computers, and private data between
+accounts). Goal: the new local store and the new server tables hold the same rows on every
+computer, a click arrives within seconds, and nothing is lost whatever is
 cut off and when.
 
-- **Done:** stage 1, the server (package 1, `e089769`), delivery 2a (`1ae5cc3`), and
-  delivery 2b-1, the cycle of the client (the commit that last changed `sync.ts`).
+- **Done:** stage 1, the server (package 1, `e089769`), and package 2, the client: delivery 2a
+  (`1ae5cc3`), 2b-1, the cycle of the client, and 2b-2.
 - **Nothing of it reaches the user.** The store is on only in `npm run test:tracker-store`,
   `test:sync` and `npm run build:store`, and nothing has run on a hosted project.
-- **The alert rule changed first, as a delivery of its own** (the commit that last changed
-  `recordCheck`): a check stores when it saw a work and never the alert flag. A computer
-  that held the start of a paper without its citations would have marked the whole
-  baseline unread on every computer, for good. The design is in
-  [the plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#read-state-belongs-to-the-citing-work),
-  its records in `package3\` (Part A of `design.md`).
-- **Outside the tree: the design and the tests of delivery 2b-2** (`client.md`, `tests-2b2\` and
-  the patches `tests-2b2-present-files.patch` and `tests-2b2-client.patch`, which apply to the
-  present tree). Section 17.14 of `client.md` is final (one wait for the whole service when
-  OpenAlex cannot be reached), confirmed by a Claude Opus in three rounds
-  (`opus-confirm-17-14*.md`). The tests are reviewed (`opus-review-tests-17-14.md`), and so
-  are the four cases that this review asked for (`opus-review-tests-four.md`); nothing blocks.
+- **Delivery 2b-2, when the client runs,** is built (the commit that last changed
+  `syncSchedule.ts`): the schedule of the cycles, the notices, and the checks that ask one
+  question for the time of each paper. Its design is in
+  [the plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md), its details in sections 6, 8, 14 and 17
+  of `client.md`, its findings in `findings-2b2-work.md`.
 
-**Next step:**
+**Next step: package 3, delivery 3a** (the cutover on generated data only). The design is
+confirmed (`package3\design.md`, Part C is the interface).
 
-1. Put the tests and both patches into the tree.
-2. Then the code, by a fresh Claude Opus (high) that wrote no test: the brief is ready
-   (`brief-code-2b2.md`). Then the faults in a copy of the real code, the confirmation of the
-   work (a new context with the earlier answers verbatim) and one independent review in
-   parallel, the final checks, commit and push.
-3. Package 3 is designed (`package3\design.md`, Part B; a Claude Opus agreed to the
-   direction, `opus-round3.md`). Its text is confirmed together with its tests, and the plan
-   and the roadmap change with it. It writes nothing in this tree before 2b-2 is delivered.
-4. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18
-   and of sections 17.7 to 17.14 of `client.md`, and of `package3\design.md`. A review of
-   2b-1 and of the alert rule by another model than the author's, as needed: tests and work
-   were last reviewed by fresh contexts of Claude Opus.
-5. The failure of an opening shows in the tests only as "Tracker store opening failed"; the
+1. The tests, by a fresh context that writes no code: the brief is ready
+   (`package3\brief-tests-3a.md`); bring its base commit up to date first. Then their review,
+   the code by another context, the faults in a copy, the confirmation of the work and one
+   independent review, the final checks, commit and push. The plan and the roadmap change
+   with it.
+2. The interface of delivery 3b, two tools that the user runs before a version is published.
+3. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
+   of sections 17.7 to 17.14 of `client.md` with their work, and of `package3\design.md`. A
+   review of 2b and of the alert rule by another model than the author's, as needed: tests and
+   work were reviewed by fresh contexts of Claude Opus, as the user allowed for the
+   conversation of 2026-12-24.
+4. The failure of an opening shows in the tests only as "Tracker store opening failed"; the
    test should print its cause. Seen twice under load (`trackerStoreRecovery`), and once
    "Tracker database lock wait expired" (`trackerStoreGate`, the wait is 1.5 s); alone both
    files pass.
-6. Realtime cannot run here. Its messages come through a seam that is marked so, and are seen
-   for the first time in package 4. The rate of double OpenAlex requests is reported.
+5. Realtime cannot run here. Its messages come through a seam that is marked so, and are seen
+   for the first time in package 4. The rate of double OpenAlex requests is reported
+   (`checksMany`: 7 of 500 papers on two computers that start at once).
 
 After 2b come packages 3 and 4, both in the roadmap. Package 4 needs the user, who has to
 free a project place in Supabase; ask in time.
@@ -88,7 +83,7 @@ free a project place in Supabase; ask in time.
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-24, 19:00): Claude usable (week 77 %, reset 2026-12-25 14:00), but Fable at
+Families (2026-12-24, 22:20): Claude usable (week 78 %, reset 2026-12-25 14:00), but Fable at
 100 % until then; Codex not usable (7d 100 %, reset 2026-12-29 12:48; no credits).
 
 ## Waits for the user

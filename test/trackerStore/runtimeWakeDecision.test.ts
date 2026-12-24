@@ -1,9 +1,6 @@
 import { assert } from "chai";
 import * as scheduler from "../../src/modules/automaticCheck";
-import {
-  currentAutomaticCheckPause,
-  endAutomaticCredentialPause,
-} from "../../src/modules/automaticCheckPause";
+import { currentAutomaticCheckPause } from "../../src/modules/automaticCheckPause";
 import {
   automaticCheckTargetId,
   recordAutomaticCheckFailure,
@@ -44,6 +41,7 @@ import type { PaperSummary } from "../../src/modules/trackerStore/contract";
 import { day, supported } from "../legacyImportFixtures";
 import { check, PAPER_A, PAPER_B } from "../trackerStoreFixtures";
 import { pluginInstance } from "../pluginInstance";
+import { oldestCheckFirst, randomOrder } from "./checkOrder";
 import {
   a,
   b,
@@ -72,14 +70,7 @@ const effectCases = publicationCases("wake");
 // Single calculation used by the real timer. Each wake is the first time
 // that reason's own prerequisites are fulfilled (including coverage and
 // paper retry eligibility); an absent time is an ineligible reason.
-type AutomaticWakeReason =
-  | "due"
-  | "coverage"
-  | "paper-retry"
-  | "credential-retry"
-  | "targeted"
-  | "forced"
-  | "health";
+type AutomaticWakeReason = "due" | "paper-retry" | "soon" | "health";
 type AutomaticCheckPause =
   | { kind: "rate-limit"; until: number }
   | { kind: "authentication"; retryAt?: number };
@@ -120,15 +111,7 @@ function recordPause(pause: AutomaticCheckPause): void {
   assert.isFunction(record, "shared production check-wide pause setter");
   record(pause);
 }
-const reasons: AutomaticWakeReason[] = [
-  "due",
-  "coverage",
-  "paper-retry",
-  "credential-retry",
-  "targeted",
-  "forced",
-  "health",
-];
+const reasons: AutomaticWakeReason[] = ["due", "paper-retry", "soon", "health"];
 const now = Date.parse("2026-12-21T00:00:00Z");
 const pauseTime = now + 5 * 60000;
 
@@ -142,6 +125,10 @@ const idA = automaticCheckTargetId(1, a.key);
 const idB = automaticCheckTargetId(1, b.key);
 
 describe("T4 scheduler", function () {
+  beforeEach(oldestCheckFirst);
+
+  afterEach(randomOrder);
+
   describe("automatic wake decision", function () {
     for (const reason of reasons) {
       for (const [label, pause] of pauses) {
@@ -364,7 +351,10 @@ describe("T4 scheduler", function () {
               ],
             });
           } else if (entry === "paper-retry") {
+            // Before its failure: one behind the last check is over (17.13).
+            f.files.time = clock - 2 * 3600000;
             await runtime.recordCheck(check(f.files, PAPER_B, ["W1", "W2"]));
+            f.files.time = clock;
           }
           const lastB = settledValue(runtime.projection.summary(PAPER_B))
             ?.lastCheck?.at;
@@ -411,7 +401,9 @@ describe("T4 scheduler", function () {
             }
             return request(...args);
           }) as typeof request;
-          scheduler.scheduleAutomaticCheckForNewMonitor([library.items[1]]);
+          // A paper chosen anew loses its failure.
+          if (entry !== "paper-retry")
+            scheduler.scheduleAutomaticCheckForNewMonitor([library.items[1]]);
           const queued = Array.from(timers.values())[0]?.callback;
           if (entry === "manual") {
             let error: unknown;
@@ -444,6 +436,17 @@ describe("T4 scheduler", function () {
               ["W9001", "W9001"],
               "manual Check Now bypasses the automatic gate for itself",
             );
+            if (kind === "authentication") {
+              // The answer shows that the key is good (17.14).
+              assert.isUndefined(currentAutomaticCheckPause());
+              fireNext(clock + 3000);
+              f.files.time = clock;
+              await until(
+                () => requests.includes("W9002"),
+                "the untouched paper is asked for after the answer",
+              );
+              return;
+            }
           }
           const pausedCount = requests.length;
           const pausedHttpCount = httpCalls.length;
@@ -559,13 +562,14 @@ describe("T4 scheduler", function () {
       }
     }
 
-    it("recomputes the ordinary wake when a scheduler start clears a check-wide pass block", async function () {
+    it("a restart of the checks begins without the wait for OpenAlex", async function () {
       const { f } = await targets();
       library.prefs.set(pref("autoCheckRecoveryState"), "");
       const requested: string[] = [];
       restore = await fakeCitingService(f, (seed) => {
         requested.push(seed);
-        throw new OpenAlexRequestError("authentication", 401);
+        // A 503 would be repeated within the request, and this suite holds timers.
+        throw new OpenAlexRequestError("network");
       });
       const dueAt = clock + 15000;
       scheduler.startAutomaticCitationChecks();
@@ -575,27 +579,27 @@ describe("T4 scheduler", function () {
       );
       await scheduler.runAutomaticCitationCheck(false, [idA]);
       assert.deepEqual(requested, ["W9001"], "only the targeted paper failed");
-      assert.equal(currentAutomaticCheckPause()?.kind, "authentication");
-
-      // Lift request admission first. The completed pass's block still
-      // excludes untouched papers from the normal wake until the scheduler
-      // starts again. The stored action-required entry stays in place.
-      endAutomaticCredentialPause();
+      assert.isUndefined(currentAutomaticCheckPause());
       const probeAt = clock + 3600000;
       scheduler.scheduleAutomaticHealthProbe(probeAt, () =>
         assert.fail("The future probe should stay armed"),
       );
       assert.deepEqual(
         [...timers.values()].map(({ at }) => at),
-        [probeAt],
+        [clock + 5 * 60000],
+        "the untouched due paper waits as the failed one does",
       );
       const recovery = library.prefs.get(pref("autoCheckRecoveryState"));
       assert.isString(recovery);
-      scheduler.startAutomaticCitationChecks();
+      scheduler.restartAutomaticCitationChecks();
+      await until(
+        () => [...timers.values()].some(({ at }) => at === dueAt),
+        "the checks have started again",
+      );
       assert.deepEqual(
         [...timers.values()].map(({ at }) => at),
         [dueAt],
-        "the untouched due paper wakes once the pass block is cleared",
+        "the untouched due paper is asked for soon",
       );
       assert.equal(library.prefs.get(pref("autoCheckRecoveryState")), recovery);
     });

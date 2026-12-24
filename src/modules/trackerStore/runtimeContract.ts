@@ -89,6 +89,12 @@ export interface RuntimeEnvironment {
    * the production environment leaves it out.
    */
   onStoreOpened?(store: TrackerStore): void;
+  /**
+   * Begins the synchronization, last in a start, with the active runtime and the
+   * answer of `readDeviceId`. `stopTrackerRuntime` calls `stop` first, while writes
+   * are still admitted. When it throws, the runtime runs without it.
+   */
+  synchronize?(runtime: TrackerRuntime, deviceId: string): { stop(): void };
 }
 
 export type RuntimeNotice =
@@ -119,6 +125,7 @@ export type RuntimeNotice =
  *    (`TrackerStore.moveLibrary`) before the projection is exposed.
  * 4. The projection is filled from `summaries()` and `collections()`; then
  *    `running`. Never a fallback to the JSON state.
+ * 5. `synchronize`, where the environment has it.
  * The cleanup is registered before the first await, so a shutdown during the
  * start waits for it and closes what was opened.
  */
@@ -225,6 +232,13 @@ export interface TrackerRuntime {
   recordCheck(check: CheckResult, step?: CheckStep): Promise<CheckOutcome>;
   mark(request: MarkRequest): Promise<boolean>;
   moveLibrary(move: LibraryMove): Promise<void>;
+  /** Calls the listener after the commit of a `write`, `recordCheck`, `mark` or
+   * `moveLibrary` that changed a row, also when the reread after it fails, until the
+   * function it returns is called. */
+  onLocalChange(listener: () => void): () => void;
+  /** The rules that `apply` turned on and the projection shows by now, with the time
+   * at which their page came. They are given out once. */
+  takeRulesTurnedOn(): ReadonlyMap<ObjectPath, number>;
   /** The remaining writing methods of the store contract, admitted the same
    * way (design R2): the generation advances at submission and settlement. */
   apply(batch: RecordBatch, cursor?: string): Promise<void>;
@@ -253,19 +267,19 @@ export interface TrackerRuntime {
 }
 
 /**
- * `stopTrackerRuntime`: stops admission and timers, aborts and awaits the
+ * `stopTrackerRuntime`: ends the synchronization, stops admission and timers, aborts and awaits the
  * active check pass, resolves a pending choice with `cancel`, awaits the
  * writes in flight, then `TrackerStore.close()`. Idempotent.
  */
 export type StopTrackerRuntime = () => Promise<void>;
 
 /**
- * The automatic pass under the switch: a paper is due when it is monitored,
- * its coverage allows a check, its retry state (the machine-local recovery
- * preference) allows one, and its last complete check is missing or older than
- * the interval. Oldest due first; the next wake is the earliest due time or
- * retry. No pass cursor: after a quit, finished papers are no longer due. A
- * check-wide failure (credentials, rate limit) pauses the scheduler once and
- * records no failure for untouched papers. Notifications count new unread
- * cards, not `CheckOutcome.newWorks`.
+ * The automatic pass under the switch: one question (`nextAskAt` in
+ * `automaticCheck.ts`) gives the time of a paper, from its coverage, its retry
+ * state (the machine-local recovery preference) and its last complete check.
+ * The order is drawn, so that two computers seldom ask for the same paper; the
+ * next wake is the earliest of the times. No pass cursor: after a quit, finished
+ * papers are no longer due. A failure of the whole service (credentials, rate
+ * limit, no answer) holds up all papers and is recorded only at the one that was
+ * asked. Notifications count new unread cards, not `CheckOutcome.newWorks`.
  */
