@@ -6,6 +6,21 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **Automatic checks go on after a time without a network.** An automatic check that cannot
+  connect to OpenAlex now stops and is repeated by itself. Until now each paper that was due
+  was asked for in turn and marked as needing you, and with such a mark, or that of another
+  failure of a single paper, the automatic checks could stay off, without a word, when Zotero
+  was next started a day or more later. Papers that are marked already are checked again
+  after the update.
+- **When OpenAlex asks to wait,** a check ends and says so, and an automatic one is repeated
+  later. Until now it could stay under way for as long as OpenAlex asked.
+
+Validation: `test/openalex.test.ts` takes the errors of real requests (a refused connection,
+no answer in time, a refusal with a status, 429 and 503 with a time to wait),
+`test/automaticCheckRecovery.test.ts` the start with a kept failure. Without the change the
+refused connection, the refusal, both times to wait and the start with a failure of one paper
+fail.
+
 ## 0.21.0 - 2026-12-24
 
 The first version from the public repository. From here on Zotero updates the plugin by

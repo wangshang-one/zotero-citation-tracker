@@ -811,7 +811,13 @@ export function startAutomaticCitationChecks(): void {
   const lastCheckAt = getPref("autoCheckLastRun") || undefined;
   const recoveryState = loadRecoveryState();
   if (isAutomaticCheckDue(lastCheckAt)) {
-    if (Object.keys(recoveryState.pending).length) {
+    // Only a failure of the whole service holds up the others: a paper that
+    // needs the user has no retry, and nothing else would wake the checks.
+    if (
+      Object.values(recoveryState.pending).some(({ failureKind }) =>
+        automaticCheckFailureBlocksPass(failureKind),
+      )
+    ) {
       scheduleNextFrom(lastCheckAt, recoveryState, true);
     } else {
       schedule(STARTUP_DELAY_MS);

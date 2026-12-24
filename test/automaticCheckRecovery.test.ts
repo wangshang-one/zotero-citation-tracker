@@ -13,6 +13,11 @@ import {
   retainAutomaticCheckTargets,
   serializeAutomaticCheckRecoveryState,
 } from "../src/modules/automaticCheckRecovery";
+import {
+  startAutomaticCitationChecks,
+  stopAutomaticCitationChecks,
+} from "../src/modules/automaticCheck";
+import { getPref, setPref } from "../src/utils/prefs";
 
 const firstTargetId = "1:ABCD1234";
 const secondTargetId = "456:EFGH5678";
@@ -174,5 +179,72 @@ describe("automatic citation-check recovery", function () {
         ),
       "must be canonical",
     );
+  });
+
+  describe("start of the automatic checks with an overdue check", function () {
+    const names = [
+      "checkMode",
+      "autoCheckLastRun",
+      "autoCheckRecoveryState",
+    ] as const;
+    let kept: [(typeof names)[number], string][];
+    let originalTimeout: typeof setTimeout;
+    let delays: number[];
+
+    beforeEach(async function () {
+      await stopAutomaticCitationChecks();
+      kept = names.map((name) => [name, String(getPref(name) ?? "")]);
+      originalTimeout = setTimeout;
+      delays = [];
+      globalThis.setTimeout = ((_callback: () => void, delay = 0) => {
+        delays.push(delay);
+        return originalTimeout(() => undefined, 0);
+      }) as unknown as typeof setTimeout;
+    });
+
+    afterEach(async function () {
+      globalThis.setTimeout = originalTimeout;
+      await stopAutomaticCitationChecks();
+      for (const [name, value] of kept) setPref(name, value);
+    });
+
+    function start(kind?: "unexpected" | "authentication" | "network"): void {
+      setPref("checkMode", "automatic");
+      setPref(
+        "autoCheckLastRun",
+        new Date(Date.now() - 48 * 3600e3).toISOString(),
+      );
+      setPref(
+        "autoCheckRecoveryState",
+        kind
+          ? serializeAutomaticCheckRecoveryState(
+              recordAutomaticCheckFailure(
+                emptyAutomaticCheckRecoveryState(),
+                firstTargetId,
+                kind,
+                Date.now(),
+              ),
+            )
+          : "",
+      );
+      delays = [];
+      startAutomaticCitationChecks();
+    }
+
+    it("goes on when a failure is only that of a paper", function () {
+      start();
+      const ordinary = delays;
+      assert.lengthOf(ordinary, 1);
+      start("unexpected");
+      assert.deepEqual(delays, ordinary);
+    });
+
+    it("waits while OpenAlex refuses the key or cannot be reached", function () {
+      start("authentication");
+      assert.isEmpty(delays);
+      start("network");
+      assert.lengthOf(delays, 1);
+      assert.isAbove(delays[0], 4 * 60_000);
+    });
   });
 });

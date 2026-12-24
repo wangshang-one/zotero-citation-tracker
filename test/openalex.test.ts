@@ -22,6 +22,7 @@ import {
   initializeOpenAlexCredential,
   type OpenAlexCredentialStore,
 } from "../src/modules/openAlexCredentialStore";
+import { createZoteroAbortController } from "../src/modules/zoteroRuntime";
 
 describe("OpenAlex", function () {
   const formatErrorMessage = (id: string, args: Record<string, unknown> = {}) =>
@@ -523,6 +524,128 @@ describe("OpenAlex", function () {
         "network",
       );
     });
+
+    it("recognizes the real errors of a JSON request without a network or an answer", async function () {
+      this.timeout(30_000);
+      const silent = Cc["@mozilla.org/network/server-socket;1"].createInstance(
+        Ci.nsIServerSocket,
+      );
+      silent.init(-1, true, -1); // Takes the connection and never answers.
+      const url = `http://127.0.0.1:${silent.port}/`;
+      const failure = (timeout: number) =>
+        Zotero.HTTP.request("GET", url, {
+          responseType: "json",
+          errorDelayMax: 0,
+          timeout,
+        }).then(
+          () => assert.fail("The request should fail"),
+          (error: unknown) => error,
+        );
+      let timedOut: unknown;
+      try {
+        timedOut = await failure(300);
+      } finally {
+        silent.close();
+      }
+      const refused = await failure(10_000);
+
+      assert.equal(classifyOpenAlexError(timedOut).kind, "network");
+      assert.equal(classifyOpenAlexError(refused).kind, "network");
+    });
+
+    /** A real server that answers every request with `head` and no works. */
+    function answering(head: string): nsIServerSocket {
+      const server = Cc["@mozilla.org/network/server-socket;1"].createInstance(
+        Ci.nsIServerSocket,
+      );
+      server.init(-1, true, -1);
+      server.asyncListen({
+        onSocketAccepted: (_socket, transport) => {
+          const input = transport.openInputStream(0, 0, 0).QueryInterface!(
+            Ci.nsIAsyncInputStream,
+          );
+          const output = transport.openOutputStream(0, 0, 0);
+          const answer =
+            `HTTP/1.1 ${head}\r\nContent-Type: application/json\r\n` +
+            "Content-Length: 2\r\nConnection: close\r\n\r\n{}";
+          // The answer follows the request, or the connection is reset.
+          input.asyncWait(
+            {
+              onInputStreamReady: () => {
+                output.write(answer, answer.length);
+                output.close();
+              },
+            },
+            0,
+            0,
+            Services.tm.currentThread,
+          );
+        },
+        onStopListening: () => undefined,
+      });
+      return server;
+    }
+
+    it("does not take a refused request for a missing network because of its address", async function () {
+      this.timeout(30_000);
+      const server = answering("400 Bad Request");
+      let refused: unknown;
+      try {
+        refused = await Zotero.HTTP.request(
+          "GET",
+          `http://127.0.0.1:${server.port}/works/doi:10.3390%2Fnetwork1`,
+          { responseType: "json", errorDelayMax: 0, timeout: 10_000 },
+        ).then(
+          () => assert.fail("The request should fail"),
+          (error: unknown) => error,
+        );
+      } finally {
+        server.close();
+      }
+
+      const error = classifyOpenAlexError(refused);
+      assert.equal(error.status, 400);
+      assert.equal(error.kind, "unexpected");
+    });
+
+    for (const [status, kind] of [
+      [429, "rate-limit"],
+      [503, "server"],
+    ] as const) {
+      it(`ends a real ${status} that asks to wait, and leaves the waiting to the plugin`, async function () {
+        this.timeout(30_000);
+        const server = answering(`${status} Wait\r\nRetry-After: 3600`);
+        const signal = createZoteroAbortController();
+        let late: ReturnType<typeof setTimeout> | undefined;
+        // Only the address changes: the options are those of the plugin.
+        Zotero.HTTP.request = ((method, _url, options) =>
+          originalRequest.call(
+            Zotero.HTTP,
+            method,
+            `http://127.0.0.1:${server.port}/`,
+            options,
+          )) as typeof Zotero.HTTP.request;
+        try {
+          const failure = await Promise.race([
+            checkOpenAlexConnection("test-api-key", signal.signal).then(
+              () => assert.fail("The request should fail"),
+              (error: unknown) => classifyOpenAlexError(error),
+            ),
+            new Promise<undefined>((resolve) => {
+              late = setTimeout(() => resolve(undefined), 15_000);
+            }),
+          ]);
+          assert.isDefined(failure, "the request ends without waiting an hour");
+          assert.equal(failure!.kind, kind);
+          assert.equal(failure!.status, status);
+          if (status === 429) assert.equal(failure!.retryAfterMs, 3_600_000);
+        } finally {
+          clearTimeout(late);
+          signal.abort();
+          server.close();
+        }
+      });
+    }
 
     it("distinguishes unexpected OpenAlex response formats", function () {
       const error = classifyOpenAlexError(

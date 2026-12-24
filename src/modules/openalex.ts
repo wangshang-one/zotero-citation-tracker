@@ -100,6 +100,16 @@ function numericStatus(value: unknown): number | undefined {
     : undefined;
 }
 
+/** An XMLHttpRequest throws when `responseText` of a JSON request is read, also
+ * when there was no answer; the text then counts as absent. */
+function responseTextOf(xmlhttp?: { responseText?: unknown }): unknown {
+  try {
+    return xmlhttp?.responseText;
+  } catch {
+    return undefined;
+  }
+}
+
 export function classifyOpenAlexError(error: unknown): OpenAlexRequestError {
   if (error instanceof OpenAlexRequestError) return error;
 
@@ -140,7 +150,7 @@ export function classifyOpenAlexError(error: unknown): OpenAlexRequestError {
     typeof candidate?.message === "string" ? candidate.message : "";
   const responseText = [
     candidate?.responseText,
-    candidate?.xmlhttp?.responseText,
+    responseTextOf(candidate?.xmlhttp),
     candidate?.xmlhttp?.response,
   ]
     .filter((value): value is string => typeof value === "string")
@@ -155,9 +165,12 @@ export function classifyOpenAlexError(error: unknown): OpenAlexRequestError {
     return new OpenAlexRequestError("authentication", status);
   }
 
+  // With a status there was an answer, and Zotero's message then names the
+  // address, in which a DOI can hold any of these words.
   if (
     status === 0 ||
-    /offline|timed?\s*out|network|connection|dns|ns_error/i.test(message)
+    (status === undefined &&
+      /offline|timed?\s*out|network|connection|dns|ns_error/i.test(message))
   ) {
     return new OpenAlexRequestError("network", status);
   }
@@ -360,6 +373,9 @@ async function performOpenAlexRequest(
         responseType: "json",
         timeout,
         errorDelayMax: 0,
+        // Otherwise Zotero repeats a 429 or 503 with `Retry-After` by itself and
+        // the request never ends (the types do not know the option).
+        ...{ noRetryOnThrottle: true },
         headers: { Authorization: `Bearer ${apiKey}` },
         cancellerReceiver: (canceller: () => void) => {
           cancelRequest = canceller;
