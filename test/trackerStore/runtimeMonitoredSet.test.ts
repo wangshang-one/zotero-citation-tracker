@@ -117,6 +117,9 @@ const turn = () =>
 const epoch = "000000000000000000000000000000f1";
 const identity = (item: { libraryID: number; key: string }) =>
   `${item.libraryID}:${item.key}`;
+/** Zotero sends requests of its own at any moment, such as the one for the list of
+ * retracted works. They are not counted. */
+const fromPlugin = (url: string) => url.startsWith("https://api.openalex.org/");
 const preferences = [
   "checkMode",
   "autoCheckRecoveryState",
@@ -1927,7 +1930,7 @@ describe("F1 native monitored-set property", function () {
       const restore = await fakeCitingService(f, () => [citingWork("W1")]);
       const respond = Zotero.HTTP.request;
       Zotero.HTTP.request = (async (...args: Parameters<typeof respond>) => {
-        requests.push(decodeURIComponent(args[1]));
+        if (fromPlugin(args[1])) requests.push(decodeURIComponent(args[1]));
         return respond(...args);
       }) as typeof respond;
       let lock: ReturnType<typeof holdCoordinatorTurn> | undefined;
@@ -2601,12 +2604,14 @@ describe("F1 native monitored-set property", function () {
       const release = deferred();
       const restore = await fakeCitingService(f, () => []);
       const requests: string[] = [];
-      Zotero.HTTP.request = (async (_method, url) => {
-        requests.push(decodeURIComponent(url));
+      const respond = Zotero.HTTP.request;
+      Zotero.HTTP.request = (async (...args: Parameters<typeof respond>) => {
+        if (!fromPlugin(args[1])) return respond(...args);
+        requests.push(decodeURIComponent(args[1]));
         entered.resolve();
         await release.promise;
         throw new OpenAlexRequestError("network");
-      }) as typeof Zotero.HTTP.request;
+      }) as typeof respond;
       let pass: ReturnType<typeof runAutomaticCitationCheck> | undefined;
       let held: Awaited<ReturnType<typeof unloadGroup>> | undefined;
       let menu: Awaited<ReturnType<typeof registerFixtureItemMenu>> | undefined;
@@ -2763,6 +2768,7 @@ describe("F1 native monitored-set property", function () {
     const restore = await fakeCitingService(f, () => [citingWork("W1")]);
     const respond = Zotero.HTTP.request;
     Zotero.HTTP.request = (async (...args: Parameters<typeof respond>) => {
+      if (!fromPlugin(args[1])) return respond(...args);
       if (++requests > 1) throw failure;
       first.resolve();
       await release.promise;

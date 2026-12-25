@@ -79,13 +79,20 @@ export function allGroups(suites) {
     .sort((a, b) => rank(a) - rank(b));
 }
 
-/** The groups that are named, by the label of a group or the name of a file. */
+/** The groups that are named, by the label of a group, the name of a file or that of a
+ * suite with all its files. A name that is a suite and also one of the others throws. */
 export function chosenGroups(suites, names) {
   const twice = suites.store.find((file) => suites.default.includes(file));
   if (twice) throw new Error(`Two test files have the name ${twice}`);
   if (!names.length) return allGroups(suites);
   const chosen = names.flatMap((name) => {
     const labelled = allGroups(suites).filter(({ label }) => label === name);
+    const named = Object.values(suites).some((files) => files.includes(name));
+    if (Object.hasOwn(suites, name)) {
+      if (labelled.length || named)
+        throw new Error(`${name} is a suite and also a test file or group`);
+      labelled.push(...allGroups({ [name]: suites[name] }));
+    }
     if (labelled.length) return labelled;
     const groups = Object.entries(suites)
       .filter(([, files]) => files.includes(name))

@@ -72,6 +72,8 @@ processors it takes about 7 minutes. Each group has a copy of the working tree i
 system temp folder with its own profile and data. A new test file is included by itself.
 The groups are in scripts/test-parallel/plan.mjs.
 
+- **One suite:** npm run test:parallel -- store runs test/trackerStore/ only, default
+  the files of npm test.
 - **One file again:** npm run test:parallel -- typography runtimeUi. A part of a file
   has the name that the output gives it, such as runtimeUi-2of3. Run a file that
   failed again alone before looking for a cause: "T3 menuRead: request, failure after
@@ -90,7 +92,10 @@ from the output of test:parallel, not from a log. A test file that does not load
 the run (testEntries in zotero-plugin.config.ts). trackerStoreGate.test.ts enumerates cases
 for about 8 minutes and is needed only when the store changes. The test that loads the
 import twice needs legacyConversion in the same run:
-npm run test:selected -- legacyConversion legacyImport. CI runs the default suite only.
+npm run test:selected -- legacyConversion legacyImport. CI runs the default suite with
+npm test in the job test, and test/trackerStore/ with npm run test:parallel -- store in
+the job store, which keeps the logs of a failed run as the artifact store-test-logs.
+CI does not run npm run test:server and test:sync.
 
 npm run test:server applies supabase/sync/citation_tracker_sync.sql to a new local
 cluster in the system temp folder and removes it afterwards. Set

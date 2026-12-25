@@ -81,3 +81,38 @@ jobs:
         run: |
           npm test -- --exit-on-finish 2>&1 | tee "$RUNNER_TEMP/zotero-tests.log"
           grep -E 'Test run completed - [1-9][0-9]* passed[[:space:]]*$' "$RUNNER_TEMP/zotero-tests.log"
+
+  # The tests in test/trackerStore/, each group in a Zotero of its own (npm test does
+  # not take them, and one Zotero for all of them is known not to work).
+  store:
+    runs-on: ubuntu-latest
+    needs:
+      - build
+    steps:
+      - name: Setup JS
+        uses: zotero-plugin-dev/workflows/setup-js@b7aa408f6edee769dd16fab177b99eabbc71bc79
+      # The same step as in the job test.
+      - name: Install the stable Zotero release
+        run: |
+          mkdir "$RUNNER_TEMP/zotero"
+          curl -fsSL -o "$RUNNER_TEMP/zotero.tar" "https://www.zotero.org/download/client/dl?channel=release&platform=linux-x86_64&version=10.0.11"
+          tar -xf "$RUNNER_TEMP/zotero.tar" -C "$RUNNER_TEMP/zotero" --strip-components=1
+          grep '^Version=' "$RUNNER_TEMP/zotero/app/application.ini"
+          echo "ZOTERO_PLUGIN_ZOTERO_BIN_PATH=$RUNNER_TEMP/zotero/zotero" >> "$GITHUB_ENV"
+      # Otherwise every group downloads this file for itself.
+      - name: Download chai.js for the scaffold
+        run: curl -fsSL --retry 3 --create-dirs -o .scaffold/cache/chai.js https://www.chaijs.com/chai.js
+      - name: Run the tests of the tracker store
+        # Ends a hung run. A limit of the job would also skip the next step.
+        timeout-minutes: 45
+        env:
+          # The groups run without a display (MOZ_HEADLESS). The scaffold would
+          # start a virtual one, with its packages, for each group at once.
+          ZOTERO_SETUP_COMPLETE: "1"
+        run: npm run test:parallel -- store
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-test-logs
+          path: .scaffold/logs

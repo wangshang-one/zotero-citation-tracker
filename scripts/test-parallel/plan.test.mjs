@@ -54,6 +54,20 @@ test("a named file runs alone, with the file it needs", () => {
   assert.throws(() => chosenGroups(same, []), /Two test files/);
 });
 
+test("a named suite runs all its files and no others, and never none", () => {
+  const every = allGroups(suites).filter(({ suite }) => suite === "store");
+  assert.deepEqual(chosenGroups(suites, ["store"]), every);
+  assert.throws(() => chosenGroups({ default: ["a"], store: [] }, ["store"]));
+});
+
+test("a file with the name of a suite never runs in its place", () => {
+  for (const same of [
+    { default: ["a"], store: ["b", "store"] },
+    { default: ["a", "store"], store: ["b"] },
+  ])
+    assert.throws(() => chosenGroups(same, ["store"]), /store is a suite and/);
+});
+
 const lines = (...entries) =>
   entries.map((entry) => JSON.stringify(entry) + "\n").join("");
 const plan = { planned: ["has loaded every test file", "one", "two"] };

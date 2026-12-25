@@ -1,6 +1,7 @@
 // Runs the tests of npm test and npm run test:tracker-store in many Zoteros at a
 // time, without windows where the tests allow it:
-//   npm run test:parallel [-- [--jobs <n>] <test file or group> ...]
+//   npm run test:parallel [-- [--jobs <n>] <test file, group or suite> ...]
+// The suites are default (npm test) and store (test:tracker-store).
 // ZOTERO_PLUGIN_ZOTERO_BIN_PATH names Zotero, as for the plain commands. The
 // groups are in test-parallel/plan.mjs, and test-parallel/run.mjs runs them.
 import { join } from "node:path";
