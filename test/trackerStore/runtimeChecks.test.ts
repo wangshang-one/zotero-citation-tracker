@@ -20,6 +20,7 @@ import {
 import { PAPER_B } from "../trackerStoreFixtures";
 
 describe("store-backed check completion", function () {
+  this.timeout(120_000); // It only ends a case that hangs (runtimePass.test.ts).
   let library: ReturnType<typeof fakeLibrary>;
 
   beforeEach(function () {

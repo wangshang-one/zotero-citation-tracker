@@ -44,6 +44,7 @@ import {
 } from "./fixtures";
 
 describe("tracker runtime startup and ownership", function () {
+  this.timeout(120_000); // It only ends a case that hangs (runtimePass.test.ts).
   let library: ReturnType<typeof fakeLibrary>;
 
   beforeEach(function () {

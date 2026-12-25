@@ -32,7 +32,7 @@ import { aside, companions, removeScratch, renewCopy, tidy } from "./storeCopy";
 import {
   DatabaseLockTimeout,
   DatabaseStatementError,
-  LOCK_WAIT_MS,
+  FOREIGN_LOCK_WAIT_MS,
 } from "./boundedConnection";
 
 type StopReason = Extract<StoreOpening, { kind: "stopped" }>["reason"];
@@ -139,12 +139,16 @@ async function probeWrite(path: string): Promise<Probe> {
   let writer: Connection | undefined;
   try {
     if (reader) {
-      await reader.execute("BEGIN", [], LOCK_WAIT_MS);
-      await reader.execute("SELECT count(*) FROM meta", [], LOCK_WAIT_MS);
+      await reader.execute("BEGIN", [], FOREIGN_LOCK_WAIT_MS);
+      await reader.execute(
+        "SELECT count(*) FROM meta",
+        [],
+        FOREIGN_LOCK_WAIT_MS,
+      );
     }
     writer = await connect(path);
-    await writer.execute("BEGIN IMMEDIATE", [], LOCK_WAIT_MS);
-    await writer.execute("ROLLBACK", [], LOCK_WAIT_MS);
+    await writer.execute("BEGIN IMMEDIATE", [], FOREIGN_LOCK_WAIT_MS);
+    await writer.execute("ROLLBACK", [], FOREIGN_LOCK_WAIT_MS);
     return { db: writer, reader };
   } catch (error) {
     try {

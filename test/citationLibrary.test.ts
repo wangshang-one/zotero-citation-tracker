@@ -13,6 +13,7 @@ import {
   type LocalCitationLibraryNotifierType,
 } from "../src/modules/citationLibrary";
 import type { OpenAlexCitingWork } from "../src/modules/openalex";
+import { Clock } from "./testClock";
 
 function work(doi: string | null): OpenAlexCitingWork {
   return {
@@ -397,44 +398,53 @@ describe("local citation library", function () {
       assert.equal(updates, 1);
     });
 
+    // The time is the test's: a busy computer cannot use up the wait that is measured.
     it("bounds detail waiting during continuous changes and rebuilds after they stop", async function () {
-      const source = mutableAdapter();
-      const notifier = notifierHarness();
-      let updates = 0;
-      const service = new LocalCitationLibraryIndexService(
-        source.adapter,
-        notifier.adapter,
-        () => updates++,
-        { quietMs: 30, maxWaitMs: 90 },
-      );
-      service.initialize();
-      await service.getIndex();
-      source.replaceItems([
-        {
-          itemID: 22,
-          itemKey: "NEW",
-          doi: "10.1000/new",
-          collectionIDs: [],
-          collectionPaths: [],
-        },
-      ]);
-      notifier.notify("modify", "item");
-      const changes = setInterval(() => notifier.notify("modify", "item"), 10);
+      const clock = new Clock();
+      clock.install(0);
       try {
-        const refreshed = await Promise.race([
-          service.getIndex(),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("index remained blocked")), 180),
-          ),
+        const source = mutableAdapter();
+        const notifier = notifierHarness();
+        let updates = 0;
+        const service = new LocalCitationLibraryIndexService(
+          source.adapter,
+          notifier.adapter,
+          () => updates++,
+          { quietMs: 30, maxWaitMs: 90 },
+        );
+        service.initialize();
+        await service.getIndex();
+        source.replaceItems([
+          {
+            itemID: 22,
+            itemKey: "NEW",
+            doi: "10.1000/new",
+            collectionIDs: [],
+            collectionPaths: [],
+          },
         ]);
-        assert.isTrue(refreshed.has("10.1000/new"));
+        notifier.notify("modify", "item");
+        let refreshed: Awaited<ReturnType<typeof service.getIndex>> | undefined;
+        const waiting = service.getIndex().then((index) => {
+          refreshed = index;
+        });
+        // A change every 10 ms never leaves the quiet of 30 ms.
+        let waited = 0;
+        while (!refreshed && waited < 1000) {
+          await clock.pass(10);
+          waited += 10;
+          notifier.notify("modify", "item");
+        }
+        assert.equal(waited, 90, "the index comes at the end of the wait");
+        await waiting;
+        assert.isTrue(refreshed!.has("10.1000/new"));
         assert.isAbove(updates, 0, "the UI receives an update mid-stream");
+        await clock.pass(30);
+        assert.isTrue((await service.getIndex()).has("10.1000/new"));
+        service.dispose();
       } finally {
-        clearInterval(changes);
+        clock.restore();
       }
-      await new Promise((resolve) => setTimeout(resolve, 35));
-      assert.isTrue((await service.getIndex()).has("10.1000/new"));
-      service.dispose();
     });
 
     it("does not cache an overtaken long scan and schedules a corrective refresh", async function () {

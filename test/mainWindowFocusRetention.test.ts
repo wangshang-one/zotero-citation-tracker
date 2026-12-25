@@ -3,6 +3,50 @@ import { presentNewCitationNotification } from "../src/modules/citationNotificat
 import { refreshMonitoringItemIDs } from "../src/modules/monitoringRefresh";
 import { pluginInstance } from "./pluginInstance";
 
+interface Ctypes {
+  winapi_abi: unknown;
+  voidptr_t: unknown;
+  uint32_t: { (): { value: number; address(): unknown }; ptr: unknown };
+  open(library: string): {
+    declare(name: string, ...types: unknown[]): (...values: unknown[]) => never;
+    close(): void;
+  };
+}
+
+/**
+ * Whether the user works in another program now. Windows then does not let Zotero
+ * come to the front, and Gecko makes a notification its active window although no
+ * focus moves on the screen. Without any window in front, as on a locked computer,
+ * the focus can be measured. In CI nobody works, so nothing excuses a failure there.
+ */
+function otherProgramInFront(): boolean {
+  if (!Zotero.isWin || Services.env.get("CI")) return false;
+  const { ctypes } = ChromeUtils.importESModule(
+    "resource://gre/modules/ctypes.sys.mjs",
+  ) as unknown as { ctypes: Ctypes };
+  const { winapi_abi: abi, voidptr_t: handle, uint32_t: number } = ctypes;
+  const user = ctypes.open("user32.dll");
+  try {
+    const front: { isNull(): boolean } = user.declare(
+      "GetForegroundWindow",
+      abi,
+      handle,
+    )();
+    if (front.isNull()) return false;
+    const owner = number();
+    user.declare(
+      "GetWindowThreadProcessId",
+      abi,
+      number,
+      handle,
+      number.ptr,
+    )(front, owner.address());
+    return owner.value !== Services.appinfo.processID;
+  } finally {
+    user.close();
+  }
+}
+
 /**
  * The Citation Center intermittently loses focus to the Zotero main window.
  * Reasoning about which plugin operation causes that has been unreliable, so
@@ -17,6 +61,12 @@ describe("main window focus retention", function () {
   const settle = (ms: number) =>
     new Promise<void>((resolve) => host.setTimeout(() => resolve(), ms));
 
+  /** Waits for what a busy computer shows late, before the focus is looked at. */
+  const until = async (done: () => boolean) => {
+    const end = Date.now() + 15_000;
+    while (!done() && Date.now() < end) await settle(20);
+  };
+
   const activeWindowName = () => {
     const active = (
       Services as unknown as { focus?: { activeWindow?: unknown } }
@@ -27,18 +77,24 @@ describe("main window focus retention", function () {
     return "other";
   };
 
-  async function retainsFocus(
-    operation: () => Promise<void> | void,
-  ): Promise<{ before: boolean; after: boolean; active: string }> {
+  async function retainsFocus(operation: () => Promise<void> | void): Promise<{
+    before: boolean;
+    after: boolean;
+    active: string;
+    /** Another program was in front at the start or at the end. */
+    behind: boolean;
+  }> {
     host.focus();
     await settle(300);
     const before = host.document.hasFocus();
+    const behind = otherProgramInFront();
     await operation();
     await settle(500);
     return {
       before,
       after: host.document.hasFocus(),
       active: activeWindowName(),
+      behind: behind || otherProgramInFront(),
     };
   }
 
@@ -121,6 +177,7 @@ describe("main window focus retention", function () {
   });
 
   it("keeps focus while a notification of the plugin opens, shows and closes", async function () {
+    this.timeout(60_000);
     const globals = globalThis as { addon?: unknown; ztoolkit?: unknown };
     const { addon, ztoolkit } = globals;
     globals.addon = pluginInstance();
@@ -131,39 +188,49 @@ describe("main window focus retention", function () {
         if (topic === "domwindowopened") opened.push(subject as Window);
       },
     };
+    let behind: boolean;
     Services.ww.registerNotification(observer);
     try {
-      const shown = await retainsFocus(() =>
-        presentNewCitationNotification(7, 3),
-      );
+      const text = () => {
+        const root = opened[0]?.document.documentElement;
+        return String(root?.textContent || root?.outerHTML || "");
+      };
+      const shown = await retainsFocus(async () => {
+        presentNewCitationNotification(7, 3);
+        await until(() => text().includes("7"));
+      });
+      behind = shown.behind;
       assert.isTrue(
-        shown.before,
+        behind || shown.before,
         `The plugin window could not hold focus here. active=${shown.active}`,
       );
       assert.lengthOf(opened, 1, "one notification has opened");
       assert.isFalse(opened[0].closed, "and it shows");
-      assert.include(
-        opened[0].document.documentElement?.textContent ||
-          opened[0].document.documentElement?.outerHTML,
-        "7",
-        "with the number of citations",
-      );
+      assert.include(text(), "7", "with the number of citations");
       assert.isTrue(
-        shown.after,
+        behind || shown.after,
         `The notification took focus to the ${shown.active}.`,
       );
 
       Zotero.ProgressWindowSet.closeAll();
+      await until(() => opened[0].closed);
       await settle(500);
       assert.isTrue(opened[0].closed, "it has closed");
+      behind ||= otherProgramInFront();
       assert.isTrue(
-        host.document.hasFocus(),
+        behind || host.document.hasFocus(),
         `Closing it moved focus to the ${activeWindowName()}.`,
       );
     } finally {
       Services.ww.unregisterNotification(observer);
       Zotero.ProgressWindowSet.closeAll();
       Object.assign(globals, { addon, ztoolkit });
+    }
+    if (behind) {
+      // The results show the name of a skipped case and nothing else of it.
+      this.test!.title +=
+        " (the focus was NOT MEASURED: another program was in front)";
+      this.skip();
     }
   });
 });

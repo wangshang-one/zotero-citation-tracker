@@ -51,6 +51,7 @@ const WITHOUT: Example = {
 };
 
 describe("C6.6 an import that cannot be made", function () {
+  this.timeout(120_000); // It only ends a case that hangs (runtimePass.test.ts).
   let library: ReturnType<typeof fakeLibrary>;
 
   beforeEach(function () {

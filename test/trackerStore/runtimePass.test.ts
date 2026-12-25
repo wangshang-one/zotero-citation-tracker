@@ -28,6 +28,10 @@ import {
 } from "./fixtures";
 
 describe("store-backed automatic pass", function () {
+  // It only ends a case that hangs. Each opens stores and flushes them to the disk:
+  // 1 s alone, 10 s were measured beside other tests.
+  this.timeout(120_000);
+
   beforeEach(oldestCheckFirst);
 
   afterEach(randomOrder);

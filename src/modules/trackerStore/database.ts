@@ -9,8 +9,8 @@ import { VERSION_RULE } from "./workVersions";
 import {
   DatabaseStatementError,
   discardNative,
+  ENDLESS_WAIT_MS,
   guardedConnection,
-  LOCK_WAIT_MS,
   openInterruptible,
 } from "./boundedConnection";
 
@@ -91,7 +91,7 @@ export async function connect(
 }
 
 export async function configure(db: Connection): Promise<void> {
-  await db.execute("PRAGMA journal_mode=WAL", [], LOCK_WAIT_MS);
+  await db.execute("PRAGMA journal_mode=WAL", [], ENDLESS_WAIT_MS);
   await db.execute("PRAGMA synchronous=FULL");
   await db.execute("PRAGMA foreign_keys=ON");
 }

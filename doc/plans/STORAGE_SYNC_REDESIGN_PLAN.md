@@ -121,6 +121,8 @@ every snapshot.
   or when the copy or the log is missing or damaged, the plugin shows what it can
   restore, with its date, and asks. It never starts empty in place of a damaged or
   missing database without the user's choice.
+  The check at the start waits 1.5 s for a lock and then says so; every other wait for a
+  lock ends after 15 s, because it also counts a slow disk.
   Every start keeps the whole gate before the lists are shown (decided 2026-12-23 on
   measurements, synthetic stores, Zotero 10.0.11 on Windows): 0.7 to 0.8 s with 23,000
   relationships, the size of the user's library, and 13 s with 640,000. Three integrity

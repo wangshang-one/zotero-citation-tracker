@@ -1028,7 +1028,11 @@ describe("tracker store recovery", function () {
         if (exclusive) await other.execute("PRAGMA locking_mode = EXCLUSIVE");
         await other.execute("BEGIN EXCLUSIVE");
         if (exclusive) await other.execute("SELECT count(*) FROM meta");
+        const started = Date.now();
         expectStopped(await open(env, { expectExisting: true }), "locked");
+        // The limit of every other wait would take 15 s and more. The check at the
+        // start has a shorter one; the rest is time for a busy computer.
+        assert.isBelow(Date.now() - started, 15_000, "the user is told soon");
         await other.execute("ROLLBACK");
         await disconnect(other);
         await assertUnchanged(env.directory, before);

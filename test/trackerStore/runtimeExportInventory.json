@@ -2020,7 +2020,8 @@
       "exports": [
         "DatabaseLockTimeout",
         "DatabaseStatementError",
-        "LOCK_WAIT_MS",
+        "ENDLESS_WAIT_MS",
+        "FOREIGN_LOCK_WAIT_MS",
         "discardNative",
         "guardedConnection",
         "openInterruptible"

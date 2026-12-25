@@ -32,6 +32,9 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   its server file the pushes of a second account no longer slow down with every row, and
   the comparison of the two sides may take 60 seconds; one that the server cancels anyway
   is made later and is no failure of the synchronization.
+- For developers: the new local store, which no version has switched on yet, waits up to 15
+  seconds for a slow or busy disk before an opening or a write fails, until now 1.5 seconds.
+  That another program holds its file is still told after 1.5 seconds.
 
 Validation: `test/supabaseSession.test.ts` gives the answers of Supabase to a sign-in that
 has expired, was used or was revoked, and to a wrong password, through real requests to an
@@ -57,6 +60,12 @@ against PostgreSQL 17 and PostgREST (`npm run test:server`, `npm run test:sync -
 A case of
 `npm run test:server` counts the rows that a push of a second account reads: up to 50,110 for
 10 before, at most 100 now.
+
+Validation: `test/trackerStoreInternals.test.ts` holds the database of the local store with a
+real lock of another connection for 3 seconds: at the switch to WAL, at the first write of an
+opening and at a write of the running store. Without the change these cases fail. A lock that
+is never released ends the write after 15 seconds and loses nothing. Not covered: a disk that
+is really slow.
 
 ## 0.21.0 - 2026-12-24
 

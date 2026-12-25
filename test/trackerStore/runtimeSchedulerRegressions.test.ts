@@ -84,7 +84,16 @@ describe("store scheduler failure and coverage eligibility", function () {
       delay?: number,
       ...args: (void | undefined)[]
     ) => {
-      if (delay !== undefined && delay >= 15000) delays.push(delay);
+      // Each transaction of the store has a limit of 15 s too, and ends its timer with
+      // it. It is known by the function that asks. Every timer of the scheduler counts,
+      // also one that is replaced: a poll would end and begin such timers.
+      const caller = new Error().stack?.split("\n")[1] ?? "";
+      if (
+        delay !== undefined &&
+        delay >= 15000 &&
+        !caller.startsWith("executeBounded")
+      )
+        delays.push(delay);
       return originalTimer(callback, delay, ...args);
     }) as typeof setTimeout;
   });

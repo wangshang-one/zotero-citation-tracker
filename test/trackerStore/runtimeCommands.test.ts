@@ -47,6 +47,7 @@ import { registerFixtureItemMenu } from "./menuFixture";
 import { ZoteroSupabaseRefreshTokenStore } from "../../src/modules/supabaseCredentialStore";
 
 describe("store-mode commands", function () {
+  this.timeout(120_000); // It only ends a case that hangs (runtimePass.test.ts).
   let library: ReturnType<typeof fakeLibrary>;
   const globals = globalThis as unknown as Record<string, unknown>;
   let oldAddon: unknown;

@@ -26,6 +26,7 @@ import {
 import type { LegacyState } from "../../src/modules/trackerStore/legacyImportContract";
 
 describe("actual legacy generation loading during tracker startup", function () {
+  this.timeout(120_000); // It only ends a case that hangs (runtimePass.test.ts).
   let library: ReturnType<typeof fakeLibrary>;
   let worker: LocalStateWorkerClient;
   let originalJoin: typeof PathUtils.join;

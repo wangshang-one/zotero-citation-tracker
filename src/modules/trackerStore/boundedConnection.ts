@@ -1,6 +1,11 @@
 import type { Connection, Parameters, Row } from "./database";
 
-export const LOCK_WAIT_MS = 1500;
+/** The check at the start: after it the user is told that another program holds the
+ * file. */
+export const FOREIGN_LOCK_WAIT_MS = 1500;
+/** Every other wait that has a limit. It only ends one that would last for ever: a slow
+ * or busy disk counts too, and an expired wait fails the opening or stops the store. */
+export const ENDLESS_WAIT_MS = 15_000;
 
 export class DatabaseLockTimeout extends Error {
   constructor() {
@@ -156,7 +161,8 @@ export function guardedConnection(
   };
   return {
     async execute(sql, params, wait) {
-      if (/^BEGIN(?:\s|$)/i.test(sql)) return begin(sql, wait ?? LOCK_WAIT_MS);
+      if (/^BEGIN(?:\s|$)/i.test(sql))
+        return begin(sql, wait ?? ENDLESS_WAIT_MS);
       if (sql === "ROLLBACK") {
         await rollback();
         return [];
@@ -166,7 +172,7 @@ export function guardedConnection(
     },
     async executeTransaction(action) {
       try {
-        await begin("BEGIN IMMEDIATE", LOCK_WAIT_MS);
+        await begin("BEGIN IMMEDIATE", ENDLESS_WAIT_MS);
         writing = true;
         const result = await action();
         await executeBounded(native, "COMMIT");
