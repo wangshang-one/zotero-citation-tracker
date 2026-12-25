@@ -296,7 +296,7 @@ $function$;
 
 -- Takes the same values as the client's store (validation.ts): what the store holds
 -- must never be refused here, or its outbox would stop. Only the server refuses
--- what the client never sends: unknown keys, local libraries, a key twice, and more
+-- what the client never sends: unknown keys in a row, local libraries, a key twice, and more
 -- than 5,000 rows or 4 MiB.
 create function public.citation_tracker_sync_validate(p_batch jsonb)
 returns void

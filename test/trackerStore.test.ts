@@ -315,6 +315,12 @@ describe("tracker store", function () {
             { paper: PAPER_A, work: "W5", firstSeen: "soon", alert: true },
           ],
         },
+        // It comes from a newer version. Taking the rest would lose it, because the
+        // cursor moves on.
+        "a kind of row that this version does not know": {
+          ...row({}),
+          datasets: [],
+        } as RecordBatch,
       };
       for (const [what, batch] of Object.entries(batches))
         await assertRefused(

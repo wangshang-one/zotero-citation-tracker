@@ -170,16 +170,15 @@ export function batchShape(batch: RecordBatch): void {
     batch && typeof batch === "object" && !Array.isArray(batch),
     "Invalid record batch",
   );
-  for (const kind of [
-    "collections",
-    "papers",
-    "relationships",
-    "works",
-  ] as const)
+  const kinds = ["collections", "papers", "relationships", "works"];
+  for (const [kind, rows] of Object.entries(batch)) {
+    // From a newer version. Without its rows the cursor would pass them.
+    requireValid(kinds.includes(kind), "Unknown record kind");
     requireValid(
-      batch[kind] === undefined || Array.isArray(batch[kind]),
+      rows === undefined || Array.isArray(rows),
       "Invalid record array",
     );
+  }
 }
 
 export function validateBatch(batch: RecordBatch): void {

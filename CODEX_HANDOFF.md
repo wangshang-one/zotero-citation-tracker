@@ -7,7 +7,7 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-`storage-sync` ([roadmap](ROADMAP.md#storage-sync)): the rest of package 4. Risk: critical
+`storage-sync` ([roadmap](ROADMAP.md#storage-sync)): package 4 is done, the switch comes next. Risk: critical
 (the user's marks on all computers, and private data between accounts). Stage 1 and packages
 1 to 3 of stage 2 are built. **Nothing of it reaches the user:** the store is on only in
 `npm run test:tracker-store`, `test:sync` and `npm run build:store`. The hosted measurement of
@@ -16,24 +16,19 @@ package 4 ran on 2026-12-25 and is judged
 the comparison of the two sides (`package4\design-change-1.md`), is built. No second hosted
 run; the scratch project is deleted. Delivery 4a (`97559b8`) may be published now.
 
-**Next step:** the result of the first runs of the CI job `store`, then the points in this order.
+**Next step:** the look at the switch before it is made (`switch\` of the records), begun on
+2026-12-25 in clones of this repository, on generated data and in an isolated Zotero:
 
-1. `node test/trackerStore/runtimeArchitecture.mjs` fails since before 3a, because its list of
-   exports is old, and no script calls it. Decided: lint rules for who may import the store and
-   the readers of the old library index, and a refusal in `trackerCitationLibraryIndex` while
-   the store is on, take its place (`package4\brief-ci-2.md`, point 2, of the records).
-2. One case of `runtimeGenerationMatrix` ("T3 menuRead: request, failure after replacement") fails
-   now and then on a busy computer, last on 2026-12-25, 20:16. Find the cause, now that CI runs it.
-3. Delivery 3b, two tools to run before a version is published, is not built: the last v2
-   synchronizations and the first start of the new version show the same
-   (`package3\design.md`, Part D;
-   [the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)). Nobody
-   has seen the settings page or the questions of package 3 on a screen.
-4. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
-   of sections 17.7 to 17.14 of `client.md` with their work, and of `package3\design.md` with
-   the work of 3a. A review of 2b, 3a and the alert rule by another model than the author's,
-   as needed: tests and work were reviewed by fresh contexts of Claude Opus, as the user
-   allowed for the conversation of 2026-12-24.
+1. Time and memory of the last v2 synchronization (`brief-merge.md`). It decides whether v2
+   needs a change before the user can do
+   [the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing).
+2. An installed update from the old version to the new one, and pictures of the settings
+   page, the questions and the messages (`brief-update.md`).
+
+What they show is repaired; then the package for the user's steps is built.
+Delivery 3b (tools to run before a version is published) is not built, because the last v2
+synchronizations and the first start of the new version show the same.
+What was checked while Codex had no quota is not checked again (the user, 2026-12-25: "不要复核之前的，往后推进").
 
 **Settled on 2026-12-25:** "Tracker store opening failed" and "lock wait expired" under load.
 The limit of 1.5 s also counted the time of a busy disk; it holds only for the check at the
@@ -85,11 +80,11 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-25 20:55): Claude usable (week 14 %, Fable 16 %, reset 2027-01-01 14:00);
-Codex not usable (7d 100 %, reset 2026-12-29 12:48; no credits).
+Families (2026-12-25 20:46): Claude usable (week 14 %, Fable 16 %, reset 2027-01-01 14:00);
+Codex usable (Plus account since that evening; 7d 36 %, reset 2026-12-27 08:01; no credits).
 
 ## Waits for the user
 
-Each point is described in its item of the roadmap: the look of the Map (`map-acceptance`),
+Each point is described in its item of the roadmap: the rest of the look of the Map (`map-acceptance`),
 the look at the rest in Zotero (`desktop-acceptance`), and the upgrade to Zotero 11
 (`zotero-11`; stable since 2026-12-22, but the plugin refuses it until that item is done).

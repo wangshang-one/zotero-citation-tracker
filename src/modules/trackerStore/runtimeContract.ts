@@ -127,8 +127,8 @@ export type RuntimeNotice =
  *    written, `notify(import-failed)`. `already-running`: `inert`, quiet
  *    (another load of the plugin is starting).
  * 2. For `imported` or `present`: `openTrackerStore(store, { expectExisting:
- *    true })`. `stopped: already-open`: `inert`, quiet. Other `stopped`:
- *    `inert` with `notify(store-stopped)`. `choice`: `choose`, then the
+ *    true })`. `stopped: already-open`: `inert`, quiet. Other `stopped`
+ *    and a rejection: `inert` with `notify(store-stopped)`. `choice`: `choose`, then the
  *    matching function, and step 2 continues with its result; `cancel`:
  *    `inert`. `open` with `recovered`: `notify(recovered)`.
  * 3. A confirmed move of a local library to an account path

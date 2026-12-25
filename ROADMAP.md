@@ -154,19 +154,16 @@ The packages inside stage 2 and the places of all other items are the lead's.
   cancelled the first comparison of the two sides, which has a time limit of its own
   since; that a hosted project applies it has not been shown.
 - **Remaining, in this order:**
-  1. **The rest of package 4:** the points of the
-     [handoff](CODEX_HANDOFF.md#current-item).
-  2. **The switch.** The cutover on the user's real account, the build switch on, and the
-     delivery to the user. No real data moves before package 4 is done. Before it, the time
+  1. **The switch** (under way, [handoff](CODEX_HANDOFF.md#current-item)). The cutover on the user's real account, the build switch on, and the
+     delivery to the user. Before it, the time
      and memory of the final v2 merge on the real account are measured (it stalled at
      44 MiB before), and in an isolated Zotero: an installed update shows that the old version of the plugin has ended
      before the new one starts, and the settings, the questions and **Open Settings** are
-     looked at on a screen. An opening of the store that fails after its check at the start
-     only reaches the log today: decide whether the user is told. Then the user follows
+     looked at on a screen. Then the user follows
      [the steps before publishing](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing).
      The switch drops the failures of checks that v2 kept because of a refused OpenAlex key:
      v2 keeps them without the pause that ends them in the store build.
-  3. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
+  2. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
      and the hosted tables go only when the user confirms it, after the hosted snapshots have
      been taken in once more
      ([the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)).
@@ -192,8 +189,8 @@ The packages inside stage 2 and the places of all other items are the lead's.
 
 - **Purpose.** The user has judged the new parts of the Map in Zotero, on real data. They
   are built, not accepted: the moving light with the glow of unread works, the choice In
-  Library, the free layout (Clusters), and the three controls that the user decided on
-  2026-12-25 (`map-scope`, `map-lines`, `map-layouts`).
+  Library, and the free layout (Clusters). The look of the three controls (`map-scope`,
+  `map-lines`, `map-layouts`) is accepted by the user on pictures, 2026-12-25.
 - **To be judged.** The look and the speed of the light. Whether the comet stays the
   default, the lead's choice until then.
   The breathing of unread works. The free layout beside the year rings.

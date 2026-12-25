@@ -76,8 +76,7 @@ The groups are in scripts/test-parallel/plan.mjs.
   the files of npm test.
 - **One file again:** npm run test:parallel -- typography runtimeUi. A part of a file
   has the name that the output gives it, such as runtimeUi-2of3. Run a file that
-  failed again alone before looking for a cause: "T3 menuRead: request, failure after
-  replacement" (runtimeGenerationMatrix) can fail under load. Record the first failure.
+  failed again alone before looking for a cause, and record the first failure.
 - **Windows:** only the group default-windows opens any, for about 20 seconds at the
   end, because its cases look at the focus.
 - **Results:** .scaffold/logs/test-parallel-<time>/ has the log of each group, each

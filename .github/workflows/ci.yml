@@ -42,6 +42,8 @@ jobs:
         uses: zotero-plugin-dev/workflows/setup-js@b7aa408f6edee769dd16fab177b99eabbc71bc79
       - name: Run Build
         run: npm run build
+      - name: Test the check of the packed XPI
+        run: node test/trackerStore/productionBundle.mjs production .scaffold/build/citation-tracker.xpi
       - name: Upload build result
         uses: actions/upload-artifact@v4
         with:

@@ -6228,7 +6228,9 @@ describe("T1-T3 unread generation contract", function () {
           "the held replacement is explicitly unavailable or updating",
         );
       }
-      const before = view.observe().fields;
+      // Observing opens the menu of the other paper too. Its read is not held, so
+      // its entry may change at any moment.
+      const before = relevantFields(view.observe().fields);
       oldRelease.resolve();
       await waitGate(oldReturned.promise);
       // Let the released read's continuations run without waiting for the
@@ -6237,7 +6239,7 @@ describe("T1-T3 unread generation contract", function () {
         Services.tm.dispatchToMainThread(resolve),
       );
       comparePresentation(
-        view.observe().fields,
+        relevantFields(view.observe().fields),
         before,
         row.id +
           ": obsolete completion leaves counts, cards, readiness and actions alone",

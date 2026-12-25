@@ -1099,10 +1099,12 @@ export function trackerMonitoringPeek(): ReturnType<
 }
 
 /** The local citation library index of the Center's own lists, without the
- * tracker store switch. */
+ * tracker store switch. With it every view reads trackerLibraryIndex. */
 export function trackerCitationLibraryIndex(): ReturnType<
   typeof getLocalCitationLibraryIndex
 > {
+  if (trackerStoreEnabled())
+    throw new Error("The old library index is not read with the tracker store");
   return getLocalCitationLibraryIndex();
 }
 

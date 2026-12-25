@@ -734,32 +734,43 @@ async function start(
   }
   if (current.stopping) return inertStart("stopping");
 
-  // 2. The opening, with the user's answer to a choice.
-  let opening: StoreOpening = await openTrackerStore(environment.store, {
-    expectExisting: true,
-  });
-  while (opening.kind === "choice") {
-    const choice: Extract<StoreOpening, { kind: "choice" }> = opening;
-    const answer = current.stopping
-      ? "stop"
-      : await Promise.race([
-          environment.choose(choice).catch((error: unknown) => {
-            Zotero.logError(error as Error);
-            return "cancel" as const;
-          }),
-          current.stop,
-        ]);
-    if (answer === "restore" && choice.restore)
-      opening = await choice.restore();
-    else if (answer === "empty") opening = await choice.startEmpty();
-    else {
-      await choice.cancel();
-      return inertStart(answer === "stop" ? "stopping" : "cancelled");
+  // 2. The opening, with the user's answer to a choice. A shutdown asks for no
+  // message about it.
+  const tell = (reason: string) => {
+    if (!current.stopping) notify({ kind: "store-stopped", reason });
+  };
+  let opening: StoreOpening;
+  try {
+    opening = await openTrackerStore(environment.store, {
+      expectExisting: true,
+    });
+    while (opening.kind === "choice") {
+      const choice: Extract<StoreOpening, { kind: "choice" }> = opening;
+      const answer = current.stopping
+        ? "stop"
+        : await Promise.race([
+            environment.choose(choice).catch((error: unknown) => {
+              Zotero.logError(error as Error);
+              return "cancel" as const;
+            }),
+            current.stop,
+          ]);
+      if (answer === "restore" && choice.restore)
+        opening = await choice.restore();
+      else if (answer === "empty") opening = await choice.startEmpty();
+      else {
+        await choice.cancel();
+        return inertStart(answer === "stop" ? "stopping" : "cancelled");
+      }
     }
+  } catch (error) {
+    // The gate has closed what it opened, so that the next start can try again.
+    Zotero.logError(error as Error);
+    tell(firstCause(error));
+    return inertStart("opening-failed");
   }
   if (opening.kind === "stopped") {
-    if (opening.reason !== "already-open")
-      notify({ kind: "store-stopped", reason: opening.reason });
+    if (opening.reason !== "already-open") tell(opening.reason);
     if (opening.error) Zotero.logError(opening.error as Error);
     return inertStart(opening.reason);
   }
@@ -811,6 +822,13 @@ async function start(
       Zotero.logError(error as Error);
     }
   return { kind: "running", runtime };
+}
+
+/** What went wrong first: the errors around it only say where. */
+function firstCause(error: unknown): string {
+  let first = error;
+  while (first instanceof Error && first.cause) first = first.cause;
+  return first instanceof Error ? first.message : String(first);
 }
 
 /** A question that fails is no answer, and gives nothing up. */

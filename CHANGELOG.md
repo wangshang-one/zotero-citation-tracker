@@ -40,7 +40,9 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   is made later and is no failure of the synchronization.
 - For developers: the new local store, which no version has switched on yet, waits up to 15
   seconds for a slow or busy disk before an opening or a write fails, until now 1.5 seconds.
-  That another program holds its file is still told after 1.5 seconds.
+  That another program holds its file is still told after 1.5 seconds. A failure while it is
+  opened is told in a message, until now only in the error log, and rows of a kind that
+  only a later version knows are refused, not skipped.
 
 Validation: `test/supabaseSession.test.ts` gives the answers of Supabase to a sign-in that
 has expired, was used or was revoked, and to a wrong password, through real requests to an
@@ -71,7 +73,10 @@ Validation: `test/trackerStoreInternals.test.ts` holds the database of the local
 real lock of another connection for 3 seconds: at the switch to WAL, at the first write of an
 opening and at a write of the running store. Without the change these cases fail. A lock that
 is never released ends the write after 15 seconds and loses nothing. Not covered: a disk that
-is really slow.
+is really slow. `test/trackerStore/runtime.test.ts` breaks an opening after its checks: the
+message names the cause, and the next start opens; `test/trackerStore.test.ts` gives the store
+a batch with an unknown kind, which changes neither rows nor cursor. Without the change both
+fail.
 
 Validation: The menus of the Maps were used in the isolated Zotero 10.0.11 of the tests, in
 both Maps, the menu of the layout and **Lines** also with the keyboard, and looked at in both

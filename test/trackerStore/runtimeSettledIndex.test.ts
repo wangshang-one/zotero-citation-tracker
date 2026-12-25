@@ -5,6 +5,7 @@ import { parseRelationshipWork } from "../../src/modules/relationshipData";
 import {
   rebuildTrackerLibraryIndex,
   settledTrackerCitationIndex,
+  trackerCitationLibraryIndex,
 } from "../../src/modules/trackerStoreAccess";
 import { a, b, deferred, fakeLibrary, until } from "./fixtures";
 
@@ -47,6 +48,10 @@ describe("settled store index for References import", function () {
       fail: release.reject,
     };
   }
+
+  it("refuses a read of the old library index", function () {
+    assert.throws(() => trackerCitationLibraryIndex(), /old library index/);
+  });
 
   it("waits for the in-flight build instead of starting a second scan", async function () {
     const scan = holdScan(library.items[1]);

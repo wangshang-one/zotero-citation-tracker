@@ -525,6 +525,54 @@ describe("tracker runtime startup and ownership", function () {
     });
   }
 
+  it("tells of an opening that fails after its checks, and the next start opens", async function () {
+    const f = await fixture();
+    await running(f);
+    await stopTrackerRuntime();
+    assert.deepEqual(f.notices, []);
+    f.files.onStep = async (at) => {
+      if (at === "before-copy") throw new Error("injected disk failure");
+    };
+    await inert(f);
+    assert.deepEqual(f.notices, [
+      { kind: "store-stopped", reason: "injected disk failure" },
+    ]);
+    f.files.onStep = undefined;
+    await assertInitial(await running(f));
+  });
+
+  for (const how of ["fails", "finds the file locked"] as const)
+    it(`says nothing of an opening that ${how} while the plugin stops`, async function () {
+      const f = await fixture();
+      await running(f);
+      await stopTrackerRuntime();
+      let stopped: Promise<void> | undefined;
+      const { randomId } = f.files;
+      if (how === "fails")
+        f.files.onStep = async (at) => {
+          if (at !== "before-copy") return;
+          stopped = stopTrackerRuntime();
+          throw new Error("injected disk failure");
+        };
+      // Asked for first where the gate copies the database to examine it.
+      else
+        f.files.randomId = () => {
+          stopped = stopTrackerRuntime();
+          throw new Error("database is locked");
+        };
+      const start = await startTrackerRuntime(f.environment);
+      assert.deepEqual(start, {
+        kind: "inert",
+        reason: how === "fails" ? "opening-failed" : "locked",
+      });
+      await stopped;
+      assert.exists(stopped, "the plugin must have stopped meanwhile");
+      assert.deepEqual(f.notices, []);
+      f.files.onStep = undefined;
+      f.files.randomId = randomId;
+      await assertInitial(await running(f));
+    });
+
   it("moves the local-library papers and monitored collection before exposing the first projection", async function () {
     const getKey = Zotero.Users.getLocalUserKey;
     Zotero.Users.getLocalUserKey = (() => "LOCAL123") as typeof getKey;
