@@ -62,10 +62,13 @@ before looking at it: an open window or cached styles can show the old state.
 
 ### All Zotero tests side by side
 
-npm run test:parallel runs every case of npm test and test:tracker-store once, as many
-Zoteros at a time as half of the logical processors, or fewer if less than 1 GB of memory
-is free for each (--jobs <n> sets the number). It needs ZOTERO_PLUGIN_ZOTERO_BIN_PATH like
-the plain commands. On 64 logical processors it takes about 7 minutes. Each group has a copy of the working tree in the
+npm run test:parallel runs every case of npm test and test:tracker-store once, several
+Zoteros at a time. Before each start it looks at the memory and the processors that the
+whole computer has left, so other programs and other test runs count. On Windows the
+memory is what can still be committed, often less than what the Task Manager calls free.
+It never starts more than half as many as the logical processors; --jobs <n> sets another
+limit. It needs ZOTERO_PLUGIN_ZOTERO_BIN_PATH like the plain commands. On 64 logical
+processors it takes about 7 minutes. Each group has a copy of the working tree in the
 system temp folder with its own profile and data. A new test file is included by itself.
 The groups are in scripts/test-parallel/plan.mjs.
 

@@ -18,6 +18,7 @@ import { fail, jobsFrom, runTests } from "./test-parallel/run.mjs";
 /** The measurements. A single one may take an hour. `probe` has the time limits of a
  * Supabase project, and `npm run measure:hosted` runs it on a real one. */
 const BY_NAME = ["size", "probe"];
+
 /** More need more memory than they save time. */
 const MOST = 12;
 

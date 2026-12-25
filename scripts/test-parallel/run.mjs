@@ -19,15 +19,19 @@ import {
   writeFileSync,
 } from "node:fs";
 import { cp } from "node:fs/promises";
-import { availableParallelism, freemem, tmpdir } from "node:os";
+import { availableParallelism, cpus, freemem, tmpdir, totalmem } from "node:os";
 import { join, relative } from "node:path";
 import console from "node:console";
 import process from "node:process";
 import { clearInterval, setInterval } from "node:timers";
 import { stopLeftServices } from "../sync-server/services.mjs";
-import { verdict } from "./plan.mjs";
+import { hasRoom, sideBySide, verdict, youngCopies } from "./plan.mjs";
 
 const MINUTE = 60_000;
+/** Between two looks at the computer, and so between two starts. */
+const LOOK = 1000;
+/** After this time a Zotero has the memory it needs. */
+const GROWN = MINUTE / 2;
 /** Zotero can hang before it takes the add-ons (it is started once more), or when
  * it quits after the last test. */
 const EDGE_LIMIT = 2 * MINUTE;
@@ -48,13 +52,68 @@ export function fail(message) {
   process.exit(1);
 }
 
-/** The number of Zoteros at a time: the option `--jobs`, or what fits. */
-export function jobsFrom(option, limit = Infinity) {
-  // A Zotero needs almost 1 GB, and without memory it crashes.
-  const most = Math.min(availableParallelism() / 2, freemem() / 2 ** 30, limit);
+/** The most Zoteros at a time: the option `--jobs`, or the number beyond which more save
+ * no time. Below it the room that the computer has decides (`hasRoom`). */
+export function jobsFrom(option, most = availableParallelism() / 2) {
   const jobs = Number(option ?? Math.max(1, Math.floor(most)));
   if (!Number.isInteger(jobs) || jobs < 1) fail("--jobs needs a number from 1");
   return jobs;
+}
+
+/** Gives the memory, in bytes, that programs can still have. Windows refuses memory when
+ * all that programs asked for reaches its limit, used or not, and that comes well before
+ * the free memory is gone (measured: 7 GB left of the one, 19 GB of the other). Only its
+ * own tools know that number, so one of them tells it again and again until `stop`. */
+function memory() {
+  if (process.platform !== "win32") return { free: freemem, stop() {} };
+  let left = 0; // Until the first answer only one group runs.
+  const teller = spawn(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-Command",
+      // It ends with this run, also when nobody stops it.
+      `while (Get-Process -Id ${process.pid} -ErrorAction Ignore) { (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).FreeVirtualMemory; Start-Sleep 1 }`,
+    ],
+    { stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
+  );
+  let stopping = false;
+  teller.on("error", () => {});
+  teller.on("close", () => {
+    left = 0;
+    if (!stopping)
+      console.log("The free memory is not known: one group runs at a time.");
+  });
+  teller.stdout.on("data", (text) => {
+    const kilobytes = Number(String(text).trim().split(/\s+/).at(-1));
+    if (kilobytes) left = kilobytes * 1024;
+  });
+  return {
+    free: () => Math.min(left, freemem()),
+    stop() {
+      stopping = true;
+      teller.kill();
+    },
+  };
+}
+
+/** Gives the share of the processors that was in use since the last call. */
+function processors() {
+  const read = () =>
+    cpus().reduce(
+      (sum, { times }) => ({
+        idle: sum.idle + times.idle,
+        all: sum.all + Object.values(times).reduce((a, b) => a + b),
+      }),
+      { idle: 0, all: 0 },
+    );
+  let last = read();
+  return () => {
+    const now = read();
+    const busy = 1 - (now.idle - last.idle) / (now.all - last.all || 1);
+    last = now;
+    return busy;
+  };
 }
 
 /** Stops the Zoteros whose profile is in this folder of a run, no others. */
@@ -257,6 +316,7 @@ export async function runTests({
     const record = join(results, `${group.label}.jsonl`);
     const log = join(results, `${group.label}.log`);
     writeFileSync(record, "");
+    mkdirSync(folder); // at once, because the other starts look at it
     await cp(snapshot, folder, { recursive: true });
     mkdirSync(join(folder, "temp"));
     symlinkSync(
@@ -283,32 +343,53 @@ export async function runTests({
     for (const problem of result.problems) console.log(`     ${problem}`);
     // Then the scaffold or the build says why.
     if (!statSync(record).size) console.log(readFileSync(log, "utf8"));
-    for (const { name, reason, expected, actual } of result.failures) {
+    for (const failure of result.failures) {
+      const { name, reason, expected, actual, causes = [] } = failure;
       console.log(`     ${name}`);
       if (secret) continue;
       console.log(`       ${reason}`);
+      for (const cause of causes)
+        console.log(`       Cause: ${cause.split("\n")[0]}`);
       if (expected !== actual)
         console.log(`       Expected: ${expected}\n       Actual:   ${actual}`);
     }
     return { ...result, label: group.label };
   }
 
-  /** `jobs` groups at a time. Those with windows follow one after the other, when
-   * the computer is calm: their focus comes too late under load. */
+  /** As many groups at a time as the computer has room for, at most `jobs`. Those with
+   * windows follow one after the other, when this run is calm: their focus comes too
+   * late under load. */
   async function runAll(groups) {
     const done = [];
-    const work = async (waiting) => {
-      for (let group; !cleaning && (group = waiting.shift());)
-        done.push(
-          await run(group).catch((error) => {
-            console.log(`FAIL ${group.label}: ${error.stack}`);
-            return { ...verdict("", 1), label: group.label };
+    const one = async (group) =>
+      done.push(
+        await run(group).catch((error) => {
+          console.log(`FAIL ${group.label}: ${error.stack}`);
+          return { ...verdict("", 1), label: group.label };
+        }),
+      );
+    const busy = processors();
+    const { free, stop } = memory();
+    const most = await sideBySide(
+      groups.filter((group) => !group.window),
+      {
+        jobs,
+        look: LOOK,
+        room: (running) =>
+          hasRoom({
+            running,
+            young: youngCopies(tmpdir(), PREFIX, GROWN),
+            free: free(),
+            total: totalmem(),
+            busy: busy(),
           }),
-        );
-    };
-    const quiet = groups.filter((group) => !group.window);
-    await Promise.all(Array.from({ length: jobs }, () => work(quiet)));
-    await work(groups.filter((group) => group.window));
+        one,
+        stopped: () => cleaning,
+      },
+    ).finally(stop);
+    if (most > 1) console.log(`At most ${most} groups ran at a time`);
+    for (const group of groups.filter(({ window }) => window))
+      if (!cleaning) await one(group);
     return done;
   }
 

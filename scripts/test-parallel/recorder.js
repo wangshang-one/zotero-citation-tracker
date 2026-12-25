@@ -19,6 +19,22 @@ function shown(value) {
   }
 }
 
+/** What an error names as its causes, the nearest first. */
+function causes(error) {
+  const found = [];
+  try {
+    for (
+      let cause = error.cause;
+      cause && found.length < 5;
+      cause = cause.cause
+    )
+      found.push(`${cause}\n${cause.stack ?? ""}`.trim());
+  } catch {
+    // A cause that cannot be shown must not cost the result.
+  }
+  return found;
+}
+
 const { prototype } = Mocha.Runner;
 const { run } = prototype;
 prototype.run = function (...args) {
@@ -45,6 +61,7 @@ prototype.run = function (...args) {
         expected: shown(error.expected),
         actual: shown(error.actual),
         stack: error.stack,
+        causes: causes(error),
       }),
     });
   this.on("pass", add("passed"));

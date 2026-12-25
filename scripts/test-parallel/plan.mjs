@@ -1,5 +1,8 @@
 // The pure parts of npm run test:parallel: which files share a Zotero, and
 // whether a group has passed.
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 /** Files whose cases are divided among several Zoteros, the longest first. */
 const PARTS = {
@@ -95,6 +98,74 @@ export function chosenGroups(suites, names) {
     return groups;
   });
   return [...new Map(chosen.map((group) => [group.label, group])).values()];
+}
+
+/** What a Zotero with a group needs in the end, in bytes: almost 1 GB. */
+const ZOTERO = 2 ** 30;
+
+/**
+ * Whether the computer has room for one more Zotero now. It asks for the state of the
+ * whole computer, so other programs and other test runs count by themselves.
+ *
+ * `running` are the groups of this run; `young` those of all runs that have not taken
+ * their memory yet, so that nothing else shows them. `free` and `total` are bytes, `busy`
+ * is the share of the processors in use.
+ * An eighth of the memory stays free for the other programs; half of the processors,
+ * because the tests have time limits.
+ */
+export function hasRoom({ running, young, free, total, busy }) {
+  if (!running) return true; // A run always goes on.
+  return free - (young + 1) * ZOTERO >= total / 8 && busy < 1 / 2;
+}
+
+/**
+ * How many Zoteros of all test runs of this computer began less than `age` milliseconds
+ * ago: each has a copy of the tree, a folder with a number, in the folder of its run.
+ */
+export function youngCopies(folder, prefix, age) {
+  const list = (path) => {
+    try {
+      return readdirSync(path);
+    } catch {
+      return []; // Its run has ended just now.
+    }
+  };
+  const isYoung = (path) => {
+    try {
+      return Date.now() - statSync(path).birthtimeMs < age;
+    } catch {
+      return false; // It has ended just now.
+    }
+  };
+  return list(folder)
+    .filter((run) => run.startsWith(prefix))
+    .flatMap((run) =>
+      list(join(folder, run))
+        .filter((name) => /^\d+$/.test(name))
+        .map((name) => join(folder, run, name)),
+    )
+    .filter(isYoung).length;
+}
+
+/**
+ * Runs `one` for each of the groups, at most `jobs` at a time, and asks `room` before
+ * each start, every `look` milliseconds. Once `stopped` says so no other begins. Answers
+ * how many ran at a time at most, and not before all that began have ended.
+ */
+export async function sideBySide(groups, { jobs, look, room, one, stopped }) {
+  const waiting = [...groups];
+  const active = new Set();
+  let most = 0;
+  while (waiting.length && !stopped()) {
+    if (room(active.size) && active.size < jobs) {
+      const work = one(waiting.shift()).finally(() => active.delete(work));
+      active.add(work);
+      most = Math.max(most, active.size);
+    }
+    await Promise.race([...active, sleep(look)]);
+  }
+  await Promise.all(active);
+  return most;
 }
 
 /**

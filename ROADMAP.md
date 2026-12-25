@@ -51,7 +51,8 @@ changed on evidence.
   new result enters a dataset by itself, and what does not fit is taken out by hand.
   Collections and single papers can be linked to a dataset. A paper that is in the library
   twice (the same DOI) is shown as a duplicate and gets no data of its own. A value links
-  to its place in the PDF instead of keeping the text.
+  to its place in the PDF instead of keeping the text. The user can see and edit the data
+  as a table inside the plugin.
 
 **Storage and synchronization**
 
@@ -320,7 +321,8 @@ The packages inside stage 2 and the places of all other items are the lead's.
   stored. A dataset is a rule with linked collections and papers added by hand. The chart
   has a small renderer of its own, which shares parts with the Map. The first list of
   fields comes from zotero-mcp-server (`docs/notebook-dictionary.md` there) and is extended
-  for waveguides, single-crystal fibres and amplifiers.
+  for waveguides, single-crystal fibres and amplifiers. The table inside the plugin
+  (section 8a of the design) was added last and is confirmed too.
 - **Records:** `%LOCALAPPDATA%\agent-records\data-grapher\` (`design.md`,
   `architecture-notes.md`). The design goes into this repository with the first commit
   that builds on it.

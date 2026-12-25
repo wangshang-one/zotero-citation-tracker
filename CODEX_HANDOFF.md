@@ -13,12 +13,17 @@ decided on 2026-12-25. Risk: normal (display and preferences). The designs
 the records are confirmed by a participant in a fresh context (Claude Opus; Codex and Fable
 missing). Nothing is built.
 
-**First, before it:** the cause of "Tracker store opening failed" (point 4 below). It came
-twice in the full run of 2026-12-25 under load, and both groups passed alone. The guess to
-test: the wait for the lock, 1.5 s, also counts the time that a busy computer needs, so a
-slow start of Zotero could stop the store of a user too. The recorder of the tests
-(`scripts/test-parallel/recorder.js`) gets the cause into its output, then the groups run
-under load.
+**Beside it:** the cause of "Tracker store opening failed" (point 4 below). It came twice in
+the full run of 2026-12-25 under load, and both groups passed alone. The guess to test: the
+wait for the lock, 1.5 s, also counts the time that a busy disk needs, so a slow start of
+Zotero could stop the store of a user too. The output of the tests names the cause now
+(`scripts/test-parallel/recorder.js`); six full runs since have not shown it again.
+
+**Tests side by side** (`test-runner-room\` of the records). The runs start a Zotero only
+while the computer has room, so that the tests of several repositories can go on at once.
+Measured on 2026-12-25: 32 at a time 393 s, 16 at a time 423 s with other tests beside it;
+the forced writes of the databases are the narrowest place (without them 324 s), the virus
+scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16`.
 
 **Next step:** one writer builds `map-controls` with its tests after `map-flow\brief-map-controls.md`;
 another context checks both; the lead looks at the pictures of the real window; then the
@@ -42,8 +47,8 @@ hosted run; the scratch project is deleted. Delivery 4a (`97559b8`) may be publi
 2. CI runs `test:tracker-store`.
 3. `node test/trackerStore/runtimeArchitecture.mjs` fails since before 3a, because its list of
    exports is old, and no script calls it: bring it up to date or drop it.
-4. The failure of an opening shows in the tests only as "Tracker store opening failed"; the
-   test should print its cause. Seen twice under load (`trackerStoreRecovery`), and once
+4. "Tracker store opening failed": see above. Seen twice under load
+   (`trackerStoreRecovery`), and once
    "Tracker database lock wait expired" (`trackerStoreGate`, the wait is 1.5 s); alone both
    files pass. `runtimeMonitoredSet` (S2) counts every request of Zotero and failed once on
    Zotero's own download of the retraction list; it should count the plugin's only.
@@ -88,7 +93,7 @@ hosted run; the scratch project is deleted. Delivery 4a (`97559b8`) may be publi
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-25 14:52): Claude usable (week 2 %, Fable 2 %, reset 2027-01-01 14:00);
+Families (2026-12-25 17:08): Claude usable (week 5 %, Fable 6 %, reset 2027-01-01 14:00);
 Codex not usable (7d 100 %, reset 2026-12-29 12:48; no credits).
 
 ## Waits for the user
