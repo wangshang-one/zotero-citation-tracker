@@ -7,22 +7,18 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-`storage-sync` ([roadmap](ROADMAP.md#storage-sync)): the switch is made on the user's two
-computers (2026-12-25 and 26), and 0.22.0 is being published. Risk: critical (the user's marks
-on all computers, private data between accounts, and Zotero's own update installs a published
-version everywhere).
+`after-0.22.0` ([roadmap](ROADMAP.md#after-0220)): what the user saw in the first hours with the
+new version. Risk: normal (looks and texts). Records: `after-0220\` (design, briefs, pictures).
 
-- **The user's computers:** both have 0.22.0 from `switch\package-0.22.0\` of the records (store
-  build of `d479e02`), are linked, and have the checks on automatic. The old tables in the
-  project stay; the user has been told.
-- **The build for users has the store** since 2026-12-26 (`switch\design-publish.md`): on
-  everywhere but in six named test scripts, a packed build without it or with another setup SQL
-  is refused, and Release runs the tests of the store too. Written by Claude Opus 5.6, reviewed
-  by Codex Sol (three rounds; `sol-review-publish.md` and `sol-rereview-publish*.md`): all
-  findings were on the texts for users and are closed.
-- **Next step:** `release: prepare 0.22.0` by the [release checklist](doc/RELEASE_CHECKLIST.md)
-  once CI of this commit has passed, then the tag; the user agreed to the publication on
-  2026-12-26 after the tests. Then verify the release, and `after-0.22.0`.
+- **0.22.0 is published** (2026-12-26, tag `v0.22.0`) and accepted: a clean installation and
+  Zotero's own update from 0.21.0 work (`stage2-sync\switch\report-acceptance.md`). The user's two
+  computers have the same version from a package built by hand, are linked, and have the checks
+  on automatic. The old tables in the project stay; the user has been told.
+- **Under way,** in two clones outside the repository, one author each (Claude Opus 5.6): the
+  moving light of the Map while the reader drags, and all other points of the item. The
+  repository itself is not written meanwhile.
+- **Next step:** check each part by another model, bring them together, show the user the
+  pictures, and publish only after the user has accepted them.
 - What was checked while Codex had no quota is not checked again (the user, 2026-12-25:
   "不要复核之前的，往后推进").
 
@@ -42,8 +38,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 ## State of the tree and of the delivery
 
 - The repository starts with one commit of 2026-12-24.
-- The repository is public, and 0.21.0 is published (2026-12-24); Zotero's own update brought it
-  to a computer of the user ([changelog](CHANGELOG.md)). `public-release` is done.
+- The repository is public; 0.21.0 (2026-12-24) and 0.22.0 (2026-12-26) are published
+  ([changelog](CHANGELOG.md)). Zotero's own update brings a published version to every computer.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.
 

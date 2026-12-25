@@ -147,12 +147,11 @@ The packages inside stage 2 and the places of all other items are the lead's.
   and in use: the user's two computers are linked since 2026-12-25 with a package of 0.22.0
   built by hand. The old state was taken over without a question (291 papers), a read mark
   reaches the other computer at once, and the first full check pass ended without an error
-  on 2026-12-26 (about 9 minutes). The store is on in every build for users.
+  on 2026-12-26 (about 9 minutes). The store is on in every build for users, and 0.22.0 is
+  published and accepted (2026-12-26, [changelog](CHANGELOG.md)).
 - **Remaining, in this order:**
-  1. **The publication of 0.22.0** ([handoff](CODEX_HANDOFF.md#current-item)). It is the version
-     that the user's computers have; then `after-0.22.0`.
-  2. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
-     and the hosted tables go only when the user confirms it, after the hosted snapshots have
+  1. **Stage 3, the clean-up,** after `after-0.22.0`: the snapshot path of v2 goes. The old
+     local generations and the hosted tables go only when the user confirms it, after the hosted snapshots have
      been taken in once more
      ([the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)).
      Before that the old version is shut out on the server. The way with an empty profile,
@@ -190,6 +189,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
   - The group **MCP Access** of the settings keeps its first words although its state was
     read; the same in 0.21.0.
   - The tooltip of **Mark as Read** still speaks of this Zotero profile only.
+  - **The row of the library** in the collections has lost its mark with the new store: a
+    collection has one, the library itself none (found by the acceptance of 0.22.0; 0.21.0 had
+    it, and nobody decided against it).
 - **Ends when** the user has accepted the pictures and the version is published.
 - **Function:** support.
 
@@ -238,10 +240,6 @@ The packages inside stage 2 and the places of all other items are the lead's.
     refresh and kept views;
   - the fold of a read paper in the left Unread list, reversing read and unread on a
     card, and View New Citations in a fresh and in a reused window;
-  - a clean installation of 0.21.0, a restart, the indicators, the Center and the context
-    menus after the update
-    ([release checklist](doc/RELEASE_CHECKLIST.md#verify-the-published-release)); a later
-    release replaces this point by its own;
   - the divider (shrinking, reset, keyboard, an interrupted drag), folding and reopening,
     maximize and restore, the Map in fullscreen, native menus, focus, large trees of
     import destinations, several monitors

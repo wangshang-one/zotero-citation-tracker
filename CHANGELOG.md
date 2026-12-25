@@ -91,6 +91,20 @@ only the old tables hold.
 
 <!-- github-release-notes-end -->
 
+Acceptance after publishing (2026-12-26): the files that GitHub offers were downloaded without
+signing in. The hash of the installation file, its address, the add-on ID and the range 9.999
+to 10.0.\* agree with the update manifest, and the file passes the check of the production
+bundle. In Zotero 10.0.11 on Windows, with new profiles, made-up papers and a stand-in for
+OpenAlex, it was installed cleanly, also without a Zotero account: Citation Status, the marks of
+the collections, the Citations Center and the context menus of papers and collections work, also
+after a restart, without an error of the plugin in the log. A Zotero with the published 0.21.0
+found 0.22.0 through **Check for Updates** and installed it from GitHub without a restart; the
+monitored papers and collections, the citations and all read marks were the same as before, and
+a restart did not take the old data over again. Found: the row of the library no longer has the
+mark that 0.21.0 showed there; the next version brings it back. Not checked: the real OpenAlex
+and a synchronization with the published file, the update by Zotero's own timer or at a
+restart, and other systems.
+
 The results of the single changes, the newest first:
 
 Validation: The switch to the new store (2026-12-26, Zotero 10.0.11 on Windows): the scripts
