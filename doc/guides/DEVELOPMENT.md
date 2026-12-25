@@ -23,12 +23,11 @@ A local Zotero executable is needed for native tests, not for documentation chec
 | ---------------------------------------------------- | --------------------------------------------------------------------- |
 | npm run check:docs                                   | Document/record-checker fixtures, recursive classification and links  |
 | npm run lint:check                                   | Formatting, ESLint and documentation checks                           |
-| npm run build                                        | Production bundle plus src AND test typechecks and bundle guard       |
-| npm test -- --exit-on-finish                         | Default native Zotero suite, also used by CI                          |
+| npm run build                                        | Production bundle plus src AND test typechecks and bundle check       |
+| npm test -- --exit-on-finish                         | Default native Zotero suite, on the old state; also used by CI        |
 | npm run test:selected -- legacyConversion startup    | Single files of the default suite, by name, while working             |
 | npm run test:parallel                                | npm test and test:tracker-store in many Zoteros at a time             |
-| npm run test:tracker-store -- --exit-on-finish       | Lists, checks and Map on the new local store (build switch on)        |
-| npm run build:store                                  | A build with the new local store switched on; never for the user      |
+| npm run test:tracker-store -- --exit-on-finish       | Lists, checks and Map on the tracker store, as users have them        |
 | npm run test:relationships -- --exit-on-finish       | Opt-in relationship native suite                                      |
 | npm run test:local-state-storage -- --exit-on-finish | Opt-in storage probe                                                  |
 | npm run test:local-state-worker -- --exit-on-finish  | Opt-in worker build/native probe                                      |
@@ -39,6 +38,21 @@ A local Zotero executable is needed for native tests, not for documentation chec
 | node scripts/test-startup-shutdown.mjs               | Isolated production-hook lifecycle regression                         |
 | node scripts/test-tracker-read-facade.mjs            | Read-facade probe; consult root README for companion option           |
 | npm run export:local                                 | Final local installation export after validation                      |
+
+Every build has the tracker store: `build`, `export:local`, `release`, `start` and any
+later script. Only the tests of the old state run without it, and zotero-plugin.config.ts
+names them (`test`, `test:selected` and four opt-in suites); that code goes with stage 3 of
+[the plan](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#stage-3-cleanup). Because Zotero installs
+a published version by itself, scripts/check-production-bundle.mjs refuses a packed XPI that
+lacks the store or the setup SQL, has another SQL than
+supabase/sync/citation_tracker_sync.sql, or holds test-only code. It runs in `build` and
+`export:local`, and the release publishes what its own `npm run build` has packed; with a
+file name it checks that XPI. After a change of it run
+node test/trackerStore/productionBundle.mjs .scaffold/build/citation-tracker.xpi. For an old
+build to compare with, check out the tag v0.21.0.
+
+`npm start` keeps its state in the data directory of the development profile, in the folder
+`citation-tracker`, and takes the old state over at its first start there.
 
 Use npm.cmd on Windows if PowerShell execution policy blocks npm.ps1. Do not
 rename test scripts without changing the scaffold's npm_lifecycle_event routing.
@@ -93,7 +107,8 @@ for about 8 minutes and is needed only when the store changes. The test that loa
 import twice needs legacyConversion in the same run:
 npm run test:selected -- legacyConversion legacyImport. CI runs the default suite with
 npm test in the job test, and test/trackerStore/ with npm run test:parallel -- store in
-the job store, which keeps the logs of a failed run as the artifact store-test-logs.
+the job store, which keeps the logs of a failed run as the artifact store-test-logs. The
+release runs both before it builds and publishes.
 CI does not run npm run test:server and test:sync.
 
 npm run test:server applies supabase/sync/citation_tracker_sync.sql to a new local

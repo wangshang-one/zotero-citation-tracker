@@ -1,5 +1,10 @@
 # Sync Storage lifecycle test matrix
 
+The per-device snapshots named here are the synchronization of versions up to 0.21.0. Every
+build now has [the synchronization of the tracker store](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol);
+which scenarios carry over is part of `storage-sync` in
+[the roadmap](../../ROADMAP.md#storage-sync).
+
 Round 6E closes the automated lifecycle-coverage gaps around the canonical
 Supabase v2 transport. These checks do not reactivate a folder writer, accept a
 schema-v1 payload, or change citation-baseline retention.

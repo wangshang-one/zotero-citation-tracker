@@ -1,5 +1,10 @@
 # Citation Tracker portable sync schema v2
 
+This document describes the synchronization of versions up to 0.21.0. Every build now has the
+tracker store and its synchronization instead
+([plan](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#design)); the state described here is
+what the first start of the new version takes over.
+
 This document defines the portable v2 document, chunk and database contract.
 The [v2 project rebuild record](../archive/HANDOFF_ARCHIVE.md#supabase-v2-project-rebuild-2026-08-30)
 preserves the original cutover observations; those historical results do not

@@ -18,8 +18,9 @@ the config and the matching script in `package.json`:
 
 Renaming or moving one of these does not fail. The lifecycle name simply stops
 matching, the config falls through to the default `["test"]` entry, and the
-suite you meant to run is silently replaced by the main one, which passes.
-Change the directory, the script name and the config branch together, or leave
+suite you meant to run is silently replaced by the main one. The config also names these
+scripts as tests that run without the tracker store.
+Change the directory, the script name and the config together, or leave
 all three alone.
 
 The `status-centering` entry is retained for routing compatibility but explicitly

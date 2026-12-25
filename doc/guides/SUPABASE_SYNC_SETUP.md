@@ -1,185 +1,195 @@
-# Supabase hosted sync setup
+# Set up the synchronization
 
-Configure a clean Supabase project and the plugin account for the canonical v2
-database contract. For transaction modes, scheduling and protocol constraints,
-see [the sync design](../design/CROSS_DEVICE_SYNC_DESIGN.md). Successful setup does not
-replace the [cross-device validation](../validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md).
+Synchronization is optional. It keeps the monitored papers and collections, the citations
+found and what you have read the same on all your computers, through a Supabase project of
+your own. Each computer also holds everything itself and works without it.
 
-The cloud stores portable Citation Tracker state. It does not store Zotero item
-metadata, attachments, the OpenAlex API key, or machine-local recovery state.
+If you synchronized with version 0.21.0 or earlier, go to
+[Update from 0.21.0](#update-from-0210). How the synchronization works is in
+[the plan of the store](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol).
 
-## Create a clean project
+## Create the project
 
-Create a new Supabase project for Citation Tracker. During project creation:
+Create a project at [supabase.com](https://supabase.com); the Free plan is enough. It needs
+PostgreSQL 16 or newer, which new projects have. `show server_version;` in the **SQL
+Editor** tells the version of an existing one. During the creation:
 
-- keep **Enable Data API** enabled;
-- **Automatically expose new tables** may be enabled or disabled because the
-  baseline grants and revokes the required privileges explicitly;
-- **Enable automatic RLS** may be enabled or disabled because the baseline
-  explicitly enables RLS on every Citation Tracker table;
-- choose the region closest to the devices;
-- save the database password securely. The plugin never uses this password.
+- keep **Enable Data API** on;
+- **Automatically expose new tables** and **Enable automatic RLS** may be on or off, because
+  the setup SQL sets every right itself;
+- choose the region closest to you;
+- keep the database password in a safe place. The plugin never asks for it.
 
-Do not apply the v2 baseline over an older Citation Tracker database. The
-project does not ship a schema-v1 migration path.
+## Run the setup SQL
 
-## Install and verify the v2 contract
+1. In **Zotero Settings → Zotero Citation Tracker → Supabase Connection** click **Copy Setup
+   SQL**. It is the file `supabase/sync/citation_tracker_sync.sql` of the same version.
+2. In the project open **SQL Editor**, paste the whole text into a new query and run it. It
+   has to end without an error.
 
-1. Open **SQL Editor** in the empty project and create a query.
-2. Paste and run all of
-   `supabase/baselines/citation_tracker_sync_v2.sql`.
-3. Create a second query, paste and run all of
-   `supabase/tests/v2_baseline_contract.sql`.
-4. A successful contract check completes without an exception.
-5. Run `supabase/tests/v2_upgrade_readiness.sql`. Its
-   `overall_database_contract` row must be `PASS`; the PostgREST cache row is
-   intentionally `MANUAL` because PostgreSQL cannot inspect another process's
-   in-memory schema cache.
-6. In a disposable test project only, create a third query and run
-   `supabase/tests/v2_storage_lifecycle.sql`. It validates account-isolated
-   summaries and conservative maintenance, then rolls back all fixtures.
-7. In **Table Editor**, confirm these four tables exist:
-   `citation_tracker_accounts`, `citation_tracker_devices`,
-   `citation_tracker_citation_chunks`, and `citation_tracker_snapshots`.
+It only adds tables and functions, whose names begin with `citation_tracker_sync_`. Run it
+once for each project: a second run stops with "already exists" and changes nothing.
 
-The baseline enables per-user Row Level Security, revokes direct snapshot and
-chunk writes, exposes guarded RPCs, validates canonical schema-2 payload text
-and SHA-256 hashes, enforces revision compare-and-swap, and publishes snapshot
-changes through Supabase Realtime.
+## Create the account
 
-## Create the hosted account
+Under **Authentication → Users** add one user with an e-mail address and a password of its
+own, and with **Auto Confirm User** on. Then turn off new sign-ups in the settings of
+**Authentication**: the project is yours alone. All your computers use this one user.
 
-In **Authentication -> Users**, create or invite the account used by the Zotero
-installations and make sure its email is confirmed. Then turn off new sign-ups in the
-settings of **Authentication**: the project is yours alone. Devices signed into the same
-account share Citation Tracker state. Different accounts remain isolated by
-RLS.
+## Start synchronizing
 
-## Configure Citation Tracker
+On the first computer, in **Supabase Connection**:
 
-In **Zotero Settings -> Citation Tracker -> Cross-Device Sync**, enter:
+1. Enter the project URL, the publishable key, the e-mail address and the password. The
+   first two are in the API settings of the project. Never enter the database password, a
+   secret key or a `service_role` key.
+2. Click **Sign In and Synchronize**. If you are signed in already, the button is called
+   **Start Synchronizing**. This merges the data of this computer into the account, which
+   cannot be taken back, and turns on **Automatic sync**.
+3. Wait until the line above the buttons says **Up to date**.
 
-- the Supabase project URL;
-- the public publishable/anon key;
-- the confirmed user's email and password, then select **Sign In**.
+Then do the same on the other computers, one after the other. A new computer gets
+everything this way. The order does not matter for the result: what each computer has is
+united.
 
-After sign-in, Citation Tracker runs the authenticated v2 contract check. You
-can repeat it with **Check Configuration**. Core readiness verifies the four
-canonical tables, schema-2 constraint, RLS, guarded write RPCs, Realtime
-publication, and device lifecycle RPCs. The check is read-only and uploads no
-Citation Tracker state. Retired-device maintenance and the RLS-preserving cloud
-payload summary are reported separately as optional capabilities.
+The password is not saved. What keeps the computer signed in stands in Zotero's protected
+login store.
 
-The project URL and publishable key are available in the project's API settings.
-Never enter the database password, a secret key, a `service_role` key, or an
-access token in Citation Tracker. The password is used only for sign-in and is
-not saved; the rotated refresh token is stored in Zotero's protected login
-store.
+## Automatic or manual
 
-Running the SQL uploads nothing. The first manual sync, automatic pass, or
-Realtime-triggered transaction registers the device and writes its own guarded
-snapshot row.
+- **Automatic sync** sends a change within seconds, and the other computers that are running
+  get it at once. A computer that was off catches up when Zotero starts. A paper that one
+  computer has checked is not due on the others, so OpenAlex is rarely asked twice.
+- **Manual sync** sends and fetches only when you click **Synchronize Now**.
 
-## Confirm that clients are using v2
+Papers of a library without a Zotero account stay on their computer until you sign in to
+Zotero.
 
-After both devices have synchronized, run this read-only query in SQL Editor:
+## Update from 0.21.0
 
-```sql
-select
-  device_id,
-  schema_version,
-  payload->>'format' as snapshot_format,
-  payload->'document'->>'format' as document_format,
-  payload->'document'->>'schemaVersion' as document_schema_version,
-  generation,
-  revision,
-  app_version,
-  updated_at
-from public.citation_tracker_snapshots
-order by updated_at desc;
-```
+The new version keeps its data in a store of its own and synchronizes through new tables.
+It takes over what the old version has saved on the computer, but it does not read the old
+tables, and it does not go on synchronizing by itself: each computer has to be linked
+once. The old files and tables stay as they are.
+The setup of the old version is in
+[its own guide](https://github.com/wangshang-one/zotero-citation-tracker/blob/v0.21.0/doc/guides/SUPABASE_SYNC_SETUP.md).
 
-Each active installation should have its own `device_id`. Every row must show
-`schema_version = 2`, snapshot format
-`citation-tracker-device-snapshot`, document format `citation-tracker-sync`,
-and document schema version `2`.
+If no computer has the new version yet, go over in this order. Zotero installs an update by
+itself; to have the time for the steps, turn off **Update Plugins Automatically** in the
+gear menu of **Tools → Plugins** on every computer first.
 
-After signing in, Citation Tracker's settings page shows active devices. You
-can refresh the list, rename active devices, and retire another installation
-that is no longer used. **Device List** hides retired devices. Supabase keeps
-their registry rows as audit history and uses them to block future writes from
-those identities. The last snapshot is retained as merge history until safe
-cleanup.
-Physical snapshot deletion and immutable citation-chunk compaction are not yet
-automatic. Use **Clean Retired Device Data** under **Sync Data** for an
-explicit, confirmed maintenance pass. It first synchronizes the current device,
-removes only retired snapshots that are older than that active snapshot, and
-deletes only chunks whose hashes are absent from every retained snapshot.
-Unsafe or uncertain retired snapshots are reported and retained. Local metrics,
-hosted totals, and the device list refresh after a successful pass.
+1. **Last rounds in the old version.** On every computer choose **Manual sync** and
+   **Manual check**, and see that you are signed in. Do not use **Clean Retired Device
+   Data** any more, because it deletes what retired computers had. Then click **Sync Now**
+   on one computer after the other, and go round again, until in one full round every
+   computer says that no upload was needed and has read as many device snapshots as **Cloud
+   Data** counts, active and retired together. After that mark, monitor and check nothing
+   more in the old version.
+2. **Setup SQL.** Run it in the project that you have ([above](#run-the-setup-sql)). The old
+   version has no button for it: take
+   [the file](../../supabase/sync/citation_tracker_sync.sql). The user and its password stay.
+3. **Update.** Wait a few seconds after the last click, because the old version can lose a
+   click made just before Zotero is quit. Then update every computer to the same version. The
+   plugin asks to start synchronizing: choose **Later**.
+4. **Look.** On each computer see that the monitored papers and collections and their lists
+   are there. Change nothing yet. A link cannot be taken back, so go on only when all is
+   well.
+5. **Link** one computer after the other: [Start synchronizing](#start-synchronizing). Then
+   set the checks back to automatic where they were, and turn the updates on again.
 
-If maintenance stops during synchronization, follow the displayed sync reason.
-If another sync is running, wait for it to finish and retry. If the maintenance
-function is unavailable and the message names the migration, check the project
-with the upgrade steps below. Zotero's error log has details of request failures.
+Some works that you had read are shown as unread once more, because the old data does not
+say whether you have clicked them.
 
-### Upgrade an existing v2 project
+**If the numbers of step 1 differ,** click **Sync Now** once more. If they still differ, or
+it ends with an error, do not update, and
+[report it](https://github.com/wangshang-one/zotero-citation-tracker/issues). If Cloud Data
+shows no number, count the rows of `citation_tracker_snapshots` in the **Table Editor** of the
+project.
 
-First run the read-only
-`supabase/tests/v2_upgrade_readiness.sql` report in SQL Editor. Missing RPCs
-are reported as `FAIL` rows with their migration number; unlike direct
-`has_function_privilege` calls, a missing function does not abort this report.
-SQL Editor's saved or unsaved query tabs are not a migration ledger and do not
-prove that a migration was executed.
+**If the Device List of step 1 has more computers than Cloud Data has active snapshots,** one
+of them has never finished a synchronization, and the project has nothing of it. Click **Sync
+Now** there. If you cannot reach it now, go on, and update and link it when you can.
 
-Apply every missing numbered migration in ascending order:
+**If a computer has the new version already,** it took over its own data and stays unlinked
+until you link it. Run the setup SQL (**Copy Setup SQL** is there) and link the computers.
+What a computer that is away, retired or lost has left in the project is not in the new
+version then. It stays in the old tables: keep them, and
+[take it in](#take-in-what-only-the-old-tables-hold). Without the last rounds, a citation
+that was unread on one computer and read or known from the beginning on another can stop
+being unread on both; it stays in the list.
 
-1. `202608310001_add_storage_maintenance.sql` adds the guarded maintenance RPC.
-2. `202608310002_add_contract_check.sql` adds the authenticated read-only
-   contract check.
-3. `202608310003_add_storage_summary.sql` adds the original RLS-preserving
-   storage summary required by the next upgrades.
-4. `202608310004_make_storage_capabilities_optional.sql` separates core sync
-   readiness from optional storage tools.
-5. `202608310005_add_actionable_storage_summary.sql` replaces the original
-   summary with the current device-relative signature and updates the contract
-   check.
-6. `202608310006_harden_contract_check_privileges.sql` idempotently restores
-   authenticated-only execution on the contract check. It repairs projects
-   where `005` created that function before `002` had established its grants.
-7. `202608310007_serialize_storage_maintenance.sql` serializes optional storage
-   maintenance with guarded chunk and snapshot writes for the same account,
-   preventing cleanup from racing a snapshot commit.
+**If the plugin says that the earlier data could not be taken over,** choose **Cancel**. The
+plugin stays off and asks again at the next start, and nothing is changed. **Start Without**
+gives up what only this computer has.
 
-Each installation migration changes functions or privileges but does not invoke
-storage maintenance. Applying `001` therefore does not delete synchronized
-data. Do not delete or rewrite migrations `001` through `007`; they are the
-ordered upgrade history for existing v2 projects.
+If the reason it gives is a recovery that the earlier version left unfinished, only 0.21.0 can
+finish it. After **Cancel**:
 
-After upgrading, rerun `v2_upgrade_readiness.sql`. Continue only when
-`overall_database_contract` and every database check are `PASS`. The one
-`postgrest_schema_cache` row always says `MANUAL`: SQL cannot observe whether
-PostgREST has reloaded its separate in-memory cache. If the database report
-passes but Zotero still reports a missing RPC, run this once:
+1. Turn off **Update Plugins Automatically** and install the file of
+   [0.21.0](https://github.com/wangshang-one/zotero-citation-tracker/releases/tag/v0.21.0)
+   with **Install Plugin From File…** in the same menu.
+2. In its settings sign in and click **Sync Now**. The recovery has ended when this ends
+   without an error. Then go on with the last rounds.
 
-```sql
-notify pgrst, 'reload schema';
-```
+Put 0.21.0 back only when the latest start ended with this **Cancel**. Once the data has been
+taken over, the old version would go on with its old files, and what it writes then is not
+taken over again.
 
-Then use **Check Configuration** in Zotero. Projects created from the current
-baseline already include the final contract but should still run the read-only
-readiness report.
+### Take in what only the old tables hold
 
-## Current boundary
+**Do not delete the old tables.** The new version does not use them, but a computer that you
+cannot reach can still send something there, which would be lost with them. A later version
+will say how they can go.
 
-Citation baselines and known citing works are product state, not cache data.
-Citation Tracker does not automatically prune them by age or count. See
-[`SYNC_STORAGE_GROWTH_POLICY.md`](../design/SYNC_STORAGE_GROWTH_POLICY.md) for measured
-strict-v2 growth and the invariants required by any future compaction design.
-The lifecycle coverage and remaining real-device gates are listed in
-[`SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md`](../validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md).
+Go through this when something is missing that a computer had which is away, retired or lost.
+It does no harm, except that some works can change between read and unread. It can be repeated.
 
-The obsolete folder transports and schema-v1 hosted writer are not supported.
-Citation Tracker never imports or writes `citation-tracker.sync.json`. Hosted
-sync remains a preview until the remaining failure-recovery tests and the
-deferred macOS/Windows device matrix pass.
+First update and link every computer that you still have. Then use an empty Zotero on any
+computer:
+
+1. Quit Zotero. Make two new empty folders and start Zotero with them, on Windows in the
+   Command Prompt:
+
+   ```bat
+   "C:\Program Files\Zotero\zotero.exe" -no-remote -profile "C:\old-sync\profile" -datadir "C:\old-sync\data"
+   ```
+
+   Start it only like this until the end. Without its own data folder it would use your real
+   data.
+
+2. Turn off **Update Plugins Automatically** and install the file of
+   [0.21.0](https://github.com/wangshang-one/zotero-citation-tracker/releases/tag/v0.21.0).
+   Sign in to your project in its settings, not to Zotero, and click **Sync Now** twice. The
+   second time it has to say that no upload was needed, with the number of snapshots that
+   **Cloud Data** counts, active and retired together.
+3. Install the new version, open the settings and click **Start Synchronizing**. Wait until
+   they say **Up to date**. No papers appear, because the library is empty.
+4. If all of this ended without an error, and the settings name no paper under another
+   OpenAlex work, everything that the old tables held is in the account. Quit Zotero and delete
+   the two folders. Otherwise
+   [report it](https://github.com/wangshang-one/zotero-citation-tracker/issues).
+
+## If something is wrong
+
+The settings say in one line what is wrong and what to do. Changes wait on the computer
+until the synchronization works again, and nothing is lost. Zotero's error log has the
+details. The usual cases:
+
+- **The project does not answer.** A project of the Free plan is paused after a time without
+  use; open it at Supabase.
+- **The functions are missing.** Run the setup SQL. If you have just done so, run
+  `notify pgrst, 'reload schema';` in the SQL Editor and try again.
+- **The setup SQL ends with an error.** Look at the version of PostgreSQL first. An error
+  changes nothing, because the whole file is one transaction.
+- **A lost computer.** Change the password of the user and end its sessions in the project.
+- **You are signed in as another user than the linked one.** Nothing is sent then. If it was
+  a mistake, sign out and sign in as the right user; do not link.
+- **You want to move to another account.** Sign in to it and choose **Link This Account…**. It
+  puts everything of this computer into that account, also what came from the old one, and
+  cannot be taken back. Changes that still wait no longer reach the old account.
+
+## What is not covered
+
+The synchronization was measured on a real project, and its author uses it on two
+computers. It has not been tested on macOS. [The changelog](../../CHANGELOG.md) says what
+was checked for a version.

@@ -142,29 +142,21 @@ The packages inside stage 2 and the places of all other items are the lead's.
   synchronized account in place of whole snapshots per device.
   [The plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md) holds the design, the stages and
   their completion criteria.
-- **State.** Stage 1 is built: the store, the import of the old state, and the lists,
-  checks, Map and read interface on it. It stands behind a build switch that is off in
-  every build the user gets (`src/utils/trackerStoreSwitch.ts`). Of stage 2 the server's
-  part (package 1), the client (package 2: what it needs from both sides, its cycle,
-  and when it runs) and package 3 (the settings, the question about an import that cannot
-  be made and the notice after the update) are built.
-  Package 4, the measurement, ran on a hosted scratch project (2026-12-25, 640,000
-  relationships, [numbers](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#capacity-at-5000-papers)):
-  both computers held the same rows, and no notice was lost. The server
-  cancelled the first comparison of the two sides, which has a time limit of its own
-  since; that a hosted project applies it has not been shown.
+- **State.** Stages 1 and 2 are built, measured on a hosted scratch project (2026-12-25,
+  640,000 relationships, [numbers](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#capacity-at-5000-papers))
+  and in use: the user's two computers are linked since 2026-12-25 with a package of 0.22.0
+  built by hand. The old state was taken over without a question (291 papers), a read mark
+  reaches the other computer at once, and the first full check pass ended without an error
+  on 2026-12-26 (about 9 minutes). The store is on in every build for users.
 - **Remaining, in this order:**
-  1. **The switch** (under way, [handoff](CODEX_HANDOFF.md#current-item)). The cutover on the user's real account, the build switch on, and the
-     delivery to the user. The looks before it are
-     done (2026-12-25): the final v2 merge measured on generated data, an installed update, the
-     settings and the questions on a screen. Now the user follows
-     [the steps before publishing](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing).
-     The switch drops the failures of checks that v2 kept because of a refused OpenAlex key:
-     v2 keeps them without the pause that ends them in the store build.
+  1. **The publication of 0.22.0** ([handoff](CODEX_HANDOFF.md#current-item)). It is the version
+     that the user's computers have; then `after-0.22.0`.
   2. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
      and the hosted tables go only when the user confirms it, after the hosted snapshots have
      been taken in once more
      ([the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)).
+     Before that the old version is shut out on the server. The way with an empty profile,
+     which the guide describes too, has not been run by anybody: it is rehearsed first.
 - **Before it is called validated,** go through the scenarios of the
   [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) and the
   [lifecycle matrix](doc/validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md) and mark each
@@ -182,6 +174,24 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Ends when** the criteria of stages 2 and 3 in the plan are met and the user works
   with it on two computers.
 - **Function:** core.
+
+### `after-0.22.0`
+
+- **Purpose.** What the user saw in the first hours with the new version (2026-12-26) is put
+  right, in a version of its own.
+- **Remaining.**
+  - **Citation Status during a check:** the paper that is being checked shows a turning arrow
+    and nothing else, afterwards its number; the others keep their value (the user). Today
+    each write marks all papers as being updated, so the whole column flickers.
+  - **The notice of new citations** has white strips beside its dark content in the dark
+    theme, no icon and a long second line (the user).
+  - **The moving light of the Map** goes on while the canvas or a work is dragged (the user).
+    Today it stops and is not drawn, to save time; a drag on a large Map is measured.
+  - The group **MCP Access** of the settings keeps its first words although its state was
+    read; the same in 0.21.0.
+  - The tooltip of **Mark as Read** still speaks of this Zotero profile only.
+- **Ends when** the user has accepted the pictures and the version is published.
+- **Function:** support.
 
 ### `map-acceptance`
 

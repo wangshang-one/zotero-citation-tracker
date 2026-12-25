@@ -1,16 +1,15 @@
 /**
  * The contract of stage 1, package 3 of doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md:
- * the plugin working on the local store, behind a build switch that is off in
+ * the plugin working on the local store, behind a build switch that is on in
  * every build the user gets. The plan owns the reasons; this file fixes the
  * names and the points the plan leaves to the code.
  *
  * Entry points:
  * - `trackerStoreEnabled()` in `src/utils/trackerStoreSwitch.ts`. It reads the
- *   esbuild define `__trackerStore__`, which is true only for
- *   `npm run test:tracker-store` (test entries in `test/trackerStore/`) and
- *   `npm run build:store`. `build`, `export:local` and the release build cannot
- *   set it, and `scripts/check-production-bundle.mjs` fails a bundle that
- *   carries the store.
+ *   esbuild define `__trackerStore__`, which is false only for the tests of the
+ *   old state that `zotero-plugin.config.ts` names;
+ *   `scripts/check-production-bundle.mjs` refuses a packed build without the
+ *   store. The tests with it are in `test/trackerStore/`.
  * - `startTrackerRuntime(environment)`, `stopTrackerRuntime()` and
  *   `trackerRuntime()` in `runtime.ts` beside this file.
  *

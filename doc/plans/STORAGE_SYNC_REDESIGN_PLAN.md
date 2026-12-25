@@ -5,8 +5,8 @@ with a row-level local database and an account-wide incremental sync. It was
 agreed on 2026-12-19 by Claude Opus 5.5 (lead), a Claude Opus 5.5 subagent and
 Codex Sol, each at high effort, after independent first answers, and completed for
 stage 1 on 2026-12-20. The [stage 0](#stage-0-measurements) measurements that run
-on one computer are done. Stage 1 is built, behind a build switch that is off in every
-build the user gets; what is built of stage 2 and what remains is `storage-sync` in
+on one computer are done. Stage 1 is built, behind a build switch that has been on in every
+build for users since 2026-12-26; what is built of stage 2 and what remains is `storage-sync` in
 [the roadmap](../../ROADMAP.md#storage-sync).
 
 ## Goals and boundaries
@@ -723,7 +723,11 @@ is taken in once more, whether or not something seems to be missing. This is don
 Zotero profile with an empty data directory of its own and automatic plugin updates off: the
 old version signs in and synchronizes there once, then the profile gets the new version,
 imports and links. The tables go only when all of this has ended without an error and the
-settings name no paper with two OpenAlex works; otherwise report it first.
+settings name no paper with two OpenAlex works; otherwise report it first. Before this last
+taking in, the old version is shut out of the v2 tables on the server (reading stays), so that
+no computer that cannot be reached sends something between the reading and the removal (Codex
+Sol, 2026-12-26). How that is done, and the text for other users, belongs to stage 3; until
+then the guide says that the tables stay.
 
 ## Stages and completion criteria
 
@@ -766,8 +770,8 @@ above is confirmed or corrected. The numbers are in
 
 The store in its final shape with the startup gate, recovery and the device
 marker; the import and the conversion; and the lists, checks and the read
-interface working on it. One build switch turns it on and v2 sync off; the switch
-is off in every build the user gets.
+interface working on it. One build switch turns it on and v2 sync off. Since 2026-12-26 it
+is on everywhere but in the tests of the old state (`zotero-plugin.config.ts`).
 
 **Not released before stage 2.** v2 sync on top of SQLite would need an adapter
 that rebuilds the whole v2 document for every sync and keeps read stamps per

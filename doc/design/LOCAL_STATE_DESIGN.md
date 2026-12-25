@@ -4,6 +4,12 @@ Extracted from [PRODUCT_BEHAVIOR_DESIGN.md](PRODUCT_BEHAVIOR_DESIGN.md) on 2026-
 This document owns the following current behavior or acceptance sections;
 extraction changes no implementation or recorded validation outcome.
 
+Every build now keeps the state in the tracker store
+([plan](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#local-storage)). The two sections on item
+citation identity and on the local state storage runtime describe the state of versions up to
+0.21.0, which the first start of the new version takes over; the canonical v2 state named
+elsewhere here is that state too.
+
 ## Machine-local result cache
 
 Each successful citation check also writes a validated, atomic, machine-local

@@ -70,15 +70,16 @@
   A test on generated data is not an acceptance on the real library.
 - Treat `.env` and local Zotero profiles as machine-specific and never publish
   them.
-- The active sync transport is authenticated Supabase per-device snapshots.
-  Manual and automatic modes must use the same guarded hosted transaction;
-  never reactivate the folder writer or restore a shared-file v1 writer.
-- Do not add compatibility with `citation-tracker.sync.json`; the final runtime
-  recognizes only canonical v2 per-device snapshots.
-- Do not claim cross-device synchronization is validated or production-ready:
-  its present form has not been validated on two real devices. It is opt-in and ships
-  unconfigured, so it gates no release; say what is untested rather than
-  blocking work on it.
+- The active synchronization is that of the tracker store
+  (`doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol`). The v2 per-device
+  snapshots are the old state, whose code stays until stage 3 of that plan; never
+  reactivate them, the folder writer or a shared-file v1 writer, and add no
+  compatibility with `citation-tracker.sync.json`.
+- Do not claim cross-device synchronization is validated or production-ready: two
+  real computers are linked since 2026-12-25, but the scenarios of
+  `doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md` have not been gone through.
+  It is opt-in and ships unconfigured, so it gates no release; say what is untested
+  rather than blocking work on it.
 - `npm run typecheck` covers both `src` and `test`. Keep it in `build` and
   `export:local`; never replace it with a bare `tsc --noEmit`, which silently
   skips every test file.
@@ -86,8 +87,9 @@
   picks test entry directories from `npm_lifecycle_event`. Renaming
   `test:status-centering`, `test:local-state-storage`, `test:local-state-worker`,
   `test:tracker-store`, `test:sync` or `test:relationships`
-  silently runs the default `test` suite instead of failing. Change both places
-  together.
+  silently runs the default `test` suite instead of failing. The same file names the
+  scripts that test the old state without the tracker store; every other one, builds
+  included, has it. Change both places together.
 - Prefer Zotero's own UI mechanisms over hand-built equivalents: `Services.prompt`
   for prompts, `Zotero.ProgressWindow` for transient notifications, `openDialog`
   with a real XUL document for anything the user must scroll or choose from, and

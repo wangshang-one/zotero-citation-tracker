@@ -1,16 +1,24 @@
-import { readdir, readFile } from "node:fs/promises";
-import path from "node:path";
+// Checks what users install. Zotero's own update brings a published version to every
+// computer with the plugin, without a question, so no XPI may leave a build that
+// - lacks the tracker store (src/utils/trackerStoreSwitch.ts),
+// - lacks the setup of the server that its settings give to the user, or has another, or
+// - holds test-only code of the old preferences.
+// With arguments it checks these XPI files, without any those that the build has just
+// packed: a build empties its folder first, and the release publishes from there what
+// its `npm run build` has packed.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import process from "node:process";
 import AdmZip from "adm-zip";
 
-// Test-only legacy preference code, and the tracker store of stage 1, which
-// only the test and store builds carry (src/utils/trackerStoreSwitch.ts). The
-// store entries are names only the store's own code contains.
-const forbidden = [
+const testOnly = [
   "legacyLocalStateFallbackAllowed",
   "Could not verify local preference",
   "Could not fully roll back Citation Tracker state",
   "Could not fully roll back Citation Tracker synchronized state",
+];
+/** Names that the plugin's script has only with the store switched on. */
+const store = [
   "state.sqlite",
   "previous.sqlite",
   "changes.log",
@@ -18,77 +26,49 @@ const forbidden = [
   ".importing",
   "citation_tracker_sync_",
   "store-sync-",
+  "trackerSyncAccount",
+  "trackerSyncDeclined",
 ];
-// prefs.js names them in every build; no other script of a build for users does.
-const preferences = ["trackerSyncAccount", "trackerSyncDeclined"];
+const main = "content/scripts/citationtracker.js";
+const setup = "content/citation_tracker_sync.sql";
+const setupSource = join(
+  import.meta.dirname,
+  "../supabase/sync/citation_tracker_sync.sql",
+);
 
-const build = ".scaffold/build";
-
-/** The setup of the server is only in a build with the switch. */
-const setups = [];
-
-/** Every script of a packaged XPI: what the user installs. */
-function packagedScripts(file) {
-  setups.push(
-    ...new AdmZip(file)
-      .getEntries()
-      .filter((entry) => entry.entryName.endsWith(".sql"))
-      .map((entry) => `${file}!/${entry.entryName}`),
-  );
-  return new AdmZip(file)
-    .getEntries()
-    .filter((entry) => !entry.isDirectory && entry.entryName.endsWith(".js"))
-    .map((entry) => ({
-      name: `${file}!/${entry.entryName}`,
-      text: entry.getData().toString("utf8"),
-    }));
+function problems(file) {
+  const xpi = new AdmZip(file);
+  const found = [];
+  const script = xpi.readAsText(main);
+  for (const name of store)
+    if (!script.includes(name))
+      found.push(`${main} lacks the tracker store: ${name}`);
+  const packed = xpi.readFile(setup);
+  if (!packed) found.push(`${setup} is missing`);
+  else if (!packed.equals(readFileSync(setupSource)))
+    found.push(`${setup} differs from supabase/sync/citation_tracker_sync.sql`);
+  for (const entry of xpi.getEntries())
+    if (entry.entryName.endsWith(".js"))
+      for (const text of testOnly)
+        if (xpi.readAsText(entry).includes(text))
+          found.push(`${entry.entryName} has test-only code: ${text}`);
+  return found.map((problem) => `${file}: ${problem}`);
 }
 
-/**
- * With arguments: exactly the named XPI files. Without: the bundles of the
- * build that just ran and every XPI it packed (the build empties its folder
- * first, so these are the ones `build`, `export:local` and the release, which
- * publishes the artifact of `npm run build`, distribute).
- */
-async function scripts() {
-  const named = process.argv.slice(2);
-  if (named.length) return named.flatMap(packagedScripts);
-  const addon = path.join(build, "addon");
-  setups.push(
-    ...(await readdir(addon, { recursive: true }))
-      .filter((name) => name.endsWith(".sql"))
-      .map((name) => path.join(addon, name)),
-  );
-  const folder = path.join(addon, "content/scripts");
-  const bundles = await Promise.all(
-    (await readdir(folder))
-      .filter((name) => name.endsWith(".js"))
-      .map(async (name) => ({
-        name: path.join(folder, name),
-        text: await readFile(path.join(folder, name), "utf8"),
-      })),
-  );
-  const packed = (await readdir(build))
-    .filter((name) => name.endsWith(".xpi"))
-    .flatMap((name) => packagedScripts(path.join(build, name)));
-  return [...bundles, ...packed];
+/** The XPI files in the folder of the build. */
+function packedFiles() {
+  const folder = ".scaffold/build";
+  const files = readdirSync(folder).filter((name) => name.endsWith(".xpi"));
+  if (!files.length) throw new Error(`No XPI in ${folder}`);
+  return files.map((name) => join(folder, name));
 }
 
-const retained = [];
-for (const script of await scripts())
-  for (const value of script.name.endsWith("prefs.js")
-    ? forbidden
-    : [...forbidden, ...preferences])
-    if (script.text.includes(value)) retained.push(`${value} (${script.name})`);
-retained.push(...setups);
-if (retained.length) {
-  throw new Error(
-    `Production bundle retained test-only legacy preference code or tracker store code: ${retained.join(
-      ", ",
-    )}`,
-  );
-}
+const named = process.argv.slice(2);
+const files = named.length ? named : packedFiles();
+const found = files.flatMap(problems);
+if (found.length)
+  throw new Error(`Not a build for users:\n${found.join("\n")}`);
 
 process.stdout.write(
-  "Production bundle contains no legacy runtime fallback and no tracker store.\n",
+  `The tracker store and the setup of the server are in ${files.join(", ")}.\n`,
 );

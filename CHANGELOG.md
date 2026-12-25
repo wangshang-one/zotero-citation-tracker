@@ -6,6 +6,31 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+**If you synchronize, read this first.** After the update no computer goes on synchronizing by
+itself. Each one takes over its own data, asks to start the synchronization and stays unlinked
+until you do; the old tables in your Supabase project stay as they are. Best synchronize all
+computers one last time before the update, run the setup SQL in your project, update, look
+whether everything is there, and then link one computer after the other:
+[the steps](https://github.com/wangshang-one/zotero-citation-tracker/blob/main/doc/guides/SUPABASE_SYNC_SETUP.md#update-from-0210).
+If the update is there already, go on with the setup SQL, and keep the old tables: only they
+have what a computer that is away, retired or lost has left there, and the steps say how to
+take it in. Without synchronization there is nothing to do.
+
+- **A new store for the data of the plugin.** Monitored papers, citations and what you have
+  read are kept in a database in the Zotero data directory, no longer in files that are written
+  anew as a whole with every change, and the limit of 32 MiB is gone. The first start takes
+  the old data over and leaves the old files as they are. If it cannot, it asks: **Cancel**
+  changes nothing. Once the data is taken over, do not go back to an earlier version.
+- **What you have read counts everywhere.** A work marked as read is read in the list of every
+  paper that it cites, also where it is found later, and a preprint and its article count as
+  one. **Mark as Unread** stays available after a restart. Some works that you had read are
+  shown as unread once more, because the old data does not say what you have clicked.
+- **A new synchronization** (optional, as before with a Supabase project of your own). Only what
+  has changed is sent, and it reaches the other computers within seconds. A new computer gets
+  everything after signing in. The computers share their citation checks. The title, first
+  author, date, source and DOI of citing works are now in your project too. The settings say in
+  one line what to do and have the button **Copy Setup SQL**; the list of devices, the cleaning
+  of retired ones, the statistics of the data and the choice of a frequency are gone.
 - **The controls of the Maps.** One menu says which works are shown (**All Citations** or
   **All References**, **Unread Citations**, **In Library**, **Not in Library**), each with
   its number, in place of the switch and the Filter. **Lines** has the groups **Motion**,
@@ -34,17 +59,32 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   [ends the open sign-ins](https://supabase.com/docs/guides/auth/sessions).
 - **The settings page** says that there was no citation check yet, until now nothing stood
   there, and in English the button **Check Connection** no longer reaches past the fields.
-- For developers: `npm run measure:hosted` measures the new synchronization, which no
-  version has switched on yet, on an empty Supabase project
+- For developers: every build has the new store, `npm run build:store` is gone, and a build
+  for users without the store or with another setup SQL is refused. The release also runs the
+  tests of the store before it publishes.
+- For developers: `npm run measure:hosted` measures the new synchronization on an empty
+  Supabase project
   ([steps](doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project)). In
   its server file the pushes of a second account no longer slow down with every row, and
   the comparison of the two sides may take 60 seconds; one that the server cancels anyway
   is made later and is no failure of the synchronization.
-- For developers: the new local store, which no version has switched on yet, waits up to 15
+- For developers: the new local store waits up to 15
   seconds for a slow or busy disk before an opening or a write fails, until now 1.5 seconds.
   That another program holds its file is still told after 1.5 seconds. A failure while it is
   opened is told in a message that says what to do, until now only in the error log, and rows
   of a kind that only a later version knows are refused, not skipped.
+
+Validation: The switch to the new store (2026-12-26, Zotero 10.0.11 on Windows): the scripts
+of the build equal those of the package that the author's two computers have used since
+2026-12-25, apart from the version, the build time, the paths of the modules in comments and
+labels, and the text of the npm scripts; there the old data was taken over without a
+question, both computers are linked, and a read mark travels at once. An installed update from
+0.21.0 lost nothing in ten cases on generated data. The tests of the store and the shared
+groups of the default suite passed, and
+`test/trackerStore/productionBundle.mjs` shows that a build without the store, without the
+setup SQL or with another one is refused. Not covered: macOS, a clean installation of the
+published file, the way of the guide with an empty Zotero, and the release workflow with its
+new steps, which runs first with the release.
 
 Validation: `test/supabaseSession.test.ts` gives the answers of Supabase to a sign-in that
 has expired, was used or was revoked, and to a wrong password, through real requests to an

@@ -97,7 +97,8 @@ git push origin v<version>
 ```
 
 The release workflow independently verifies the tag/version match, runs lint,
-the Zotero-hosted test suite, and a production build, then publishes the
+the default test suite and the tests of the tracker store in Zotero, and a production
+build, which fails when its XPI lacks the store or the setup of the server, then publishes the
 versioned XPI and refreshes the update manifest hosted by the `release` tag.
 No additional repository secret is required; it uses GitHub's scoped workflow
 token.

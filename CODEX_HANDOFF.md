@@ -1,47 +1,30 @@
 # Citation Tracker handoff
 
-Updated 2026-12-25. Only the current item and its next step. What comes later, the
+Updated 2026-12-26. Only the current item and its next step. What comes later, the
 decisions of the user and the open acceptances are in [the roadmap](ROADMAP.md). Commit ids
 from before 2026-12-24 belong to the history before the repository was started anew; it is
 kept on the user's computer (`publication\` and `history-rewrite\` of the records).
 
 ## Current item
 
-`storage-sync` ([roadmap](ROADMAP.md#storage-sync)): package 4 is done, the switch comes next. Risk: critical
-(the user's marks on all computers, and private data between accounts). Stage 1 and packages
-1 to 3 of stage 2 are built. **Nothing of it reaches the user:** the store is on only in
-`npm run test:tracker-store`, `test:sync` and `npm run build:store`. The hosted measurement of
-package 4 ran on 2026-12-25 and is judged
-([numbers](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#capacity-at-5000-papers)); its one change,
-the comparison of the two sides (`package4\design-change-1.md`), is built. No second hosted
-run; the scratch project is deleted. Delivery 4a (`97559b8`) may be published now.
+`storage-sync` ([roadmap](ROADMAP.md#storage-sync)): the switch is made on the user's two
+computers (2026-12-25 and 26), and 0.22.0 is being published. Risk: critical (the user's marks
+on all computers, private data between accounts, and Zotero's own update installs a published
+version everywhere).
 
-The look at the switch before it is made is **done** (`switch\` of the records, 2026-12-25; in
-clones of this repository, on generated data and in an isolated Zotero):
-
-1. Time and memory of the last v2 synchronization (`report-merge.md`): at the user's size it
-   ends, also with 44 MiB in the account; a pass takes 20 to 90 s, two rounds are enough and a
-   third uploads nothing. v2 stays as it is. Its merge has a fixed limit of 60 s (22 s needed at
-   most) and its saved state one of 32 MiB (the user has about 7); beyond either the round
-   fails with an unknown error and changes nothing.
-2. An installed update from the old version to the new one, and pictures of the settings
-   page, the questions and the messages: **done** (`report-update.md`). Ten cases, nothing
-   lost; the old version has always ended before the new one reads. The texts and small faults of the page
-   are repaired and checked (`report-texts.md`, `findings-texts.md`). For the user's
-   steps: 0.21.0 loses a click made in the last moment (150 ms or less) before Zotero is quit, so wait a few
-   seconds between the last click and quitting. Not seen again: one stall of a check in about 40 runs of 0.21.0.
-
-**Next step: the user goes through
-[the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)** with the
-package in `switch\package-0.22.0\` (store build of `d479e02`, version raised in a clone only,
-SHA-256 `99f4e078`…; the setup SQL and the steps in Chinese beside it) and says what each step
-shows. A correction is built with the same number, which is not published. When all computers are
-linked and one check pass has run: the build switch on for the release build, then 0.22.0 by the
-[release checklist](doc/RELEASE_CHECKLIST.md). `default-windows` ran on 2026-12-25: 36 passed, the
-case that needs the foreground not measured.
-Delivery 3b (tools to run before a version is published) is not built, because the last v2
-synchronizations and the first start of the new version show the same.
-What was checked while Codex had no quota is not checked again (the user, 2026-12-25: "不要复核之前的，往后推进").
+- **The user's computers:** both have 0.22.0 from `switch\package-0.22.0\` of the records (store
+  build of `d479e02`), are linked, and have the checks on automatic. The old tables in the
+  project stay; the user has been told.
+- **The build for users has the store** since 2026-12-26 (`switch\design-publish.md`): on
+  everywhere but in six named test scripts, a packed build without it or with another setup SQL
+  is refused, and Release runs the tests of the store too. Written by Claude Opus 5.6, reviewed
+  by Codex Sol (three rounds; `sol-review-publish.md` and `sol-rereview-publish*.md`): all
+  findings were on the texts for users and are closed.
+- **Next step:** `release: prepare 0.22.0` by the [release checklist](doc/RELEASE_CHECKLIST.md)
+  once CI of this commit has passed, then the tag; the user agreed to the publication on
+  2026-12-26 after the tests. Then verify the release, and `after-0.22.0`.
+- What was checked while Codex had no quota is not checked again (the user, 2026-12-25:
+  "不要复核之前的，往后推进").
 
 **Settled on 2026-12-25:** "Tracker store opening failed" and "lock wait expired" under load.
 The limit of 1.5 s also counted the time of a busy disk; it holds only for the check at the
@@ -61,8 +44,6 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - The repository starts with one commit of 2026-12-24.
 - The repository is public, and 0.21.0 is published (2026-12-24); Zotero's own update brought it
   to a computer of the user ([changelog](CHANGELOG.md)). `public-release` is done.
-- Defects of 0.21.0 are fixed since and not published ([changelog](CHANGELOG.md),
-  Unreleased). Until a next version **Check Now** gets the checks going again.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.
 
@@ -93,8 +74,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-25 20:46): Claude usable (week 14 %, Fable 16 %, reset 2027-01-01 14:00);
-Codex usable (Plus account since that evening; 7d 36 %, reset 2026-12-27 08:01; no credits).
+Families (2026-12-26 00:32): Claude usable (week 25 %, Fable 31 %, reset 2027-01-01 14:00);
+Codex usable (Plus account; 5h 80 %, reset 2026-12-26 01:44; 7d 49 %, reset 2026-12-27 08:01; no credits).
 
 ## Waits for the user
 

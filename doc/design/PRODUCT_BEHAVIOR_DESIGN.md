@@ -12,7 +12,11 @@ and local-state sections link to their authoritative specialist documents.
 
 Import and PDF retrieval have their own document,
 [CITATION_DISCOVERY_AND_IMPORT_DESIGN.md](CITATION_DISCOVERY_AND_IMPORT_DESIGN.md).
-Synchronization has [CROSS_DEVICE_SYNC_DESIGN.md](CROSS_DEVICE_SYNC_DESIGN.md).
+The state and its synchronization have
+[the plan of the tracker store](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#design), which every
+build now has. Where this document speaks of generations, canonical v2, snapshots or
+**Sync Data**, it describes versions up to 0.21.0
+([CROSS_DEVICE_SYNC_DESIGN.md](CROSS_DEVICE_SYNC_DESIGN.md)).
 Focus behaviour has [CITATION_WINDOW_FOCUS_DESIGN.md](CITATION_WINDOW_FOCUS_DESIGN.md).
 
 ## Runtime lifecycle and startup boundaries

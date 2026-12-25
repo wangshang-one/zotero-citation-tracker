@@ -37,7 +37,6 @@
     "test:sync": "node scripts/test-sync.mjs",
     "measure:server": "node scripts/sync-server/measure.mjs",
     "measure:hosted": "node scripts/measure-hosted.mjs",
-    "build:store": "zotero-plugin build && npm run typecheck",
     "verify": "npm run lint:check && npm test -- --exit-on-finish && npm run build",
     "update-deps": "npm update --save",
     "check:docs": "node scripts/check-docs.test.mjs && node scripts/check-records.test.mjs && node scripts/check-docs.mjs",

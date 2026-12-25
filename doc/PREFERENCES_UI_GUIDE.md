@@ -50,7 +50,9 @@ in normal, empty, loading, signed-out, and unavailable states. **Device List**
 and its controls and entries likewise share the Supabase Connection content
 level; do not add a second indentation level. Developer snapshot export/import
 remains an internal recovery capability and is hidden from the ordinary settings
-pane.
+pane. Since the build switch of the tracker store is on, **Sync Data**, **Device List** and the
+sync frequencies are hidden too: they belong to the old synchronization, and
+**Supabase Connection** holds the controls of the new one.
 
 The spacing hierarchy is therefore:
 

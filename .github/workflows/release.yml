@@ -64,6 +64,28 @@ jobs:
           npm test -- --exit-on-finish 2>&1 | tee "$RUNNER_TEMP/zotero-tests.log"
           grep -E 'Test run completed - [1-9][0-9]* passed[[:space:]]*$' "$RUNNER_TEMP/zotero-tests.log"
 
+      # The tests of the tracker store stand before the build: a published version reaches
+      # every computer with the plugin by itself.
+      # Keep the following three steps identical in the CI and Release workflows.
+      # Otherwise every group downloads this file for itself. The default suite may have
+      # left it here already.
+      - name: Download chai.js for the scaffold
+        run: test -s .scaffold/cache/chai.js || curl -fsSL --retry 3 --create-dirs -o .scaffold/cache/chai.js https://www.chaijs.com/chai.js
+      - name: Run the tests of the tracker store
+        # Ends a hung run. A limit of the job would also skip the next step.
+        timeout-minutes: 45
+        env:
+          # The groups run without a display (MOZ_HEADLESS). The scaffold would
+          # start a virtual one, with its packages, for each group at once.
+          ZOTERO_SETUP_COMPLETE: "1"
+        run: npm run test:parallel -- store
+      - name: Keep the logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-test-logs
+          path: .scaffold/logs
+
       - name: Build production XPI
         run: npm run build
 

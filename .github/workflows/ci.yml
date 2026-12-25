@@ -43,7 +43,7 @@ jobs:
       - name: Run Build
         run: npm run build
       - name: Test the check of the packed XPI
-        run: node test/trackerStore/productionBundle.mjs production .scaffold/build/citation-tracker.xpi
+        run: node test/trackerStore/productionBundle.mjs .scaffold/build/citation-tracker.xpi
       - name: Upload build result
         uses: actions/upload-artifact@v4
         with:
@@ -101,9 +101,11 @@ jobs:
           tar -xf "$RUNNER_TEMP/zotero.tar" -C "$RUNNER_TEMP/zotero" --strip-components=1
           grep '^Version=' "$RUNNER_TEMP/zotero/app/application.ini"
           echo "ZOTERO_PLUGIN_ZOTERO_BIN_PATH=$RUNNER_TEMP/zotero/zotero" >> "$GITHUB_ENV"
-      # Otherwise every group downloads this file for itself.
+      # Keep the following three steps identical in the CI and Release workflows.
+      # Otherwise every group downloads this file for itself. The default suite may have
+      # left it here already.
       - name: Download chai.js for the scaffold
-        run: curl -fsSL --retry 3 --create-dirs -o .scaffold/cache/chai.js https://www.chaijs.com/chai.js
+        run: test -s .scaffold/cache/chai.js || curl -fsSL --retry 3 --create-dirs -o .scaffold/cache/chai.js https://www.chaijs.com/chai.js
       - name: Run the tests of the tracker store
         # Ends a hung run. A limit of the job would also skip the next step.
         timeout-minutes: 45

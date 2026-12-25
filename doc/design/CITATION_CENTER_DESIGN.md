@@ -81,7 +81,9 @@ the item alerts cleared by the recent read in the same local/canonical
 transaction; unrelated previously read relationships stay read. Counts,
 sidebar, status indicators and Map marks follow both actions. This does not
 merge item histories or suppress a relationship first discovered after the
-read. The card always shows one read-state badge for monitored results: green
+read. This is the read state of versions up to 0.21.0; with the tracker store
+[it belongs to the citing work](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#read-state-belongs-to-the-citing-work).
+The card always shows one read-state badge for monitored results: green
 Unread or gray Read. Mark as Read is green and the retained card's Mark as
 Unread is gray. In Library (including another Zotero library) is blue and
 shows a library/collection path; Not in Library is gray. Read-only results

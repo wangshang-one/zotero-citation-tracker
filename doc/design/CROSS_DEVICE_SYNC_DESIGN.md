@@ -1,5 +1,10 @@
 # Citation Tracker cross-device sync architecture
 
+This document describes the synchronization of versions up to 0.21.0. Every build now has the
+tracker store and its synchronization instead
+([plan](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#design)); the code described here is not
+started there, and goes with stage 3 of that plan.
+
 Authenticated Supabase canonical-v2 per-device snapshots are the only
 active synchronization transport. It is a preview, opt-in, and unconfigured by
 default, and its present form has not been validated on two real devices. That is a

@@ -35,8 +35,8 @@ known limitations before relying on it for long-term monitoring.
 - Import DOI-backed citing works into an editable library and collection, with
   duplicate protection and PDF retrieval from OpenAlex links, or locate items
   already in Zotero.
-- Optionally synchronize plugin state through your own Supabase project, manage
-  devices and inspect local/cloud data usage.
+- Optionally synchronize your computers through a Supabase project of your own: a
+  change on one reaches the others within seconds.
 
 The interface follows Zotero's English or Simplified Chinese language setting.
 Citation Tracker windows use the native system interface font and follow Zotero's
@@ -350,12 +350,11 @@ provides one, and identify an alternate source when no primary venue is given.
 Results show library and collection locations and links to OpenAlex and official
 pages. On monitored results, Unread is green and Read is gray; In Library is blue
 with the library/collection path, and Not in Library is gray. Citing-work cards
-have no **More…** menu. The green **Mark as Read** button on a citing work clears its currently
-known unread alerts across recorded papers in this Zotero profile. The button
-has a tooltip explaining that scope. On the retained card it changes to
-the gray **Mark as Unread**, which restores the alerts that action cleared; the count,
-sidebar, status indicators and Map update with the same saved state. A relationship
-first discovered by a later check can still alert. The
+have no **More…** menu. The green **Mark as Read** button on a citing work marks it as read
+in the list of every paper it cites, also in one where it is found later. Two versions of
+one work, such as a preprint and the article, count as one. A card whose alert counts as
+read has the gray **Mark as Unread**, which brings the alerts back, also after a restart;
+the count, sidebar, status indicators and Map follow. The
 selected card and paper's sidebar row stay in place, with their unread state
 shown as Read, until you select another paper or choose the filter again. Under
 Unread, the next row highlights first and the old read row closes from its
@@ -438,44 +437,35 @@ Citation Tracker sends a paper's DOI to OpenAlex when checking citations and
 uses your configured API key for authentication. Zotero WebDAV synchronizes
 attachments, not Citation Tracker state.
 
-Hosted synchronization is optional and requires your own Supabase project and
-sign-in. Follow the [setup guide](doc/guides/SUPABASE_SYNC_SETUP.md). Choose manual
-**Sync Now**, automatic real-time mode, or fixed 1, 5, 10 or 15-minute intervals.
-Real-time mode also has startup catch-up and a 15-minute polling fallback.
+The plugin keeps its data in a database of its own, in the folder `citation-tracker` of
+the Zotero data directory, and never changes Zotero's database. Known citations are never
+removed by age or number.
 
-Each installation writes its own authenticated snapshot with per-account access
-controls. Snapshots are plaintext and include portable Zotero object keys,
-OpenAlex work IDs and normalized DOIs. They exclude the OpenAlex API key, titles,
-collection names, local file paths, original Zotero metadata and machine-local
-request/recovery diagnostics. Invalid or conflicting snapshots stop the sync
-attempt rather than being silently repaired. For transaction and schema details,
-see the [sync design](doc/design/CROSS_DEVICE_SYNC_DESIGN.md).
+Synchronization is optional and needs a Supabase project of your own. Follow the
+[setup guide](doc/guides/SUPABASE_SYNC_SETUP.md); it also says how to go over from version
+0.21.0. The first **Sign In and Synchronize** or **Start Synchronizing** links the computer:
+its data is merged into the account, which cannot be taken back. With **Automatic sync** a
+change reaches the other running computers within seconds; with **Manual sync** it waits for
+**Synchronize Now**. Without a connection everything goes on and is sent later.
 
-In **Sync Data**, inspect Local Data and Cloud Data separately. **Refresh
-Statistics** is read-only. Account sync payload usage is not total Supabase
-project database usage; consult the Supabase dashboard for that figure and plan
-quotas. Local state and snapshot capacity limits are safety ceilings, not a
-promise of long-term monitoring capacity.
-
-You can rename devices or retire another installation. **Device List** hides
-retired devices. Supabase keeps their registry rows as audit history and uses
-them to block future writes from those identities. Their last snapshots remain
-until explicit safe cleanup. Storage maintenance asks for confirmation and
-retains data it cannot prove safe to remove. Citation baselines are never
-automatically pruned by age or count. See the [storage policy](doc/design/SYNC_STORAGE_GROWTH_POLICY.md).
+The plugin does not encrypt the data in your project; only the signed-in user can read
+it through the project's interface. It holds the Zotero keys of the monitored papers and
+collections, the DOIs and OpenAlex IDs of the papers, the times of the checks, what you
+have read, and of the citing works the title, first author, date, source and DOI. It does
+not hold the titles of your own papers, the names of collections, file paths, notes or the
+OpenAlex key. How it works is in
+[the plan of the store](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol).
 
 ## Known limitations
 
-- Hosted synchronization is a preview; its present form has not been validated on
-  two real devices. It ships unconfigured. Conflict, offline/restart, authentication and
-  account isolation, service failures, extended idle and macOS scenarios still
-  need real-device validation; see the
-  [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md).
+- Synchronization is a preview and off until you set it up. It is new; not every case of
+  the [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) has been
+  gone through on real computers, and nothing on macOS.
 - Automatic citation-check recovery still needs manual restart, offline,
   rate-limit and corrected-credential validation.
-- Local storage migration does not establish scalable long-term capacity for
-  large monitoring workloads. A new local store is being built for them; see
-  `storage-sync` in the [roadmap](ROADMAP.md#storage-sync).
+- The storage is made for about 5,000 monitored papers and was measured at that size with
+  generated data, not with a real library
+  ([numbers](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#capacity-at-5000-papers)).
 
 ## Development
 

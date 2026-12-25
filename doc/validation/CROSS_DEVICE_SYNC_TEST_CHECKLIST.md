@@ -1,5 +1,10 @@
 # Cross-device synchronization test checklist
 
+The per-device snapshots named here are the synchronization of versions up to 0.21.0. Every
+build now has [the synchronization of the tracker store](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol);
+which scenarios carry over is part of `storage-sync` in
+[the roadmap](../../ROADMAP.md#storage-sync).
+
 What a validation of authenticated Supabase per-device snapshot
 synchronization would have to cover, if one is ever run. It is not a release
 gate and never blocked a version: the feature is opt-in, ships unconfigured,

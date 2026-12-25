@@ -27,7 +27,7 @@ route rather than every document; the recording workflow owns what to update.
 - **Start a session, resume work or change models:** [shared instructions](../AGENTS.md),
   [roadmap](../ROADMAP.md) and [current handoff](../CODEX_HANDOFF.md), then only the
   relevant route below.
-- **Work on the new local store or its synchronization:**
+- **Work on the tracker store (the local store) or its synchronization:**
   [the redesign plan](plans/STORAGE_SYNC_REDESIGN_PLAN.md), then the specification
   that the handoff names.
 - **Fix or extend behavior:** [product design](design/PRODUCT_BEHAVIOR_DESIGN.md), the
@@ -37,7 +37,9 @@ route rather than every document; the recording workflow owns what to update.
 - **Change settings:** [preferences UI rules](PREFERENCES_UI_GUIDE.md), then the
   applicable product or sync design and validation checklist.
 - **Configure hosted sync:** [setup guide](guides/SUPABASE_SYNC_SETUP.md); for sync code,
-  start with [the sync design](design/CROSS_DEVICE_SYNC_DESIGN.md) and
+  start with [the redesign plan](plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol). The old
+  synchronization, whose code goes with its stage 3, has
+  [the sync design](design/CROSS_DEVICE_SYNC_DESIGN.md) and
   [lifecycle coverage](validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md). Real-device checks
   belong to [the cross-device checklist](validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md).
 - **Commit or release:** [recording workflow](CHANGE_RECORDING_WORKFLOW.md#before-committing),
@@ -63,11 +65,11 @@ route rather than every document; the recording workflow owns what to update.
 These explain how to complete a task against the current implementation. Rules
 and release gates remain in their owning rule documents, linked from guides.
 
-| Document                                                | Task                                                        |
-| ------------------------------------------------------- | ----------------------------------------------------------- |
-| [REPOSITORY_LAYOUT.md](guides/REPOSITORY_LAYOUT.md)     | Directory responsibilities and cleanup boundaries.          |
-| [DEVELOPMENT.md](guides/DEVELOPMENT.md)                 | Fresh checkout, validation commands and local delivery.     |
-| [SUPABASE_SYNC_SETUP.md](guides/SUPABASE_SYNC_SETUP.md) | Configure and verify the hosted project and plugin account. |
+| Document                                                | Task                                                          |
+| ------------------------------------------------------- | ------------------------------------------------------------- |
+| [REPOSITORY_LAYOUT.md](guides/REPOSITORY_LAYOUT.md)     | Directory responsibilities and cleanup boundaries.            |
+| [DEVELOPMENT.md](guides/DEVELOPMENT.md)                 | Fresh checkout, validation commands and local delivery.       |
+| [SUPABASE_SYNC_SETUP.md](guides/SUPABASE_SYNC_SETUP.md) | Set up the project, start synchronizing, go over from 0.21.0. |
 
 ## Designs the code implements today
 
@@ -76,12 +78,12 @@ and release gates remain in their owning rule documents, linked from guides.
 | [CITATION_DISCOVERY_AND_IMPORT_DESIGN.md](design/CITATION_DISCOVERY_AND_IMPORT_DESIGN.md) | Discovery, local matching, import and the action button.                                                                 |
 | [CITATION_MAP_DESIGN.md](design/CITATION_MAP_DESIGN.md)                                   | Current graph model, rendering and interaction.                                                                          |
 | [CITATION_CENTER_DESIGN.md](design/CITATION_CENTER_DESIGN.md)                             | Center views, UI ownership and native typography.                                                                        |
-| [LOCAL_STATE_DESIGN.md](design/LOCAL_STATE_DESIGN.md)                                     | Local cache, identity and durable state behavior.                                                                        |
+| [LOCAL_STATE_DESIGN.md](design/LOCAL_STATE_DESIGN.md)                                     | Local cache, read interface, and the identity and durable state up to 0.21.0.                                            |
 | [PRODUCT_BEHAVIOR_DESIGN.md](design/PRODUCT_BEHAVIOR_DESIGN.md)                           | Current repository behavior: lifecycle, status and coverage, checks, monitoring, the Citation Tracker, the result cache. |
 | [CITATION_WINDOW_FOCUS_DESIGN.md](design/CITATION_WINDOW_FOCUS_DESIGN.md)                 | Window focus contract and its acceptance evidence.                                                                       |
-| [CROSS_DEVICE_SYNC_DESIGN.md](design/CROSS_DEVICE_SYNC_DESIGN.md)                         | Authenticated Supabase canonical-v2 per-device snapshots, the only active transport.                                     |
-| [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The active v2 schema contract.                                                                                           |
-| [SYNC_STORAGE_GROWTH_POLICY.md](design/SYNC_STORAGE_GROWTH_POLICY.md)                     | What the runtime is allowed to keep and for how long.                                                                    |
+| [CROSS_DEVICE_SYNC_DESIGN.md](design/CROSS_DEVICE_SYNC_DESIGN.md)                         | Authenticated Supabase canonical-v2 per-device snapshots, up to 0.21.0.                                                  |
+| [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The v2 schema contract, up to 0.21.0; the import reads this state.                                                       |
+| [SYNC_STORAGE_GROWTH_POLICY.md](design/SYNC_STORAGE_GROWTH_POLICY.md)                     | What the v2 runtime is allowed to keep and for how long.                                                                 |
 
 ## Test checklists and audits
 

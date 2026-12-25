@@ -5,10 +5,11 @@ import { config } from "../../package.json";
  * "Stage 1: local store"): with it on, the plugin keeps its state in the local
  * tracker store instead of the JSON local state, and hosted v2 sync is off.
  *
- * esbuild defines `__trackerStore__` in every plugin bundle; it is true only for
- * `npm run test:tracker-store` and `npm run build:store`, never in a build the
- * user gets. Code that must not reach such a build tests the define itself, so
- * that esbuild removes it there (`hooks.ts`); everything else asks this function.
+ * esbuild defines `__trackerStore__` in every plugin bundle; `zotero-plugin.config.ts`
+ * makes it true everywhere but in the named tests of the old state, and
+ * `scripts/check-production-bundle.mjs` refuses a build for users without the store.
+ * Code that must not reach a build without it tests the define itself, so that esbuild
+ * removes it there (`hooks.ts`); everything else asks this function.
  */
 export function trackerStoreEnabled(): boolean {
   if (typeof __trackerStore__ === "boolean") return __trackerStore__;

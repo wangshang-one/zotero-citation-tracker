@@ -1,86 +1,118 @@
+// The check of what users install (scripts/check-production-bundle.mjs), on the XPI that
+// a build has just packed and on spoilt copies of it:
+//   node test/trackerStore/productionBundle.mjs .scaffold/build/citation-tracker.xpi
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import path from "node:path";
+import { join, resolve } from "node:path";
 import process from "node:process";
+import { after, test } from "node:test";
 import AdmZip from "adm-zip";
+import { build } from "esbuild";
 
-// Pass the actual XPI produced by the build, export or release command.
-const [mode, artifact] = process.argv.slice(2);
-assert.ok(mode === "production" || mode === "store");
-assert.ok(artifact?.endsWith(".xpi"), "An explicit packaged XPI is required");
+const [artifact] = process.argv.slice(2);
+assert.ok(artifact?.endsWith(".xpi"), "Name the XPI that the build packed");
 
-const checker = "scripts/check-production-bundle.mjs";
-const source = readFileSync(checker, "utf8");
-const list = source.match(/const forbidden\s*=\s*\[([\s\S]*?)\]/);
-assert.ok(list, "checker must declare its forbidden literals");
-const forbidden = [...list[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
-const markers = forbidden.filter((marker) =>
-  [
-    "state.sqlite",
-    "previous.sqlite",
-    "changes.log",
-    ".importing",
-    "citation-tracker-changes",
-  ].includes(marker),
-);
-assert.ok(markers.length > 0, "production check must forbid store code");
+const checker = resolve("scripts/check-production-bundle.mjs");
 const main = "content/scripts/citationtracker.js";
-const xpi = new AdmZip(artifact);
-assert.ok(xpi.getEntry(main), "XPI must contain the distributed main script");
-const scripts = xpi
-  .getEntries()
-  .filter((entry) => !entry.isDirectory && entry.entryName.endsWith(".js"));
-const retained = forbidden.filter((marker) =>
-  scripts.some((entry) => entry.getData().toString("utf8").includes(marker)),
-);
-
+const worker = "content/scripts/sync-merge-worker.js";
 const setup = "content/citation_tracker_sync.sql";
+const script = new AdmZip(artifact).readAsText(main);
 const sql = readFileSync("supabase/sync/citation_tracker_sync.sql");
 
-function check(file, rejected, reasons = markers) {
-  const result = spawnSync(process.execPath, [checker, file], {
-    encoding: "utf8",
-  });
-  assert.equal(result.error, undefined);
-  if (rejected) {
-    assert.notEqual(result.status, 0, "checker accepted contaminated XPI");
-    assert.ok(
-      reasons.some((reason) => result.stderr.includes(reason)),
-      "checker must identify the store code",
-    );
-  } else assert.equal(result.status, 0, result.stderr);
+const root = mkdtempSync(join(tmpdir(), "tracker-xpi-check-"));
+after(() => rmSync(root, { recursive: true, force: true }));
+
+/** A copy of the XPI with these files changed; `null` takes one out. */
+function copyWith(files) {
+  const xpi = new AdmZip(artifact);
+  for (const [name, content] of Object.entries(files)) {
+    if (xpi.getEntry(name)) xpi.deleteFile(name);
+    if (content !== null) xpi.addFile(name, Buffer.from(content));
+  }
+  const file = join(root, "copy.xpi");
+  xpi.writeZip(file);
+  return file;
 }
 
-if (mode === "store") {
-  assert.ok(
-    markers.some((marker) => retained.includes(marker)),
-    "switched-on XPI must contain store code",
-  );
-  assert.ok(
-    xpi.getEntry(setup)?.getData().equals(sql),
-    "switched-on XPI must contain the setup of the server as it is",
-  );
-  check(artifact, true);
-} else {
-  assert.deepEqual(retained, []);
-  check(artifact, false);
-  // Change only a disposable packaged copy; the clean intermediate JS is
-  // deliberately untouched. A checker of the intermediate alone will pass.
-  const root = mkdtempSync(path.join(tmpdir(), "tracker-xpi-check-"));
-  try {
-    const contaminated = path.join(root, "contaminated.xpi");
-    const bytes = xpi.readAsText(main);
-    xpi.updateFile(main, Buffer.from(bytes + "\n/* " + markers[0] + " */\n"));
-    xpi.writeZip(contaminated);
-    check(contaminated, true);
-    const withSetup = new AdmZip(artifact);
-    withSetup.addFile(setup, sql);
-    withSetup.writeZip(contaminated);
-    check(contaminated, true, [setup]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+const check = (args, cwd = process.cwd()) =>
+  spawnSync(process.execPath, [checker, ...args], { encoding: "utf8", cwd });
+
+function accepted(result) {
+  assert.equal(result.status, 0, result.stderr);
 }
+
+function refused(result, reason) {
+  assert.notEqual(result.status, 0, "The check let it pass");
+  assert.ok(result.stderr.includes(reason), result.stderr);
+}
+
+/** The plugin's script as the tests of the old state get it. */
+async function scriptWithoutStore() {
+  const { outputFiles } = await build({
+    entryPoints: ["src/index.ts"],
+    define: { __env__: '"production"', __trackerStore__: "false" },
+    bundle: true,
+    minifySyntax: true,
+    target: "firefox115",
+    write: false,
+  });
+  return outputFiles[0].text;
+}
+
+test("the build passes as it is", () => {
+  accepted(check([artifact]));
+});
+
+test("a build without the store is refused, also with the setup in it", async () => {
+  const without = await scriptWithoutStore();
+  refused(check([copyWith({ [main]: without })]), "state.sqlite");
+  refused(
+    check([copyWith({ [main]: without, [setup]: null })]),
+    "state.sqlite",
+  );
+});
+
+test("the store in another script does not count", async () => {
+  const files = { [main]: await scriptWithoutStore(), [worker]: script };
+  refused(check([copyWith(files)]), "state.sqlite");
+});
+
+test("a build without the setup of the server is refused", () => {
+  refused(check([copyWith({ [setup]: null })]), setup);
+});
+
+test("a build with another setup of the server is refused", () => {
+  const other = Buffer.from(sql);
+  other[other.length - 2] ^= 1;
+  refused(check([copyWith({ [setup]: other })]), setup);
+  refused(check([copyWith({ [setup]: `${sql}\n` })]), setup);
+});
+
+test("a build with test-only code of the old preferences is refused", () => {
+  const marker = "legacyLocalStateFallbackAllowed";
+  for (const name of [main, worker])
+    refused(
+      check([copyWith({ [name]: `${script}\n/* ${marker} */\n` })]),
+      marker,
+    );
+});
+
+test("without a name it checks what the build has packed", () => {
+  const packed = join(root, "tree", ".scaffold", "build");
+  mkdirSync(packed, { recursive: true });
+  const tree = join(root, "tree");
+  refused(check([], tree), "No XPI");
+  copyFileSync(artifact, join(packed, "citation-tracker.xpi"));
+  accepted(check([], tree));
+  copyFileSync(copyWith({ [setup]: null }), join(packed, "other.xpi"));
+  refused(check([], tree), setup);
+});
