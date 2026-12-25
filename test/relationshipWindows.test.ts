@@ -3124,30 +3124,47 @@ describe("Citations & References Center native window integration", function () 
         );
       });
 
-      /** Every menu of the button row has room for its longest label, all four
-       * at once and with the counts of a paper that is cited often. The menus
-       * give way before the row overflows: only their labels show the lack. */
+      const labelOf = (control: CenterDropdown) =>
+        (
+          control as unknown as { openOrClosedShadowRoot: ShadowRoot }
+        ).openOrClosedShadowRoot.querySelector('[part="label"]')!;
+      /** How wide the text is in the font of the label, laid out by itself. */
+      const textWidth = (win: Window, text: string, label: Element) => {
+        const ruler = win.document.createElementNS(
+          "http://www.w3.org/1999/xhtml",
+          "span",
+        ) as HTMLElement;
+        const { fontWeight, fontSize, fontFamily } =
+          win.getComputedStyle(label)!;
+        Object.assign(ruler.style, {
+          position: "absolute",
+          whiteSpace: "pre",
+          fontWeight,
+          fontSize,
+          fontFamily,
+        });
+        ruler.textContent = text;
+        win.document.getElementById("citation-center-host")!.append(ruler);
+        const { width } = ruler.getBoundingClientRect();
+        ruler.remove();
+        return width;
+      };
+      /** Every menu of the button row has room for its label in this Map while
+       * the longest entries of all are chosen, or the longest beside All Years.
+       * The menus give way before the row overflows: only their labels show the
+       * lack. */
       const wholeLabels = (
         win: Window,
         direction: "citations" | "references",
+        count: number,
+        allYears: boolean,
       ) => {
-        const ruler = (
-          win.document.createElementNS(
-            "http://www.w3.org/1999/xhtml",
-            "canvas",
-          ) as HTMLCanvasElement
-        ).getContext("2d") as unknown as CanvasRenderingContext2D;
-        const width = (text: string, label: Element) => {
-          const style = win.getComputedStyle(label)!;
-          ruler.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-          return ruler.measureText(text).width;
-        };
         const works = (["all", "unread", "local", "absent"] as const).map(
           (value) => [value, entry(win, value).getAttribute("label")!] as const,
         );
         const shown = menu(win) as WindowDropdown;
         for (const [value] of works)
-          shown.setOptionLabel(`map-${value}`, named(value, 12345, direction));
+          shown.setOptionLabel(`map-${value}`, named(value, count, direction));
         const menus = [
           ...win.document.querySelectorAll<CenterDropdown>(
             ".cc-detail-toolbar menulist",
@@ -3155,18 +3172,21 @@ describe("Citations & References Center native window integration", function () 
         ]
           .filter((control) => control.getBoundingClientRect().width > 0)
           .map((control) => {
-            const label = (
-              control as unknown as { openOrClosedShadowRoot: ShadowRoot }
-            ).openOrClosedShadowRoot.querySelector('[part="label"]')!;
+            const label = labelOf(control);
             const [longest] = [...control.querySelectorAll("menuitem")]
               .filter((item) => item.getAttribute("hidden") !== "true")
               .sort(
                 (a, b) =>
-                  width(b.getAttribute("label")!, label) -
-                  width(a.getAttribute("label")!, label),
+                  textWidth(win, b.getAttribute("label")!, label) -
+                  textWidth(win, a.getAttribute("label")!, label),
               );
             const { value } = control;
-            control.value = longest!.getAttribute("value")!;
+            // View names the Map that is shown.
+            if (
+              !control.hasAttribute("data-center-view") &&
+              !(allYears && control.hasAttribute("data-map-year"))
+            )
+              control.value = longest!.getAttribute("value")!;
             return { control, label, value };
           });
         assert.lengthOf(menus, 4, "View, the shown works, Year and Level");
@@ -3174,7 +3194,7 @@ describe("Citations & References Center native window integration", function () 
           const text = control.getAttribute("label")!;
           assert.isAtLeast(
             label.getBoundingClientRect().width,
-            width(text, label) - 0.5,
+            textWidth(win, text, label) - 0.5,
             `${direction}: "${text}" is cut`,
           );
         }
@@ -3183,65 +3203,96 @@ describe("Citations & References Center native window integration", function () 
           shown.setOptionLabel(`map-${value}`, label);
       };
 
-      it("keeps the button row whole at 1300px, and the corner clear of the works, the years and the scale also in a narrow Map", async function () {
-        await fixture();
-        const win = await openMap("citations-map");
-        const size = [win.outerWidth, win.outerHeight] as const;
-        const box = (element: Element) => element.getBoundingClientRect();
-        try {
-          for (const width of [1300, 900]) {
-            win.resizeTo(width, 700);
-            await until(() => win.outerWidth === width, `${width}px wide`);
-            await new Promise<void>((resolve) => win.setTimeout(resolve, 200));
-            if (width === 1300) {
-              const row = win.document.querySelector(".cc-detail-toolbar")!;
-              const last = win.document.querySelector("[data-center-refresh]")!;
-              assert.isAtMost(row.scrollWidth, row.clientWidth);
-              assert.isAtMost(box(last).right, box(row).right);
-              for (const direction of ["citations", "references"] as const) {
-                pick(win, "[data-center-view]", `${direction}-map`);
+      // The room is that of our layout, the width of a text that of the
+      // platform's font. Zotero's font size, which scales the whole window,
+      // gives "Unread Citations (12,345)" the same width everywhere: that of
+      // Windows, or that of the Linux of the remote checks, 16 % more.
+      for (const [font, letters, count, allYears] of [
+        ["the font of Windows", 144.9, 12345, false],
+        ["a font 16 % wider, with All Years", 168.3, 1234, true],
+      ] as const)
+        it(`keeps the button row whole at 1300px, and the corner clear of the works, the years and the scale also in a narrow Map: ${font}`, async function () {
+          await fixture();
+          const fontSize = "extensions.zotero.fontSize";
+          const saved = Services.prefs.prefHasUserValue(fontSize)
+            ? Services.prefs.getStringPref(fontSize)
+            : undefined;
+          const text = "Unread Citations (12,345)";
+          let win = await openMap("citations-map");
+          const natural = textWidth(win, text, labelOf(menu(win)));
+          win.close();
+          await until(() => live.size === 0, "the Center that was measured");
+          Services.prefs.setStringPref(
+            fontSize,
+            String(((Number(saved) || 1) * letters) / natural),
+          );
+          const box = (element: Element) => element.getBoundingClientRect();
+          try {
+            win = await openMap("citations-map");
+            // A font need not scale exactly.
+            assert.closeTo(
+              textWidth(win, text, labelOf(menu(win))),
+              letters,
+              4,
+            );
+            for (const width of [1300, 900]) {
+              win.resizeTo(width, 700);
+              await until(() => win.outerWidth === width, `${width}px wide`);
+              await new Promise<void>((resolve) =>
+                win.setTimeout(resolve, 200),
+              );
+              if (width === 1300) {
+                const row = win.document.querySelector(".cc-detail-toolbar")!;
+                const last = win.document.querySelector(
+                  "[data-center-refresh]",
+                )!;
+                assert.isAtMost(row.scrollWidth, row.clientWidth);
+                assert.isAtMost(box(last).right, box(row).right);
+                for (const direction of ["citations", "references"] as const) {
+                  pick(win, "[data-center-view]", `${direction}-map`);
+                  await until(
+                    () =>
+                      entry(win, "all").getAttribute("label") ===
+                      named("all", baseCount, direction),
+                    `the ${direction} Map`,
+                  );
+                  wholeLabels(win, direction, count, allYears);
+                }
+                pick(win, "[data-center-view]", "citations-map");
                 await until(
                   () =>
                     entry(win, "all").getAttribute("label") ===
-                    named("all", baseCount, direction),
-                  `the ${direction} Map`,
+                    named("all", baseCount, "citations"),
+                  "the Citations Map again",
                 );
-                wholeLabels(win, direction);
               }
-              pick(win, "[data-center-view]", "citations-map");
-              await until(
-                () =>
-                  entry(win, "all").getAttribute("label") ===
-                  named("all", baseCount, "citations"),
-                "the Citations Map again",
-              );
+              win.document
+                .querySelector<HTMLButtonElement>("[data-map-fit]")!
+                .click();
+              const corner = box(win.document.querySelector(".map-corner")!);
+              const surface = box(win.document.querySelector(".map-surface")!);
+              assert.isAtLeast(corner.left, surface.left);
+              const marks = [
+                ...svg(win).querySelectorAll("[data-map-node], text"),
+                ...win.document.querySelectorAll(".map-scale, .map-flow-note"),
+              ].filter((mark) => box(mark).width > 0);
+              assert.isAbove(marks.length, 5);
+              for (const mark of marks) {
+                const { left, right, top, bottom } = box(mark);
+                assert.isTrue(
+                  right <= corner.left ||
+                    left >= corner.right ||
+                    bottom <= corner.top ||
+                    top >= corner.bottom,
+                  `${width}px: the corner covers ${mark.textContent}`,
+                );
+              }
             }
-            win.document
-              .querySelector<HTMLButtonElement>("[data-map-fit]")!
-              .click();
-            const corner = box(win.document.querySelector(".map-corner")!);
-            const surface = box(win.document.querySelector(".map-surface")!);
-            assert.isAtLeast(corner.left, surface.left);
-            const marks = [
-              ...svg(win).querySelectorAll("[data-map-node], text"),
-              ...win.document.querySelectorAll(".map-scale, .map-flow-note"),
-            ].filter((mark) => box(mark).width > 0);
-            assert.isAbove(marks.length, 5);
-            for (const mark of marks) {
-              const { left, right, top, bottom } = box(mark);
-              assert.isTrue(
-                right <= corner.left ||
-                  left >= corner.right ||
-                  bottom <= corner.top ||
-                  top >= corner.bottom,
-                `${width}px: the corner covers ${mark.textContent}`,
-              );
-            }
+          } finally {
+            if (saved === undefined) Services.prefs.clearUserPref(fontSize);
+            else Services.prefs.setStringPref(fontSize, saved);
           }
-        } finally {
-          win.resizeTo(...size);
-        }
-      });
+        });
 
       it("keeps selection, keyboard focus and the Year filter over a switch, and no shown work moves in Free", async function () {
         await fixture();

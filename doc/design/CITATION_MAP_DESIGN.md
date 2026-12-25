@@ -639,7 +639,15 @@ disposes its controller.
 
 The Map views' button row is View, the menu of the shown works, Year, Level,
 the paper's Show in Collection / Library action and Refresh Map (the layout,
-Lines and Fit View are in the region's corner cluster). Refresh Map rereads
+Lines and Fit View are in the region's corner cluster). In a window 1,300px wide
+every label of the row is whole in the font of Windows at Zotero's default size,
+also "Unread Citations (12,345)" beside "Recent 10 Years". In a font 16 % wider, as
+on some Linux systems or with a larger font size in Zotero, that holds beside All
+Years for a paper in one Collection; beside "Recent 10 Years" up to 40px are missing,
+and some more with the longer "Show in Collections…". The menus of the works, Year
+and Level then each give way in proportion and lose the end of their labels, View
+and the buttons do not. The open menu shows every label whole, and so does a wider
+window or a narrower left pane. Refresh Map rereads
 the base before still-reachable enabled branches under one request budget
 and is disabled while a read runs; the Map footer carries the run's
 progress with Pause, the brief scope and budget notices, and a drawing
