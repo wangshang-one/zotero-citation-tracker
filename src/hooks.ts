@@ -1074,7 +1074,9 @@ async function offerToSynchronize(): Promise<void> {
     productionSyncNotice(
       () => runtime.account(),
       () =>
-        void Zotero.Utilities.Internal.openPreferences(preferencePaneID ?? ""),
+        void Zotero.Utilities.Internal.openPreferences(preferencePaneID ?? "", {
+          scrollTo: "#citationtracker-sync-title",
+        }),
     ),
   );
 }

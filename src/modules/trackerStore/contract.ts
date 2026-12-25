@@ -512,6 +512,8 @@ export interface Restorable {
   complete: boolean;
 }
 
+export type StopReason = Extract<StoreOpening, { kind: "stopped" }>["reason"];
+
 export type StoreOpening =
   | {
       kind: "open";

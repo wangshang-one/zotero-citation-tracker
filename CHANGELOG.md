@@ -32,6 +32,8 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   after a quotation mark in it. Whoever has passed such an output on should change the
   password in Supabase, which
   [ends the open sign-ins](https://supabase.com/docs/guides/auth/sessions).
+- **The settings page** says that there was no citation check yet, until now nothing stood
+  there, and in English the button **Check Connection** no longer reaches past the fields.
 - For developers: `npm run measure:hosted` measures the new synchronization, which no
   version has switched on yet, on an empty Supabase project
   ([steps](doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project)). In
@@ -41,8 +43,8 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 - For developers: the new local store, which no version has switched on yet, waits up to 15
   seconds for a slow or busy disk before an opening or a write fails, until now 1.5 seconds.
   That another program holds its file is still told after 1.5 seconds. A failure while it is
-  opened is told in a message, until now only in the error log, and rows of a kind that
-  only a later version knows are refused, not skipped.
+  opened is told in a message that says what to do, until now only in the error log, and rows
+  of a kind that only a later version knows are refused, not skipped.
 
 Validation: `test/supabaseSession.test.ts` gives the answers of Supabase to a sign-in that
 has expired, was used or was revoked, and to a wrong password, through real requests to an
@@ -68,6 +70,9 @@ against PostgreSQL 17 and PostgREST (`npm run test:server`, `npm run test:sync -
 A case of
 `npm run test:server` counts the rows that a push of a second account reads: up to 50,110 for
 10 before, at most 100 now.
+`test/trackerStore/runtime.test.ts`, `test/preferenceTrackerSyncController.test.ts` and
+`test/trackerSyncSettings.test.ts` hold what the messages and the settings page say in each
+state; both languages were looked at in Zotero 10.0.11 on 2026-12-25, in the light theme.
 
 Validation: `test/trackerStoreInternals.test.ts` holds the database of the local store with a
 real lock of another connection for 3 seconds: at the switch to WAL, at the first write of an

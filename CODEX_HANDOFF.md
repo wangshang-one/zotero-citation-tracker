@@ -23,7 +23,11 @@ run; the scratch project is deleted. Delivery 4a (`97559b8`) may be published no
    needs a change before the user can do
    [the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing).
 2. An installed update from the old version to the new one, and pictures of the settings
-   page, the questions and the messages (`brief-update.md`).
+   page, the questions and the messages: **done** (`report-update.md`). Ten cases, nothing
+   lost; the old version has always ended before the new one reads. The texts and small faults of the page
+   are repaired and checked (`report-texts.md`, `findings-texts.md`). For the user's
+   steps: 0.21.0 loses a click made in the last moment (150 ms or less) before Zotero is quit, so wait a few
+   seconds between the last click and quitting. Not seen again: one stall of a check in about 40 runs of 0.21.0.
 
 What they show is repaired; then the package for the user's steps is built.
 Delivery 3b (tools to run before a version is published) is not built, because the last v2

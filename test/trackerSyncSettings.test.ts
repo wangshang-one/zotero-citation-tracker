@@ -425,6 +425,7 @@ describe("the settings of the synchronization: what each state shows", function 
         );
         const before = syncSettingsView(state({ ...change, failedLink }));
         assert.isFalse(before.notLinked, name);
+        assert.isFalse(before.fieldsLocked, name);
         if (before.message.id === stopped.id) {
           assert.deepEqual(view, before, name);
           continue;
@@ -434,6 +435,9 @@ describe("the settings of the synchronization: what each state shows", function 
         assert.deepEqual(view, {
           ...before,
           message: { id: `store-sync-failure-${failure}` },
+          fieldsLocked:
+            state(change).signedIn !== null &&
+            ["sign-in", "address", "no-answer"].includes(failure),
           notLinked: failedLink,
           ...(failure === "no-functions" && { copySql: "shown" }),
         });
@@ -477,10 +481,19 @@ describe("the settings of the synchronization: what each state shows", function 
   it("has each message in English and Chinese with the same arguments", async function () {
     // Of the page itself: beside its buttons, and after the reason of a refused link.
     const seen = new Map<string, Record<string, string>>([
-      ["store-sync-merge", {}],
+      ["store-sync-merge", { button: "Start" }],
+      ["store-sync-merge-automatic", { button: "Start" }],
+      ["store-sync-failure-fields-locked", {}],
       ["store-sync-failure-not-linked", {}],
       ["store-sync-copy-sql-note", {}],
       ["store-sync-copy-sql-copied", {}],
+      // Of a store that could not be opened (trackerStore/runtime.ts).
+      ["tracker-store-stopped-newer", {}],
+      ["tracker-store-stopped-in-use", {}],
+      ["tracker-store-stopped-no-access", { folder: "D:\\data" }],
+      ["tracker-store-stopped-disk-full", {}],
+      ["tracker-store-stopped-unreadable", { folder: "D:\\data" }],
+      ["tracker-store-stopped-failed", {}],
     ]);
     for (const message of [
       ...FAILURES.map(

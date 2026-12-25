@@ -1,7 +1,7 @@
 import { config } from "../../package.json";
 import { FluentMessageId } from "../../typings/i10n";
 
-export { initLocale, getString, getLocaleID };
+export { initLocale, getString, getLocaleID, joinSentences };
 
 /**
  * Initialize locale data
@@ -92,6 +92,13 @@ function _getString(
   } else {
     return pattern.value || localStringWithPrefix;
   }
+}
+
+/** One text of several sentences. A Chinese sentence brings its own space. */
+function joinSentences(sentences: string[]): string {
+  return sentences.reduce((text, next) =>
+    /[。！？；：]$/.test(text) ? text + next : `${text} ${next}`,
+  );
 }
 
 function getLocaleID(id: FluentMessageId) {

@@ -29,6 +29,11 @@ import {
 } from "./fixtures";
 import { Prompts } from "./prompts";
 
+interface OpenedSettings {
+  pane: string;
+  scrollTo?: string;
+}
+
 const pref = (name: string) => `${config.prefsPrefix}.${name}`;
 
 describe("what a start of the plugin offers", function () {
@@ -117,10 +122,11 @@ describe("what a start of the plugin offers", function () {
     async function installedStart(
       answer: number,
       during?: () => Promise<void>,
-    ): Promise<{ prompts: Prompts; opened: number }> {
+    ): Promise<{ prompts: Prompts; opened: OpenedSettings[] }> {
       const instance = pluginInstance()!;
       const globals = globalThis as unknown as Record<string, unknown>;
-      const before = { addon: globals.addon, ztoolkit: globals.ztoolkit };
+      const { addon, ztoolkit, rootURI } = globals;
+      const before = { addon, ztoolkit, rootURI };
       const toolkit = Object.create(instance.data.ztoolkit) as object;
       Object.defineProperty(toolkit, "unregisterAll", { value() {} });
       Object.assign(globals, {
@@ -129,6 +135,8 @@ describe("what a start of the plugin offers", function () {
           data: { ...instance.data, ztoolkit: toolkit, alive: true },
         },
         ztoolkit: toolkit,
+        // Without it the settings page is not registered.
+        rootURI: "",
       });
       const slot = Zotero as unknown as Record<string, unknown>;
       const { MenuManager: menus, PreferencePanes: panes } = Zotero;
@@ -141,8 +149,11 @@ describe("what a start of the plugin offers", function () {
         openPreferences: unknown;
       };
       const { openPreferences } = internal;
-      let opened = 0;
-      internal.openPreferences = () => void opened++;
+      const opened: OpenedSettings[] = [];
+      internal.openPreferences = (
+        pane: string,
+        { scrollTo }: { scrollTo?: string } = {},
+      ) => void opened.push({ pane, scrollTo });
       let menu = 0;
       menus.registerMenu = () => `notice-menu-${++menu}`;
       menus.unregisterMenu = () => true;
@@ -192,17 +203,27 @@ describe("what a start of the plugin offers", function () {
       assert.equal(usual, 1, "Enter means later");
       assert.lengthOf(new Set(buttons), 3);
       assert.notInclude(buttons, null);
-      assert.equal(later.opened, 0);
+      assert.isEmpty(later.opened);
       assert.isFalse(library.prefs.get(pref("trackerSyncDeclined")));
 
       const settings = await installedStart(0);
       assert.lengthOf(settings.prompts.questions, 1);
-      assert.equal(settings.opened, 1);
+      assert.lengthOf(settings.opened, 1);
+      // Zotero scrolls to what the selector finds, and says nothing when it finds nothing.
+      const page = await SettingsPage.open(() => {});
+      try {
+        const group = page.element("store-sync-action").closest("groupbox");
+        const { pane, scrollTo } = settings.opened[0];
+        assert.equal(pane, "notice-preferences");
+        assert.exists(group?.querySelector(scrollTo!), scrollTo);
+      } finally {
+        page.leave();
+      }
       assert.isFalse(library.prefs.get(pref("trackerSyncDeclined")));
 
       const never = await installedStart(2);
       assert.lengthOf(never.prompts.questions, 1);
-      assert.equal(never.opened, 0);
+      assert.isEmpty(never.opened);
       assert.isTrue(library.prefs.get(pref("trackerSyncDeclined")));
 
       const next = await installedStart(2);

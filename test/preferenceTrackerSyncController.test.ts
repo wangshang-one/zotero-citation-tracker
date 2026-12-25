@@ -22,6 +22,7 @@ import type {
   SyncProblem,
   SyncStatus,
 } from "../src/modules/trackerStore/syncContract";
+import { getString, joinSentences } from "../src/utils/locale";
 import { setPref } from "../src/utils/prefs";
 import { KeptPrefs, SettingsPage, watchForSecrets } from "./settingsPage";
 import { realDelay } from "./testClock";
@@ -277,20 +278,67 @@ describe("the page of the synchronization", function () {
   });
 
   // Fault: a user who puts the data of this computer into an account for good and was not
-  // told, also in place of another account.
+  // told, also in place of another account; a sentence that does not say which button it
+  // is about; automatic sync that a button turns on without a word, or that is announced
+  // where it is on already or stays off.
   it("says beside each button that links what this means", async function () {
-    for (const [state, action, says] of [
+    for (const [state, action, turnsOn] of [
       [{}, "sign-in-and-link", true],
       [{ user: X }, "link", true],
-      [{ user: Y, linked: linkedTo(X) }, "link-other", true],
-      [{ linked: linkedTo(X) }, "sign-in", false],
-      [{ user: X, linked: linkedTo(X) }, null, false],
+      [{ user: Y, linked: linkedTo(X) }, "link-other", false],
+      [{ linked: linkedTo(X) }, "sign-in", null],
+      [{ user: X, linked: linkedTo(X) }, null, null],
     ] as const) {
       await open(new Plugin(state));
-      assert.equal(page.action, action);
-      assert.equal(page.merge !== "", says, `${action}`);
+      for (const mode of ["manual", "automatic"] as const) {
+        page.chooseMode(mode);
+        assert.equal(page.action, action);
+        if (action === null || turnsOn === null) {
+          assert.equal(page.merge, "", `${action}`);
+          continue;
+        }
+        const button = getString(`store-sync-action-${action}`, "label");
+        assert.include(page.merge, button, mode);
+        assert.equal(
+          page.merge,
+          getString(
+            turnsOn && mode === "manual"
+              ? "store-sync-merge-automatic"
+              : "store-sync-merge",
+            { args: { button } },
+          ),
+          `${action}, ${mode}`,
+        );
+      }
+      prefs.set("syncMode", "manual");
       page.leave();
     }
+  });
+
+  // Faults: "sign out first" beside fields that can be changed and a Sign Out that cannot
+  // be clicked; none beside fields that are locked.
+  it("says after a refused act how to change the fields only while they are locked", async function () {
+    for (const user of [null, X]) {
+      await open(new Plugin({ user }));
+      if (!user) page.fill({ ...FIELDS, email: X.email });
+      plugin.held.set(user ? "join" : "sign-in", failed(ofKind("network")));
+      page.click("action");
+      await settle();
+      assert.equal(page.locked, user !== null);
+      assert.equal(page.button("signOut"), user ? "shown" : "disabled");
+      assert.equal(
+        page.line.includes(getString("store-sync-failure-fields-locked")),
+        user !== null,
+      );
+      page.leave();
+    }
+  });
+
+  // Fault: a space after a Chinese full stop, or none between two English sentences.
+  it("joins sentences as their language does", function () {
+    assert.equal(joinSentences(["One.", "Two.", "Three."]), "One. Two. Three.");
+    assert.equal(joinSentences(["一。", "二。", "三。"]), "一。二。三。");
+    assert.equal(joinSentences(["One."]), "One.");
   });
 
   // C6.3. Faults: a page that links the account of a saved session while its fields show
@@ -892,6 +940,22 @@ describe("the page of the synchronization", function () {
       assert.isNull(page.action);
       page.leave();
     }
+  });
+
+  // Fault: nothing after "Last citation check:" before the first one.
+  it("says that there was no citation check yet", async function () {
+    const value = () =>
+      page.element("last-check-value").textContent?.trim() ?? "";
+    prefs.set("autoCheckLastRun", "");
+    page = await SettingsPage.open(registerPrefsScripts);
+    await settle();
+    assert.equal(value(), getString("pref-not-checked"));
+    page.leave();
+    const time = "2026-12-01T08:00:00.000Z";
+    prefs.set("autoCheckLastRun", time);
+    page = await SettingsPage.open(registerPrefsScripts);
+    await settle();
+    assert.equal(value(), new Date(time).toLocaleString());
   });
 
   // C6.11. Fault: a build for users that shows a part nothing stands behind.

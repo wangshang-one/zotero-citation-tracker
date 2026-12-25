@@ -6,7 +6,7 @@ import {
   scheduleAutomaticCheckAfterConfigurationChange,
 } from "./automaticCheck";
 import { getPref, setPref } from "../utils/prefs";
-import { getString } from "../utils/locale";
+import { getString, joinSentences } from "../utils/locale";
 import { registerPreferenceDeveloperToolsController } from "./preferenceDeveloperToolsController";
 import { registerPreferenceHostedSyncController } from "./preferenceHostedSyncController";
 import { showOpenAlexPreferenceStatus } from "./preferenceOpenAlexPresentation";
@@ -36,13 +36,10 @@ function updateLastCheck(doc: Document): void {
   const value = element<HTMLElement>(doc, "citationtracker-last-check-value");
   if (!value) return;
   const lastCheckAt = getPref("autoCheckLastRun");
-  if (lastCheckAt) {
-    value.removeAttribute("data-l10n-id");
-    value.textContent = new Date(lastCheckAt).toLocaleString();
-  } else {
-    value.textContent = "";
-    value.setAttribute("data-l10n-id", "pref-not-checked");
-  }
+  value.removeAttribute("data-l10n-id");
+  value.textContent = lastCheckAt
+    ? new Date(lastCheckAt).toLocaleString()
+    : getString("pref-not-checked");
   const recoveryStatus = element<HTMLElement>(
     doc,
     "citationtracker-check-recovery-status",
@@ -68,7 +65,7 @@ function updateLastCheck(doc: Document): void {
       }),
     );
   }
-  recoveryStatus.textContent = messages.join(" ");
+  recoveryStatus.textContent = messages.length ? joinSentences(messages) : "";
   recoveryStatus.hidden = messages.length === 0;
 }
 

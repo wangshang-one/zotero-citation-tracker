@@ -46,6 +46,7 @@ import type {
   PaperSummary,
   RecordBatch,
   RecordPage,
+  StopReason,
   StoreAccount,
   StoreChange,
   StoreEnvironment,
@@ -110,7 +111,9 @@ export type RuntimeNotice =
       kind: "import-failed";
       outcome: ImportOutcome | { kind: "failed"; error: unknown };
     }
-  | { kind: "store-stopped"; reason: string }
+  /** `failed`: the opening, or the first read after it, was rejected. The error itself, or
+   * the reason of a `stopped`, is in Zotero's log; the message names neither. */
+  | { kind: "store-stopped"; reason: StopReason | "failed" }
   | { kind: "recovered" }
   | { kind: "writes-stopped" }
   /** A projection refresh failed while the store still takes writes: the

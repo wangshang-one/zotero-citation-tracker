@@ -5,7 +5,7 @@
  */
 import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
-import { getString } from "../utils/locale";
+import { getString, joinSentences } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 import * as supabaseRuntime from "./supabaseRuntime";
 import { SupabaseSyncError } from "./supabaseSyncTypes";
@@ -157,29 +157,30 @@ export function registerPreferenceTrackerSyncController(
 
     const { id, args } = view.message;
     const line = [getString(id as FluentMessageId, { args })];
+    if (view.fieldsLocked)
+      line.push(getString("store-sync-failure-fields-locked"));
     if (view.notLinked) line.push(getString("store-sync-failure-not-linked"));
-    part("store-sync-status").textContent = line.join(" ");
+    part("store-sync-status").textContent = joinSentences(line);
     ({ action } = view);
     show("store-sync-action", action ? "shown" : "hidden");
-    if (action)
-      button("store-sync-action").setAttribute(
-        "label",
-        getString(`store-sync-action-${action}`, "label"),
-      );
-    const links = action !== null && action !== "sign-in";
-    part("store-sync-merge").hidden = !links;
-    part("store-sync-merge").textContent = links
-      ? getString("store-sync-merge")
+    const label = action
+      ? getString(`store-sync-action-${action}`, "label")
+      : "";
+    if (action) button("store-sync-action").setAttribute("label", label);
+    const merge = part("store-sync-merge");
+    merge.hidden = !view.merge;
+    merge.textContent = view.merge
+      ? getString(view.merge, { args: { button: label } })
       : "";
     show("store-sync-now", view.syncNow);
     show("store-sync-again", view.again);
     show("store-sync-copy-sql", view.copySql);
     const note = part("store-sync-copy-sql-note");
     note.hidden = view.copySql === "hidden";
-    note.textContent = [
+    note.textContent = joinSentences([
       ...(copied ? [getString("store-sync-copy-sql-copied")] : []),
       getString("store-sync-copy-sql-note"),
-    ].join(" ");
+    ]);
     show("supabase-sign-out", view.signOut);
 
     const list = part("store-sync-conflicts");

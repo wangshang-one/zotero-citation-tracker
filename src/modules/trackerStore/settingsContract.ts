@@ -30,13 +30,14 @@
  * somebody becomes signed in, so that they name the account that the button uses.
  * `citationtracker-store-sync` holds the rest, all named
  * `citationtracker-store-sync-<name>`:
- * - `status`: the one line, `SyncSettingsView.message`, and after a space the message
+ * - `status`: the one line, `SyncSettingsView.message`, then as further sentences the
+ *   messages `store-sync-failure-fields-locked` when `SyncSettingsView.fieldsLocked` and
  *   `store-sync-failure-not-linked` when `SyncSettingsView.notLinked`;
  * - `action`: the main button, `SyncSettingsView.action`. Its label is the attribute
  *   `label` of the message `store-sync-action-<action>`;
- * - `merge`: the message `store-sync-merge`, that this computer's data is merged into the
- *   account and that this cannot be taken back; shown with every main button that links,
- *   `link-other` too;
+ * - `merge`: the message `SyncSettingsView.merge`, that this computer's data is merged into
+ *   the account and that this cannot be taken back, with the label of the main button as
+ *   `button`; shown with every main button that links, `link-other` too;
  * - `now`, `again`, `copy-sql`: the buttons;
  * - `copy-sql-note`: the message `store-sync-copy-sql-note`, that the SQL needs
  *   PostgreSQL 16; after a copy that worked, until the next act, together with
@@ -158,10 +159,16 @@ export type SyncSettingsButton = "hidden" | "shown" | "disabled";
 
 export interface SyncSettingsView {
   message: SyncSettingsMessage;
+  /** The message is that of a refused act and asks for a look at the fields ("sign-in",
+   * "address", "no-answer"), which are locked because somebody is signed in. */
+  fieldsLocked: boolean;
   /** The message is that of a refused act, and `failedLink`. The page adds that the link
    * was not made, because nothing tries by itself. */
   notLinked: boolean;
   action: SyncSettingsAction | null;
+  /** What `action` does to the data, null when it does not link. The second also says that
+   * it turns automatic sync on: for a first link, while `automatic` is false. */
+  merge: "store-sync-merge" | "store-sync-merge-automatic" | null;
   syncNow: SyncSettingsButton;
   again: SyncSettingsButton;
   /** Shown while not linked, and with "no-functions" as problem or `failure`. */

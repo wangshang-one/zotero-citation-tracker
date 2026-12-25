@@ -1,14 +1,21 @@
 import { assert } from "chai";
 import {
+  productionRuntimeEnvironment,
   startTrackerRuntime,
   stopTrackerRuntime,
   trackerRuntime,
 } from "../../src/modules/trackerStore/runtime";
 import { getCitationStatusForItem } from "../../src/modules/citationState";
 import { trackerStoreEnabled } from "../../src/utils/trackerStoreSwitch";
-import type { RuntimeStart } from "../../src/modules/trackerStore/runtimeContract";
+import type {
+  RuntimeNotice,
+  RuntimeStart,
+} from "../../src/modules/trackerStore/runtimeContract";
 import type { TrackerStore } from "../../src/modules/trackerStore/contract";
 import { assertRejects } from "../assertRejects";
+import { pluginInstance } from "../pluginInstance";
+import { watchForSecrets } from "../settingsPage";
+import { Prompts } from "./prompts";
 import { oldState, day } from "../legacyImportFixtures";
 import { activeTrackerRuntime } from "../../src/modules/trackerStoreAccess";
 import {
@@ -533,12 +540,69 @@ describe("tracker runtime startup and ownership", function () {
     f.files.onStep = async (at) => {
       if (at === "before-copy") throw new Error("injected disk failure");
     };
-    await inert(f);
-    assert.deepEqual(f.notices, [
-      { kind: "store-stopped", reason: "injected disk failure" },
-    ]);
+    const log = watchForSecrets();
+    try {
+      await inert(f);
+      assert.isNotEmpty(log.holds("injected disk failure"), "the first cause");
+    } finally {
+      log.end();
+    }
+    assert.deepEqual(f.notices, [{ kind: "store-stopped", reason: "failed" }]);
     f.files.onStep = undefined;
     await assertInitial(await running(f));
+  });
+
+  it("tells of data from a newer version, and keeps the code for the log", async function () {
+    const f = await fixture();
+    await running(f);
+    await stopTrackerRuntime();
+    await withConnection(pathOf(f.files, "database"), async (db) => {
+      await db.execute("PRAGMA user_version = 99");
+    });
+    const log = watchForSecrets();
+    try {
+      await inert(f);
+      assert.isNotEmpty(log.holds("not opened: newer-schema"));
+    } finally {
+      log.end();
+    }
+    assert.deepEqual(f.notices, [
+      { kind: "store-stopped", reason: "newer-schema" },
+    ]);
+  });
+
+  // Faults: a code in the message, or the name of a text that does not exist; "your data
+  // was not changed" after a failure that may have changed something.
+  it("tells the user in words why the store is not open", function () {
+    type Reason = Extract<RuntimeNotice, { kind: "store-stopped" }>["reason"];
+    const reasons: Record<Reason, { unchanged: boolean }> = {
+      "newer-schema": { unchanged: true },
+      "already-open": { unchanged: true },
+      locked: { unchanged: true },
+      "no-access": { unchanged: true },
+      "disk-full": { unchanged: true },
+      "io-error": { unchanged: true },
+      failed: { unchanged: false },
+    };
+    const globals = globalThis as unknown as Record<string, unknown>;
+    const { addon } = globals;
+    globals.addon = pluginInstance();
+    const prompts = new Prompts(() => 1);
+    const { environment, dispose } = productionRuntimeEnvironment();
+    try {
+      for (const [reason, { unchanged }] of Object.entries(reasons)) {
+        environment.notify({ kind: "store-stopped", reason: reason as Reason });
+        const text = prompts.alerts.pop() ?? "";
+        assert.include(text, "Zotero Citation Tracker", reason);
+        assert.notInclude(text, "tracker-store", reason);
+        if (reason.includes("-")) assert.notInclude(text, reason);
+        assert.equal(/not changed/.test(text), unchanged, reason);
+      }
+    } finally {
+      dispose();
+      prompts.end();
+      globals.addon = addon;
+    }
   });
 
   for (const how of ["fails", "finds the file locked"] as const)

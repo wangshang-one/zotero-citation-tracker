@@ -13,10 +13,14 @@
     box-sizing: border-box; } .citationtracker-sync-field-row { width: 590px;
     max-width: 100%; grid-template-columns: max-content minmax(0, 1fr); }
     .citationtracker-sync-field-row input { width: 100%; min-width: 0; }
-    .citationtracker-openalex-connection-row { gap: 8px; }
-    .citationtracker-openalex-status-grid { display: grid;
-    grid-template-columns: max-content minmax(0, 1fr); column-gap: 5px; row-gap:
-    8px; margin-top: 12px; color: var(--fill-secondary, #666); }
+    .citationtracker-openalex-connection-row { gap: 8px; width: 590px;
+    max-width: 100%; } .citationtracker-openalex-connection-row >
+    .citationtracker-field-row { flex: 1; min-width: 0; grid-template-columns:
+    max-content minmax(0, 1fr); } .citationtracker-openalex-connection-row input
+    { width: 100%; min-width: 0; } .citationtracker-openalex-status-grid {
+    display: grid; grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 5px; row-gap: 8px; margin-top: 12px; color:
+    var(--fill-secondary, #666); }
     #citationtracker-supabase-publishable-key::-moz-reveal { margin-inline: 10px
     6px; } .citationtracker-path-row { display: grid; grid-template-columns:
     max-content minmax(0, 1fr) max-content; align-items: center; gap: 6px; }
@@ -26,15 +30,17 @@
     .citationtracker-group-note { margin: 0 0 10px; }
     .citationtracker-subheading { margin: 16px 0 6px; font-size: 1em;
     font-weight: 600; } .citationtracker-first-subheading { margin-top: 0; }
-    .citationtracker-button-row { gap: 8px; } .citationtracker-status-row {
-    display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px;
-    margin-top: 8px; color: var(--fill-secondary, #666); }
-    .citationtracker-status-value { overflow-wrap: anywhere; }
-    .citationtracker-actions { margin-top: 12px; } .citationtracker-mode-row {
-    margin-top: 16px; gap: 6px; } .citationtracker-mode-options { gap: 4px;
-    margin-top: 4px; } .citationtracker-sync-status { display: block;
-    margin-top: 8px; } .citationtracker-sync-diagnostics { margin: 6px 0 0 18px;
-    padding-left: 18px; line-height: 1.45; color: var(--fill-secondary, #666); }
+    .citationtracker-button-row { gap: 8px; } .citationtracker-button-row >
+    button:nth-child(1 of :not([hidden])) { margin-inline-start: 0; }
+    .citationtracker-status-row { display: grid; grid-template-columns:
+    max-content minmax(0, 1fr); gap: 5px; margin-top: 8px; color:
+    var(--fill-secondary, #666); } .citationtracker-status-value {
+    overflow-wrap: anywhere; } .citationtracker-actions { margin-top: 12px; }
+    .citationtracker-mode-row { margin-top: 16px; gap: 6px; }
+    .citationtracker-mode-options { gap: 4px; margin-top: 4px; }
+    .citationtracker-sync-status { display: block; margin-top: 8px; }
+    .citationtracker-sync-diagnostics { margin: 6px 0 0 18px; padding-left:
+    18px; line-height: 1.45; color: var(--fill-secondary, #666); }
     .citationtracker-sync-diagnostics-heading { margin-top: 8px; }
     .citationtracker-sync-result-list { margin: 5px 0 0; padding-left: 22px;
     line-height: 1.5; } .citationtracker-device-issues { margin: 5px 0 0 18px;

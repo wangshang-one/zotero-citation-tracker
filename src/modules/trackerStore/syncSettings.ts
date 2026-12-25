@@ -99,10 +99,20 @@ export function syncSettingsView(state: SyncSettingsState): SyncSettingsView {
       : "shown";
   const isLinked = linked !== null && typeof linked === "object";
   const linkedUser = isLinked && signedIn?.id === linked.id;
+  const aboutFields =
+    failure === "sign-in" || failure === "address" || failure === "no-answer";
   return {
     message: failure ? { id: `store-sync-failure-${failure}` } : message,
+    fieldsLocked: aboutFields && signedIn !== null,
     notLinked: failure !== null && state.failedLink,
     action,
+    // The first link turns automatic sync on; that of another account leaves it.
+    merge:
+      action === null || action === "sign-in"
+        ? null
+        : action === "link-other" || state.automatic
+          ? "store-sync-merge"
+          : "store-sync-merge-automatic",
     syncNow: !isLinked
       ? "hidden"
       : linkedUser || (!signedIn && state.session === "unreachable")

@@ -6,6 +6,7 @@
  * carries no store code.
  */
 import { config } from "../../../package.json";
+import type { FluentMessageId } from "../../../typings/i10n";
 import { getString } from "../../utils/locale";
 import type {
   CheckOutcome,
@@ -736,7 +737,7 @@ async function start(
 
   // 2. The opening, with the user's answer to a choice. A shutdown asks for no
   // message about it.
-  const tell = (reason: string) => {
+  const tell = (reason: StoppedReason) => {
     if (!current.stopping) notify({ kind: "store-stopped", reason });
   };
   let opening: StoreOpening;
@@ -766,12 +767,17 @@ async function start(
   } catch (error) {
     // The gate has closed what it opened, so that the next start can try again.
     Zotero.logError(error as Error);
-    tell(firstCause(error));
+    const cause = firstCause(error);
+    if (cause !== error) Zotero.logError(cause as Error);
+    tell("failed");
     return inertStart("opening-failed");
   }
   if (opening.kind === "stopped") {
-    if (opening.reason !== "already-open") tell(opening.reason);
     if (opening.error) Zotero.logError(opening.error as Error);
+    if (opening.reason !== "already-open") {
+      Zotero.logError(new Error(`Tracker store not opened: ${opening.reason}`));
+      tell(opening.reason);
+    }
     return inertStart(opening.reason);
   }
   const store = opening.store;
@@ -795,10 +801,7 @@ async function start(
     } catch (closeError) {
       Zotero.logError(closeError as Error);
     }
-    notify({
-      kind: "store-stopped",
-      reason: error instanceof Error ? error.message : String(error),
-    });
+    notify({ kind: "store-stopped", reason: "failed" });
     return inertStart("projection-failed");
   }
   const synchronize = environment.synchronize?.bind(environment);
@@ -825,10 +828,10 @@ async function start(
 }
 
 /** What went wrong first: the errors around it only say where. */
-function firstCause(error: unknown): string {
+function firstCause(error: unknown): unknown {
   let first = error;
   while (first instanceof Error && first.cause) first = first.cause;
-  return first instanceof Error ? first.message : String(first);
+  return first;
 }
 
 /** A question that fails is no answer, and gives nothing up. */
@@ -1066,6 +1069,21 @@ function chooseImport(question: ImportQuestion, folder: string): ImportAnswer {
     : "cancel";
 }
 
+type StoppedReason = Extract<
+  RuntimeNotice,
+  { kind: "store-stopped" }
+>["reason"];
+
+const STOPPED_TEXTS: Record<StoppedReason, FluentMessageId> = {
+  "newer-schema": "tracker-store-stopped-newer",
+  "already-open": "tracker-store-stopped-in-use",
+  locked: "tracker-store-stopped-in-use",
+  "no-access": "tracker-store-stopped-no-access",
+  "disk-full": "tracker-store-stopped-disk-full",
+  "io-error": "tracker-store-stopped-unreadable",
+  failed: "tracker-store-stopped-failed",
+};
+
 function showNotice(notice: RuntimeNotice): void {
   const text =
     notice.kind === "import-failed"
@@ -1073,8 +1091,8 @@ function showNotice(notice: RuntimeNotice): void {
           args: { reason: importFailureReason(notice) },
         })
       : notice.kind === "store-stopped"
-        ? getString("tracker-store-stopped", {
-            args: { reason: notice.reason },
+        ? getString(STOPPED_TEXTS[notice.reason], {
+            args: { folder: defaultStoreEnvironment().directory },
           })
         : notice.kind === "recovered"
           ? getString("tracker-store-recovered")

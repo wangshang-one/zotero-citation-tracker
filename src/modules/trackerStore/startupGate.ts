@@ -1,6 +1,7 @@
 import {
   type OpenOptions,
   type StoreEnvironment,
+  type StopReason,
   type StoreOpening,
   StoreStoppedError,
 } from "./contract";
@@ -35,7 +36,6 @@ import {
   FOREIGN_LOCK_WAIT_MS,
 } from "./boundedConnection";
 
-type StopReason = Extract<StoreOpening, { kind: "stopped" }>["reason"];
 type Problem = Extract<StoreOpening, { kind: "choice" }>["problem"];
 class GateStop extends Error {
   constructor(readonly reason: StopReason) {
@@ -112,6 +112,8 @@ async function examine<T>(
     return { kind: "valid", value: await read() };
   } catch (error) {
     if (stopReason(error)) throw error;
+    // The question or the message about it names no cause.
+    Zotero.logError(error as Error);
     return { kind: damaged(error) ? "damaged" : "unreadable" };
   }
 }

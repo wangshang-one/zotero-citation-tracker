@@ -12,7 +12,7 @@ import type {
   SyncSettingsFailure,
   SyncSettingsMessage,
 } from "../src/modules/trackerStore/settingsContract";
-import { getString } from "../src/utils/locale";
+import { getString, joinSentences } from "../src/utils/locale";
 import { pluginInstance } from "./pluginInstance";
 
 /** The text of a message, as the page shows it. */
@@ -153,19 +153,19 @@ export class SettingsPage {
     assert.equal(this.line, textOf(message), what);
   }
 
-  /** The line gives this reason of a refused act; `link` when that act was to link. */
+  /** The line gives this reason of a refused act; `link` when that act was to link. It
+   * says how to change the fields only where the user has to and cannot. */
   assertRefused(
     reason: SyncSettingsFailure,
     act: "link" | "no link",
     what?: string,
   ): void {
-    const refused = textOf({ id: `store-sync-failure-${reason}` });
-    const end = getString("store-sync-failure-not-linked" as FluentMessageId);
-    assert.equal(
-      this.line,
-      act === "link" ? `${refused} ${end}` : refused,
-      what,
-    );
+    const asks = ["sign-in", "address", "no-answer"].includes(reason);
+    const line = [textOf({ id: `store-sync-failure-${reason}` })];
+    if (asks && this.locked)
+      line.push(getString("store-sync-failure-fields-locked"));
+    if (act === "link") line.push(getString("store-sync-failure-not-linked"));
+    assert.equal(this.line, joinSentences(line), what);
   }
 
   /** The page says that the setup SQL is copied, beside what the SQL needs. */
