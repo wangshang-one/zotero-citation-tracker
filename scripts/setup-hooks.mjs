@@ -22,17 +22,19 @@ try {
       `Existing hooksPath '${configured}' is preserved. Chain the record checker from those hooks before changing configuration; see doc/CHANGE_RECORDING_WORKFLOW.md.`,
     );
   }
-  if (
-    !configured &&
-    existsSync(git(["rev-parse", "--git-path", "hooks/commit-msg"]))
-  ) {
+  const existing = ["commit-msg", "pre-push"].find(
+    (hook) =>
+      !configured &&
+      existsSync(git(["rev-parse", "--git-path", `hooks/${hook}`])),
+  );
+  if (existing) {
     throw new Error(
-      "Existing commit-msg hook is preserved. Integrate the record checker there; see doc/CHANGE_RECORDING_WORKFLOW.md.",
+      `Existing ${existing} hook is preserved. Integrate the record checker there; see doc/CHANGE_RECORDING_WORKFLOW.md.`,
     );
   }
   git(["config", "--local", "core.hooksPath", ".githooks"]);
   console.log(
-    "Local record reminder/check enabled through .githooks/commit-msg.",
+    "Local record reminder/check enabled through .githooks (commit-msg, pre-push).",
   );
 } catch (error) {
   console.error(error.message);

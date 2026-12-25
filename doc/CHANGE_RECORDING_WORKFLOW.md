@@ -23,8 +23,9 @@ own document responsibilities; this procedure owns when to update them.
    Frozen records are evidence, not
    instructions. Resolve discrepancies against code and the user's decisions.
 4. Run `npm run setup:hooks` once per clone. It enables this repository's
-   commit-message check and refuses to replace an existing custom hook setup.
-   With custom hooks, integrate `.githooks/commit-msg` into that setup explicitly.
+   commit-message check and its check before a push, and refuses to replace an existing
+   custom hook setup. With custom hooks, integrate `.githooks/commit-msg` and
+   `.githooks/pre-push` into that setup explicitly.
 
 Do not create a document for each chat or model. Before editing, identify the
 documents affected by the intended behavior and the evidence needed to verify it.
@@ -108,6 +109,8 @@ because code exists.
    Record failures and checks not run honestly, in the commit message with the
    counts; passing the record check alone does not make a change validated.
 4. Inspect the staged diff: unstaged documentation cannot accompany a commit.
+   The installed `pre-push` hook runs the strict check on what a push adds to `main`, as CI
+   does. It leaves other branches and tags to CI.
    The installed `commit-msg` hook reminds about missing ordinary records while
    allowing intermediate commits. It still blocks version violations and
    incomplete release preparation. Before completing a multi-commit task, run

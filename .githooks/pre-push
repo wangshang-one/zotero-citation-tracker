@@ -1,0 +1,14 @@
+#!/bin/sh
+# The check of the change records that CI makes first on every push to main, before the push.
+# Git gives a line for each ref: local ref, local commit, remote ref, commit the remote has.
+none=0000000000000000000000000000000000000000
+head=$(git rev-parse HEAD)
+while read -r _ new to old; do
+  [ "$to" = refs/heads/main ] || continue
+  [ "$new" = "$none" ] || [ "$old" = "$none" ] && continue
+  if [ "$new" != "$head" ]; then
+    echo "The change records are checked for the commit that is checked out. Check out what you push."
+    exit 1
+  fi
+  node scripts/check-records.mjs --base "$old" || exit 1
+done
