@@ -16,8 +16,8 @@
  *   `noticedRevision(payload: { new?: unknown }): number | null`: the revision of a
  *   changed account, a safe integer above 0; null for anything else.
  * - `setAutomaticCheckCoordination(coordination: CheckCoordination | undefined): void`
- *   in `src/modules/automaticCheck.ts`: a build for users carries no store code, so the
- *   checks get the schedule through a setter, as they do the gateway;
+ *   in `src/modules/automaticCheck.ts`: the build for the tests of the old state carries
+ *   no store code, so the checks get the schedule through a setter, as they do the gateway;
  *   `synchronizeTracker` calls it, and its `stop` takes the coordination away again.
  *
  * The order of a pass of the checks: drawn with `Math.random` from the due papers, the

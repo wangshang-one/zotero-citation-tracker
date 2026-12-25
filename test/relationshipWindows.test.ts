@@ -1472,56 +1472,76 @@ describe("Citations & References Center native window integration", function () 
       assert.equal(counter.requested, before, reason);
       assert.equal(counter.pending.size, 0, `${reason}: no pending frame`);
     };
-    const pointProgress = (win: Window, cited: string, citing: string) => {
-      // The fixture has one edge and the point style leaves only a small
-      // moving light on a transparent canvas. Measure its visible centroid
-      // on the cited-to-citing axis using the native canvas pixels.
+    /** The centre of a work's body in the window. */
+    const center = (win: Window, id: string) => {
+      const { x, y, width, height } = svg(win)
+        .querySelector(`[data-map-node="${id}"] .map-node-body`)!
+        .getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };
+    };
+    /** Where the light is in the window. The fixture has one edge and the
+     * point style leaves only a small moving light on a transparent canvas:
+     * this is its visible centroid, from the native canvas pixels. */
+    const lightPlace = (win: Window) => {
       const canvas =
         win.document.querySelector<HTMLCanvasElement>(".map-graph canvas")!;
-      const context = canvas.getContext(
-        "2d",
-      ) as unknown as CanvasRenderingContext2D;
+      const { width, height } = canvas;
+      const { data } = (
+        canvas.getContext("2d") as unknown as CanvasRenderingContext2D
+      ).getImageData(0, 0, width, height);
+      let mass = 0,
+        x = 0,
+        y = 0;
+      for (let i = 3; i < data.length; i += 4) {
+        const alpha = data[i]!;
+        if (!alpha) continue;
+        const pixel = (i - 3) / 4;
+        mass += alpha;
+        x += alpha * (pixel % width);
+        y += alpha * Math.floor(pixel / width);
+      }
       const bounds = canvas.getBoundingClientRect();
-      const center = (id: string) => {
-        const body = svg(win)
-          .querySelector(`[data-map-node="${id}"] .map-node-body`)!
-          .getBoundingClientRect();
-        return {
-          x:
-            ((body.x + body.width / 2 - bounds.x) * canvas.width) /
-            bounds.width,
-          y:
-            ((body.y + body.height / 2 - bounds.y) * canvas.height) /
-            bounds.height,
-        };
-      };
-      const from = center(cited),
-        to = center(citing);
+      return mass
+        ? {
+            x: bounds.x + ((x / mass) * bounds.width) / width,
+            y: bounds.y + ((y / mass) * bounds.height) / height,
+          }
+        : undefined;
+    };
+    const pointProgress = (win: Window, cited: string, citing: string) => {
+      const from = center(win, cited),
+        to = center(win, citing);
       const dx = to.x - from.x,
         dy = to.y - from.y;
       const lengthSquared = dx * dx + dy * dy;
       assert.isAbove(lengthSquared, 0);
       return () => {
-        const { data } = context.getImageData(
-          0,
-          0,
-          canvas.width,
-          canvas.height,
+        const light = lightPlace(win);
+        return (
+          light &&
+          ((light.x - from.x) * dx + (light.y - from.y) * dy) / lengthSquared
         );
-        let mass = 0,
-          moment = 0;
-        for (let i = 3; i < data.length; i += 4) {
-          const alpha = data[i]!;
-          if (!alpha) continue;
-          const pixel = (i - 3) / 4;
-          const x = pixel % canvas.width,
-            y = Math.floor(pixel / canvas.width);
-          mass += alpha;
-          moment +=
-            (alpha * ((x - from.x) * dx + (y - from.y) * dy)) / lengthSquared;
-        }
-        return mass ? moment / mass : undefined;
       };
+    };
+    /** How far the light has come on the one line as it is drawn now, and how
+     * far beside it the light stands, in pixels. */
+    const lightOnLine = (win: Window) => {
+      const light = lightPlace(win);
+      if (!light) return undefined;
+      const line = svg(win).querySelector(
+        "path.map-edge",
+      ) as unknown as SVGPathElement;
+      const matrix = line.getScreenCTM()!;
+      const length = line.getTotalLength();
+      let nearest = { along: 0, beside: Infinity };
+      for (let along = 0; along <= 1; along += 0.001) {
+        const { x, y } = line
+          .getPointAtLength(along * length)
+          .matrixTransform(matrix);
+        const beside = Math.hypot(light.x - x, light.y - y);
+        if (beside < nearest.beside) nearest = { along, beside };
+      }
+      return nearest;
     };
     const travelsToward = async (
       win: Window,
@@ -1946,7 +1966,7 @@ describe("Citations & References Center native window integration", function () 
       }
     });
 
-    it("requests no frames while the Map is hidden or its graph is dragged, and resumes on return", async function () {
+    it("requests no frames while the Map is hidden, and resumes on return", async function () {
       const win = await openMap();
       await running(win);
       pick(win, "[data-center-view]", "references");
@@ -1961,6 +1981,13 @@ describe("Citations & References Center native window integration", function () 
         "Map shown again",
       );
       await running(win);
+    });
+
+    it("keeps the light going on its line while a work or the canvas is dragged", async function () {
+      Services.prefs.setStringPref(preference, "point-ice");
+      const win = await openMap();
+      await running(win);
+      const counter = counters.get(win)!;
       const graph = svg(win);
       // Synthetic pointer events cannot acquire OS pointer capture. Stub
       // that boundary only; the graph's real gesture handlers run.
@@ -1970,7 +1997,12 @@ describe("Citations & References Center native window integration", function () 
         hasPointerCapture: { value: (id: number) => captured.has(id) },
         releasePointerCapture: { value: (id: number) => captured.delete(id) },
       });
-      const send = (target: Element, type: string, x: number, buttons = 1) => {
+      const send = (
+        target: Element,
+        type: string,
+        { x, y }: { x: number; y: number },
+        buttons = 1,
+      ) => {
         const event = win.document.createEvent("Event");
         event.initEvent(type, true, true);
         for (const [key, value] of Object.entries({
@@ -1978,20 +2010,49 @@ describe("Citations & References Center native window integration", function () 
           button: 0,
           buttons,
           clientX: x,
-          clientY: 100,
+          clientY: y,
         }))
           Object.defineProperty(event, key, { value });
         target.dispatchEvent(event);
       };
-      for (const target of [
-        graph.querySelector('[data-map-node="W2"]')!,
-        graph,
-      ]) {
-        send(target, "pointerdown", 100);
-        send(graph, "pointermove", 120);
+      for (const [what, target] of [
+        ["a work", graph.querySelector('[data-map-node="W2"]')!],
+        ["the canvas", graph],
+      ] as const) {
+        const pointer = center(win, "W2");
+        const drawn = () => center(win, "W2");
+        const before = drawn();
+        // The drag begins at a frame that has the light early on its way, and
+        // moves on after each frame. A step is at most a sixth of the way, so
+        // the light neither passes the span unseen nor arrives in these frames.
+        const seen: NonNullable<ReturnType<typeof lightOnLine>>[] = [];
+        counter.afterFrame = () => {
+          const light = lightOnLine(win);
+          if (!seen.length) {
+            if (!light || light.along < 0.1 || light.along > 0.3) return;
+            send(target, "pointerdown", pointer);
+          }
+          seen.push(light ?? { along: NaN, beside: NaN });
+          if (seen.length > 3) counter.afterFrame = undefined;
+          else {
+            pointer.x += 30;
+            pointer.y += 30;
+            send(graph, "pointermove", pointer);
+          }
+        };
+        await until(() => seen.length > 3, `frames while ${what} is dragged`);
         assert.isTrue(captured.has(7), "drag is in progress");
-        await stopped(win, "drag or pan requests no frame");
-        send(graph, "pointerup", 120, 0);
+        assert.isAbove(
+          Math.hypot(drawn().x - before.x, drawn().y - before.y),
+          20,
+          `${what} has moved`,
+        );
+        for (const [n, { along, beside }] of seen.entries()) {
+          assert.isBelow(beside, 2, `${what}, frame ${n}: on its line`);
+          if (n)
+            assert.isAbove(along, seen[n - 1].along, `${what}, frame ${n}: on`);
+        }
+        send(graph, "pointerup", pointer, 0);
         await running(win);
       }
     });

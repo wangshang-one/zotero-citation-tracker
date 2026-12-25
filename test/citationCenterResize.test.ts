@@ -1,3 +1,4 @@
+import { config } from "../package.json";
 import { assert } from "chai";
 import {
   recordCitationChecks,
@@ -1761,6 +1762,26 @@ describe("Citation Center native resize", function () {
         getString("action-mark-read-scope"),
         "the tooltip explains the action's cross-paper scope",
       );
+      const profile = Services.dirsvc.get("ProfD", Ci.nsIFile) as nsIFile;
+      for (const [locale, parts] of Object.entries({
+        "en-US": ["for every paper it cites", "your other computers"],
+        "zh-CN": ["对它引用的每篇文献都有效", "您的其他电脑"],
+      })) {
+        const text = await IOUtils.readUTF8(
+          PathUtils.join(
+            profile.parent!.parent!.path,
+            ...["build", "addon", "locale", locale],
+            `${config.addonRef}-addon.ftl`,
+          ),
+        );
+        for (const id of ["action-mark-read-scope", "action-mark-unread-scope"])
+          for (const part of parts)
+            assert.include(
+              new RegExp(`${id} =(.*(?:\\n .*)*)`).exec(text)?.[1],
+              part,
+              "the mark holds for every cited paper and is synchronized",
+            );
+      }
       assert.equal(
         markReadButton?.getAttribute("data-citation-read-action"),
         "read",

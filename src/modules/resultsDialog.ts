@@ -33,7 +33,7 @@ import {
   type OpenAlexCitingWork,
   type OpenAlexPagingProgress,
 } from "./openalex";
-import type { FetchedItemCitationCheck, ItemCitationCheckResult } from "./doi";
+import type { ItemCitationCheckResult } from "./doi";
 import {
   citationStateItemIdentity,
   getCitationStateItemIndex,
@@ -2128,115 +2128,98 @@ async function openCitationCenterDialog(
           0,
           papers.length,
         );
-        const fetchedChecks: FetchedItemCitationCheck[] = [];
         // A batch that silently drops failures is indistinguishable from a
         // batch that succeeded. Unavailable coverage is a classified state,
         // not a failure, and cancellation is the user's own choice.
+        let checkedPapers = 0;
         let failedPapers = 0;
         let uncheckedPapers = 0;
         try {
-          const {
-            completeFetchedItemCitationChecks,
-            fetchItemCitationCheckData,
-          } = await import("./doi");
-          const { runExclusiveCitationChecks } =
-            await import("./citationCheckCoordinator");
-          await runExclusiveCitationChecks(
-            papers.map((paper) => paper.item),
-            async () => {
-              for (let index = 0; index < papers.length; index += 1) {
-                if (controller.signal.aborted) break;
-                const paper = papers[index];
-                // The list was only an order of work (design S2): a paper no
-                // longer monitored is left out, and once that is not known
-                // Check All ends with what it fetched.
-                const monitored = trackerPaperMonitored(paper.item);
-                if (monitored === "unknown") {
-                  uncheckedPapers = papers.length - index;
-                  break;
-                }
-                if (!monitored) continue;
-                // One label for the whole iteration: the same "paper n of m"
-                // text reports the start, each paging step and the finish.
-                const batchLabel = getString(
-                  "citation-center-refresh-all-progress",
-                  { args: { current: index + 1, total: papers.length } },
-                );
-                showBatchProgress(batchLabel, index, papers.length);
-                try {
-                  const fetched = await fetchItemCitationCheckData(
-                    paper.item,
-                    (progress) =>
-                      showBatchProgress(
-                        batchLabel,
-                        citationCenterBatchProgress(
-                          index,
-                          papers.length,
-                          progress.loaded,
-                          progress.total,
-                        ),
-                        papers.length,
-                      ),
-                    controller.signal,
-                  );
-                  fetchedChecks.push(fetched);
-                } catch (error) {
-                  if (isOpenAlexRequestCancelled(error)) break;
-                  if (!(error instanceof CitationCoverageUnavailableError)) {
-                    failedPapers += 1;
-                    Zotero.logError(error as Error);
-                  }
-                }
-                showBatchProgress(batchLabel, index + 1, papers.length);
-              }
-              if (fetchedChecks.length) {
-                const results =
-                  await completeFetchedItemCitationChecks(fetchedChecks);
-                // Accepted batch commits still finish; a closed view has no UI work.
-                if (dialogClosed) return;
-                citationState = getCitationStateItemIndex();
-                // Under the store switch the check results carry no cards:
-                // the selected list is read from the store, after the
-                // batch's commits were published.
-                if (trackerStoreEnabled()) {
+          const { fetchItemCitationCheck } = await import("./doi");
+          for (let index = 0; index < papers.length; index += 1) {
+            if (controller.signal.aborted) break;
+            const { item, key } = papers[index];
+            // One label for the whole iteration: the same "paper n of m"
+            // text reports the start, each paging step and the finish.
+            const batchLabel = getString(
+              "citation-center-refresh-all-progress",
+              { args: { current: index + 1, total: papers.length } },
+            );
+            showBatchProgress(batchLabel, index, papers.length);
+            // The list was only an order of work (design S2): a paper no
+            // longer monitored is left out, and once that is not known
+            // Check All ends with what it checked.
+            let unknown = false as boolean;
+            try {
+              const result = await fetchItemCitationCheck(
+                item,
+                (progress) =>
+                  showBatchProgress(
+                    batchLabel,
+                    citationCenterBatchProgress(
+                      index,
+                      papers.length,
+                      progress.loaded,
+                      progress.total,
+                    ),
+                    papers.length,
+                  ),
+                controller.signal,
+                () => {
+                  const monitored = trackerPaperMonitored(item);
+                  unknown = monitored === "unknown";
+                  return monitored === true;
+                },
+              );
+              if (result) {
+                checkedPapers += 1;
+                // An accepted result is still recorded; a closed view has no
+                // UI work. Under the store switch the store's publication
+                // paints the list.
+                if (!dialogClosed && !trackerStoreEnabled()) {
+                  citationState = getCitationStateItemIndex();
+                  cacheDetail(key, citationPaperResultsFromCheck(result));
                   sidebar.render();
-                  await rereadStoreDetail();
-                } else {
-                  for (const [index, result] of results.entries()) {
-                    const fetched = fetchedChecks[index];
-                    const item = Zotero.Items.getByLibraryAndKey(
-                      fetched.libraryID,
-                      fetched.itemKey,
-                    );
-                    if (!item) continue;
-                    cacheDetail(
-                      paperIdentity(item),
-                      citationPaperResultsFromCheck(result),
-                    );
-                  }
-                  sidebar.render();
-                  const selected = detailCache.get(selectedKey);
-                  if (selected) await renderDetail(selected, selectionVersion);
                 }
               }
-              if (failedPapers && !dialogClosed) {
-                reportCitationWindowNotice(
-                  sidebarFeedback(),
-                  getString("citation-center-refresh-all-failed", {
-                    args: { failed: failedPapers, total: papers.length },
-                  }),
-                );
+            } catch (error) {
+              if (isOpenAlexRequestCancelled(error)) break;
+              // A failure of the store itself is not the paper's.
+              if (trackerStoreEnabled() && !trackerStoreWritable()) throw error;
+              if (!(error instanceof CitationCoverageUnavailableError)) {
+                failedPapers += 1;
+                Zotero.logError(error as Error);
               }
-              if (uncheckedPapers && !dialogClosed) {
-                reportCitationWindowNotice(
-                  sidebarFeedback(),
-                  getString("citation-center-refresh-all-ended", {
-                    args: { count: uncheckedPapers },
-                  }),
-                );
-              }
-            },
-          );
+            }
+            if (unknown) {
+              uncheckedPapers = papers.length - index;
+              break;
+            }
+            showBatchProgress(batchLabel, index + 1, papers.length);
+          }
+          if (checkedPapers && !dialogClosed) {
+            // Under the store switch the check results carry no cards: the
+            // selected list is read from the store.
+            const selected = detailCache.get(selectedKey);
+            if (trackerStoreEnabled()) await rereadStoreDetail();
+            else if (selected) await renderDetail(selected, selectionVersion);
+          }
+          if (failedPapers && !dialogClosed) {
+            reportCitationWindowNotice(
+              sidebarFeedback(),
+              getString("citation-center-refresh-all-failed", {
+                args: { failed: failedPapers, total: papers.length },
+              }),
+            );
+          }
+          if (uncheckedPapers && !dialogClosed) {
+            reportCitationWindowNotice(
+              sidebarFeedback(),
+              getString("citation-center-refresh-all-ended", {
+                args: { count: uncheckedPapers },
+              }),
+            );
+          }
         } catch (error) {
           if (!dialogClosed && !isOpenAlexRequestCancelled(error)) {
             reportCitationWindowError(sidebarFeedback(), error);

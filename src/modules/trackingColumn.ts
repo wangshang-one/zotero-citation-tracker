@@ -24,6 +24,8 @@ import {
 const DATA_KEY = "citation-status-v2";
 const VALUE_SEPARATOR = "\u001f";
 const TRACKING_COLUMN_STYLE_ID = "citation-tracker-status-column-style";
+/** One turn of the arrow of a paper that is being checked. */
+const CHECKING_TURN_MS = 1400;
 
 export const TRACKING_COLUMN_STYLE = `
 .row.selected [data-citation-tracker-column="true"],
@@ -59,7 +61,7 @@ export const TRACKING_COLUMN_STYLE = `
 [data-citation-status="checking"] > svg > g {
   transform-box: view-box;
   transform-origin: 50% 50%;
-  animation: citation-tracker-status-spin 1.4s linear infinite;
+  animation: citation-tracker-status-spin ${CHECKING_TURN_MS}ms linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -86,8 +88,6 @@ export interface CitationStatusCellData {
   label: string;
   tooltip: string;
   sortKey: string;
-  /** Tracker store: the values are retained while a write is pending. */
-  updating?: boolean;
 }
 
 /** The column's unread view (design R1): one count per paper, from its
@@ -111,7 +111,6 @@ interface RawCitationStatus {
   /** Unread: the count. Unavailable: the reason. Failed: the kind of error.
    * Current: the time of the last check. */
   detail?: string;
-  updating?: boolean;
 }
 
 export function citationStatusData(item: Zotero.Item): CitationStatusCellData {
@@ -121,36 +120,35 @@ export function citationStatusData(item: Zotero.Item): CitationStatusCellData {
 function rawStatus(item: Zotero.Item): RawCitationStatus {
   if (!item.isRegularItem()) return { kind: "hidden", sortKey: "9" };
   const monitored = isPaperEffectivelyMonitored(item);
+  if (!monitored) return { kind: "hidden", sortKey: "9" };
+  const diagnostic = getCitationCheckDiagnostic({
+    libraryID: item.libraryID,
+    key: item.key,
+  });
+  // A running check is known whatever the store can say.
+  if (diagnostic?.lastStatus === "running")
+    return { kind: "checking", sortKey: "1" };
   // Which papers are monitored is not known yet: no paper has a value.
   if (monitored === "unknown")
     return { kind: "store-unavailable", sortKey: "8" };
-  if (trackerStoreEnabled()) {
-    // Monitoring and counts both come from the summaries: without a current
-    // read, every paper shows the unavailable marker instead of a value.
-    const { availability } = trackerSummaryState(item);
-    if (availability === "unavailable")
-      return { kind: "store-unavailable", sortKey: "8" };
-    const raw = projectedStatus(item, monitored);
-    return availability === "updating" && raw.kind !== "hidden"
-      ? { ...raw, updating: true }
-      : raw;
-  }
-  return projectedStatus(item, monitored);
+  // Monitoring and counts both come from the summaries. While the store writes,
+  // each paper keeps its value without a mark: the only arrow in the column is
+  // that of a paper being checked. Without a read there is no value to keep.
+  if (
+    trackerStoreEnabled() &&
+    trackerSummaryState(item).availability === "unavailable"
+  )
+    return { kind: "store-unavailable", sortKey: "8" };
+  return projectedStatus(item, diagnostic);
 }
 
 function projectedStatus(
   item: Zotero.Item,
-  monitored: boolean,
+  diagnostic: ReturnType<typeof getCitationCheckDiagnostic>,
 ): RawCitationStatus {
-  if (!monitored) return { kind: "hidden", sortKey: "9" };
-
-  const target = { libraryID: item.libraryID, key: item.key };
-  const diagnostic = getCitationCheckDiagnostic(target);
   const status = getCitationStatusForItem(item);
   const availability = getCitationAvailability(item);
 
-  if (diagnostic?.lastStatus === "running")
-    return { kind: "checking", sortKey: "1" };
   if (
     availability.kind === "unsupported" ||
     availability.kind === "missing-doi" ||
@@ -180,13 +178,12 @@ function projectedStatus(
 }
 
 function localizedStatus(raw: RawCitationStatus): CitationStatusCellData {
-  const { kind, sortKey, detail = "", updating } = raw;
+  const { kind, sortKey, detail = "" } = raw;
   return {
     kind,
     label: kind === "unread" ? (Number(detail) > 99 ? "99+" : detail) : "",
     tooltip: statusTooltip(kind, detail),
     sortKey,
-    ...(updating ? { updating } : {}),
   };
 }
 
@@ -229,12 +226,7 @@ function statusTooltip(
 }
 
 function serializeCell(raw: RawCitationStatus): string {
-  return [
-    raw.sortKey,
-    raw.kind,
-    raw.detail ?? "",
-    raw.updating ? "updating" : "",
-  ].join(VALUE_SEPARATOR);
+  return [raw.sortKey, raw.kind, raw.detail ?? ""].join(VALUE_SEPARATOR);
 }
 
 /** The texts of a cell are made here, for the cells that are drawn. */
@@ -243,13 +235,11 @@ export function parseCitationStatusCell(
 ): CitationStatusCellData {
   if (typeof value !== "string" || !value)
     return localizedStatus({ kind: "hidden", sortKey: "9" });
-  const [sortKey = "9", kind = "hidden", detail, state] =
-    value.split(VALUE_SEPARATOR);
+  const [sortKey = "9", kind = "hidden", detail] = value.split(VALUE_SEPARATOR);
   return localizedStatus({
     sortKey,
     kind: kind as CitationStatusCellData["kind"],
     detail,
-    updating: state === "updating",
   });
 }
 
@@ -273,7 +263,7 @@ function svgIcon(
   svg.style.strokeLinecap = "round";
   svg.style.strokeLinejoin = "round";
 
-  const artwork = doc.createElementNS(namespace, "g");
+  const artwork = doc.createElementNS(namespace, "g") as unknown as SVGGElement;
   svg.append(artwork);
   const path = (data: string) => {
     const element = doc.createElementNS(namespace, "path");
@@ -287,6 +277,9 @@ function svgIcon(
   } else if (kind === "checking") {
     path("M16.1 6.5a7 7 0 1 0 .9 6.5");
     path("M16.1 2.5v4.5h-4.5");
+    // The list draws its cells anew during a check: the arrow stands where the
+    // clock has it, so a new one goes on where the old one was.
+    artwork.style.animationDelay = `${-(Date.now() % CHECKING_TURN_MS)}ms`;
   } else if (kind === "failed") {
     path("M10 3.5v8");
     path("M10 16.5h.01");
@@ -323,7 +316,7 @@ export function renderStatusCell(
   if (data.kind === "hidden") return cell;
   cell.dataset.citationStatus = data.kind;
   if (data.kind === "store-unavailable") {
-    cell.append(unreadMarker(doc, "unavailable"));
+    cell.append(unavailableMarker(doc));
     return cell;
   }
   const color =
@@ -356,16 +349,12 @@ export function renderStatusCell(
   } else {
     cell.append(svgIcon(doc, data.kind));
   }
-  if (data.updating) cell.append(unreadMarker(doc, "checking"));
 
   return cell;
 }
 
-/** The visible qualification of the tracker store's unread state. */
-function unreadMarker(
-  doc: Document,
-  kind: "unavailable" | "checking",
-): HTMLElement {
+/** Tracker store: the unread state cannot be read now. */
+function unavailableMarker(doc: Document): HTMLElement {
   const marker = doc.createElementNS(
     "http://www.w3.org/1999/xhtml",
     "span",
@@ -374,7 +363,7 @@ function unreadMarker(
   marker.setAttribute("aria-hidden", "true");
   marker.style.display = "inline-flex";
   marker.style.flex = "0 0 auto";
-  marker.append(svgIcon(doc, kind));
+  marker.append(svgIcon(doc, "unavailable"));
   return marker;
 }
 
@@ -425,9 +414,9 @@ export function refreshTrackingColumn(): void {
     Zotero.ItemTreeManager.refreshColumns();
     return;
   }
-  // Every write of the store changes the column's availability, up to three
-  // times. `refreshColumns` rebuilds the whole native item list for each; the
-  // rows only need their cells drawn again.
+  // Every write of the store is reported here, up to three times.
+  // `refreshColumns` rebuilds the whole native item list for each; the rows
+  // only need their cells drawn again.
   void refreshMonitoringIndicators().catch((error: unknown) => {
     Zotero.logError(error as Error);
     Zotero.ItemTreeManager.refreshColumns();

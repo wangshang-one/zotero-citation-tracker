@@ -185,15 +185,14 @@ auto-check-unavailable = { $count } 篇当前无法通过 OpenAlex 监测
 auto-check-complete = 自动检查完成
 notification-new-citations-title = 新引用
 notification-new-citations-summary = { $papers } 篇文献新增了 { $citations } 篇引用
-notification-new-citations-unread = 在您明确标为已读之前，这些引用将继续保持未读状态。
 
 item-check-no-doi = 该文献没有 DOI。
 item-check-progress = 已加载 { $loaded } / { $total } 篇引用 · 第 { $page } 页
 
 action-mark-read = 标为已读
-action-mark-read-scope = 将这篇引用文献在当前 Zotero 配置文件中的现有未读提醒一并标为已读。
+action-mark-read-scope = 将这篇引用文献标为已读，对它引用的每篇文献都有效。同步运行时，您的其他电脑也会收到这个标记。
 action-mark-unread = 标为未读
-action-mark-unread-scope = 恢复刚才“标为已读”操作在当前 Zotero 配置文件中清除的提醒。
+action-mark-unread-scope = 恢复这篇引用文献的未读提醒，对它引用的每篇文献都有效。同步运行时，您的其他电脑也会收到这个标记。
 citation-center-unavailable-unread-work = 引用文献详情暂不可用（{ $id }）
 citation-center-alternate-source = 来源：{ $source }
 action-official-page = 官方页面

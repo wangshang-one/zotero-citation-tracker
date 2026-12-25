@@ -226,10 +226,10 @@ the cited work to the work that cites it. The menu **Lines** has three groups:
 Point or Comet; Arrows when Static) and **Color** (Aurora or Ice, for the light
 and for the arrowheads). It stays open so that you can set more than one; the
 choices hold for both Maps and are remembered. With a work selected only its own
-lines carry light. The light rests while the window is inactive and while you
-drag. When the system asks for reduced motion or uses forced colours, the Map
-shows arrows, and the tooltip of **Lines** says why. For a still image in which
-the direction must be seen, choose **Static**.
+lines carry light. The light rests while the window is inactive. When the system
+asks for reduced motion or uses forced colours, the Map shows arrows, and the
+tooltip of **Lines** says why. For a still image in which the direction must be
+seen, choose **Static**.
 
 An arrow follows the citation forward in time as well: it leaves
 the work that was cited and points at the work that cites it, its tip stopping just outside that work whatever the zoom. So a
@@ -404,22 +404,28 @@ reported; file it manually in Zotero.
 
 ## Citation Status
 
-| Indicator           | Meaning                       |
-| ------------------- | ----------------------------- |
-| Green unread number | Unread citations              |
-| Neutral check       | Current results               |
-| Blue rotating arrow | Check in progress             |
-| Horizontal dash     | Awaiting the first check      |
-| Muted circle slash  | Unavailable OpenAlex coverage |
-| Orange exclamation  | Failed check                  |
+| Indicator           | Meaning                  |
+| ------------------- | ------------------------ |
+| Green unread number | Unread citations         |
+| Neutral check       | Current results          |
+| Blue rotating arrow | Check in progress        |
+| Horizontal dash     | Awaiting the first check |
+| Muted circle slash  | Unavailable, see below   |
+| Orange exclamation  | Failed check             |
 
 Status SVGs scale with the list font; the checking arrow is static when reduced
-motion is requested. Unavailable appears only on hover, with its specific reason.
+motion is requested. The circle with the slash means one of two things. Shown
+only under the pointer, it says that OpenAlex does not cover the paper, and its
+tooltip gives the reason. Shown all the time, it says that the plugin cannot read
+the unread state at the moment. Only a paper being checked has the turning arrow.
 
 Collection reminders use solid dots: green for unread citations and a neutral
-color when there are no unread citations. An additional outer ring indicates
-direct collection monitoring. Selected marks follow Zotero's native text color;
-unread and current dots intentionally look alike while selected. Hover descriptions
+color when there are no unread citations. My Library and each group have one too,
+for all their monitored papers, also those in no collection. An additional outer
+ring indicates direct collection monitoring. A circle with a slash in place of the
+dot means that the unread state cannot be read at the moment. Selected marks follow
+Zotero's native text color; unread and current dots intentionally look alike while
+selected. Hover descriptions
 retain their specific status. Selected item status icons and numbers also follow
 the native text color. The Map draws the same facts in its own language (see
 the Map views above): an atmosphere for a paper you hold, brighter when you
@@ -507,13 +513,13 @@ document updates, handover, commit checks and release evidence.
 
 ### MCP read integration development
 
-Unreleased code publishes a source-owned read interface after Tracker startup.
+Since 0.22.0 the plugin publishes a source-owned read interface after its startup.
 It offers existing records, bounded cached details and saved citation edges;
-publishing it does not enable external access. The new **MCP Access** settings
+publishing it does not enable external access. The **MCP Access** settings
 group shows interface status and opens a compatible Zotero MCP Server settings
 pane, where service consent, pairing and revocation remain centralized. The jump
-stays disabled when that companion is absent or incompatible. The currently
-published Tracker release and older synthetic MCP package do not provide this
+stays disabled when that companion is absent or incompatible. Tracker releases
+before 0.22.0 and the older synthetic MCP package do not provide this
 integration.
 
 The companion's new contract requires fresh approval and does not inherit old

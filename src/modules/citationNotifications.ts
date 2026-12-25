@@ -134,10 +134,6 @@ export function presentNewCitationNotification(
         args: { citations: citationCount, papers: paperCount },
       }),
     })
-    .createLine({
-      type: "success",
-      text: getString("notification-new-citations-unread"),
-    })
     .show();
 }
 

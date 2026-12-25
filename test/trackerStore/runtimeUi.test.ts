@@ -21,6 +21,7 @@ import { CitationResultListModel } from "../../src/modules/citationResultList";
 import { CitationResultCacheStore } from "../../src/modules/citationResultCache";
 import { invalidateEffectiveMonitoringIndex } from "../../src/modules/effectiveMonitoring";
 import { getCitationCheckDiagnostic } from "../../src/modules/citationCheckDiagnostics";
+import { citationStatusData } from "../../src/modules/trackingColumn";
 import {
   productionRuntimeEnvironment,
   stopTrackerRuntime,
@@ -843,6 +844,137 @@ describe("real tracker-store user actions", function () {
       await restore();
     }
   });
+
+  type CheckAllEnd = "completes" | "cancel" | "failed record" | "store stops";
+  for (const end of [
+    "completes",
+    "cancel",
+    "failed record",
+    "store stops",
+  ] as CheckAllEnd[]) {
+    it(`Check All records each paper before it asks for the next: ${end}`, async function () {
+      const { f, runtime } = await readyFixture();
+      const papers = new Map([
+        ["W9001", { data: a, item: library.items[0], path: PAPER_A }],
+        ["W9002", { data: b, item: library.items[1], path: PAPER_B }],
+      ]);
+      const asked: string[] = [];
+      const answers = new Map(
+        [...papers.keys()].map((seed) => [seed, deferred()]),
+      );
+      const restore = await fakeCitingService(f, () =>
+        ["W1", "W2", "W3", "W4"].map((work) => citingWork(work)),
+      );
+      const request = Zotero.HTTP.request;
+      Zotero.HTTP.request = (async (...args: Parameters<typeof request>) => {
+        const seed = /cites:(W\d+)/.exec(decodeURIComponent(args[1]))![1];
+        asked.push(seed);
+        await answers.get(seed)!.promise;
+        return request(...args);
+      }) as typeof request;
+      const recordCheck = runtime.recordCheck.bind(runtime);
+      try {
+        const win = await openCenter(library.items[0]);
+        const button = win.document.getElementById(
+          "citation-center-refresh-all",
+        ) as HTMLButtonElement;
+        const idle = () =>
+          button.textContent === getString("citation-center-refresh-all");
+        const shown = (seed: string) => {
+          const { kind, label } = citationStatusData(papers.get(seed)!.item);
+          return (kind + " " + label).trim();
+        };
+        const inList = (seed: string, unread: number) =>
+          win.document
+            .querySelector(
+              `[data-citation-center-paper-key$="${papers.get(seed)!.data.key}"]`,
+            )
+            ?.getAttribute("aria-label")
+            ?.includes(getString("result-unread", { args: { count: unread } }));
+        const messages = () =>
+          [
+            ...win.document.querySelectorAll(
+              '[data-feedback-scope="sidebar"] .cc-pane-message',
+            ),
+          ].map((message) => message.textContent!.replace(/×$/, ""));
+        await until(() => !button.disabled, "Check All is offered");
+        button.click();
+        await until(() => asked.length === 1, "the first paper is asked for");
+        const [first] = asked;
+        const second = first === "W9001" ? "W9002" : "W9001";
+        assert.deepEqual(
+          [shown(first), shown(second)],
+          ["checking", "unread 1"],
+        );
+        if (end === "failed record")
+          runtime.recordCheck = (check, step) =>
+            check.paper === papers.get(first)!.path
+              ? Promise.reject(new Error("injected failure of the record"))
+              : recordCheck(check, step);
+        if (end === "store stops")
+          f.files.onStep = async (step) => {
+            if (step === "after-commit")
+              throw new Error("the store stops after the commit");
+          };
+        answers.get(first)!.resolve();
+
+        if (end === "store stops") {
+          await until(idle, "Check All ends with the store");
+          assert.isTrue(runtime.stopped);
+          assert.deepEqual(asked, [first], "no other paper is asked for");
+          assert.notInclude(
+            messages(),
+            getString("citation-center-refresh-all-failed", {
+              args: { failed: 1, total: 2 },
+            }),
+            "the store's failure is not counted as the paper's",
+          );
+          assert.lengthOf(messages(), 1);
+          return;
+        }
+
+        await until(() => asked.length === 2, "the second paper is asked for");
+        const ended = end === "failed record" ? "failed" : "unread 3";
+        assert.deepEqual(
+          [shown(first), shown(second)],
+          [ended, "checking"],
+          "only the paper being checked has the arrow",
+        );
+        await until(
+          () => inList(first, end === "failed record" ? 1 : 3) === true,
+          "the list of the Center has the number while the second is asked for",
+        );
+        assert.isTrue(inList(second, 1));
+        if (end === "cancel") button.click();
+        answers.get(second)!.resolve();
+        await until(idle, "Check All ends");
+        const last = end === "cancel" ? 1 : 3;
+        await until(
+          () => inList(second, last) === true,
+          "the list has the last number",
+        );
+        assert.deepEqual(
+          [shown(first), shown(second)],
+          [ended, "unread " + last],
+        );
+        assert.deepEqual(
+          messages(),
+          end === "failed record"
+            ? [
+                getString("citation-center-refresh-all-failed", {
+                  args: { failed: 1, total: 2 },
+                }),
+              ]
+            : [],
+        );
+      } finally {
+        f.files.onStep = undefined;
+        runtime.recordCheck = recordCheck;
+        for (const answer of answers.values()) answer.resolve();
+        restore();
+      }
+    });
+  }
 
   for (const mapDuringSecondBatch of [false, true]) {
     it(

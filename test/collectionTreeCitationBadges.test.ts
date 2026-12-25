@@ -1,7 +1,40 @@
 import { assert } from "chai";
 import { COLLECTION_TREE_BADGE_STYLE } from "../src/modules/collectionTreeCitationBadges";
+import { getString } from "../src/utils/locale";
+import { pluginInstance } from "./pluginInstance";
 
 describe("collection reminder presentation", function () {
+  it("names one paper and one citation in the singular", function () {
+    const globals = globalThis as { addon?: unknown };
+    const { addon } = globals;
+    globals.addon = pluginInstance();
+    const names = (papers: number, unread: number) =>
+      (
+        [
+          "collection-tree-citation-badge",
+          "collection-tree-citation-current",
+          "collection-tree-monitored-unread",
+          "collection-tree-monitored-current",
+        ] as const
+      ).map((id) => getString(id, { args: { papers, unread } }));
+    try {
+      assert.deepEqual(names(1, 1), [
+        "1 unread citation across 1 monitored paper",
+        "1 monitored paper, no unread citations",
+        "This collection is monitored recursively · 1 paper · 1 unread citation",
+        "This collection is monitored recursively · 1 paper · no unread citations",
+      ]);
+      assert.deepEqual(names(2, 3), [
+        "3 unread citations across 2 monitored papers",
+        "2 monitored papers, no unread citations",
+        "This collection is monitored recursively · 2 papers · 3 unread citations",
+        "This collection is monitored recursively · 2 papers · no unread citations",
+      ]);
+    } finally {
+      globals.addon = addon;
+    }
+  });
+
   it("uses solid dots and retains the direct-monitoring ring across selection colors", function () {
     const window = Zotero.getMainWindow();
     const doc = window.document;

@@ -267,8 +267,6 @@ export interface FlowScene {
 /** The drawing the light runs over. */
 export interface FlowSource {
   readonly svg: SVGSVGElement;
-  /** A body or the canvas is being dragged. */
-  readonly moving: boolean;
   /** Told when anything `flowScene` reads has changed. */
   flow?: { refresh(): void };
   flowScene(): FlowScene;
@@ -455,7 +453,7 @@ export class CitationGraphFlow {
     const visible = Boolean(this.source && this.shown && this.flowing);
     // Stopped time counts for no step, also where one more frame is drawn.
     if (!this.running) this.lastFrame = undefined;
-    if (visible && !this.source!.moving && (this.stale || this.running)) {
+    if (visible && (this.stale || this.running)) {
       this.frameRequest ??= this.window.requestAnimationFrame(this.frame);
       return;
     }
@@ -463,8 +461,6 @@ export class CitationGraphFlow {
       this.window.cancelAnimationFrame(this.frameRequest);
     this.frameRequest = undefined;
     this.lastFrame = undefined;
-    // Under a drag the old places are wrong; the light returns with its end.
-    if (visible && this.source!.moving) this.clear();
   };
 
   private readonly frame = (now: number): void => {
@@ -510,27 +506,33 @@ export class CitationGraphFlow {
     this.modeChanged();
   }
 
-  private clear(): void {
-    this.context!.setTransform(1, 0, 0, 1, 0, 0);
-    this.context!.clearRect(0, 0, this.canvas.width, this.canvas.height);
-  }
-
   private draw(signals: readonly FlowSignal[], ratio: number): void {
     const context = this.context!;
     const { width, height, bodies } = this.scene!;
     const size = [Math.round(width * ratio), Math.round(height * ratio)];
     if (this.canvas.width !== size[0]) this.canvas.width = size[0]!;
     if (this.canvas.height !== size[1]) this.canvas.height = size[1]!;
-    this.clear();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, this.canvas.width, this.canvas.height);
     if (!signals.length) return;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    for (const { key, progress } of signals)
-      this.drawSignal(context, this.curves.get(key)!, progress);
-    // The light passes behind the bodies, which lie under this canvas.
+    const lights = signals.map(({ key, progress }) =>
+      this.drawSignal(context, this.curves.get(key)!, progress),
+    );
+    // The light passes behind the bodies, which lie under this canvas. Only
+    // those it touches are cut out: with 200 works, all of them took half the
+    // time of the light.
     context.globalAlpha = 1;
     context.globalCompositeOperation = "destination-out";
     context.beginPath();
     for (const { x, y, radius } of bodies) {
+      if (
+        !lights.some(
+          (light) =>
+            Math.hypot(light.x - x, light.y - y) < light.radius + radius,
+        )
+      )
+        continue;
       context.moveTo(x + radius, y);
       context.arc(x, y, radius, 0, 2 * Math.PI);
     }
@@ -538,11 +540,12 @@ export class CitationGraphFlow {
     context.globalCompositeOperation = "source-over";
   }
 
+  /** Draws one light and answers a circle that holds it. */
   private drawSignal(
     context: CanvasRenderingContext2D,
     { source, target, length, curve }: FlowCurveTrack,
     t: number,
-  ): void {
+  ): GraphPoint & { readonly radius: number } {
     const { selected } = this.scene!;
     const mine = selected !== undefined;
     const { style: look, color: resting } = this.choice;
@@ -578,7 +581,7 @@ export class CitationGraphFlow {
         [1, "00"],
       ]);
       disc(r * 0.9, core);
-      return;
+      return { x, y, radius: r * 3 };
     }
     // A comet: a tail that follows the line, narrows to a tip and fades out,
     // behind a small bright head.
@@ -614,5 +617,11 @@ export class CitationGraphFlow {
       [1, "00"],
     ]);
     disc(r * 0.95, core);
+    return {
+      x: (tip.x + x) / 2,
+      y: (tip.y + y) / 2,
+      // Half the tail, and the bloom around the head with room for the bend.
+      radius: Math.hypot(tip.x - x, tip.y - y) / 2 + r * 3,
+    };
   }
 }

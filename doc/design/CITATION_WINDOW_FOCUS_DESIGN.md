@@ -94,6 +94,13 @@ and has no action that opens Citations Center or marks citations read. A progres
 notification is still a window mechanism; the contract is that background work
 opens no Citations Center or action dialog and activates no application window.
 
+Every notification goes through `createNotification` (`src/utils/notification.ts`),
+which also gives the window its look: the background and text colours of Zotero's
+theme, light and dark, and the plugin's icon at the title. Zotero lets its progress
+window draw its own title bar (`customtitlebar`); on Windows a window without one then
+keeps an 8 px frame outside of what it draws, which showed as white strips. The
+notification therefore takes that attribute away.
+
 Unread citations remain reachable through the status column, collection
 reminders and paper context menu. Notifications exclude targets already covered
 by the active center's viewport. Normal no-change checks are silent.

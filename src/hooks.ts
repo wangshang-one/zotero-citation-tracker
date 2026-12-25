@@ -1265,7 +1265,8 @@ export async function startRuntime(
       } catch (error) {
         Zotero.logError(error as Error);
       }
-      // Tested inline as above, so that no build for users holds the notice.
+      // Tested inline as above, so that a build without the store, which only the
+      // tests of the old state use, does not hold the notice.
       if (typeof __trackerStore__ !== "boolean" || __trackerStore__)
         runtimeLifecycle.run(generation, offerToSynchronize, (error) =>
           Zotero.logError(error as Error),

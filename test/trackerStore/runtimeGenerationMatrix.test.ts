@@ -1692,7 +1692,14 @@ function expectedDisabledActions(field: ObservedField): ObservedField {
           : field.value,
   };
 }
-function expectedUpdating(field: ObservedField): ObservedField {
+/** The views whose values stay as they are, without a mark, while the store writes:
+ * there only the paper being checked has one (user decision 2026-12-26). */
+const unmarkedWhileWriting = ["column", "collection-badges"];
+function expectedUpdating(
+  row: UnreadView,
+  field: ObservedField,
+): ObservedField {
+  if (unmarkedWhileWriting.includes(row.id)) return field;
   return {
     ...expectedDisabledActions(field),
     marker: "updating",
@@ -4120,12 +4127,12 @@ describe("T1-T3 unread generation contract", function () {
                   ? (await expectedCurrent(raw, row, view)).map(
                       (field, index) =>
                         row.fields[index].inputs.includes(input)
-                          ? expectedUpdating(previous[index])
+                          ? expectedUpdating(row, previous[index])
                           : field,
                     )
                   : row.id === "read-api"
                     ? previous.map((field) => expectedUnavailable(row, field))
-                    : previous.map(expectedUpdating);
+                    : previous.map((field) => expectedUpdating(row, field));
               assertPresentation(
                 row,
                 view,
@@ -4786,6 +4793,35 @@ describe("T1-T3 unread generation contract", function () {
     }
   }
 
+  it("a collection without a monitored paper has no badge while the store writes", async function () {
+    library.items[1].getCollections = () => [];
+    await gateway.write({ papers: [{ path: PAPER_A, monitored: false }] });
+    await boundary().rebuildTrackerLibraryIndex();
+    assert.isEmpty(await raw.collections(), "no collection is monitored");
+    const view = await collectionAdapter([], 201, true).open({
+      paper: PAPER_A,
+      papers: [PAPER_A],
+    });
+    opened.push(view);
+    await view.settled();
+    const badge = () => ({
+      marker: view.observe().fields[0].marker,
+      state: view.observe().independent?.collectionBadges?.[0].state,
+    });
+    const none = { marker: false as const, state: undefined };
+    assert.deepEqual(badge(), none, "before the write");
+    const reread = hold("summaries");
+    releases.push(reread.release.resolve);
+    const write = gateway.write({});
+    await waitGate(reread.entered.promise);
+    await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    assert.deepEqual(badge(), none, "during the write");
+    reread.release.resolve();
+    await write;
+    await view.settled();
+    assert.deepEqual(badge(), none, "after the write");
+  });
+
   for (const summariesFailed of [false, true]) {
     it(
       summariesFailed
@@ -4928,7 +4964,7 @@ describe("T1-T3 unread generation contract", function () {
       assertPresentation(
         row,
         view,
-        before.map(expectedUpdating),
+        before.map((field) => expectedUpdating(row, field)),
         "two pending writes retain qualified values",
       );
       releaseFirst.resolve();
@@ -5270,7 +5306,7 @@ describe("T1-T3 unread generation contract", function () {
         for (const fixture of views) {
           const expected = fixture.before.map((field) =>
             state === "updating"
-              ? expectedUpdating(field)
+              ? expectedUpdating(fixture.row, field)
               : expectedUnavailable(fixture.row, field),
           );
           await until(
@@ -5278,7 +5314,9 @@ describe("T1-T3 unread generation contract", function () {
               const actual = observes(fixture);
               return (
                 (state === "unavailable" ||
-                  actual.every(({ marker }) => marker === state)) &&
+                  actual.every(
+                    ({ marker }, index) => marker === expected[index].marker,
+                  )) &&
                 matchesPresentation(actual, expected)
               );
             },
@@ -5583,7 +5621,7 @@ describe("T1-T3 unread generation contract", function () {
     });
   }
 
-  it("T3 a retained zero is labelled updating until the settlement read succeeds", async function () {
+  it("T3 a retained zero stays without a mark until the settlement read succeeds", async function () {
     const row = registryRow("column");
     await gateway.mark({ paper: PAPER_A, work: "W2", read: true });
     const view = await mount(row, false);
@@ -5607,20 +5645,20 @@ describe("T1-T3 unread generation contract", function () {
     };
     const refresh = hold("summaries");
     const write = gateway.mark({ paper: PAPER_A, work: "W2", read: false });
-    const assertUpdating = () => {
+    const assertRetained = () => {
       assertPresentation(
         row,
         view,
-        before.map(expectedUpdating),
-        "retained zero is visibly updating, including during settlement reread",
+        before,
+        "the retained zero has no mark, also during the settlement reread",
       );
     };
     try {
       await waitGate(committed.promise);
-      assertUpdating();
+      assertRetained();
       releaseCommit.resolve();
       await waitGate(refresh.entered.promise);
-      assertUpdating();
+      assertRetained();
       refresh.release.resolve();
       heldRead = undefined;
       await write;

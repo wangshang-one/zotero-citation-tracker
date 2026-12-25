@@ -310,7 +310,7 @@ An explicit paper Unread request overrides that paper's saved result filter
 when its detail renders; ordinary navigation still restores reading state.
 Only the current load owns refresh-progress cleanup. Closing a window invalidates
 its selections and queued requests, and late callbacks do not update its UI.
-Already accepted batch results retain their existing commit semantics.
+A paper that Check All has already fetched is still recorded.
 Teardown registration is independent of the ready bridge: `CenterCleanup`
 receives each acquired resource immediately and retains the established
 subscription/layout/sidebar/References/Map release order. Partial initialization
@@ -357,12 +357,13 @@ and result filters belong to
 the live window session, not persistent preferences for closed paper windows.
 
 The Center sidebar owns an explicit Check All action for currently
-monitored papers. It fetches papers sequentially, commits successful fetches
-through the existing grouped citation transaction, supports cancellation, and
-shows its progress and Cancel in the sidebar footer only while active. The
+monitored papers. It checks the papers one after the other, as the automatic check does:
+each is fetched and recorded before the next is asked for, so its number stands at
+once, a cancellation keeps what was finished, and a paper that cannot be fetched or
+recorded is counted as failed. A failure of the store itself ends the run. It shows its progress and Cancel in the sidebar footer only while active. The
 selected-paper refresh remains independent and reports paging progress and
 Cancel in the right pane's footer while leaving the existing detail content
-visible. Batch and selected-paper refreshes disable each other. After either commit, the center
+visible. Batch and selected-paper refreshes disable each other. After each commit, the center
 rebuilds its citation-state index and detail cache before repainting the sidebar
 and selected detail; the shared citation-results invalidation also refreshes the
 native collection-tree reminders, while the completed check-status event has

@@ -6,6 +6,34 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **Citation Status shows which paper is being checked.** Only a paper being checked has the turning
+  arrow, and its new number stands as soon as its own check is done, also with Check All in the Citations
+  Center. The other papers and the collections keep their values without a mark.
+- **The notice of new citations is readable again.** It has no white strips on Windows, follows
+  Zotero's light or dark theme, has the icon of the plugin, and says in one line how many new
+  citations there are in how many papers.
+- **The row of a library has its mark again.** My Library and each group show the unread
+  citations of all their monitored papers, also of those in no collection. The mark was missing
+  in 0.22.0.
+- **The moving light of the Map** goes on while you move the canvas or drag a work; on the lines
+  of the dragged work it follows the line. Drawing the light also takes about half the time in a
+  large Map.
+- **MCP Access in the settings shows the actual state.** It no longer stays at "unavailable" and
+  "Checking…".
+- **The tooltips of Mark as Read and Mark as Unread** say that the mark counts for every paper
+  that the work cites, and that it also reaches your other computers when the synchronization
+  runs.
+
+Validation: What the user saw in the first hours with 0.22.0 (2026-12-26, Zotero 10.0.11 on
+Windows): lint, the build with its check of the bundle, and all tests side by side passed: 1,845
+of the store and of the default suite, 2 left out by design, and the group with real windows
+(36, one of them again after a run in which its window did not get the
+focus). Looked at in an isolated Zotero with made-up papers, in the light and the dark theme:
+the list during a check, the notice at 100 and 150 %, the settings group, the row of a library,
+and the light while a Map of 200 works is dragged. On a Map of 200 works about one frame in six is late
+while the canvas is moved, before one in sixteen; with 60 works none is. Not covered: macOS and
+Linux for the notice, and the Chinese texts on the screen.
+
 ## 0.22.0 - 2026-12-26
 
 A new store for the data and a new synchronization. It needs Zotero 10; the package now says so

@@ -1,5 +1,6 @@
 import { assert } from "chai";
 import {
+  CitationGraphFlow,
   mapLines,
   mapLinesValue,
   FlowSchedule,
@@ -38,6 +39,103 @@ const byKey = (signals: readonly FlowSignal[]) =>
   new Map(signals.map(({ key, progress }) => [key, progress]));
 
 describe("Citation Map flow", function () {
+  for (const style of ["point", "comet"] as const)
+    for (const selected of [undefined, "W1"])
+      it(`draws a ${style} behind every body on its way${selected ? ", with a selection" : ""}`, function () {
+        const [width, height] = [420, 120];
+        const { document } = Zotero.getMainWindow();
+        let next: FrameRequestCallback | undefined;
+        const listeners = {
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        };
+        // The frames come from here; the canvas is a real one.
+        const window = {
+          ...listeners,
+          document: {
+            ...listeners,
+            createElementNS: (space: string, name: string) =>
+              document.createElementNS(space, name),
+            hasFocus: () => true,
+            hidden: false,
+          },
+          devicePixelRatio: 1,
+          matchMedia: () => ({ ...listeners, matches: false }),
+          requestAnimationFrame: (callback: FrameRequestCallback) => {
+            next = callback;
+            return 1;
+          },
+          cancelAnimationFrame: () => (next = undefined),
+        } as unknown as Window;
+        const flow = new CitationGraphFlow(window, () => {});
+        flow.setChoice({ motion: "dynamic", style, color: "aurora" });
+        const curve = graphEdgeCurve(
+          { x: 10, y: 60 },
+          { x: 410, y: 60 },
+          10,
+          40,
+          10,
+        )!;
+        const middle = (axis: "x" | "y") =>
+          (curve.start[axis] + 2 * curve.control[axis] + curve.end[axis]) / 4;
+        // One on the line, one beside it that the light only brushes, and one
+        // at each end.
+        const bodies = [
+          { x: middle("x"), y: middle("y"), radius: 12 },
+          { x: middle("x") - 90, y: middle("y") + 13, radius: 11 },
+          { x: 10, y: 60, radius: 9 },
+          { x: 410, y: 60, radius: 9 },
+        ];
+        flow.show({
+          svg: document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "svg",
+          ) as unknown as SVGSVGElement,
+          flowScene: () => ({
+            width,
+            height,
+            selected,
+            bodies,
+            tracks: [
+              {
+                key: "W1->W2",
+                source: "W1",
+                target: "W2",
+                curve,
+                length: 400,
+                related: Boolean(selected),
+              },
+            ],
+          }),
+        });
+        const context = flow.canvas.getContext(
+          "2d",
+        ) as unknown as CanvasRenderingContext2D;
+        const lit = new Set<number>();
+        for (let now = 0; now < 3000; now += 16) {
+          const callback = next!;
+          next = undefined;
+          callback(now);
+          const { data } = context.getImageData(0, 0, width, height);
+          for (let i = 3; i < data.length; i += 4) {
+            if (data[i]! < 26) continue;
+            const x = ((i - 3) / 4) % width,
+              y = Math.floor((i - 3) / 4 / width);
+            lit.add(x);
+            // A pixel at the edge of a body is lit in part.
+            for (const body of bodies)
+              assert.isAbove(
+                Math.hypot(x + 0.5 - body.x, y + 0.5 - body.y),
+                body.radius - 1.5,
+                `${now} ms: light at ${x}, ${y}`,
+              );
+          }
+        }
+        for (const x of [40, 180, 240, 380])
+          assert.isTrue(lit.has(x), `the light came by ${x}`);
+        flow.dispose();
+      });
+
   it("takes over the five old Lines values and defaults unknown ones to dynamic, comet, aurora", function () {
     const read = (value: string) => {
       const { motion, style, color } = mapLines(value);

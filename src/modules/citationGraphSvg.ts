@@ -911,7 +911,6 @@ export class CitationGraphSvg implements FlowSource {
     this.suppressClick = true;
     if (this.svg.hasPointerCapture(drag.pointerId))
       this.svg.releasePointerCapture(drag.pointerId);
-    this.flow?.refresh();
   }
 
   /** The reader let go. While Free's places are not final the graph is placed
@@ -928,10 +927,6 @@ export class CitationGraphSvg implements FlowSource {
 
   get dragging(): boolean {
     return Boolean(this.drag);
-  }
-
-  get moving(): boolean {
-    return Boolean(this.drag?.moved);
   }
 
   flowScene(): FlowScene {

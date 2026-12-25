@@ -2,8 +2,8 @@
  * The plugin's one tracker store runtime (stage 1, package 3 of
  * doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md). `runtimeContract.ts` fixes the
  * names and the order; this module carries them out. Only `hooks.ts` loads it,
- * and only in a build with `__trackerStore__` on, so a build the user gets
- * carries no store code.
+ * and only in a build with `__trackerStore__` on. Every build for users is one;
+ * the tests of the old state use a build that carries no store code.
  */
 import { config } from "../../../package.json";
 import type { FluentMessageId } from "../../../typings/i10n";

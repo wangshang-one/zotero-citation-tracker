@@ -30,6 +30,10 @@ import {
   citationStateItemIdentity,
   getCitationStateItemIndex,
 } from "../../src/modules/citationState";
+import {
+  clearCitationCheckDiagnostic,
+  recordCitationCheckAttempt,
+} from "../../src/modules/citationCheckDiagnostics";
 import { subscribeToCitationUiChanges } from "../../src/modules/citationUiInvalidation";
 import {
   disposeCollectionMonitoringObserver,
@@ -240,7 +244,11 @@ async function recompute(
 
 type Truth = Awaited<ReturnType<typeof recompute>>;
 
-async function badgeRows(collections: Truth["collections"]) {
+/** The marks of these rows of the collections tree, by their ids in Zotero. */
+async function badgeRows(
+  ids: readonly string[],
+  beside?: (tree: Element) => void,
+) {
   const host = Zotero.getMainWindow();
   const frame = host.document.createXULElement("iframe") as XULElement & {
     contentWindow: Window | null;
@@ -257,12 +265,12 @@ async function badgeRows(collections: Truth["collections"]) {
   const tree = doc.createElement("div");
   tree.id = "collection-tree";
   doc.body.append(tree);
-  const rows = collections.map(({ collection }, index) => {
+  const rows = ids.map((id, index) => {
     const row = doc.createElement("div");
     row.id = "collection-tree-row-" + index;
     const label = doc.createElement("span");
     label.className = "cell label primary";
-    label.textContent = collection.name;
+    label.textContent = id;
     row.append(label);
     tree.append(row);
     return row;
@@ -272,15 +280,16 @@ async function badgeRows(collections: Truth["collections"]) {
     MutationObserver: host.MutationObserver,
     ZoteroPane: {
       collectionsView: {
-        getRow: (index: number) => ({
-          id: "C" + collections[index].collection.id,
-        }),
+        getRow: (index: number) => ({ id: ids[index] }),
         waitForLoad: async () => {},
       },
     },
   } as unknown as Window;
   try {
+    beside?.(tree);
     await registerCollectionTreeCitationBadgesForWindow(win);
+    // Whatever answers the marks has answered them.
+    if (beside) await new Promise((resolve) => setTimeout(resolve, 50));
     return rows.map((row) => ({
       marked: Boolean(row.querySelector("[data-unread-marker]")),
       name:
@@ -292,6 +301,24 @@ async function badgeRows(collections: Truth["collections"]) {
     unregisterCollectionTreeCitationBadgesForWindow(win);
     frame.remove();
   }
+}
+
+const collectionRow = ({ id }: Zotero.Collection) => "C" + id;
+const libraryRow = (libraryID: number) => "L" + libraryID;
+
+/** What a row says of so many papers; null when it has no mark. */
+function badgeName(direct: boolean, papers: number, unread: number) {
+  if (!direct && !papers) return null;
+  return getString(
+    direct
+      ? unread
+        ? "collection-tree-monitored-unread"
+        : "collection-tree-monitored-current"
+      : unread
+        ? "collection-tree-citation-badge"
+        : "collection-tree-citation-current",
+    { args: { papers, unread } },
+  );
 }
 
 describe("F1 native monitored-set property", function () {
@@ -668,6 +695,9 @@ describe("F1 native monitored-set property", function () {
     const truth = await recompute(store, readSummaries, papers, scopes);
     const expected = truth.rows.filter((row) => row.source !== "none");
     const availability = trackerProjectionAvailability();
+    // While the store writes, the column and the badges keep their last values
+    // without a mark; the generation matrix compares those values exactly.
+    const retained = availability === "updating";
     const monitoring = trackerMonitoringPeek();
     const label = (view: string) => stage + " / " + view;
     if (current)
@@ -740,14 +770,13 @@ describe("F1 native monitored-set property", function () {
       const paint = renderStatusCell(Zotero.getMainWindow().document, cell);
       const qualified = Boolean(
         cell.kind === "store-unavailable" ||
-        cell.updating ||
         paint.matches("[data-unread-marker]") ||
         paint.querySelector("[data-unread-marker]"),
       );
       if (current) assert.isFalse(qualified, label("current column"));
       if (truth.waiting)
         assert.isTrue(qualified, label("column qualifies an unloaded set"));
-      if (!qualified) {
+      if (!qualified && !retained) {
         if (row.source === "none" || !row.unread)
           assert.notEqual(
             cell.kind,
@@ -763,7 +792,36 @@ describe("F1 native monitored-set property", function () {
       }
     }
 
-    const badges = await badgeRows(truth.collections);
+    const libraryIDs = [
+      ...new Set(
+        papers.flatMap(
+          ({ libraryPath }) => knownLibrary(libraryPath)?.libraryID ?? [],
+        ),
+      ),
+    ];
+    const badges = await badgeRows([
+      ...truth.collections.map(({ collection }) => collectionRow(collection)),
+      ...libraryIDs.map(libraryRow),
+    ]);
+    for (const [index, libraryID] of libraryIDs.entries()) {
+      const badge = badges[truth.collections.length + index];
+      if (current) assert.isFalse(badge.marked, label("current library badge"));
+      if (truth.waiting)
+        assert.isTrue(badge.marked, label("library beside an unloaded group"));
+      if (badge.marked || retained) continue;
+      const members = expected.filter(
+        ({ item }) => item.libraryID === libraryID,
+      );
+      assert.equal(
+        badge.name,
+        badgeName(
+          false,
+          members.length,
+          members.reduce((sum, row) => sum + row.unread, 0),
+        ),
+        label("library badge count"),
+      );
+    }
     for (const [index, { collection, direct }] of truth.collections.entries()) {
       if (current)
         assert.isFalse(badges[index].marked, label("current collection badge"));
@@ -773,25 +831,16 @@ describe("F1 native monitored-set property", function () {
           badges[index].marked,
           label("collection in unloaded group"),
         );
-      if (!badges[index].marked) {
+      if (!badges[index].marked && !retained) {
         const members = expected.filter((row) =>
           row.memberOf.has(collection.id),
         );
         const unread = members.reduce((sum, row) => sum + row.unread, 0);
-        const text =
-          !direct && !members.length
-            ? null
-            : getString(
-                direct
-                  ? unread
-                    ? "collection-tree-monitored-unread"
-                    : "collection-tree-monitored-current"
-                  : unread
-                    ? "collection-tree-citation-badge"
-                    : "collection-tree-citation-current",
-                { args: { papers: members.length, unread } },
-              );
-        assert.equal(badges[index].name, text, label("collection badge count"));
+        assert.equal(
+          badges[index].name,
+          badgeName(direct, members.length, unread),
+          label("collection badge count"),
+        );
       }
     }
 
@@ -1029,6 +1078,148 @@ describe("F1 native monitored-set property", function () {
     }
     assert.isEmpty(failures, stage + ": " + failures.join("\n"));
   }
+
+  it("marks the row of a library with each of its monitored papers once, also those in no collection", async function () {
+    const group = await newGroup();
+    const user = Zotero.Libraries.userLibraryID;
+    runtime = await running(f);
+    subscribe();
+    const first = await newScope(group.libraryID, "ABCL2222");
+    const second = await newScope(group.libraryID, "ABCL3333");
+    await first.collection.saveTx();
+    await second.collection.saveTx();
+    const twice = await newPaper(
+      group.libraryID,
+      "ABCP2222",
+      "10.1000/two-collections",
+    );
+    twice.item.addToCollection(first.collection.id);
+    twice.item.addToCollection(second.collection.id);
+    const none = await newPaper(
+      group.libraryID,
+      "ABCP3333",
+      "10.1000/no-collection",
+    );
+    const unmonitored = await newPaper(
+      group.libraryID,
+      "ABCP4444",
+      "10.1000/not-monitored",
+    );
+    for (const { item } of [twice, none, unmonitored]) await item.saveTx();
+    await seed(twice.path, 2);
+    await seed(none.path, 1);
+    await seed(unmonitored.path, 3);
+    const rows = [
+      libraryRow(user),
+      libraryRow(group.libraryID),
+      collectionRow(first.collection),
+      collectionRow(second.collection),
+    ];
+    const settled = async () => {
+      await whenUnreadViewSettled(undefined, "collection-badges");
+      return badgeRows(rows);
+    };
+    const shown = (...values: (readonly [boolean, number, number])[]) =>
+      values.map((value) => ({ marked: false, name: badgeName(...value) }));
+    const nothing = [false, 0, 0] as const;
+    assert.deepEqual(
+      await settled(),
+      shown(nothing, nothing, nothing, nothing),
+      "no paper is monitored",
+    );
+
+    await runtime.write({
+      papers: [twice, none].map(({ path }) => ({ path, monitored: true })),
+    });
+    assert.deepEqual(
+      await settled(),
+      shown(nothing, [false, 2, 3], [false, 1, 2], [false, 1, 2]),
+      "the group has both papers, the user's library none",
+    );
+
+    // Monitored directly and through both of its collections it stays one paper.
+    await runtime.write({
+      collections: [first, second].map(({ path }) => ({
+        path,
+        monitored: true,
+      })),
+    });
+    assert.deepEqual(
+      await settled(),
+      shown(nothing, [false, 2, 3], [true, 1, 2], [true, 1, 2]),
+      "each paper counts once",
+    );
+
+    for (const [path, works] of [
+      [twice.path, ["W2", "W3"]],
+      [none.path, ["W2"]],
+    ] as const)
+      for (const work of works)
+        await runtime.mark({ paper: path, work, read: true });
+    assert.deepEqual(
+      await settled(),
+      shown(nothing, [false, 2, 0], [true, 1, 0], [true, 1, 0]),
+      "monitored papers without an unread citation",
+    );
+  });
+
+  it("a library keeps its number while the index of the collections waits for a group that nothing monitored needs", async function () {
+    const group = await newGroup();
+    const other = await newPaper(
+      group.libraryID,
+      "ABCG2222",
+      "10.1000/unneeded-group",
+    );
+    await other.item.saveTx();
+    runtime = await running(f);
+    await newAnchor();
+    subscribe();
+    const scope = await newScope(anchor!.libraryID, "ABCG3333");
+    await scope.collection.saveTx();
+    anchor!.addToCollection(scope.collection.id);
+    await anchor!.saveTx();
+    const rows = [
+      libraryRow(anchor!.libraryID),
+      collectionRow(scope.collection),
+    ];
+    const shown = { marked: false, name: badgeName(false, 1, 1) };
+    await whenUnreadViewSettled(undefined, "collection-badges");
+    assert.deepEqual(await badgeRows(rows), [shown, shown]);
+    const held = await unloadGroup(group, other.item);
+    const rebuilt = rebuildTrackerLibraryIndex();
+    try {
+      await turn();
+      assert.isUndefined(trackerMonitoringSnapshot().pending);
+      const [library, collection] = await badgeRows(rows);
+      assert.isTrue(collection.marked, "a collection needs the index");
+      assert.deepEqual(library, shown, "the library does not");
+    } finally {
+      held.load.release();
+      await rebuilt;
+    }
+  });
+
+  it("does not draw a mark again because another plugin instance took it away", async function () {
+    runtime = await running(f);
+    await newAnchor();
+    subscribe();
+    await whenUnreadViewSettled(undefined, "collection-badges");
+    let taken = 0;
+    const { MutationObserver } = Zotero.getMainWindow();
+    const [library] = await badgeRows([libraryRow(anchor!.libraryID)], (tree) =>
+      // Without an end the two would keep Zotero busy for ever.
+      new MutationObserver(() => {
+        const mark = tree.querySelector(
+          "[data-citation-tracker-collection-badge]",
+        );
+        if (!mark || taken === 100) return;
+        taken++;
+        mark.remove();
+      }).observe(tree, { childList: true, subtree: true }),
+    );
+    assert.equal(taken, 1);
+    assert.isNull(library.name);
+  });
 
   async function runSteps(
     steps: readonly (readonly [
@@ -1543,8 +1734,12 @@ describe("F1 native monitored-set property", function () {
       (row) => row.collection.id === collection.id,
     )!;
     assert.exists(scope, "the badge belongs to the joined native collection");
-    const [badge] = await badgeRows([scope]);
-    if (mayBePending && badge.marked) return;
+    const [badge] = await badgeRows([collectionRow(scope.collection)]);
+    if (
+      mayBePending &&
+      (badge.marked || trackerProjectionAvailability() === "updating")
+    )
+      return;
     assert.isFalse(badge.marked, "the group badge is current");
     assert.equal(
       badge.name,
@@ -1630,6 +1825,23 @@ describe("F1 native monitored-set property", function () {
     );
     return win;
   }
+
+  it("a paper being checked keeps its arrow while it is not known which papers are monitored", async function () {
+    runtime = await running(f);
+    await newAnchor();
+    subscribe();
+    const target = { libraryID: anchor!.libraryID, key: anchor!.key };
+    const kind = () => citationStatusData(anchor!).kind;
+    const held = await pendingRule();
+    try {
+      assert.equal(kind(), "store-unavailable");
+      recordCitationCheckAttempt(target);
+      assert.equal(kind(), "checking");
+    } finally {
+      clearCitationCheckDiagnostic(target);
+      held.load.release();
+    }
+  });
 
   it("case 8 pending membership has no set fields", function () {
     type Pending<T> = T extends { pending?: infer Flag }
@@ -1737,14 +1949,12 @@ describe("F1 native monitored-set property", function () {
             Boolean(cell.querySelector("[data-unread-marker]")),
         );
       });
-      const [badge] = await badgeRows([
-        {
-          scope: scopes.find(({ path }) => path === scope.path)!,
-          collection: scope.collection,
-          direct: true,
-        },
+      const [badge, library] = await badgeRows([
+        collectionRow(scope.collection),
+        libraryRow(anchor!.libraryID),
       ]);
       sample("collection badge", () => assert.isTrue(badge.marked));
+      sample("library badge", () => assert.isTrue(library.marked));
 
       const control =
         doc.querySelector<XULMenuListElement>("[data-center-view]")!;

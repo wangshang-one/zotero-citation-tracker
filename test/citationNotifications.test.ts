@@ -13,7 +13,9 @@ import {
   updateUnreadCitationActionIndex,
 } from "../src/modules/citationUnreadActions";
 import type { OpenAlexCitingWork } from "../src/modules/openalex";
+import { getString } from "../src/utils/locale";
 import { getPref, setPref } from "../src/utils/prefs";
+import { realDelay } from "./testClock";
 
 function unread(entries: [string, string[]][]): UnreadCitationSnapshot {
   return new Map(entries.map(([paper, works]) => [paper, new Set(works)]));
@@ -152,6 +154,86 @@ describe("citation notifications", function () {
       else globals.addon = previousAddon;
       if (previousToolkit === undefined) delete globals.ztoolkit;
       else globals.ztoolkit = previousToolkit;
+    }
+  });
+
+  it("shows a notification as one surface in Zotero's colours, with the icon and one line", async function () {
+    const globals = globalThis as { addon?: unknown; ztoolkit?: unknown };
+    const { addon, ztoolkit } = globals;
+    globals.addon = pluginInstance();
+    globals.ztoolkit = pluginInstance()?.data.ztoolkit;
+    const theme = "browser.theme.toolbar-theme";
+    const opened: Window[] = [];
+    const observer = {
+      observe: (subject: unknown, topic: string) => {
+        if (topic === "domwindowopened") opened.push(subject as Window);
+      },
+    };
+    Services.ww.registerNotification(observer);
+    try {
+      for (const [scheme, value] of [
+        ["dark", 0],
+        ["light", 1],
+      ] as const) {
+        Services.prefs.setIntPref(theme, value);
+        opened.length = 0;
+        presentNewCitationNotification(7, 3);
+        const lines = () => [
+          ...(opened[0]?.document?.querySelectorAll<HTMLElement>(
+            ".zotero-progress-item-hbox",
+          ) ?? []),
+        ];
+        for (let tries = 0; tries < 200 && !lines().length; tries++)
+          await realDelay(25);
+        assert.deepEqual(
+          lines().map((line) => line.textContent),
+          [
+            getString("notification-new-citations-summary", {
+              args: { citations: 7, papers: 3 },
+            }),
+          ],
+          "one line says how many in how many papers",
+        );
+        const [window] = opened;
+        const root = window.document.documentElement!;
+        const style = (element: Element, pseudo?: string) =>
+          window.getComputedStyle(element, pseudo)!;
+        assert.isTrue(
+          window.matchMedia(`(prefers-color-scheme: ${scheme})`)!.matches,
+        );
+        // The frame that Windows leaves around a window that draws its own
+        // title bar is painted white.
+        assert.isFalse(root.hasAttribute("customtitlebar"), scheme);
+        const swatch = window.document.createElement("span");
+        swatch.style.backgroundColor = "var(--material-background)";
+        swatch.style.color = "var(--fill-primary)";
+        root.append(swatch);
+        assert.equal(
+          style(root).backgroundColor,
+          style(swatch).backgroundColor,
+          `the background of Zotero, ${scheme}`,
+        );
+        assert.equal(
+          style(lines()[0]).color,
+          style(swatch).color,
+          `the text colour of Zotero, ${scheme}`,
+        );
+        assert.equal(style(lines()[0]).opacity, "1", "the line is not faded");
+        assert.include(
+          style(
+            window.document.getElementById("zotero-progress-text-headline")!,
+            "::before",
+          ).backgroundImage,
+          "/content/icons/favicon.png",
+          "the icon of the plugin stands at the title",
+        );
+        Zotero.ProgressWindowSet.closeAll();
+      }
+    } finally {
+      Services.ww.unregisterNotification(observer);
+      Zotero.ProgressWindowSet.closeAll();
+      Services.prefs.clearUserPref(theme);
+      Object.assign(globals, { addon, ztoolkit });
     }
   });
 });

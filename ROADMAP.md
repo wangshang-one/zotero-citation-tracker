@@ -178,20 +178,12 @@ The packages inside stage 2 and the places of all other items are the lead's.
 
 - **Purpose.** What the user saw in the first hours with the new version (2026-12-26) is put
   right, in a version of its own.
-- **Remaining.**
-  - **Citation Status during a check:** the paper that is being checked shows a turning arrow
-    and nothing else, afterwards its number; the others keep their value (the user). Today
-    each write marks all papers as being updated, so the whole column flickers.
-  - **The notice of new citations** has white strips beside its dark content in the dark
-    theme, no icon and a long second line (the user).
-  - **The moving light of the Map** goes on while the canvas or a work is dragged (the user).
-    Today it stops and is not drawn, to save time; a drag on a large Map is measured.
-  - The group **MCP Access** of the settings keeps its first words although its state was
-    read; the same in 0.21.0.
-  - The tooltip of **Mark as Read** still speaks of this Zotero profile only.
-  - **The row of the library** in the collections has lost its mark with the new store: a
-    collection has one, the library itself none (found by the acceptance of 0.22.0; 0.21.0 had
-    it, and nobody decided against it).
+- **Remaining.** The user looks at the pictures, then the version is prepared and published. Built
+  are: the list during a check, the notice of new citations, the light of the Map while it is
+  moved, MCP Access, the tooltips of Mark as Read, and the mark of the libraries
+  ([changelog](CHANGELOG.md#unreleased)).
+- **To be told to the user:** with 200 works about one frame in six is late while the Map is moved,
+  before one in sixteen. If that disturbs, the finished drawing could be shifted as one layer.
 - **Ends when** the user has accepted the pictures and the version is published.
 - **Function:** support.
 

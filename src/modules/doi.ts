@@ -321,7 +321,7 @@ export async function fetchItemCitationCheck(
     if (signal?.aborted) throw new OpenAlexRequestCancelledError();
     if (!admit()) return undefined;
     const fetched = await fetchItemCitationCheckData(item, onProgress, signal);
-    return (await completeFetchedItemCitationChecks([fetched]))[0];
+    return completeItemCitationCheck(fetched);
   });
 }
 
@@ -429,75 +429,53 @@ export async function fetchItemCitationCheckData(
   }
 }
 
-export async function completeFetchedItemCitationChecks(
-  fetchedChecks: FetchedItemCitationCheck[],
-): Promise<ItemCitationCheckResult[]> {
-  if (!fetchedChecks.length) return [];
-
+async function completeItemCitationCheck(
+  fetched: FetchedItemCitationCheck,
+): Promise<ItemCitationCheckResult> {
+  const { libraryID, itemKey: key, itemTitle, doi, works } = fetched;
+  const { seedOpenAlexId, totalCount } = fetched;
+  const target: CitationCheckDiagnosticTarget = { libraryID, key };
   try {
-    const citationChecks = await recordCitationChecks(
-      fetchedChecks.map((fetched) => ({
-        seedOpenAlexId: fetched.seedOpenAlexId,
-        expectedDoi: fetched.doi,
-        citingOpenAlexIds: fetched.works.map((work) => work.id),
-        citingWorks: fetched.works.map((work) =>
-          trackerStoreEnabled()
-            ? {
-                id: work.id,
-                publicationDate: work.publication_date,
-                facts: citingWorkFacts(work),
-              }
-            : { id: work.id, publicationDate: work.publication_date },
-        ),
-        item: {
-          libraryID: fetched.libraryID,
-          key: fetched.itemKey,
-          title: fetched.itemTitle,
-          doi: fetched.doi,
+    const [citationCheck] = await recordCitationChecks(
+      [
+        {
+          seedOpenAlexId,
+          expectedDoi: doi,
+          citingOpenAlexIds: works.map((work) => work.id),
+          citingWorks: works.map((work) =>
+            trackerStoreEnabled()
+              ? {
+                  id: work.id,
+                  publicationDate: work.publication_date,
+                  facts: citingWorkFacts(work),
+                }
+              : { id: work.id, publicationDate: work.publication_date },
+          ),
+          item: { libraryID, key, title: itemTitle, doi },
+          totalCount,
         },
-        totalCount: fetched.totalCount,
-      })),
+      ],
       false,
     );
-
-    const results = fetchedChecks.map((fetched, index) => {
-      safelyRecordDiagnostic(() =>
-        recordCitationCheckCompletion(
-          { libraryID: fetched.libraryID, key: fetched.itemKey },
-          "success",
-        ),
-      );
-      return { ...fetched, citationCheck: citationChecks[index] };
-    });
-    await persistCitationResultCacheWrites(
-      results.map((result) => ({
-        checkedAt: result.citationCheck.lastCheckedAt,
-        seedOpenAlexId: result.seedOpenAlexId,
-        totalCount: result.totalCount,
-        libraryID: result.libraryID,
-        itemKey: result.itemKey,
-        itemTitle: result.itemTitle,
-        doi: result.doi,
-        works: result.works,
-      })),
+    safelyRecordDiagnostic(() =>
+      recordCitationCheckCompletion(target, "success"),
     );
-    notifyCitationUiChanged({
-      kind: "citation-results",
-      targets: results.map((result) => ({
-        libraryID: result.libraryID,
-        key: result.itemKey,
-      })),
-    });
-    return results;
+    await persistCitationResultCacheWrites([
+      {
+        checkedAt: citationCheck.lastCheckedAt,
+        seedOpenAlexId,
+        totalCount,
+        libraryID,
+        itemKey: key,
+        itemTitle,
+        doi,
+        works,
+      },
+    ]);
+    notifyCitationUiChanged({ kind: "citation-results", targets: [target] });
+    return { ...fetched, citationCheck };
   } catch (error) {
-    for (const fetched of fetchedChecks) {
-      safelyRecordDiagnostic(() =>
-        recordCitationCheckError(
-          { libraryID: fetched.libraryID, key: fetched.itemKey },
-          error,
-        ),
-      );
-    }
+    safelyRecordDiagnostic(() => recordCitationCheckError(target, error));
     throw error;
   }
 }

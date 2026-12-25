@@ -191,10 +191,9 @@ describe("main window focus retention", function () {
     let behind: boolean;
     Services.ww.registerNotification(observer);
     try {
-      const text = () => {
-        const root = opened[0]?.document.documentElement;
-        return String(root?.textContent || root?.outerHTML || "");
-      };
+      const text = () =>
+        opened[0]?.document.querySelector(".zotero-progress-item-hbox")
+          ?.textContent ?? "";
       const shown = await retainsFocus(async () => {
         presentNewCitationNotification(7, 3);
         await until(() => text().includes("7"));
@@ -207,6 +206,10 @@ describe("main window focus retention", function () {
       assert.lengthOf(opened, 1, "one notification has opened");
       assert.isFalse(opened[0].closed, "and it shows");
       assert.include(text(), "7", "with the number of citations");
+      const { outerWidth, outerHeight, innerWidth, innerHeight } = opened[0];
+      // Windows draws a line of one pixel around it.
+      for (const frame of [outerWidth - innerWidth, outerHeight - innerHeight])
+        assert.isAtMost(frame, 2, "and no frame around what it draws");
       assert.isTrue(
         behind || shown.after,
         `The notification took focus to the ${shown.active}.`,

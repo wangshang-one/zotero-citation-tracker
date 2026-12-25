@@ -125,7 +125,8 @@ export function registerPrefsScripts(window: Window): void {
         ) ?? title?.parentElement;
       box?.setAttribute("hidden", "true");
     }
-    // Tested inline, so that no build for users holds the new page.
+    // Tested inline, so that a build without the store, which only the tests of
+    // the old state use, does not hold the new page.
     if (typeof __trackerStore__ !== "boolean" || __trackerStore__)
       void import("./preferenceTrackerSyncController")
         .then(({ registerTrackerSyncSettings }) => {

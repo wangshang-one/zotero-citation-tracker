@@ -18,13 +18,13 @@ import {
   ensureTrackerLibraryIndex,
   registerUnreadView,
   subscribeTrackerAvailability,
+  trackerItemPath,
   trackerLibraryIndex,
   trackerMonitoringSnapshot as getEffectiveMonitoringSnapshot,
   trackerPathTarget,
   trackerPaperMonitored as isPaperEffectivelyMonitored,
   trackerReadState,
   trackerStoreEnabled,
-  type UnreadAvailability,
 } from "./trackerStoreAccess";
 import { getString } from "../utils/locale";
 import { getMonitoredCollectionRefs } from "./monitoringState";
@@ -358,20 +358,15 @@ function decorateRow(
     : undefined;
   const rowID = treeRow?.id;
   const stats = rowID ? citationIndex.get(rowID) : undefined;
-  // Under the store switch only collection rows have an aggregate.
-  const store =
-    inputs && rowID?.startsWith("C")
-      ? storeAggregate(Number(rowID.slice(1)), inputs)
-      : undefined;
+  const store = inputs && rowID ? storeAggregate(rowID, inputs) : undefined;
   const directlyMonitored = inputs
     ? Boolean(store?.direct)
     : Boolean(rowID && directlyMonitoredCollectionRowIDs.has(rowID));
-  // Whether a row has a badge at all is known only from current inputs: until
-  // then it is marked, whatever it showed before (design P1).
+  // While the store writes, a row keeps what the last read gave it. Without a
+  // read it is not known whether a row has a badge at all: until then it is
+  // marked, whatever it showed before (design P1).
   const monitored = inputs
-    ? Boolean(
-        store && (store.availability !== "current" || store.monitored > 0),
-      )
+    ? Boolean(store && (store.unavailable || store.monitored > 0))
     : Boolean(stats?.monitoredPapers);
   if (!monitored && !directlyMonitored) {
     removeBadge(row);
@@ -402,29 +397,17 @@ function decorateRow(
   }
   const unreadCitations = store ? store.unread : stats?.unreadCitations || 0;
   const monitoredPapers = store ? store.monitored : stats?.monitoredPapers || 0;
-  if (
-    store &&
-    (store.availability === "unavailable" ||
-      (store.availability === "updating" && !store.monitored && !store.direct))
-  ) {
+  showMarker(label, Boolean(store?.unavailable));
+  if (store?.unavailable) {
     // No aggregate to show: only the marker.
     badge.setAttribute(BADGE_STATE_ATTRIBUTE, "unavailable");
-    const title = getString(
-      store.availability === "updating"
-        ? "unread-state-updating"
-        : "unread-state-unavailable",
-    );
+    const title = getString("unread-state-unavailable");
     badge.setAttribute("role", "img");
     badge.setAttribute("aria-label", title);
     badge.title = title;
     badge.textContent = "";
-    showMarker(label, store.availability);
     return;
   }
-  showMarker(
-    label,
-    store?.availability === "updating" ? "updating" : undefined,
-  );
   const state = unreadCitations > 0 ? "unread" : "current";
   const badgeTitle = getString(
     directlyMonitored
@@ -450,12 +433,19 @@ function decorateRow(
 
 /** What the badges derive from under the tracker store switch. */
 interface StoreInputs {
-  availability: UnreadAvailability;
+  /** Which papers are monitored, or the summaries, cannot be read now: no row
+   * has an aggregate. */
+  unavailable: boolean;
+  /** Nor can the rules or the index of the collections, which the row of a
+   * library does not need: no collection has an aggregate. */
+  collectionsUnavailable: boolean;
   /** The directly monitored collections, as far as they are known: the ring
    * is a fact of the collection, not of the unread aggregate. */
   direct: ReadonlySet<number>;
   members?: ReadonlyMap<number, ReadonlySet<ObjectPath>>;
   papers?: ReadonlyMap<ObjectPath, PaperSummary>;
+  /** The effectively monitored papers, each once. */
+  monitored?: readonly Zotero.Item[];
 }
 
 /** Without the store switch, until it is known which papers are monitored: no
@@ -466,7 +456,7 @@ function pendingInputs(): StoreInputs {
     const collection = Zotero.Collections.getByLibraryAndKey(libraryID, key);
     if (collection && !collection.deleted) direct.add(collection.id);
   }
-  return { availability: "unavailable", direct };
+  return { unavailable: true, collectionsUnavailable: true, direct };
 }
 
 /** The summaries by path, kept while the projection gives the same list. */
@@ -482,8 +472,7 @@ function storeInputs(): StoreInputs {
   const rules = trackerReadState(projection?.collections());
   const index = trackerReadState(trackerLibraryIndex());
   const summaries = trackerReadState(projection?.summaries());
-  const states = [rules, index, summaries].map((read) => read.availability);
-  if (getEffectiveMonitoringSnapshot().pending) states.push("unavailable");
+  const monitoring = getEffectiveMonitoringSnapshot();
   const direct = new Set<number>();
   for (const { path, monitored } of rules.value ?? []) {
     const target = monitored ? trackerPathTarget(path) : undefined;
@@ -497,36 +486,86 @@ function storeInputs(): StoreInputs {
       list: summaries.value,
       papers: new Map(summaries.value.map((paper) => [paper.path, paper])),
     };
+  const unavailable =
+    Boolean(monitoring.pending) || summaries.availability === "unavailable";
   return {
-    availability: states.includes("unavailable")
-      ? "unavailable"
-      : states.includes("updating")
-        ? "updating"
-        : "current",
+    unavailable,
+    collectionsUnavailable:
+      unavailable ||
+      [rules, index].some(({ availability }) => availability === "unavailable"),
     direct,
     members: index.value?.collections,
     papers: summaries.value && summariesByPath?.papers,
+    monitored: monitoring.pending ? undefined : monitoring.items,
   };
 }
 
-/**
- * Under the tracker store switch: the unread aggregate of a collection over
- * the effectively monitored papers the library index puts in it (monitored
- * directly, or as a member of a monitored collection or of one of its
- * subcollections), from the summaries.
- */
-function storeAggregate(
-  id: number,
-  { availability, direct, members, papers }: StoreInputs,
-): {
-  availability: UnreadAvailability;
+interface StoreAggregate {
+  unavailable: boolean;
   direct: boolean;
   unread: number;
   monitored: number;
-} {
+}
+
+/** The unread aggregate of a row, from the summaries; undefined for a row that
+ * is neither a library of papers nor a collection. */
+function storeAggregate(
+  rowID: string,
+  inputs: StoreInputs,
+): StoreAggregate | undefined {
+  const id = Number(rowID.slice(1));
+  if (rowID.startsWith("C")) return collectionAggregate(id, inputs);
+  if (!rowID.startsWith("L")) return undefined;
+  const library = Zotero.Libraries.get(id);
+  return library && ["user", "group"].includes(library.libraryType)
+    ? libraryAggregate(id, inputs)
+    : undefined;
+}
+
+/** The counts of the libraries, kept while they rest on the same lists: the tree
+ * is drawn more often than these change. */
+let libraryCounts:
+  | (Pick<StoreInputs, "monitored" | "papers"> & {
+      counts: ReadonlyMap<number, { unread: number; monitored: number }>;
+    })
+  | undefined;
+
+/** All effectively monitored papers of a library, also those in no collection. */
+function libraryAggregate(
+  libraryID: number,
+  { unavailable, papers, monitored }: StoreInputs,
+): StoreAggregate {
+  if (
+    !unavailable &&
+    (libraryCounts?.monitored !== monitored || libraryCounts?.papers !== papers)
+  ) {
+    const counts = new Map<number, { unread: number; monitored: number }>();
+    for (const item of monitored ?? []) {
+      let count = counts.get(item.libraryID);
+      if (!count)
+        counts.set(item.libraryID, (count = { unread: 0, monitored: 0 }));
+      count.monitored++;
+      const path = trackerItemPath(item.libraryID, item.key);
+      count.unread += (path && papers?.get(path)?.unreadCount) || 0;
+    }
+    libraryCounts = { monitored, papers, counts };
+  }
+  const count = unavailable ? undefined : libraryCounts?.counts.get(libraryID);
+  return { unavailable, direct: false, unread: 0, monitored: 0, ...count };
+}
+
+/**
+ * The effectively monitored papers that the library index puts in a collection:
+ * monitored directly, or as a member of a monitored collection or of one of its
+ * subcollections.
+ */
+function collectionAggregate(
+  id: number,
+  { collectionsUnavailable: unavailable, direct, members, papers }: StoreInputs,
+): StoreAggregate {
   let unread = 0;
   let monitored = 0;
-  if (availability !== "unavailable") {
+  if (!unavailable) {
     // The index lists the papers of subcollections under each ancestor.
     const monitoredScopes = [...direct].flatMap((scope) => {
       const paths = members?.get(scope);
@@ -544,31 +583,23 @@ function storeAggregate(
       unread += summary?.unreadCount ?? 0;
     }
   }
-  return { availability, direct: direct.has(id), unread, monitored };
+  return { unavailable, direct: direct.has(id), unread, monitored };
 }
 
-/** The visible qualification of a row's unread state (design R1). */
-function showMarker(
-  label: HTMLElement,
-  kind: "unavailable" | "updating" | undefined,
-): void {
+/** Marks a row whose unread state cannot be read now (design R1). */
+function showMarker(label: HTMLElement, shown: boolean): void {
   let marker = label.querySelector<HTMLElement>(`[${MARKER_ATTRIBUTE}]`);
-  if (!kind) {
+  if (!shown) {
     marker?.remove();
     return;
   }
-  if (marker?.getAttribute(MARKER_ATTRIBUTE) === kind) return;
-  marker?.remove();
+  if (marker) return;
   const doc = label.ownerDocument!;
   const namespace = "http://www.w3.org/2000/svg";
   marker = doc.createElement("span");
-  marker.setAttribute(MARKER_ATTRIBUTE, kind);
+  marker.setAttribute(MARKER_ATTRIBUTE, "unavailable");
   marker.setAttribute("data-unread-marker", "");
-  marker.title = getString(
-    kind === "unavailable"
-      ? "unread-state-unavailable"
-      : "unread-state-updating",
-  );
+  marker.title = getString("unread-state-unavailable");
   const svg = doc.createElementNS(namespace, "svg");
   svg.setAttribute("viewBox", "0 0 20 20");
   svg.setAttribute("width", "10");
@@ -582,13 +613,8 @@ function showMarker(
       element.setAttribute(key, value);
     svg.append(element);
   };
-  if (kind === "unavailable") {
-    shape("circle", { cx: "10", cy: "10", r: "7" });
-    shape("path", { d: "M5 15L15 5" });
-  } else {
-    shape("path", { d: "M16.1 6.5a7 7 0 1 0 .9 6.5" });
-    shape("path", { d: "M16.1 2.5v4.5h-4.5" });
-  }
+  shape("circle", { cx: "10", cy: "10", r: "7" });
+  shape("path", { d: "M5 15L15 5" });
   marker.append(svg);
   label.querySelector(`[${BADGE_ATTRIBUTE}]`)?.before(marker);
 }
@@ -663,6 +689,14 @@ function scheduleRefresh(
   }, 100);
 }
 
+function isMark(node: Node): boolean {
+  const element = node as Partial<Element>;
+  return Boolean(
+    element.hasAttribute?.(BADGE_ATTRIBUTE) ||
+    element.hasAttribute?.(MARKER_ATTRIBUTE),
+  );
+}
+
 function attachCollectionTreeCitationBadges(win: Window): void {
   if (windowDecorations.has(win)) return;
   const collectionWindow = win as CollectionTreeWindow;
@@ -674,9 +708,16 @@ function attachCollectionTreeCitationBadges(win: Window): void {
   }
 
   installStyle(win.document);
-  const observer = new win.MutationObserver(() =>
-    decorateVisibleRows(collectionWindow),
-  );
+  const observer = new win.MutationObserver((changes: MutationRecord[]) => {
+    // A change of the marks alone is no news. Two instances of the plugin that
+    // differ over a row would otherwise answer each other without an end.
+    if (
+      changes.some(({ addedNodes, removedNodes }) =>
+        [...addedNodes, ...removedNodes].some((node) => !isMark(node!)),
+      )
+    )
+      decorateVisibleRows(collectionWindow);
+  });
   observer.observe(root, { childList: true, subtree: true });
   windowDecorations.set(win, { observer, root });
   decorateVisibleRows(collectionWindow);

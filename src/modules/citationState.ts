@@ -378,9 +378,9 @@ export function getCitationUnreadStateIndex(
 }
 
 /**
- * Records a completed group of citation checks with one local transaction and
- * one canonical-v2 rebuild. Collection checks use this boundary so their cost
- * does not grow by repeatedly materializing the complete canonical bundle.
+ * Records completed citation checks; several at once take one local
+ * transaction and one canonical-v2 rebuild. Every check of the plugin records
+ * its paper alone, as soon as it is fetched, so that its number stands at once.
  */
 export async function recordCitationChecks(
   updates: CitationCheckUpdate[],

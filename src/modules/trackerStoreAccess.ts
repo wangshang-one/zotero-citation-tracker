@@ -4,7 +4,8 @@
  * `trackerStore/runtimeContract.ts`). It holds the running runtime, forwards
  * its publications to the existing views and maps Zotero items to object
  * paths. It contains no store code: only `hooks.ts` loads the runtime, and only
- * in a build with the switch on, so a build the user gets carries no store.
+ * in a build with the switch on. Every build for users is one; the tests of the
+ * old state use a build that carries no store.
  */
 import type {
   CitationView,

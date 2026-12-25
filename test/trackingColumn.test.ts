@@ -8,6 +8,7 @@ import {
   TRACKING_COLUMN_STYLE,
   renderStatusCell,
 } from "../src/modules/trackingColumn";
+import { realDelay } from "./testClock";
 
 describe("Citation Status tooltip presentation", function () {
   it("adapts selected-row color without resizing or revealing unavailable icons", function () {
@@ -104,6 +105,50 @@ describe("Citation Status tooltip presentation", function () {
         kind === "checking",
       );
       assert.equal(svg.getAttribute("aria-hidden"), "true");
+    }
+  });
+
+  it("lets the arrow of a cell that is drawn again go on turning where it was", async function () {
+    const reducedMotion = "ui.prefersReducedMotion";
+    const window = Zotero.getMainWindow();
+    const { document } = window;
+    const style = document.createElementNS(
+      "http://www.w3.org/1999/xhtml",
+      "style",
+    );
+    style.textContent = TRACKING_COLUMN_STYLE;
+    document.documentElement!.append(style);
+    const drawn: HTMLElement[] = [];
+    const draw = () => {
+      const cell = renderStatusCell(document, {
+        kind: "checking",
+        label: "",
+        tooltip: "",
+        sortKey: "1",
+      });
+      document.documentElement!.append(cell);
+      drawn.push(cell);
+    };
+    /** Where the arrow stands, in degrees. */
+    const angle = (cell: HTMLElement) => {
+      const { a, b } = new window.DOMMatrixReadOnly(
+        window.getComputedStyle(cell.querySelector("svg > g")!)!.transform,
+      );
+      return (Math.atan2(b, a) * 180) / Math.PI;
+    };
+    Services.prefs.setIntPref(reducedMotion, 0);
+    try {
+      draw();
+      await realDelay(700);
+      draw();
+      await realDelay(100);
+      const [first, again] = drawn.map(angle);
+      const apart = Math.abs(((again - first + 540) % 360) - 180);
+      assert.isBelow(apart, 60, `the arrows stand at ${first} and ${again}`);
+    } finally {
+      Services.prefs.clearUserPref(reducedMotion);
+      for (const cell of drawn) cell.remove();
+      style.remove();
     }
   });
 

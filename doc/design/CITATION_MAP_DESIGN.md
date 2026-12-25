@@ -478,15 +478,17 @@ it; while Dynamic is chosen the tooltip says why arrows are seen.
   the frame for example, loses its light and waits for its next turn. A new
   selection or the other Map starts the turns anew.
 - _Drawing._ One canvas over the SVG, hidden from pointers and accessibility,
-  with every body cut out of it, so that the light passes behind the works.
-  The renderer tells it when camera, size, selection or geometry change; it
-  then reads the curves once, at the next frame. Other frames touch only the
+  with every body a light touches cut out of it, so that the light passes behind
+  the works. The renderer tells it when camera, size, selection or geometry change;
+  it then reads the curves once, at the next frame. Other frames touch only the
   lights under way and the bodies in the frame.
+- _Dragging._ The light goes on while the reader pans or drags a work (user decision
+  2026-12-26): it keeps its place on its line, and on the lines of a dragged work it
+  follows the line.
 - _Rest._ No frame is requested while the Map is out of sight, its window is
-  inactive or minimised, the graph is being dragged or panned, or no edge can
-  carry light. A change of the drawing of a visible Map that is not being dragged,
-  a resize for example, still draws one frame, so that no light stands beside its
-  line. That time does not count: the light goes on from where it was.
+  inactive or minimised, or no edge can carry light. A change of the drawing of a
+  visible Map, a resize for example, still draws one frame, so that no light stands
+  beside its line. That time does not count: the light goes on from where it was.
 
 An arrow **follows the citation forward in time** (user decision
 2026-09-24): it leaves the work that was cited and points at the work that

@@ -259,10 +259,13 @@ checks for unrelated papers remain independent.
 
 Automatic checks are silent when they complete without changes. Newly found
 citations are aggregated into a progress notification hosted by the Zotero main
-window. It reports citation and affected-paper counts, closes on click, and
-does not open Citations Center or mark anything read. Hosted synchronization
-uses the same session-level unread-ID diff after initial hydration, so repeated
-snapshots do not repeat a notification. The item context submenu reads the same
+window. One line gives the citation and affected-paper counts. It closes on click and
+does not open Citations Center or mark anything read. Only the automatic check
+gives this notification. What a synchronization brings into the tracker store is
+announced to the views as a change of the monitoring or of the citations: the
+status column, the collection reminders and the Center follow it, without a
+notification. (The diff of unread IDs after a `hosted-state` change belongs to the
+state without the store.) The item context submenu reads the same
 canonical unread state and a machine-local exact-result action index: a selected
 paper with unread citations can open its Unread view directly, and its most
 recent cached unread citing work exposes safe Official Page and OpenAlex links.
@@ -321,6 +324,13 @@ once for all monitored papers. Hosted state, collection hierarchy changes, or
 an incremental resolution failure use the safe full-rebuild path. Zotero item
 `refresh` events used by the custom status column are ignored by the collection
 observer to prevent a duplicate rebuild.
+
+With the tracker store there is no such cache: at each redraw a row is counted from
+the store's summaries, a collection over the papers that the library index puts in it,
+a library over the set of monitored papers, each once and also those in no collection.
+The row of a library does not wait for the library index, so a group whose data does
+not load takes no number from My Library.
+Changes of the marks themselves cause no redraw.
 
 ## Citation Tracker
 
@@ -432,6 +442,13 @@ Unavailable is a circle with a rising slash, the user-selected exception to ring
 removal; it remains hover-only. Checking rotates its inner group about the canvas
 center every 1.4 seconds using CSS; reduced motion makes it static. Only checking
 state matches the animation selector, so replacement or state changes stop it.
+A cell that the list draws again during a check goes on turning where the old one
+was, because the start of the animation comes from the clock. Only a paper being checked
+has it; Check All records each paper before it asks for the next, and only an automatic
+check beside it, on another paper, can bring a second arrow. While the tracker store writes, the other papers and the collection
+reminders keep their values without a mark, and only an unread state that cannot be
+read at all has one, the circle with the slash; a paper being checked keeps its arrow
+then too.
 No JavaScript animation timers, DPR multipliers or per-row measurements are used. Column identity, widths and sorting remain
 unchanged. Native font changes reflow existing numbers through CSS inheritance.
 Selected rows inherit native row text at full opacity, including inactive

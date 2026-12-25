@@ -36,6 +36,11 @@ import {
   citationStateItemIdentity,
   getCitationStateItemIndex,
 } from "../../src/modules/citationState";
+import {
+  citationUiRefreshPlan,
+  subscribeToReliableCitationUiChanges,
+} from "../../src/modules/citationUiInvalidation";
+import { fetchItemCitationCheck } from "../../src/modules/doi";
 import { isPaperEffectivelyMonitored } from "../../src/modules/effectiveMonitoring";
 import {
   initializeCollectionMonitoringObserver,
@@ -59,6 +64,7 @@ import {
 } from "../../src/modules/trackerStoreAccess";
 import {
   refreshTrackingColumn,
+  refreshTrackingColumnTargets,
   registerTrackingColumn,
   unregisterTrackingColumn,
 } from "../../src/modules/trackingColumn";
@@ -66,9 +72,11 @@ import { day } from "../legacyImportFixtures";
 import { check } from "../trackerStoreFixtures";
 import { pluginInstance } from "../pluginInstance";
 import {
+  citingWork,
   cleanupRuntime,
   deferred,
   emptyFixture,
+  fakeCitingService,
   openCenter,
   pause,
   running,
@@ -714,9 +722,9 @@ describe("tracker store view reuse", function () {
       ]);
       const retained = paint(provide(unread));
       assertCell(retained, "unread", "1", expected[0].text);
-      assert.exists(
+      assert.isNull(
         retained.querySelector("[data-unread-marker]"),
-        "retained count carries its updating mark through provider and renderer",
+        "a count retained during a write carries no mark",
       );
       gate.release();
       await write;
@@ -745,33 +753,70 @@ describe("tracker store view reuse", function () {
     }
   });
 
+  /** Shows the papers in the native item list, with this bundle's live column
+   * alongside that of the installed add-on, whose store is in a separate module
+   * scope. */
+  async function nativeStatusColumn(papers: Zotero.Item[]) {
+    const collection = await newCollection("Citation Status fixture");
+    for (const item of papers) {
+      item.addToCollection(collection.id);
+      await item.saveTx();
+    }
+    const win = Zotero.getMainWindow();
+    const pane = win.ZoteroPane;
+    const collections = pane.collectionsView;
+    const view = pane.itemsView;
+    if (!collections || !view) throw new Error("Native item tree is missing");
+    await collections.selectByID("C" + collection.id);
+    await view.waitForLoad();
+    return {
+      pane,
+      view,
+      register(): string {
+        const manager = Zotero.ItemTreeManager;
+        const register = manager.registerColumn;
+        let key: string | false = false;
+        manager.registerColumn = (options) =>
+          (key = register.call(manager, {
+            ...options,
+            dataKey: "citation-status-reuse-test",
+            hidden: false,
+            zoteroPersist: [],
+          }));
+        try {
+          assert.isTrue(registerTrackingColumn());
+        } finally {
+          manager.registerColumn = register;
+        }
+        if (!key)
+          throw new Error("Native Citation Status column was not registered");
+        return key;
+      },
+      cell(item: Zotero.Item, key: string): HTMLElement | null {
+        const index = view.getRowIndexByID(String(item.id));
+        if (index === false) return null;
+        return (
+          view.tree
+            .getRowElement(index)
+            ?.querySelector(
+              `[data-citation-tracker-column="true"].${win.CSS.escape(key)}`,
+            ) ?? null
+        );
+      },
+    };
+  }
+
   it("refreshes native Citation Status cells and user sorting through the item notifier, with a rebuild on failure", async function () {
     const a = await paper("Column paper A");
     const b = await paper("Column paper B");
-    const collection = await newCollection("Citation Status reuse fixture");
-    const win = Zotero.getMainWindow();
-    const pane = win.ZoteroPane;
     const manager = Zotero.ItemTreeManager;
-    const register = manager.registerColumn;
     const refresh = manager.refreshColumns;
     const trigger = Zotero.Notifier.trigger;
-    const registered: { key?: string | false } = {};
     let unsubscribe: (() => void) | undefined;
     let rebuilds = 0;
     try {
-      for (const item of [a, b]) {
-        item.addToCollection(collection.id);
-        await item.saveTx();
-      }
-      const collections = pane.collectionsView;
-      const view = pane.itemsView;
-      assert.isOk(
-        collections && view,
-        "the native library and item trees are mounted",
-      );
-      if (!collections || !view) throw new Error("Native item tree is missing");
-      await collections.selectByID("C" + collection.id);
-      await view.waitForLoad();
+      const column = await nativeStatusColumn([a, b]);
+      const { pane, view } = column;
 
       const f = await emptyFixture();
       const runtime = await running(f);
@@ -791,34 +836,8 @@ describe("tracker store view reuse", function () {
       await commit(a, "W9001", day(3), ["W41"]);
       await whenUnreadViewSettled(undefined, "column");
 
-      // Use this bundle's live provider in the native tree alongside the
-      // installed add-on's column, whose store is in a separate module scope.
-      manager.registerColumn = (options) => {
-        const testOptions = {
-          ...options,
-          dataKey: "citation-status-reuse-test",
-          hidden: false,
-          zoteroPersist: [],
-        };
-        registered.key = register.call(manager, testOptions);
-        return registered.key;
-      };
-      assert.isTrue(registerTrackingColumn());
-      manager.registerColumn = register;
-      const key = registered.key;
-      if (!key)
-        throw new Error("Native Citation Status column was not registered");
-      const cell = (item: Zotero.Item): HTMLElement | null => {
-        const index = view.getRowIndexByID(String(item.id));
-        if (index === false) return null;
-        return (
-          view.tree
-            .getRowElement(index)
-            ?.querySelector(
-              `[data-citation-tracker-column="true"].${win.CSS.escape(key)}`,
-            ) ?? null
-        );
-      };
+      const key = column.register();
+      const cell = (item: Zotero.Item) => column.cell(item, key);
       const state = (item: Zotero.Item) => cell(item)?.dataset.citationStatus;
       await until(
         () =>
@@ -868,11 +887,8 @@ describe("tracker store view reuse", function () {
           gate.entered,
           update.then(() => assert.fail("The check skipped the commit gate")),
         ]);
-        await until(
-          () => cell(b)?.querySelector("[data-unread-marker]") != null,
-          "the visible cell qualifies B's old value while the check is pending",
-        );
         assert.equal(state(b), "current");
+        assert.isNull(cell(b)!.querySelector("[data-unread-marker]"));
         assert.equal(
           rebuilds,
           0,
@@ -883,10 +899,7 @@ describe("tracker store view reuse", function () {
         await update;
       }
       await until(
-        () =>
-          state(b) === "unread" &&
-          cell(b)?.textContent === "2" &&
-          cell(b)?.querySelector("[data-unread-marker]") === null,
+        () => state(b) === "unread" && cell(b)?.textContent === "2",
         "B's visible cell changes without user sorting or a column rebuild",
       );
       assert.equal(
@@ -938,10 +951,153 @@ describe("tracker store view reuse", function () {
       unsubscribe?.();
       Zotero.Notifier.trigger = trigger;
       manager.refreshColumns = refresh;
-      manager.registerColumn = register;
       unregisterTrackingColumn();
     }
   });
+
+  for (const overlapped of [false, true]) {
+    it(`while one paper is checked only its cell changes: the arrow alone, then the final number${overlapped ? ", also when another write follows at once" : ""}`, async function () {
+      const checked = await paper("The paper being checked");
+      const unread = await paper("Another paper with unread citations");
+      const current = await paper("Another paper without");
+      const f = await emptyFixture();
+      const runtime = await running(f);
+      const papers = [checked, unread, current];
+      await runtime.write({
+        papers: papers.map((item) => ({ path: path(item), monitored: true })),
+      });
+      const seeds = ["W9001", "W9002", "W9003"];
+      const before = [["W41"], ["W42", "W43"], []];
+      for (const [index, item] of papers.entries()) {
+        await recordCitationCoverageSuccess(item, seeds[index]);
+        for (const [n, works] of [[], before[index]].entries())
+          await runtime.recordCheck(
+            check(f.files, path(item), works, {
+              seed: seeds[index],
+              at: day(2 + n),
+            }),
+          );
+      }
+      await whenUnreadViewSettled(undefined, "column");
+
+      const asked = deferred();
+      const answer = deferred();
+      const stopService = await fakeCitingService(f, () =>
+        ["W41", "W44", "W45"].map((work) => citingWork(work)),
+      );
+      const request = Zotero.HTTP.request;
+      Zotero.HTTP.request = (async (...args: Parameters<typeof request>) => {
+        asked.resolve();
+        await answer.promise;
+        return request(...args);
+      }) as typeof request;
+      let unsubscribe: (() => void) | undefined;
+      let observer: MutationObserver | undefined;
+      let gate: ReturnType<typeof pause> | undefined;
+      try {
+        const column = await nativeStatusColumn(papers);
+        const key = column.register();
+        /** What a cell shows: its state, its number, any other mark. */
+        const shown = (item: Zotero.Item) => {
+          const cell = column.cell(item, key);
+          return (
+            cell &&
+            [
+              cell.dataset.citationStatus,
+              cell.textContent,
+              cell.childElementCount > 1 ? "and a mark" : "",
+            ]
+              .filter(Boolean)
+              .join(" ")
+          );
+        };
+        const old = ["unread 1", "unread 2", "current"];
+        await until(
+          () => papers.every((item, index) => shown(item) === old[index]),
+          "the list shows the values before the check",
+        );
+        // Every drawing of the rows, and what each cell showed in turn.
+        const history = old.map((value) => [value]);
+        const look = () =>
+          papers.forEach((item, index) => {
+            const now = shown(item);
+            if (now && now !== history[index].at(-1)) history[index].push(now);
+          });
+        const win = Zotero.getMainWindow();
+        const drawn = new win.MutationObserver(look);
+        observer = drawn;
+        drawn.observe(win.document.querySelector("#zotero-items-tree")!, {
+          childList: true,
+          subtree: true,
+        });
+        // As `hooks.ts` delivers the notices to the column.
+        unsubscribe = subscribeToReliableCitationUiChanges(async (change) => {
+          const { trackingColumn } = citationUiRefreshPlan(change);
+          if (trackingColumn === "all") refreshTrackingColumn();
+          else if (trackingColumn === "targets")
+            await refreshTrackingColumnTargets(change.targets!);
+        });
+
+        const ended = fetchItemCitationCheck(checked);
+        ended.catch(() => undefined);
+        await asked.promise;
+        const arrow = "checking";
+        await until(
+          () => shown(checked) === arrow,
+          "the paper being checked shows the arrow alone",
+        );
+        gate = pause(f, "after-commit");
+        answer.resolve();
+        await Promise.race([
+          gate.entered,
+          ended.then(() => assert.fail("The check skipped the commit gate")),
+        ]);
+        // Every notice of the write has been delivered and drawn.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        assert.deepEqual(
+          papers.map(shown),
+          [arrow, old[1], old[2]],
+          "while the store writes, the others keep their values without a mark",
+        );
+        const later =
+          overlapped &&
+          runtime.mark({ paper: path(unread), work: "W42", read: true });
+        gate.release();
+        await ended;
+        await later;
+        const after = overlapped ? "unread 1" : old[1];
+        await until(
+          () =>
+            shown(checked) === "unread 3" &&
+            shown(unread) === after &&
+            shown(current) === old[2],
+          "the list shows the values after the check",
+        );
+        look();
+        // Between two writes that overlap no value is known, but the check of
+        // the first paper is: its arrow stays.
+        const known = history.map((values, paper) =>
+          values
+            .filter(
+              (value) => !overlapped || !paper || value !== "store-unavailable",
+            )
+            .filter((value, index, all) => value !== all[index - 1]),
+        );
+        assert.deepEqual(known, [
+          [old[0], arrow, "unread 3"],
+          overlapped ? [old[1], after] : [old[1]],
+          [old[2]],
+        ]);
+      } finally {
+        gate?.release();
+        answer.resolve();
+        observer?.disconnect();
+        unsubscribe?.();
+        unregisterTrackingColumn();
+        stopService();
+      }
+    });
+  }
 
   for (const input of [
     "check",

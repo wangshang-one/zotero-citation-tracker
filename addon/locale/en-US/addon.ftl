@@ -188,16 +188,22 @@ auto-check-without-doi = { $count } without DOI
 auto-check-unavailable = { $count } currently unavailable from OpenAlex
 auto-check-complete = Automatic check complete
 notification-new-citations-title = New Citations
-notification-new-citations-summary = { $citations } new citations across { $papers } papers
-notification-new-citations-unread = They will remain unread until you explicitly mark them as read.
+notification-new-citations-summary =
+    { $citations ->
+        [one] { $citations } new citation
+       *[other] { $citations } new citations
+    } in { $papers ->
+        [one] { $papers } paper
+       *[other] { $papers } papers
+    }
 
 item-check-no-doi = The item does not have a DOI.
 item-check-progress = Loaded { $loaded } of { $total } citations · Page { $page }
 
 action-mark-read = Mark as Read
-action-mark-read-scope = Marks this citing paper's currently known unread alerts as read across papers in this Zotero profile.
+action-mark-read-scope = Marks this citing work as read for every paper it cites. When synchronization runs, your other computers get the mark too.
 action-mark-unread = Mark as Unread
-action-mark-unread-scope = Restores the alerts cleared by the recent Mark as Read action across papers in this Zotero profile.
+action-mark-unread-scope = Brings back the unread alerts of this citing work for every paper it cites. When synchronization runs, your other computers get the mark too.
 citation-center-unavailable-unread-work = Citation details unavailable ({ $id })
 citation-center-alternate-source = Source: { $source }
 action-official-page = Official Page
@@ -394,10 +400,32 @@ openalex-error-unexpected = Zotero Citation Tracker encountered an unexpected er
 openalex-health-authentication = OpenAlex monitoring is paused because the API key was rejected. Update it in Zotero Settings → Zotero Citation Tracker.
 openalex-health-rate-limit = OpenAlex monitoring is paused until the request allowance resets. Zotero Citation Tracker will resume automatically.
 openalex-health-unavailable = OpenAlex has remained unavailable across several attempts. Zotero Citation Tracker will keep retrying in the background.
-collection-tree-citation-badge = { $unread } unread citations across { $papers } monitored papers
-collection-tree-citation-current = { $papers } monitored papers, no unread citations
-collection-tree-monitored-unread = This collection is monitored recursively · { $papers } papers · { $unread } unread citations
-collection-tree-monitored-current = This collection is monitored recursively · { $papers } papers · no unread citations
+collection-tree-citation-badge =
+    { $unread ->
+        [one] { $unread } unread citation
+       *[other] { $unread } unread citations
+    } across { $papers ->
+        [one] { $papers } monitored paper
+       *[other] { $papers } monitored papers
+    }
+collection-tree-citation-current =
+    { $papers ->
+        [one] { $papers } monitored paper
+       *[other] { $papers } monitored papers
+    }, no unread citations
+collection-tree-monitored-unread =
+    This collection is monitored recursively · { $papers ->
+        [one] { $papers } paper
+       *[other] { $papers } papers
+    } · { $unread ->
+        [one] { $unread } unread citation
+       *[other] { $unread } unread citations
+    }
+collection-tree-monitored-current =
+    This collection is monitored recursively · { $papers ->
+        [one] { $papers } paper
+       *[other] { $papers } papers
+    } · no unread citations
 
 map-requires-doi = A valid DOI is required to open this paper in Citation Map.
 

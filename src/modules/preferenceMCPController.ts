@@ -1,7 +1,15 @@
+import type { FluentMessageId } from "../../typings/i10n";
+import { getString } from "../utils/locale";
 import { TRACKER_READ_TOPIC } from "./trackerReadAPI";
 const owner = "zotero-mcp-server@wangshang-one";
 const topic = "zotero-mcp-server-settings-lifecycle";
 const controllers = new WeakMap<Window, () => void>();
+/** The text itself: Zotero knows the id only with the plugin's prefix, which the
+ * build gives to the ids of the page and not to those here. */
+function show(element: Element, id: FluentMessageId): void {
+  element.removeAttribute("data-l10n-id");
+  element.textContent = getString(id);
+}
 interface MCPSettingsLink {
   contract: "zotero.mcp.settings.read.v1";
   owner: string;
@@ -46,13 +54,13 @@ export function registerPreferenceMCPController(
     } catch {
       /* Retiring native source. */
     }
-    source.setAttribute(
-      "data-l10n-id",
+    show(
+      source,
       api && !api.disposed
         ? "pref-mcp-source-available"
         : "pref-mcp-source-unavailable",
     );
-    status.setAttribute("data-l10n-id", "pref-mcp-checking");
+    show(status, "pref-mcp-checking");
     try {
       const record = await AddonManager.getAddonByID(owner);
       if (disposed || generation !== serial) return;
@@ -67,15 +75,15 @@ export function registerPreferenceMCPController(
       ) {
         link = candidate;
         button.disabled = false;
-        status.setAttribute("data-l10n-id", "pref-mcp-managed");
+        show(status, "pref-mcp-managed");
       } else
-        status.setAttribute(
-          "data-l10n-id",
+        show(
+          status,
           record ? "pref-mcp-incompatible" : "pref-mcp-not-connected",
         );
     } catch {
       if (!disposed && generation === serial)
-        status.setAttribute("data-l10n-id", "pref-mcp-unavailable");
+        show(status, "pref-mcp-unavailable");
     }
   };
   const command = () => {
@@ -85,7 +93,7 @@ export function registerPreferenceMCPController(
       } catch {
         link = undefined;
         button.disabled = true;
-        status.setAttribute("data-l10n-id", "pref-mcp-unavailable");
+        show(status, "pref-mcp-unavailable");
       }
     } else void refresh();
   };

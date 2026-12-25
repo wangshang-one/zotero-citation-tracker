@@ -243,7 +243,6 @@ export type FluentMessageId =
   | 'monitor-status-papers-stopped'
   | 'notification-new-citations-summary'
   | 'notification-new-citations-title'
-  | 'notification-new-citations-unread'
   | 'openalex-error-authentication'
   | 'openalex-error-http'
   | 'openalex-error-network'

@@ -14,11 +14,15 @@ new version. Risk: normal (looks and texts). Records: `after-0220\` (design, bri
   Zotero's own update from 0.21.0 work (`stage2-sync\switch\report-acceptance.md`). The user's two
   computers have the same version from a package built by hand, are linked, and have the checks
   on automatic. The old tables in the project stay; the user has been told.
-- **Under way,** in two clones outside the repository, one author each (Claude Opus 5.6): the
-  moving light of the Map while the reader drags, and all other points of the item. The
-  repository itself is not written meanwhile.
-- **Next step:** check each part by another model, bring them together, show the user the
-  pictures, and publish only after the user has accepted them.
+- **Built, checked and pushed** (2026-12-26): all points of the item. Codex Sol checked tests and
+  code in two rounds; its findings are fixed, or closed in the commit body.
+- **Next step:** the user looks at the pictures (`after-0220\pictures\` of the records); after
+  their yes the version is prepared and published. A Map of 200 works drops more frames while it
+  is moved, since the light goes on: the user is told and says whether that is right.
+- **Beside it, stage 3** ([roadmap](ROADMAP.md#storage-sync)): the design is agreed with Codex Sol
+  (`stage3\design.md` of the records, version 5). The tests of the two SQL files, the look at the
+  old tables and their removal, are being written in a clone; the user runs both files. Nothing is
+  removed before the look shows that everything is taken over.
 - What was checked while Codex had no quota is not checked again (the user, 2026-12-25:
   "不要复核之前的，往后推进").
 
@@ -70,8 +74,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-26 00:32): Claude usable (week 25 %, Fable 31 %, reset 2027-01-01 14:00);
-Codex usable (Plus account; 5h 80 %, reset 2026-12-26 01:44; 7d 49 %, reset 2026-12-27 08:01; no credits).
+Families (2026-12-26 03:15): Claude usable (week 27 %, Fable 32 %, reset 2027-01-01 14:00);
+Codex usable (Plus account; 5h 26 % at 02:30, reset 06:45; 7d 55 %, reset 2026-12-27 08:01; no credits).
 
 ## Waits for the user
 
