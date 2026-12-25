@@ -140,6 +140,64 @@ export async function whileLocked(
   }
 }
 
+let cancelling: Promise<unknown> | undefined;
+/**
+ * Fails as a request does whose statement the server has cancelled: with the answer that
+ * PostgREST gives when PostgreSQL cancels a push that waits here for a lock. Only its text
+ * differs from the one after the time limit: it names a user's request.
+ */
+export async function cancelled(): Promise<never> {
+  cancelling ??= cancelledPush();
+  throw await cancelling;
+}
+
+async function cancelledPush(): Promise<unknown> {
+  const account = await Account.create();
+  const holder = uuid();
+  let failure: unknown;
+  await whileLocked(
+    `set local application_name = '${holder}'; select 1 from public.citation_tracker_sync_accounts where user_id = '${account.id}' for update`,
+    async () => {
+      let over = false;
+      const push = Zotero.HTTP.request(
+        "POST",
+        `${hostAddress("sync")}/rpc/citation_tracker_sync_push`,
+        {
+          body: JSON.stringify({
+            p_device: uuid(),
+            p_document: account.document,
+            p_batch: foreign(1),
+          }),
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${await account.token()}`,
+          },
+          responseType: "json",
+          // As the client's requests.
+          errorDelayMax: 0,
+          ...{ noRetryOnThrottle: true },
+        },
+      )
+        .then(
+          () => {},
+          (error: unknown) => (failure = error),
+        )
+        .finally(() => (over = true));
+      while (!over)
+        await sql(
+          `select count(pg_cancel_backend(waiting.pid)) from pg_stat_activity waiting
+           where exists (select from pg_stat_activity holding
+             where holding.application_name = '${holder}'
+               and holding.pid = any(pg_blocking_pids(waiting.pid)))`,
+        );
+      await push;
+    },
+  );
+  const { status, response } = (failure as { xmlhttp: XMLHttpRequest }).xmlhttp;
+  assert.deepEqual([status, response?.code], [500, "57014"]);
+  return failure;
+}
+
 const TABLES = ["collections", "papers", "relationships", "works"];
 const prefixed = (name: string) => `public.citation_tracker_sync_${name}`;
 

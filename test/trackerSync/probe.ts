@@ -78,6 +78,10 @@ const REST = "/rest/v1/rpc/citation_tracker_";
 const TIMEOUT_MS = 120_000;
 /** A server takes a token for a while after its end; PostgREST 30 s. */
 const LEEWAY_MS = 35_000;
+/** The design of the measurements: with more slow pushes than this share, the product
+ * sends smaller parts. A single slow one is a server that stands still for a moment,
+ * which smaller parts would not make shorter. */
+const SLOW_SHARE = 1 / 20;
 /** Seconds between "connected" and the push. */
 const GAPS = [0, 1, 3, 10];
 /** The design of the measurements: above it, the notices are too slow. */
@@ -178,14 +182,26 @@ const unanswered = ({ status = 0, code, kind }: Answer) =>
 const judged = (answer: Answer, good: boolean): Result =>
   good ? "ok" : unanswered(answer) ? "not measured" : "change";
 
-/** Of a cycle that has ended. Behind these two problems is any answer, so the last one
- * is judged. */
+/** What the report says of a request of a cycle. */
+const named = ({ name: call, ms, status, code }: Sent): Entry => ({
+  ...{ call, ms, status, code },
+});
+
+/** Of a cycle that has ended, and the requests of it alone. Behind two of the problems is
+ * any answer, so the last one is judged. With any other it is named only when it failed:
+ * the store, for one, fails without a request. */
 function outcome(problem: string | null, sent: Sent[]): Entry {
-  if (problem !== "offline" && problem !== "server")
-    return { result: oneIf(!problem), problem };
-  const { status, code, kind } = sent.at(-1) ?? {};
-  const result = judged({ status, code, kind }, false);
-  return { result, problem, status, code };
+  const last = sent.at(-1);
+  if (problem === "offline" || problem === "server")
+    return {
+      ...{ result: judged(last ?? {}, false), problem },
+      ...(last && named(last)),
+    };
+  const failed = last && (last.kind || (last.status ?? 0) >= 400);
+  return {
+    ...{ result: oneIf(!problem), problem },
+    ...(problem && failed && named(last)),
+  };
 }
 
 const workOf = (n: number) => `W${2_000_000_000 + n * 11}`;
@@ -375,11 +391,18 @@ export class Probe {
     try {
       for (const name of CASES.filter((each) => names.includes(each))) {
         this.options.show?.(`${name} ...`);
+        const before = this.summaries();
         const entry = await cases[name]().catch((error: unknown): Entry => ({
           result: "not measured",
           ...traceOf(error),
         }));
-        const clean = this.clean({ case: name, ...entry });
+        const summaries = this.summaries()
+          .filter((each) => !before.includes(each))
+          .map(({ ms, status, code }) => ({ ms, status, code }));
+        const clean = this.clean({
+          ...{ case: name, ...entry },
+          ...(summaries.length && { summaries }),
+        });
         this.entries.push(clean);
         this.tell([`${name}: ${clean.result}`, clean.code].join(" ").trim());
         await this.save(false);
@@ -571,6 +594,13 @@ export class Probe {
 
   /* ---- the two computers ---- */
 
+  /** Those that the cycles of both have asked for. */
+  private summaries(): Sent[] {
+    return Object.values(this.seats).flatMap(({ sent }: Seat) =>
+      sent.filter(({ name }) => name === "summary"),
+    );
+  }
+
   private async seat(
     name: string,
     session: SupabaseSessionManager,
@@ -578,16 +608,19 @@ export class Probe {
     const computer = await Computer.create(name, null);
     const sent: Sent[] = [];
     computer.project = {
-      connection: (renew) =>
-        this.connection(session, renew).catch((error: unknown) => {
+      connection: (renew) => {
+        const began = performance.now();
+        return this.connection(session, renew).catch((error: unknown) => {
           if (error instanceof SupabaseSyncError) {
             const { kind, status, databaseCode: code } = error;
-            sent.push({ name: "renewal", ms: 0, status, code, kind });
+            const ms = performance.now() - began;
+            sent.push({ name: "renewal", ms, status, code, kind });
             // As syncProduction.ts: then nobody is signed in.
             if (kind === "authentication") return null;
           }
           throw error;
-        }),
+        });
+      },
       request: this.request(sent),
     };
     return { computer, session, sent };
@@ -614,9 +647,10 @@ export class Probe {
     again?: () => void,
   ): Promise<Entry> {
     for (const units of [...WAITS, 0]) {
+      const from = sent.length;
       // What fails is in the status, too.
       await (sync.status.linked ? sync.syncNow() : sync.link().catch(() => {}));
-      const ended = outcome(sync.status.problem, sent);
+      const ended = outcome(sync.status.problem, sent.slice(from));
       if (!units || ended.result !== "not measured") return ended;
       await delay(units * this.options.retryMs);
       again?.();
@@ -843,7 +877,8 @@ export class Probe {
      * refuses before any work. What is left of a push is the server's work. */
     let ways: number[] = [];
     let slowest = { ms: 0, way: 0 };
-    let [bytes, slow, retries] = [0, 0, 0];
+    const slowPushes: Entry[] = [];
+    let [bytes, retries] = [0, 0];
     let stopped: Entry | undefined;
     let from = have - (have % PART_ROWS);
     let reached = from;
@@ -884,7 +919,10 @@ export class Probe {
         const way = Math.min(ways[index] ?? 0, ms);
         if (ms > Math.max(0, ...size.ms)) size.way = way;
         size.ms.push(ms);
-        if (ms - way > quarter) slow++;
+        if (ms - way > quarter) {
+          const at = new Date(Date.now() - ms).toISOString();
+          slowPushes.push({ at, ms, way });
+        }
         if (ms - way > slowest.ms - slowest.way) slowest = { ms, way };
         const { revision } = value as { revision: number };
         try {
@@ -900,7 +938,7 @@ export class Probe {
     const { value } = await this.call("probe", {});
     return {
       result: worst(
-        oneIf(!slow),
+        oneIf(slowPushes.length <= all.length * SLOW_SHARE),
         stopped && stopped.step !== "store"
           ? judged(stopped as Answer, false)
           : "ok",
@@ -909,7 +947,8 @@ export class Probe {
       ),
       ...stopped,
       ...{ used: have > 0, relationships: Math.max(have, reached) },
-      ...{ count: all.length, retries, slow, bytes },
+      ...{ count: all.length, retries, bytes },
+      ...{ slow: slowPushes.length, slowPushes },
       ...{ median: share(all, 0.5), p95: share(all, 0.95) },
       ...(all.length && { longest: slowest.ms, way: slowest.way }),
       limit: this.limit,
@@ -922,17 +961,24 @@ export class Probe {
     };
   }
 
+  /** The role's limit, and that a function can have a longer one of its own. */
   private async timeLimit(): Promise<Entry> {
     const { limit } = this;
     if (!limit) return { result: "not measured", limit };
     const p_sleep = limit / 1000 + 2;
-    const { answer } = await this.call("probe", { p_sleep }, undefined, []);
+    const sleep = async (name: string) =>
+      (await this.call(name, { p_sleep }, undefined, [])).answer;
     // A gateway may answer for the server here, and that is what is asked.
-    const { code, status } = answer;
-    const good = code === "57014";
+    const judge = (answer: Answer, good: boolean) =>
+      answer.status === 504 ? oneIf(good) : judged(answer, good);
+    const answer = await sleep("probe");
+    const long = await sleep("probe_long");
     return {
-      result: status === 504 ? oneIf(good) : judged(answer, good),
-      ...{ limit, ...answer },
+      result: worst(
+        judge(answer, answer.code === "57014"),
+        judge(long, !long.kind),
+      ),
+      ...{ limit, ...answer, calls: [{ call: "long", ...long }] },
     };
   }
 
@@ -943,6 +989,8 @@ export class Probe {
     this.options.show?.("fetching: the second computer gets everything ...");
     const ended = await this.cycle(b);
     const pages = sent.filter(({ name }) => name === "pull");
+    // Also a comparison that was cancelled, which the cycle does without: the function's
+    // own limit does not hold then.
     const refused = sent.find(
       (each) => (each.status ?? 0) >= 400 && !unanswered(each),
     );
@@ -953,7 +1001,7 @@ export class Probe {
     const { bytes, transferred, compressed } = largest;
     return {
       ...ended,
-      ...(refused && { status: refused.status, code: refused.code }),
+      ...(refused && named(refused)),
       result: worst(oneIf(!refused), ended.result!),
       retries: sent.filter(unanswered).length,
       ...{ count: pages.length, ...times(pages.map(({ ms }) => ms)) },
@@ -970,6 +1018,7 @@ export class Probe {
       .slice(before)
       .findLast(({ name }) => name === "push")!;
     const { result, ...ended } = await this.cycle(this.b);
+    // `ms` is the push of A, or the request that failed.
     return { result, ms, status, ...(result !== "ok" && ended) };
   }
 

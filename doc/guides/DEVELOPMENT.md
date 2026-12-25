@@ -121,12 +121,12 @@ everywhere. Never use the project with which somebody synchronizes.
    invented address and a password of its own, and with Auto Confirm User on.
 2. node scripts/measure-hosted.mjs sql | Set-Clipboard copies the SQL (without the pipe
    it prints it). Paste it into the SQL Editor and run it. It is the product's file, a
-   check of the rights and one function that only the measurement calls. It ends with
+   check of the rights and two functions that only the measurement calls. It ends with
    "Everything is set up", or says what is missing. It changes nothing in a project that
    has the tables of format v2.
 3. npm run measure:hosted opens Zotero's main window and one that asks. Fill in the
    project's address and publishable key, both in its API settings, and the user. A
-   project without that function is refused before anything is written. Leave both windows
+   project without citation_tracker_probe is refused before anything is written. Leave both windows
    open and not minimised, and the computer awake, for about two hours; the terminal and
    the window show how far it is.
 4. At the end the terminal names the report (npm may print a notice after it). Delete the

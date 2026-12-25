@@ -58,11 +58,14 @@ export default [
         "the check leaves no account",
       );
       assert.deepEqual(
-        await admin.json(`select json_build_array(
+        await admin.json(`select json_object_agg(proname, json_build_array(
           has_function_privilege('authenticated', oid, 'execute'),
-          has_function_privilege('anon', oid, 'execute'))
-          from pg_proc where proname = 'citation_tracker_probe'`),
-        [true, false],
+          has_function_privilege('anon', oid, 'execute')))
+          from pg_proc where proname like 'citation_tracker_probe%'`),
+        {
+          citation_tracker_probe: [true, false],
+          citation_tracker_probe_long: [true, false],
+        },
       );
       await admin.close();
     },

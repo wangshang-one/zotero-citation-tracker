@@ -47,7 +47,13 @@ const flag = (value: unknown) => typeof value === "boolean";
 const FIELDS: Record<string, (value: unknown) => boolean> = {
   case: oneOf(...CASES),
   result: oneOf("ok", "change", "not measured"),
-  call: oneOf("join", "push", "pull", "summary", "accounts"),
+  /** The function that was called, `accounts` for the table, `long` for the one with a
+   * limit of its own. Beside `problem` the request that failed: also `renewal`, of the
+   * token. */
+  call: oneOf(
+    ...["join", "push", "pull", "summary", "accounts"],
+    ...["long", "renewal"],
+  ),
   token: oneOf("parent", "older"),
   /** Of an HTTP answer. */
   status: number,
@@ -74,6 +80,8 @@ const FIELDS: Record<string, (value: unknown) => boolean> = {
   error: (value) => /^[A-Z][A-Za-z]{2,40}$/.test(String(value)),
   line: number,
   ms: number,
+  /** When a slow push began, in UTC, to be laid beside the records of the server. */
+  at: (value) => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(String(value)),
   median: number,
   p95: number,
   longest: number,
@@ -123,8 +131,11 @@ const FIELDS: Record<string, (value: unknown) => boolean> = {
   /** There were rows in the project before. */
   used: flag,
 };
-/** Fields that hold parts of a case. */
-const PARTS = ["calls", "sizes", "gaps", "tokens"];
+/** Fields that hold parts of a case. `summaries` are those that its cycles asked for. */
+const PARTS = [
+  ...["calls", "sizes", "gaps", "tokens"],
+  ...["summaries", "slowPushes"],
+];
 
 /** The values and what they look like inside an address. */
 function formsOf(values: string[]): string[] {

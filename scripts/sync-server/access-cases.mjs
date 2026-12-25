@@ -130,6 +130,18 @@ export default [
         },
         "the reading functions are stable, the writing ones volatile",
       );
+      // Only the comparison may take longer than the role's limit; that PostgREST
+      // applies this is shown in the group `probe` of `test:sync`.
+      assert.deepEqual(
+        await of(
+          `select proname || ': ' || setting
+           from pg_proc, unnest(proconfig) as setting
+           where setting like 'statement\\_timeout=%'
+           and proname like 'citation\\_tracker\\_sync\\_%'`,
+        ),
+        ["citation_tracker_sync_summary: statement_timeout=60s"],
+        "a limit of its own",
+      );
     },
   ],
   [

@@ -46,7 +46,8 @@ export interface SyncMemory {
    * were found since the last `link`. It begins with none, because this memory can
    * outlive the store that held the other seed; what still holds is found again. */
   conflicts: ObjectPath[];
-  /** Null until the first comparison of this link. */
+  /** Null until the first comparison of this link. One that the server cancels leaves
+   * it as it was, so the comparison stays due. */
   comparison: {
     /** Time in milliseconds. */
     at: number;
@@ -114,7 +115,10 @@ export interface SyncStatus {
   /** An operation is under way. */
   running: boolean;
   /** Of the last operation; null when it reached its end. A cycle that reached its
-   * end without asking the server anything changes neither this nor `lastSuccess`. */
+   * end without asking the server anything changes neither this nor `lastSuccess`. One
+   * whose comparison the server has cancelled has reached its end, too: only the log
+   * tells of it, and the comparison is made an hour later at the earliest, or after a
+   * restart or a new `link`. */
   problem: SyncProblem | null;
   /** The two sides differ although the store joined again, for this reason or in the
    * same cycle for another. No further comparison is made until the next `link`, also

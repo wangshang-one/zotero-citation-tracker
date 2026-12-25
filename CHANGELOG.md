@@ -23,7 +23,9 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 - For developers: `npm run measure:hosted` measures the new synchronization, which no
   version has switched on yet, on an empty Supabase project
   ([steps](doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project)). In
-  its server file the pushes of a second account no longer slow down with every row.
+  its server file the pushes of a second account no longer slow down with every row, and
+  the comparison of the two sides may take 60 seconds; one that the server cancels anyway
+  is made later and is no failure of the synchronization.
 
 Validation: `test/supabaseSession.test.ts` gives the answers of Supabase to a sign-in that
 has expired, was used or was revoked, and to a wrong password, through real requests to an
@@ -36,10 +38,15 @@ refused connection, the refusal, both times to wait and the start with a failure
 fail.
 `test/realtimeChannel.test.ts` lets a made-up Realtime service, below the real library, take
 its time before it listens to the table and drop every connection. Without the change the
-client is connected too early and connects 31 times in half a minute. Supabase's own service
-has not been seen with it; no version with it is published before that.
-The measurement ran here with 640,000 relationships against PostgreSQL 17 with a made-up
-sign-in service and Realtime (`npm run test:sync -- probe`), not on a real project. A case of
+client is connected too early and connects 31 times in half a minute.
+The measurement ran on a real, empty Supabase project on 2026-12-25 with 640,000
+relationships: both computers held the same 1,123,730 rows, all 50 notices arrived (half of
+them within 0.7 s, the last after 1.6 s), and so did those of changes 0, 1, 3 and 10 s after
+connecting, after 65 minutes without a change, and after a break of the connection; the
+answers to the sign-ins were those of the tests. The server cancelled the first comparison
+of the two sides. The longer time for it was made after that run and is shown only here,
+against PostgreSQL 17 and PostgREST (`npm run test:server`, `npm run test:sync -- probe`).
+A case of
 `npm run test:server` counts the rows that a push of a second account reads: up to 50,110 for
 10 before, at most 100 now.
 

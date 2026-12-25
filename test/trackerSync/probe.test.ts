@@ -8,7 +8,19 @@
  * the user names.
  */
 import { assert } from "chai";
-import { answered, lostConnection, sql, whileLocked, zipped } from "./fixtures";
+import { PAPER_A } from "../trackerStoreFixtures";
+import {
+  answered,
+  cancelled,
+  cleanUpSync,
+  Computer,
+  foreign,
+  hostAddress,
+  lostConnection,
+  sql,
+  whileLocked,
+  zipped,
+} from "./fixtures";
 import { Probe, type ProbeOptions, Sockets } from "./probe";
 import { LocalProject } from "./probeProject";
 import { CASES, type CaseName, cleaner, type Entry } from "./probeReport";
@@ -217,6 +229,16 @@ describe("Probe", function () {
     assert.isAbove(report.filling.megabytes as number, 5);
     has("time limit", { status: 500, code: "57014", kind: "server" });
     assert.isAtLeast(report["time limit"].ms as number, 8000);
+    // The function with a limit of its own.
+    const [own] = report["time limit"].calls as Entry[];
+    assert.deepInclude(own, { call: "long", status: 200 });
+    assert.isAtLeast(own.ms as number, 10_000);
+    for (const name of ["setup", "fetching"] as const) {
+      const summaries = report[name].summaries as Entry[];
+      assert.lengthOf(summaries, 1, name);
+      assert.equal(summaries[0].status, 200, name);
+      assert.isAbove(summaries[0].ms as number, 0, name);
+    }
     has("fetching", { relationships, compressed: false });
     assert.isAbove(report.fetching.bytes as number, 100_000);
     assert.equal(report.fetching.bytes, report.fetching.transferred);
@@ -290,6 +312,186 @@ describe("Probe", function () {
       assert.equal(report[name].result, "ok", name);
     assert.equal(report.fetching.relationships, 5000);
   });
+
+  it("tells a limit of a function's own that does not hold", async function () {
+    project.onRequest = async (name) => {
+      if (name === "long") await cancelled();
+    };
+    const { "time limit": entry } = await measure(["setup", "time limit"]);
+    assert.deepInclude(entry, { result: "change", status: 500, code: "57014" });
+    assert.deepInclude((entry.calls as Entry[])[0], {
+      ...{ call: "long", status: 500, code: "57014" },
+    });
+  });
+
+  // The rights, the limit of 8 s for the role and the program that reads the function's
+  // own limit are those of a project; only the wait is made here.
+  it("lets the comparison take longer than the limit, and nothing else", async function () {
+    const computer = await Computer.create("A", project.account);
+    let release!: () => void;
+    let locked: Promise<void> | undefined;
+    try {
+      await computer.check(PAPER_A, ["W1"]);
+      await project.account.join();
+      await project.account.push(foreign(1));
+      let page: Promise<unknown> | undefined;
+      let began = 0;
+      let ms = 0;
+      computer.onPoint = async ({ name, when }) => {
+        if (name !== "request.summary") return;
+        if (when === "after") {
+          ms = performance.now() - began;
+          return;
+        }
+        await new Promise<void>((held) => {
+          locked = whileLocked(
+            "lock table public.citation_tracker_sync_works in access exclusive mode",
+            () => {
+              held();
+              return new Promise<void>((resolve) => (release = resolve));
+            },
+          );
+        });
+        began = performance.now();
+        page = Zotero.HTTP.request(
+          "POST",
+          `${hostAddress("sync")}/rpc/citation_tracker_sync_pull`,
+          {
+            body: JSON.stringify({
+              ...{ p_document: project.account.document },
+              ...{ p_after: 0, p_limit: 10 },
+            }),
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${await project.account.token()}`,
+            },
+            responseType: "json",
+            errorDelayMax: 0,
+          },
+        ).then(
+          ({ status }) => status,
+          ({ xmlhttp }) => xmlhttp.response.code,
+        );
+        setTimeout(release, 10_000);
+      };
+      await computer.sync.link();
+      assert.equal(await page, "57014", "a page under the same lock");
+      const [{ status, answer }] = computer.calls.filter(
+        ({ name }) => name === "summary",
+      );
+      const { code } = answer as { code?: string };
+      assert.deepEqual({ status, code }, { status: 200, code: undefined });
+      assert.isAtLeast(ms, 9000);
+      computer.assertWell("linking");
+      assert.include(computer.memory, '"equal"');
+    } finally {
+      release?.();
+      await locked;
+      await cleanUpSync();
+    }
+  });
+
+  // The names, the numbers and the codes say enough; the texts of an answer can hold what
+  // the user has typed.
+  for (const failing of ["pull", "summary"])
+    it(`names the request that failed in a cycle, and nothing of its answer: ${failing}`, async function () {
+      let fetching = false;
+      const { send } = project;
+      const { fields, account } = project;
+      const from = told.length;
+      const plant = [...Object.values(fields), account.id].join(" ");
+      const report = await measure(["setup", "filling", "fetching"], {
+        relationships: 5000,
+        tell: (line) => {
+          tell(line);
+          if (line === "filling: ok") fetching = true;
+        },
+        send: (async (...values: Parameters<typeof send>) => {
+          if (!fetching || !String(values[1]).endsWith(`_${failing}`))
+            return send(...values);
+          await wait(300);
+          // Made up: no refusal of the server has all of this in it.
+          throw Object.assign(new Error(plant), {
+            xmlhttp: {
+              status: 403,
+              response: {
+                ...{ code: "42501", message: plant },
+                ...{ details: plant, hint: plant },
+              },
+              responseURL: `${fields.url}/${plant}`,
+              getResponseHeader: () => plant,
+            },
+          });
+        }) as typeof send,
+      });
+      assert.deepInclude(report.fetching, {
+        ...{ result: "change", problem: "server" },
+        ...{ call: failing, status: 403, code: "42501" },
+      });
+      assert.isAtLeast(report.fetching.ms as number, 300);
+      assert.isBelow(report.fetching.ms as number, 5000);
+      const document = await sql<string>(
+        `select to_json(document_id) from public.citation_tracker_sync_accounts where user_id = '${account.id}'`,
+      );
+      const text = [...reports, ...told.slice(from)].join("\n").toLowerCase();
+      for (const secret of [...Object.values(fields), account.id, document])
+        assert.notInclude(text, secret.toLowerCase());
+    });
+
+  it("names a comparison that was cancelled, although the cycle ends well", async function () {
+    let fetching = false;
+    project.onRequest = async (name) => {
+      if (fetching && name === "summary") await cancelled();
+    };
+    const { fetching: entry } = await measure(
+      ["setup", "filling", "fetching"],
+      {
+        relationships: 5000,
+        tell: (line) => {
+          tell(line);
+          if (line === "filling: ok") fetching = true;
+        },
+      },
+    );
+    // The limit of the function's own does not hold then.
+    assert.deepInclude(entry, {
+      ...{ result: "change", call: "summary", status: 500, code: "57014" },
+    });
+    assert.isNull(entry.problem ?? null);
+    assert.lengthOf(entry.summaries as Entry[], 1);
+    assert.deepInclude((entry.summaries as Entry[])[0], {
+      ...{ status: 500, code: "57014" },
+    });
+  });
+
+  // One of twenty is a server that stands still for a moment, which smaller parts would
+  // not make shorter.
+  for (const [slow, result] of [
+    [1, "ok"],
+    [2, "change"],
+  ] as const)
+    it(`judges the filling with ${slow} slow of 20 pushes as "${result}", and tells when they were`, async function () {
+      const began: number[] = [];
+      let parts = 0;
+      project.onRequest = async (name, sent) => {
+        if (!isPart(name, sent)) return;
+        parts++;
+        if (parts <= 5 || parts > 5 + slow) return;
+        began.push(Date.now());
+        await wait(2500);
+      };
+      const { filling } = await measure(["setup", "filling"], {
+        relationships: 50_000,
+      });
+      assert.deepInclude(filling, { result, slow, count: 20 });
+      const pushes = filling.slowPushes as Entry[];
+      assert.lengthOf(pushes, slow);
+      for (const [index, { at, ms }] of pushes.entries()) {
+        assert.isAtLeast(ms as number, 2500);
+        assert.match(at as string, /^\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+        assert.approximately(Date.parse(at as string), began[index], 1000);
+      }
+    });
 
   it("waits for what passes, and the filling goes on", async function () {
     let parts = 0;
@@ -443,7 +645,9 @@ describe("Probe", function () {
     let pushed = false;
     project.onRequest = async (name) => {
       if (marks && name === "push") pushed = true;
-      if (pushed && name === "pull") await answered(403);
+      if (!pushed || name !== "pull") return;
+      await wait(1500);
+      await answered(403);
     };
     const report = await measure(["setup", "filling", "fetching", "one mark"], {
       relationships: 5000,
@@ -452,10 +656,11 @@ describe("Probe", function () {
         if (line.startsWith("fetching")) marks = true;
       },
     });
+    assert.isTrue(pushed, "A has sent it");
     assert.deepInclude(report["one mark"], {
-      ...{ result: "change", problem: "server", status: 403 },
+      ...{ result: "change", problem: "server", call: "pull", status: 403 },
     });
-    assert.isAbove(report["one mark"].ms as number, 0, "A has sent it");
+    assert.isAtLeast(report["one mark"].ms as number, 1500, "of the pull");
   });
 
   it("tells a mark that is refused or cancelled from one without an answer", async function () {
@@ -491,14 +696,16 @@ describe("Probe", function () {
     project.leave();
     project = await LocalProject.create();
     let release: (() => void) | undefined;
-    const cancelled = await marked(async () => {
+    const stopped = await marked(async () => {
       release ??= await holdAccount();
       // Longer than the server lets the push wait.
       setTimeout(release, 9000);
     });
-    assert.deepInclude(cancelled, {
+    assert.deepInclude(stopped, {
       ...{ result: "change", problem: "server", status: 500, code: "57014" },
+      call: "push",
     });
+    assert.isAtLeast(stopped.ms as number, 8000);
   });
 
   it("waits for the two computers' first answers, too", async function () {
@@ -875,6 +1082,23 @@ describe("Probe", function () {
     );
     for (const code of ["abcdef_ghi", "ABCDEF"])
       assert.deepEqual(clean({ code }), {});
+    const at = "2026-01-02T03:04:05.678Z";
+    assert.deepEqual(
+      clean({
+        call: "summary",
+        summaries: [{ ms: 5, status: 200, message: "a text" }],
+        slowPushes: [
+          { at, ms: 2500 },
+          { at: "at https://x", ms: 2501 },
+        ],
+      }),
+      {
+        call: "summary",
+        summaries: [{ ms: 5, status: 200 }],
+        slowPushes: [{ at, ms: 2500 }, { ms: 2501 }],
+      },
+    );
+    assert.deepEqual(clean({ call: "https://x" }), {});
   });
 
   it("asks until the project is the scratch project, and never writes to another", async function () {

@@ -7,46 +7,38 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-`storage-sync` ([roadmap](ROADMAP.md#storage-sync)), **stage 2, package 4, the hosted
-measurements**. Risk: critical (the user's marks on all computers, and private data between
-accounts). Goal: the new local store and the new server tables hold the same rows on every
-computer, a click arrives within seconds, and nothing is lost whatever is
-cut off and when.
+`map-controls` ([roadmap](ROADMAP.md#map-controls)): three controls of the Map as the user
+decided on 2026-12-25. Risk: normal (display and preferences). The designs
+`design7-one-menu.md`, `design8-lines-menu.md` and `design9-layout-menu.md` in `map-flow\` of
+the records are confirmed by a participant in a fresh context (Claude Opus; Codex and Fable
+missing). Nothing is built.
 
-- **Done:** stage 1, the server (package 1, `e089769`), and package 2, the client: delivery 2a
-  (`1ae5cc3`), 2b-1, the cycle of the client, and 2b-2, when it runs (`efd7926`).
-- **Nothing of it reaches the user.** The store is on only in `npm run test:tracker-store`,
-  `test:sync` and `npm run build:store`, and nothing has run on a hosted project.
-- **Package 3** is built (`6bc4f67`): the settings that link a computer, the question
-  about an import that cannot be made, and the notice after the update. Its design is in
-  [the plan](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md) ("The settings", "Migration without
-  loss") and in `package3\design.md`, Part C; its findings in `package3\findings-3a.md`, all
-  closed. One part reaches users with the next version: a refused sign-in now says to sign in
-  again ([changelog](CHANGELOG.md)). Nobody has seen the page or the questions on a screen.
-- **Delivery 3b,** two tools to run before a version is published, is not built: the last v2
-  synchronizations and the first start of the new version show the same
-  (`package3\design.md`, Part D;
-  [the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)).
+**First, two defects** of `storage-sync` ([roadmap](ROADMAP.md#storage-sync), point 1; risk
+critical): B1 and N1 in `stage2-sync\findings-fable-2b2-3a.md` of the records. A fresh
+writer makes their tests after `stage2-sync\brief-tests-b1.md`; then another writes the fix
+(`askUser` in `question.ts` never leaves the first place empty; `logBodyLength: 0` in
+`supabaseSyncTransport.ts`) and changes no test; then a re-review.
 
-**Next step: package 4.**
+**Next step after them:** one writer builds `map-controls` with its tests after `map-flow\brief-map-controls.md`;
+another context checks both; the lead looks at the pictures of the real window; then the
+user looks (`map-acceptance`).
 
-1. The design is `package4\design.md` (risk normal; confirmed by a participant in a fresh
-   context, Codex and Fable missing). Delivery 4a, two faults of the notices, is built
-   (`97559b8`); no version with it is published before the hosted run has seen it. Delivery
-   4b, the measurement, is built and was rehearsed here with 640,000 relationships
-   (`package4\probe-640000-final-report.json`): `npm run measure:hosted`,
-   [the steps](doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project).
-   **It waits for the user,** who makes the scratch project and types the four values; no
-   model reads them. About two hours. The user sends the path of the report.
-   Then judge it by the table of the design. One lost notice alone can also be a fetch that
-   got no answer: look at that before the product is changed. Record the numbers in the plan
-   (capacity, egress), and the answers of the sign-in service in its tests.
-2. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
-   of sections 17.7 to 17.14 of `client.md` with their work, and of `package3\design.md` with
-   the work of 3a. A
-   review of 2b, 3a and the alert rule by another model than the author's, as needed: tests and
-   work were reviewed by fresh contexts of Claude Opus, as the user allowed for the
-   conversation of 2026-12-24.
+## After it: `storage-sync`
+
+[Roadmap](ROADMAP.md#storage-sync). Risk: critical (the user's marks on all computers, and
+private data between accounts). Stage 1 and packages 1 to 3 of stage 2 are built. **Nothing
+of it reaches the user:** the store is on only in `npm run test:tracker-store`, `test:sync`
+and `npm run build:store`. The hosted measurement of package 4 ran on 2026-12-25 and is
+judged ([numbers](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#capacity-at-5000-papers)); its one
+change, the comparison of the two sides (`package4\design-change-1.md`), is built. No second
+hosted run; the scratch project is deleted. Delivery 4a (`97559b8`) may be published now.
+
+1. Delivery 3b, two tools to run before a version is published, is not built: the last v2
+   synchronizations and the first start of the new version show the same
+   (`package3\design.md`, Part D;
+   [the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)). Nobody
+   has seen the settings page or the questions of package 3 on a screen.
+2. CI runs `test:tracker-store`.
 3. `node test/trackerStore/runtimeArchitecture.mjs` fails since before 3a, because its list of
    exports is old, and no script calls it: bring it up to date or drop it.
 4. The failure of an opening shows in the tests only as "Tracker store opening failed"; the
@@ -54,9 +46,11 @@ cut off and when.
    "Tracker database lock wait expired" (`trackerStoreGate`, the wait is 1.5 s); alone both
    files pass. `runtimeMonitoredSet` (S2) counts every request of Zotero and failed once on
    Zotero's own download of the retraction list; it should count the plugin's only.
-5. Realtime cannot run here. Its messages come through a seam that is marked so, and are seen
-   for the first time in package 4. The rate of double OpenAlex requests is reported
-   (`checksMany`: 7 of 500 papers on two computers that start at once).
+5. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
+   of sections 17.7 to 17.14 of `client.md` with their work, and of `package3\design.md` with
+   the work of 3a. A review of 2b, 3a and the alert rule by another model than the author's,
+   as needed: tests and work were reviewed by fresh contexts of Claude Opus, as the user
+   allowed for the conversation of 2026-12-24.
 
 ## State of the tree and of the delivery
 
@@ -93,11 +87,11 @@ cut off and when.
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-25): Claude usable (week 82 %, reset 2026-12-25 14:00), but Fable at
-100 % until then; Codex not usable (7d 100 %, reset 2026-12-29 12:48; no credits).
+Families (2026-12-25 14:52): Claude usable (week 2 %, Fable 2 %, reset 2027-01-01 14:00);
+Codex not usable (7d 100 %, reset 2026-12-29 12:48; no credits).
 
 ## Waits for the user
 
 Each point is described in its item of the roadmap: the look of the Map (`map-acceptance`),
-the look at the rest in Zotero (`desktop-acceptance`), the place in Supabase (`storage-sync`), and the upgrade to Zotero 11
-(`zotero-11`).
+the look at the rest in Zotero (`desktop-acceptance`), and the upgrade to Zotero 11
+(`zotero-11`; stable since 2026-12-22, but the plugin refuses it until that item is done).

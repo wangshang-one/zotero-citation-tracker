@@ -1,8 +1,14 @@
 /** C5: the two sides find together again, and never without an end. */
 import { assert } from "chai";
+import type { SupabaseSyncError } from "../../src/modules/supabaseSyncTypes";
 import type { RecordBatch } from "../../src/modules/trackerStore/contract";
+import type {
+  SyncMemory,
+  SyncProblem,
+} from "../../src/modules/trackerStore/syncContract";
 import {
   COLLECTION_A,
+  MINUTE,
   PAPER_A,
   PAPER_B,
   pathOf,
@@ -10,21 +16,25 @@ import {
 } from "../trackerStoreFixtures";
 import {
   Account,
+  answered,
   assertNothingSkipped,
   assertSynced,
+  cancelled,
   cleanUpSync,
   Computer,
   everything,
   foreign,
   foreignWork,
   hold,
+  lostConnection,
   manyRows,
   sql,
   when,
   type Call,
 } from "./fixtures";
 
-const WEEK = 7 * 24 * 60 * 60_000;
+const HOUR = 60 * MINUTE;
+const WEEK = 7 * 24 * HOUR;
 
 /** Another document in place of the account's: everything in the old is gone. */
 const replaceDocument = (account: Account) =>
@@ -53,6 +63,28 @@ const lastingDifference = (account: Account) =>
     `insert into public.citation_tracker_sync_relationships(work, revision, first_seen, paper, account, batch, alert)
      select 123, 0, now(), id, account, 1, false from public.citation_tracker_sync_papers where account = ${account.row} limit 1`,
   );
+
+/** Every summary that this computer asks for from now on ends like this, from the `nth`
+ * one on, until the function it returns is called. */
+function failSummaries(
+  computer: Computer,
+  fail: () => Promise<unknown>,
+  nth = 1,
+): () => void {
+  let count = 0;
+  computer.onPoint = async ({ name, when: moment }) => {
+    if (name === "request.summary" && moment === "before" && ++count >= nth)
+      await fail();
+  };
+  return () => (computer.onPoint = undefined);
+}
+
+/** What the computer remembers of its comparisons. */
+const compared = ({ memory }: Computer) =>
+  (JSON.parse(memory ?? "null") as SyncMemory | null)?.comparison ?? null;
+
+const rejoins = ({ events }: Computer) =>
+  events.filter((name) => name === "store.rejoin").length;
 
 /** Takes a folder out of the database below the plugin, as a fault in it would. */
 async function loseFolder(computer: Computer, path: string): Promise<void> {
@@ -319,6 +351,167 @@ describe("C5 joining again", function () {
     await a.cycle();
     await assertSynced(account, [a], "afterwards", everything([a], [other]));
   });
+
+  /* ---- a comparison that the server cancels ---- */
+
+  // Faults: a problem although everything has arrived; a cancelled comparison that is
+  // taken for an equal one or for a difference; one that nobody can read of anywhere.
+  it("ends the first cycle well when the server cancels the comparison, which stays due", async function () {
+    const other = foreign(1);
+    await account.push(other);
+    const b = await Computer.create("B", account);
+    const { logError } = Zotero;
+    const logged: unknown[] = [];
+    Zotero.logError = ((error: unknown) =>
+      void logged.push(error)) as typeof logError;
+    try {
+      failSummaries(b, cancelled);
+      const names = await b.requestsOf(() => b.link());
+      assert.lengthOf(
+        names.filter((name) => name === "summary"),
+        1,
+      );
+    } finally {
+      Zotero.logError = logError;
+    }
+    assert.deepInclude(b.sync.status, {
+      linked: true,
+      problem: null,
+      differs: false,
+      pending: false,
+      lastSuccess: b.files.time,
+    });
+    assert.isNull(compared(b), "the comparison is still due");
+    assert.equal(rejoins(b), 0);
+    // Zotero itself logs the failed request, without the client's reading of it.
+    assert.include(
+      logged.map((error) => (error as SupabaseSyncError)?.databaseCode),
+      "57014",
+      "the log says so",
+    );
+    await assertSynced(account, [b], "linked", everything([a], [other]));
+  });
+
+  // Faults: asked again at every cycle, or never again; the hour counted once only.
+  it("asks for a cancelled comparison again after an hour, and finds the row that was lost", async function () {
+    const all = await account.records();
+    const b = await Computer.create("B", account);
+    const recover = failSummaries(b, cancelled);
+    await b.link();
+    await loseFolder(b, COLLECTION_A);
+    // The start of Zotero has permitted one.
+    assert.include(await b.cycle(), "summary");
+    for (const what of ["after the first", "after the second"]) {
+      for (const ms of [0, HOUR - 2 * MINUTE]) {
+        b.files.time += ms;
+        assert.notInclude(await b.cycle(), "summary", what);
+        assert.equal(b.sync.status.lastSuccess, b.files.time, what);
+      }
+      b.files.time += 3 * MINUTE;
+      if (what === "after the second") recover();
+      assert.include(await b.cycle(), "summary", what);
+    }
+    assert.equal(compared(b)?.result, "equal");
+    await assertSynced(account, [b], "compared", all);
+  });
+
+  // Faults: a wait that outlives the client which has it; a link that keeps it.
+  it("asks for a cancelled comparison at once after a restart and after a new link", async function () {
+    const all = await account.records();
+    const b = await Computer.create("B", account);
+    failSummaries(b, cancelled);
+    await b.link();
+    // It ends Zotero and starts it again.
+    await loseFolder(b, COLLECTION_A);
+    b.onPoint = undefined;
+    assert.include(await b.cycle(), "summary", "after the restart");
+    await assertSynced(account, [b], "after the restart", all);
+
+    const recover = failSummaries(b, cancelled);
+    await b.link();
+    recover();
+    assert.notInclude(await b.cycle(), "summary");
+    assert.include(await b.requestsOf(() => b.link()), "summary", "a new link");
+    assert.equal(compared(b)?.result, "equal");
+  });
+
+  for (const again of ["after an hour", "after a restart"]) {
+    const wait = async () => {
+      if (again === "after a restart") return a.restart();
+      a.files.time += HOUR + MINUTE;
+    };
+
+    // Fault: a cancelled weekly comparison that waits for another week.
+    it(`makes a weekly comparison that was cancelled ${again}, and finds the row that was lost`, async function () {
+      const all = await account.records();
+      await loseFolder(a, COLLECTION_A);
+      const last = compared(a);
+      assert.equal(last?.result, "equal");
+      a.files.time += 2 * WEEK;
+      const recover = failSummaries(a, cancelled);
+      assert.include(await a.cycle(), "summary");
+      assert.deepEqual(compared(a), last, "nothing was compared");
+      recover();
+      assert.notInclude(await a.cycle(), "summary");
+      await wait();
+      assert.include(await a.cycle(), "summary");
+      await assertSynced(account, [a], again, all);
+      assert.isAbove(compared(a)!.at, last!.at);
+    });
+
+    // Faults: the memory of the joining again lost with the cancelled comparison, so
+    // that it joins again a second time; the difference never told.
+    it(`tells a difference that stays when the comparison after joining again was cancelled, ${again}`, async function () {
+      await lastingDifference(account);
+      a.files.time += 2 * WEEK;
+      a.events = [];
+      const recover = failSummaries(a, cancelled, 2);
+      await a.cycle();
+      assert.equal(rejoins(a), 1);
+      assert.equal(compared(a)?.result, "rejoined");
+      assert.isFalse(a.sync.status.differs, "nobody knows yet");
+      recover();
+      assert.notInclude(await a.cycle(), "summary");
+      await wait();
+      assert.include(await a.cycle(), "summary");
+      assert.equal(compared(a)?.result, "differs");
+      assert.isTrue(a.sync.status.differs);
+      assert.equal(rejoins(a), 1, "it joins again only once");
+    });
+  }
+
+  // Faults: a failure of another kind at the comparison that is passed over like a
+  // cancelled one, or that puts the comparison off for an hour as well.
+  for (const [what, problem, fail] of [
+    ["no connection", "offline", lostConnection],
+    // Made up: the status alone, as a gateway answers.
+    ["a refused token", "signed-out", () => answered(401)],
+    ["a server that is away", "server", () => answered(503)],
+    ["a failure without a state", "server", () => answered(500)],
+    ["another document", "other-document", () => replaceDocument(account)],
+  ] as [string, SyncProblem, () => Promise<unknown>][])
+    it(`tells the problem when this meets the comparison, and compares at the next cycle: ${what}`, async function () {
+      const { document } = account;
+      const { lastSuccess } = a.sync.status;
+      const last = compared(a);
+      a.files.time += 2 * WEEK;
+      a.events = [];
+      const recover = failSummaries(a, fail);
+      const names = await a.requestsOf(() => a.sync.syncNow());
+      assert.include(names, "summary");
+      assert.deepInclude(a.sync.status, {
+        ...{ linked: true, problem, lastSuccess, differs: false },
+      });
+      assert.deepEqual(compared(a), last);
+      assert.equal(rejoins(a), 0);
+      recover();
+      await sql(
+        `update public.citation_tracker_sync_accounts set document_id = '${document}' where user_id = '${account.id}'`,
+      );
+      assert.include(await a.cycle(), "summary");
+      assert.equal(a.sync.status.lastSuccess, a.files.time);
+      await assertSynced(account, [a], "afterwards", everything([a]));
+    });
 
   /*
    * A page that was asked for before joining again. Inside one client the only way

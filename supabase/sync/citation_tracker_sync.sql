@@ -903,6 +903,11 @@ set search_path = ''
 -- Else a connection that has summed up a large account reads the tables whole for a
 -- small one as well.
 set plan_cache_mode = force_custom_plan
+-- PostgREST applies this to the transaction before the call, in place of the role's
+-- limit (8 s in a Supabase project), which the first look at a large account can exceed.
+-- This function only reads and holds up no other call. `push` keeps the role's limit,
+-- because it holds the lock of the account.
+set statement_timeout = '60s'
 as $function$
 declare
   v_account public.citation_tracker_sync_accounts;

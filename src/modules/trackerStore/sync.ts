@@ -29,6 +29,9 @@ import type {
 } from "./syncContract";
 
 const COMPARE_AFTER = 7 * 24 * 60 * 60_000;
+/** After a comparison that the server has cancelled: at every cycle it would cost a
+ * small server up to a minute. */
+const COMPARE_AGAIN_AFTER = 60 * 60_000;
 /** A part of 2 MB (syncBatches.ts) gets through at 0.14 Mbit/s. */
 const REQUEST_TIMEOUT_MS = 120_000;
 
@@ -118,6 +121,9 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
   /** What is kept for the linked account, read anew whenever the store may have
    * been linked. */
   let memory: SyncMemory;
+  /** When the server cancelled a comparison last. Not kept: after a restart and after a
+   * new link it may be asked for at once. */
+  let cancelledAt = -Infinity;
 
   function tell(change: Partial<SyncStatus>): void {
     const next = { ...status, ...change };
@@ -347,17 +353,29 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
 
   /** Compares the two sides when it is time for it. Answers true when they differ
    * and the store has joined again because of it, which happens once: not when it
-   * has `joinedAgain` in this cycle or, by what is kept, before. */
+   * has `joinedAgain` in this cycle or, by what is kept, before. The cycle has sent
+   * and fetched everything by then, so a comparison that the server cancels for its
+   * length is no failure of it: the comparison stays due. */
   async function compare(joinedAgain: boolean): Promise<boolean> {
     const last = memory.comparison;
     if (
       memory.conflicts.length ||
       last?.result === "differs" ||
       (last?.result === "equal" &&
-        Math.abs(environment.now() - last.at) < COMPARE_AFTER)
+        Math.abs(environment.now() - last.at) < COMPARE_AFTER) ||
+      Math.abs(environment.now() - cancelledAt) < COMPARE_AGAIN_AFTER
     )
       return false;
-    const { revision, ...theirs } = await call("summary");
+    let answer: Record<string, unknown>;
+    try {
+      answer = await call("summary");
+    } catch (error) {
+      if (stopped || !hasCode(error, "57014")) throw error;
+      Zotero.logError(error as Error);
+      cancelledAt = environment.now();
+      return false;
+    }
+    const { revision, ...theirs } = answer;
     const { cursor, pending, ...own } = await store((s) => s.summary());
     if (pending || cursor !== String(revision)) return false;
     const equal = canonicalJson(own) === canonicalJson(theirs);
@@ -507,6 +525,7 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
         // a comparison is permitted.
         if (memory.conflicts.length || memory.comparison)
           await remember({ conflicts: [], comparison: null });
+        cancelledAt = -Infinity;
         if (sameAccount(present, account)) await store((s) => s.rejoin());
         else {
           await setAccount(account);

@@ -34,13 +34,28 @@ changed on evidence.
   user's own use, and nobody else is to take part. Whoever wants to synchronize registers
   at Supabase and sets up a project of their own. Done on 2026-12-24 with 0.21.0.
 
+- **`one-plugin`** (2026-12-25). In the end there is one plugin with three parts: the
+  citations as today, the data of papers with their datasets and charts, and an MCP
+  service for AI clients. It takes the place of a separate Data Grapher and of
+  zotero-mcp-server, which is paused. Development of the two new parts begins after the
+  switch of `storage-sync`. Both are off by default, and the parts are independent, so
+  that an error in one leaves the others working.
+- **`paper-data`** (2026-12-25, agreed for now). One record is one result, not one paper.
+  The library has one list of fields, which can be extended at any time; datasets choose
+  from it. New data are found by the rule of a dataset and count only when the user has
+  confirmed them. An AI extracts values as drafts and need not draw. Datasets and their
+  charts are kept and can be updated at any time, by hand or by AI. They are kept in a
+  database like the citations, not in notes or files of Zotero (the user leans to it).
+  Values that follow from others are computed. A paper has a record for the best result of
+  each way of operation; the highest power and the shortest pulse are one record each. A
+  new result enters a dataset by itself, and what does not fit is taken out by hand.
+
 **Storage and synchronization**
 
-- **`supabase-place`** (2026-12-20). The account can hold Citation Tracker alone. Both
-  free projects are in use. Lingo Craft leaves the account only by the user's own
-  action, after its data has been saved; its place then serves the scratch project. The
-  connection details are stored locally and never read by a model, and the user types
-  the password into the isolated test window.
+- **`supabase-place`** (2026-12-20, last changed on 2026-12-25). Citation Tracker has an
+  organization of its own at Supabase with one project; Lingo Craft was moved to another
+  one by the user. The connection details are stored locally and never read by a model,
+  and the user types the password into the isolated test window.
 - **`read-state`** (2026-12-20). A citing work marked read in one list is read in every
   list, also where it is found later. Versions of one work count as one, and a later
   version of a read work does not remind again. Buttons that mark many works as read
@@ -63,11 +78,17 @@ changed on evidence.
   light without a rim, and stays beside the comet only if the user likes its last form.
   There are two palettes, aurora (the default) and ice. Unread works have a smaller glow
   and a breathing that can be seen. The models settle colour, glow, speed and the like.
-- **`map-scope`** (2026-12-22). Both Maps have a visible switch between In Library (only
-  the works saved in the library) and All.
-- **`map-layouts`** (one layout: 2026-09-28; changed 2026-12-22). The year rings stay one
+  Changed on 2026-12-25: the one list of looks is split into the state (Dynamic, Static),
+  the style (light point or comet when dynamic, arrows when static) and the colour
+  (aurora, ice). Point and comet both stay.
+- **`map-scope`** (2026-12-22, changed 2026-12-25). Both Maps can show only the works
+  saved in the library. The choice stands in one dropdown together with All, Unread and
+  Not in Library, no longer as a switch beside a filter.
+- **`map-layouts`** (one layout: 2026-09-28; changed 2026-12-22 and 2026-12-25). The year rings stay one
   set, always centred on First Core, and depth gets no rings of its own. Beside them
-  stands a second, free layout by citation relations, freely switchable.
+  stands a second, free layout by citation relations, freely switchable. The two are
+  chosen in a dropdown that stands first in the corner, each with a symbol; they are
+  called Orbits (轨道) and Clusters (星团).
   [Multi-hop design](doc/plans/CITATION_MAP_PLAN.md#multi-hop-year-map-redesign).
 - **`map-views`** (2026-12-22). Citations Map and References Map stay two views with the
   same logic and the same style. Since 2026-09-23 the Map is a view of the one Citation
@@ -111,6 +132,19 @@ synchronization against a local PostgreSQL, then the hosted measurements and the
 merge of v2 on the real account, before any real data moves.
 The packages inside stage 2 and the places of all other items are the lead's.
 
+### `map-controls`
+
+- **Purpose.** The controls of the Map as the user decided on 2026-12-25 (`map-scope`,
+  `map-lines`, `map-layouts`): one dropdown for the works that are shown, one menu
+  **Lines** with state, style and colour, one dropdown for the layout.
+- **State.** Designed and confirmed, not built: `design7-one-menu.md`,
+  `design8-lines-menu.md` and `design9-layout-menu.md` of the records
+  (`%LOCALAPPDATA%\agent-records\zotero-citation-tracker\map-flow\`).
+- **Order.** After the two defects of `storage-sync` and before its rest: it is short, and the user sees it in the
+  next version, before the switch. `map-acceptance` waits for it.
+- **Ends when** it is built, its pictures were looked at, and the user has it to look at.
+- **Function:** support.
+
 ### `storage-sync`
 
 - **Purpose.** The goal above: the state in a local database by rows, and one
@@ -123,30 +157,30 @@ The packages inside stage 2 and the places of all other items are the lead's.
   part (package 1), the client (package 2: what it needs from both sides, its cycle,
   and when it runs) and package 3 (the settings, the question about an import that cannot
   be made and the notice after the update) are built.
-  Nothing has run on a hosted project; the measurement for it is built and rehearsed here.
+  Package 4, the measurement, ran on a hosted scratch project (2026-12-25, 640,000
+  relationships, [numbers](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#capacity-at-5000-papers)):
+  both computers held the same rows, and no notice was lost. The server
+  cancelled the first comparison of the two sides, which has a time limit of its own
+  since; that a hosted project applies it has not been shown.
 - **Remaining, in this order:**
-  1. **Package 4, the hosted measurements,** the current step, in
-     [the handoff](CODEX_HANDOFF.md), in a scratch project
-     ([the steps](doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project)): PostgreSQL 16 or
-     newer, the default rights, Realtime with the policy (its real messages are seen here
-     for the first time), the statement timeout, the speed, compression and egress, the
-     delay of a notice and whether one is lost right after connecting (the client waits since
-     2026-12-25 until the server listens; no version with this is published before it has
-     been seen here), the answers of the sign-in service to an expired, a
-     used and a revoked session and to a wrong password (the tests hold them after its
-     source, not recorded), and time and memory of the final v2 merge on the real
-     account (it stalled at 44 MiB before). CI runs `test:tracker-store` from here on;
-     until then these tests run on this computer only. Nothing reaches the user before
-     this package.
-  2. **The switch.** The cutover on the user's real account, the build switch on, and the
-     delivery to the user. No real data moves before package 4 is done. Before it, in an
-     isolated Zotero: an installed update shows that the old version of the plugin has ended
+  1. **Two defects** that an independent review found on 2026-12-25. A question of the new
+     store without a first answer has no button in Zotero's own window; this blocks the
+     switch. And the bodies of requests to Supabase, sign-in included, reach Zotero's debug
+     output when the user has it on, also in 0.21.0. Before `map-controls`, because they are
+     short and the second is in the published version.
+  2. **The rest of package 4:** CI runs `test:tracker-store`; until then these tests run
+     on this computer only. With it the points 3 and 4 of the
+     [handoff](CODEX_HANDOFF.md#after-it-storage-sync).
+  3. **The switch.** The cutover on the user's real account, the build switch on, and the
+     delivery to the user. No real data moves before package 4 is done. Before it, the time
+     and memory of the final v2 merge on the real account are measured (it stalled at
+     44 MiB before), and in an isolated Zotero: an installed update shows that the old version of the plugin has ended
      before the new one starts, and the settings, the questions and **Open Settings** are
      looked at on a screen. Then the user follows
      [the steps before publishing](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing).
      The switch drops the failures of checks that v2 kept because of a refused OpenAlex key:
      v2 keeps them without the pause that ends them in the store build.
-  3. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
+  4. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
      and the hosted tables go only when the user confirms it, after the hosted snapshots have
      been taken in once more
      ([the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)).
@@ -164,10 +198,6 @@ The packages inside stage 2 and the places of all other items are the lead's.
   folder in the data directory; whether an account-wide lease against double OpenAlex
   requests is needed (only if 2b measures a material rate). Codex Sol was missing for
   the specifications of the server and the client (participation reduced).
-- **Waits for** the user before the hosted runs of package 4: a free project place in
-  Supabase (`supabase-place`). Pausing the other project is enough: a paused project does
-  not count, keeps its data and can be resumed for a year (Supabase's documentation, read
-  2026-12-25).
 - **Ends when** the criteria of stages 2 and 3 in the plan are met and the user works
   with it on two computers.
 - **Function:** core.
@@ -176,9 +206,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
 
 - **Purpose.** The user has judged the three new parts of the Map in Zotero, on real
   data. They are built, not accepted: the moving light with the glow of unread works,
-  the switch In Library | All, and **Arrange by Citations**.
+  the choice In Library, and the free layout (Clusters).
 - **To be judged.** The look and the speed of the light. Whether the comet stays the
-  default, and whether the point stays beside it; both are the lead's choice until then.
+  default, the lead's choice until then.
   The breathing of unread works. The free layout beside the year rings.
 - **Known.** In a window 1,300 px wide the menus of the button row are a few pixels short
   under All; the row clips. With 200 works a few overlap in the free
@@ -186,7 +216,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Not covered by a test:** a real library, a screen reader, forced colours by eye.
 - **Records:** `%LOCALAPPDATA%\agent-records\zotero-citation-tracker\map-flow\`
   (`design4-flow.md`, `design5-scope.md`, `design6-free.md`, `user-decisions.md`).
-- **Waits for** the user.
+- **Waits for** `map-controls`, so that the user looks once, and then for the user.
 - **Ends when** the user has accepted each part, or a correction has its item.
 - **Function:** core.
 
@@ -274,22 +304,45 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Ends when** each point is built, or dropped by the user.
 - **Function:** support.
 
-### `mcp-read`
+### `paper-data`
 
-- **Purpose.** The companion zotero-mcp-server reads the plugin's records on a real
-  library. The interface is built and part of 0.21.0, and not accepted
-  ([design](doc/design/LOCAL_STATE_DESIGN.md#source-owned-mcp-read-interface)).
-- **Limits.** The interface stays here, and consent, pairing and revocation stay with the
-  companion. A read changes no citation, monitoring or synchronization state and asks no
-  network. Generated data alone does not accept it. It authorizes no other storage or
-  lifecycle work.
-- **Remaining.** The acceptance on the actual product and the real library: filled caches,
-  old migrations, live monitoring. Until now it ran with generated items and an empty
-  record.
-- **Waits for** the item `native-acceptance` of zotero-mcp-server and for the user's
-  permission to use the real library.
-- **Ends when** that acceptance has passed; the interface is delivered as accepted only
-  then.
+- **Purpose.** The values that a paper reports (type of laser, power, energy and the like)
+  are kept, checked and drawn: datasets such as the power of waveguide lasers over the
+  years, and charts of them. A point is a paper of the Map in another place, so its card,
+  its citation lines and the choice of works are those of the Map (`one-plugin`,
+  `paper-data` above).
+- **State.** Designed with two participants (Claude Opus and Fable; Codex missing), whose
+  corrections are taken in; their second confirmation is under way. Nothing is built. The
+  values stand in the plugin's database beside the citations, as entries that are only
+  added and never changed, with a synchronization lane of their own. The chart has a
+  small renderer of its own, which shares parts with the Map. The first list of fields
+  comes from zotero-mcp-server (`docs/notebook-dictionary.md` there) and is extended for
+  waveguides.
+- **Records:** `%LOCALAPPDATA%\agent-records\data-grapher\` (`design.md`,
+  `architecture-notes.md`). The design goes into this repository with the first commit
+  that builds on it.
+- **Waits for** the switch of `storage-sync` before any code. The design can go on before.
+- **Ends when** the user keeps and updates a dataset and its chart with it.
+- **Function:** core.
+
+### `ai-access`
+
+- **Purpose.** Claude or Codex reads the citations and the papers that `paper-data` needs,
+  and writes values as drafts, over an MCP service of the plugin itself. It replaces the
+  item `mcp-read`, in which zotero-mcp-server was to read the records
+  ([design of the read interface](doc/design/LOCAL_STATE_DESIGN.md#source-owned-mcp-read-interface),
+  built and part of 0.21.0, never accepted).
+- **Limits.** Off by default, this computer only, and a key. Reading changes no citation,
+  monitoring or synchronization state and asks no network. An AI never changes a value the
+  user has checked, never marks one as checked, and deletes no dataset; new fields it only
+  proposes. Managing the library (tags, collections, metadata) is not part of it.
+- **To show first.** That an MCP service over HTTP runs inside a Zotero plugin and that
+  both clients connect to it.
+- **Remaining from `mcp-read`.** The acceptance on the real library with filled caches, old
+  migrations and live monitoring, with the user's permission. The settings group that
+  opens the companion goes with this item.
+- **Order.** With `paper-data`, after the switch.
+- **Ends when** an AI client has filled a dataset for the user this way.
 - **Function:** support.
 
 ### `center-decomposition`

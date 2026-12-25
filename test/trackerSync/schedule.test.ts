@@ -7,6 +7,7 @@ import { assert } from "chai";
 import {
   Account,
   assertSynced,
+  cancelled,
   cleanUpSync,
   foreign,
   type Held,
@@ -308,6 +309,35 @@ describe("C11 when a cycle runs", function () {
     await a.schedule.syncNow();
     await a.clock.pass(20 * SECOND);
     assert.deepEqual(a.asked, [0.3, 5.3, 20.3, 80.3, 100, 105, 120]);
+  });
+
+  // Faults: a cancelled comparison that counts as a failure, after which a notice and a
+  // click wait for the retry; one that every cycle asks for again.
+  it("fetches at a notice and sends a click at once after the server has cancelled the comparison", async function () {
+    const { clock, computer } = a;
+    await a.run();
+    let summaries = 0;
+    const before = computer.onPoint;
+    computer.onPoint = async (point) => {
+      await before?.(point);
+      if (point.name !== "request.summary" || point.when !== "before") return;
+      summaries++;
+      await cancelled();
+    };
+    // A new link begins with a comparison.
+    await computer.sync.link();
+    await clock.settle();
+    assert.equal(summaries, 1);
+    a.beginCounting();
+    a.notice.changed(await elsewhere(1));
+    await clock.settle();
+    await assertSynced(account, [computer], "at the notice");
+    await a.click(1);
+    await clock.pass(300);
+    assert.deepEqual(await arrived(account), [own(1)]);
+    assert.deepEqual(a.asked, [0, 0.3]);
+    assert.equal(summaries, 1, "without another comparison");
+    computer.assertWell("after both");
   });
 
   /* ---- off and on again ---- */

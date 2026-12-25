@@ -9,6 +9,7 @@ import {
   Account,
   assertNothingSkipped,
   assertSynced,
+  cancelled,
   cleanUpSync,
   Computer,
   everything,
@@ -225,6 +226,43 @@ describe("C7 refusals", function () {
     assert.equal(a.sync.status.problem, "signed-out");
     assert.lengthOf(renewed, 2);
   });
+
+  // Fault: a cancelled push or page that is passed over, so that nobody is told and
+  // nothing asks again.
+  for (const name of ["push", "pull"])
+    it(`tells of a ${name} that the server has cancelled, and keeps what waits and the cursor`, async function () {
+      const a = await Computer.linked("A", account);
+      await account.push(foreign(1));
+      await a.cycle();
+      await account.push(foreign(2));
+      if (name === "push") await a.monitor(PAPER_A);
+      const { lastSuccess } = a.sync.status;
+      const [waiting, cursor] = [await a.waiting(), await a.store.cursor()];
+      a.files.time += 60_000;
+      a.onPoint = async (point) => {
+        if (point.name === `request.${name}` && point.when === "before")
+          await cancelled();
+      };
+      for (const attempt of ["first", "second"]) {
+        const names = await a.requestsOf(() => a.sync.syncNow());
+        assert.deepEqual(names, [name], attempt);
+        assert.deepInclude(
+          a.sync.status,
+          { problem: "server", pending: name === "push", lastSuccess },
+          attempt,
+        );
+        assert.deepEqual(await a.waiting(), waiting, attempt);
+        assert.equal(await a.store.cursor(), cursor, attempt);
+      }
+      a.onPoint = undefined;
+      await a.cycle();
+      await assertSynced(
+        account,
+        [a],
+        "afterwards",
+        everything([a], [foreign(1), foreign(2)]),
+      );
+    });
 
   it("loses no click behind a page that the store refuses", async function () {
     const a = await Computer.linked("A", account);

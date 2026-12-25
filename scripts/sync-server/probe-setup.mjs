@@ -91,6 +91,21 @@ end;
 $function$;
 revoke all on function public.citation_tracker_probe from public, anon, authenticated;
 grant execute on function public.citation_tracker_probe to authenticated;
+
+-- The same with a limit of its own, as the product's comparison has it: it shows
+-- whether the project applies that one in place of the role's.
+create function public.citation_tracker_probe_long(p_sleep double precision)
+returns jsonb
+language sql
+volatile
+security definer
+set search_path = ''
+set statement_timeout = '60s'
+as $function$
+  select public.citation_tracker_probe(p_sleep);
+$function$;
+revoke all on function public.citation_tracker_probe_long from public, anon, authenticated;
+grant execute on function public.citation_tracker_probe_long to authenticated;
 commit;
 select 'Everything is set up. Start the measurement now.' as result;`;
 

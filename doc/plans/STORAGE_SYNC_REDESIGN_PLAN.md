@@ -490,6 +490,17 @@ and any other sequence, time or flag. It does not show two sides that differ und
 sequence, or the same works under exchanged papers with equal times; the shared
 fixtures of the merge exclude these.
 
+The exchange does not depend on the comparison. On a hosted project with 640,000
+relationships the server cancelled the first one (found by elimination) after the limit
+of the role, 8 s; a later one took 1.5 s. So the function has a limit of its own, 60 s,
+which PostgREST applies before the call; it only reads and holds up nobody on the server.
+The push
+keeps the limit of the role, because it holds the lock of the account. A comparison that
+is cancelled nevertheless (SQLSTATE 57014) does not fail the cycle, which has sent and fetched
+everything: it goes to the log, stays due and is asked for again an hour later at the
+earliest, or at once after a restart or a new link, because at every cycle it would cost
+a small server up to a minute. Every other failure of it is one of the cycle.
+
 **Accepted residuals.** None of them loses anything.
 
 - A server that was set back by a restored backup and has grown past the cursor again
@@ -499,6 +510,13 @@ fixtures of the merge exclude these.
 - That the store joins again because of a difference is kept before it does so. If Zotero
   ends exactly between the two, the status shows a difference and the user links again. In
   the other order it could join again for ever.
+- When the server cancels the comparison again and again, only the log says so, and a row
+  that was lost below the cursor stays missing until one gets through. The limit of 60 s
+  makes that unlikely; that it is applied has been shown on a local PostgREST, not on a
+  hosted project. A message would ask the user for something they cannot do.
+- The client does one thing after the other, so a click or a notice during a slow
+  comparison waits for it, up to 60 s: once a week or after a link, and at most once an
+  hour while the server cancels it.
 - A computer that holds another seed for a paper than the server goes on checking its own
   work, and that list stays on this computer. The settings name these papers. A way out
   is not built; as the server never replaces a seed, it can only end on the server's. The
@@ -591,10 +609,28 @@ so the whole limit is available either way.
 
 The server function gives all rows of 640,000 relationships with 473,600 works and
 synthetic texts in 609 MB, 53 MB compressed (PostgreSQL 17, local), with the papers
-repeated on every page, because the citations of all papers were pushed interleaved. Not
-measured: the monthly egress (estimate:
-well under 1 GB including some catch-ups) and the Realtime messages (estimate: 90,000
-to 450,000 a month, against 2 million). The hosted step measures them.
+repeated on every page, because the citations of all papers were pushed interleaved.
+
+The hosted run of 2026-12-25 (free plan, PostgreSQL 17, 640,000 relationships, synthetic
+texts) confirms the table:
+
+| Measured                                | Result                                        |
+| --------------------------------------- | --------------------------------------------- |
+| Database                                | 233 MB                                        |
+| 256 pushes of 1.3 MB at most            | median 0.6 s, longest 8.0 s, none cancelled   |
+| The same on the server alone            | longest 3.4 s, against the limit of 8 s       |
+| 224 pages of a full pull                | median 0.2 s, longest 0.8 s                   |
+| A page of 1.52 MB on the way            | 45 kB; synthetic texts compress better        |
+| Comparison of the two sides             | the first over 8 s and cancelled, later 1.5 s |
+| A click until the other computer has it | median 0.7 s, longest 1.6 s, 50 of 50 arrived |
+| After 65 minutes without a change       | 2.2 s, over a renewed sign-in                 |
+| After a break of the connection         | 1.9 s                                         |
+
+The longest pushes do not follow the size of the database; the disk of a small project
+stands still for seconds at times. The responses travel compressed. The monthly egress
+(estimate: well under 1 GB including some catch-ups) and the number of Realtime messages
+(estimate: 90,000 to 450,000 a month, against 2 million) stay estimates until the user
+works with it.
 
 ### Migration without loss
 
@@ -695,7 +731,8 @@ measurements (speed, statement timeout, egress, Realtime) and the final v2 merge
 the real account run in a scratch project before any real data moves to the new
 tables. The free plan's two projects are in use; the user decided on 2026-12-20 that
 the account can hold Citation Tracker alone, so the other project's place is free for
-the scratch project once the user has taken that project out.
+the scratch project once the user has taken that project out. The hosted measurements ran
+on 2026-12-25 ([numbers](#capacity-at-5000-papers)); the scratch project is deleted.
 
 ### Stage 0: measurements
 
