@@ -20,6 +20,12 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 - **Automatic synchronization over Realtime** no longer misses a change of another computer
   that comes just after connecting, and a connection that drops again and again is made
   anew after 5 seconds, then 15, 60 and 300, not every second.
+- **The debug output of Zotero** no longer holds what the synchronization sends. Until now,
+  with debug output switched on in Zotero, it held the e-mail address, the token that keeps
+  a computer signed in, and the start of the synchronized marks; of a password only the part
+  after a quotation mark in it. Whoever has passed such an output on should change the
+  password in Supabase, which
+  [ends the open sign-ins](https://supabase.com/docs/guides/auth/sessions).
 - For developers: `npm run measure:hosted` measures the new synchronization, which no
   version has switched on yet, on an empty Supabase project
   ([steps](doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project)). In
@@ -30,7 +36,9 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 Validation: `test/supabaseSession.test.ts` gives the answers of Supabase to a sign-in that
 has expired, was used or was revoked, and to a wrong password, through real requests to an
 address on this computer; they are written after the source of its service, not recorded.
-Without the change these cases fail. A 409, 429 or 503 keeps the sign-in.
+Without the change these cases fail. A 409, 429 or 503 keeps the sign-in. Another case
+there reads Zotero's own debug output during real requests; without the change it holds the
+bodies of a sign-in, a renewal and a push. Keys and answers were not in it before either.
 `test/openalex.test.ts` takes the errors of real requests (a refused connection,
 no answer in time, a refusal with a status, 429 and 503 with a time to wait),
 `test/automaticCheckRecovery.test.ts` the start with a kept failure. Without the change the

@@ -13,13 +13,14 @@ decided on 2026-12-25. Risk: normal (display and preferences). The designs
 the records are confirmed by a participant in a fresh context (Claude Opus; Codex and Fable
 missing). Nothing is built.
 
-**First, two defects** of `storage-sync` ([roadmap](ROADMAP.md#storage-sync), point 1; risk
-critical): B1 and N1 in `stage2-sync\findings-fable-2b2-3a.md` of the records. A fresh
-writer makes their tests after `stage2-sync\brief-tests-b1.md`; then another writes the fix
-(`askUser` in `question.ts` never leaves the first place empty; `logBodyLength: 0` in
-`supabaseSyncTransport.ts`) and changes no test; then a re-review.
+**First, before it:** the cause of "Tracker store opening failed" (point 4 below). It came
+twice in the full run of 2026-12-25 under load, and both groups passed alone. The guess to
+test: the wait for the lock, 1.5 s, also counts the time that a busy computer needs, so a
+slow start of Zotero could stop the store of a user too. The recorder of the tests
+(`scripts/test-parallel/recorder.js`) gets the cause into its output, then the groups run
+under load.
 
-**Next step after them:** one writer builds `map-controls` with its tests after `map-flow\brief-map-controls.md`;
+**Next step:** one writer builds `map-controls` with its tests after `map-flow\brief-map-controls.md`;
 another context checks both; the lead looks at the pictures of the real window; then the
 user looks (`map-acceptance`).
 

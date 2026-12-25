@@ -40,6 +40,7 @@ import {
 } from "./fixtures";
 import { OldGeneration } from "./oldGeneration";
 import { Prompts } from "./prompts";
+import { getString } from "../../src/utils/locale";
 import { pluginInstance } from "../pluginInstance";
 
 /** What an import without the old state leaves: a store with nothing in it, and its two
@@ -330,12 +331,22 @@ describe("C6.6 an import that cannot be made", function () {
       }
     });
 
-    // Fault: Try Again for a state that this version can never import.
+    // Faults: Try Again for a state that this version can never import; a closed window
+    // that gives the old state up; Cancel that is asked about once more.
     it("offers no second try where the old version has to end its recovery", async function () {
-      assert.equal(await press(refused("recovery-pending"), 1), "cancel");
-      const [{ buttons }] = prompts!.questions;
-      assert.isNull(buttons[0]);
-      assert.isTrue(!!buttons[1] && !!buttons[2]);
+      const cancel = getString("action-cancel");
+      // By its label: which number a button has is the matter of `askUser`.
+      prompts = new Prompts(({ buttons }) => buttons.indexOf(cancel));
+      assert.equal(await choose(refused("recovery-pending")), "cancel");
+      assert.lengthOf(prompts.questions, 1, "nothing is asked after Cancel");
+      const [{ buttons, usual }] = prompts.questions;
+      assert.sameMembers(
+        buttons.filter((label) => label !== null),
+        [cancel, getString("tracker-store-import-without")],
+      );
+      assert.equal(buttons[usual], cancel, "Enter cancels");
+      // The one number that is Zotero's: it answers 1 for a window that is closed.
+      assert.equal(buttons[1], cancel, "a closed window cancels");
     });
   });
 });

@@ -9,9 +9,14 @@ import {
   SupabaseSyncError,
   type SupabaseSyncSession,
 } from "../src/modules/supabaseSyncClient";
+import {
+  defaultHttpRequest,
+  SupabaseSyncTransport,
+} from "../src/modules/supabaseSyncTransport";
 import { type AuthAnswer, AuthService, OVER, refusal } from "./settingsPage";
 
 const PROJECT_URL = "https://example.supabase.co";
+const KEY = "sb_publishable_for_the_tests_only";
 const EMAIL = "person@example.com";
 /** Answers that end a session, each with its name. */
 const REFUSED: [string, AuthAnswer][] = [
@@ -239,7 +244,7 @@ describe("SupabaseSessionManager", function () {
       store = new MemoryTokenStore();
       client = new SupabaseSyncClient({
         projectUrl: PROJECT_URL,
-        publishableKey: "sb_publishable_for_the_tests_only",
+        publishableKey: KEY,
       });
       manager = new SupabaseSessionManager(PROJECT_URL, client, store);
     });
@@ -306,6 +311,111 @@ describe("SupabaseSessionManager", function () {
         "authentication",
       );
       assert.isFalse(manager.isSignedIn);
+    });
+
+    describe("in the debug output, which users send to others", function () {
+      const ACCESS = "the-access-token-of-this-user";
+      /** Stands in each answer of the service. */
+      const MARKER = "only-in-an-answer";
+      let sent: { address: string; body: Record<string, unknown> }[];
+      let output: string;
+
+      /** Signs in, renews, sends changes; then the service refuses changes and a renewal. */
+      beforeEach(async function () {
+        answer = {
+          status: 200,
+          body: {
+            ...answer.body,
+            access_token: ACCESS,
+            refresh_token: "a-secret-token",
+            marker: MARKER,
+          },
+        };
+        const toService = Zotero.HTTP.request;
+        sent = [];
+        Zotero.HTTP.request = ((method, url, options) => {
+          // The reporter of the tests sends its messages with this function too.
+          if (String(url).startsWith(PROJECT_URL))
+            sent.push({
+              address: String(url).slice(PROJECT_URL.length),
+              body: JSON.parse(String(options!.body)) as Record<
+                string,
+                unknown
+              >,
+            });
+          return toService.call(Zotero.HTTP, method, url, options);
+        }) as typeof request;
+        // As sync.ts sends the user's changes.
+        const push = async () =>
+          new SupabaseSyncTransport(
+            { projectUrl: PROJECT_URL, publishableKey: KEY },
+            defaultHttpRequest,
+          ).requestJson(
+            "POST",
+            "/rest/v1/rpc/citation_tracker_sync_push",
+            {
+              p_document: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+              p_papers: [{ path: "users/1/items/AAAA1111" }],
+            },
+            true,
+            await manager.getAccessToken(),
+          );
+        const lines: string[] = [];
+        const listener = (line: string) => void lines.push(line);
+        const debug = Zotero.Debug as unknown as Record<
+          "addListener" | "removeListener",
+          (listener: (line: string) => void) => void
+        >;
+        debug.addListener(listener);
+        try {
+          await manager.signIn(EMAIL, 'the"password');
+          assert.equal(await manager.getAccessToken(true), ACCESS);
+          await push();
+          answer = { status: 401, body: { code: "28000", message: MARKER } };
+          assert.equal(await kindOf(push()), "authentication");
+          answer = { status: 400, body: { code: 400, msg: MARKER } };
+          assert.equal(
+            await kindOf(manager.getAccessToken(true)),
+            "authentication",
+          );
+        } finally {
+          debug.removeListener(listener);
+        }
+        output = lines.join("\n");
+        const [signIn, renewal, changes] = [
+          "/auth/v1/token?grant_type=password",
+          "/auth/v1/token?grant_type=refresh_token",
+          "/rest/v1/rpc/citation_tracker_sync_push",
+        ];
+        assert.deepEqual(
+          sent.map(({ address }) => address),
+          [signIn, renewal, changes, changes, renewal],
+        );
+        for (const { address } of sent)
+          assert.include(output, address, "the output has the request");
+      });
+
+      // Fault: a password, a token or the user's records. Zotero writes the beginning of
+      // each body unless it is told not to, and hides only what stands before the first
+      // quote of a password.
+      it("leaves nothing of what it sends", function () {
+        for (const { address, body } of sent) {
+          assert.isNotEmpty(body, address);
+          for (const [name, value] of Object.entries(body)) {
+            assert.notInclude(output, `"${name}"`, address);
+            // The text as it stands in the body, without its outer signs.
+            const text = JSON.stringify(value).slice(1, -1);
+            assert.notInclude(output, text, address);
+          }
+        }
+      });
+
+      // Faults: a request that is logged with its headers; an answer that is logged, a
+      // refused one too, which Zotero does with an answer that it takes for text.
+      it("leaves neither the keys of a request nor anything of an answer", function () {
+        for (const secret of [ACCESS, KEY, MARKER])
+          assert.notInclude(output, secret);
+      });
     });
   });
 });

@@ -1,4 +1,9 @@
-/** Zotero's own questions, answered by the test. No window opens. */
+/**
+ * Stands in for the two functions of `Services.prompt` that the plugin calls, `confirmEx`
+ * and `alert`. The test answers, and no window opens. It shows what the plugin asks for
+ * and not what the user sees: runtimeQuestions.test.ts opens the real windows. A call
+ * whose buttons Zotero would not show is refused.
+ */
 export interface Question {
   text: string;
   /** The labels of buttons 0, 1 and 2; null for one that is not there. */
@@ -33,6 +38,14 @@ export class Prompts {
               ? 1
               : 0,
       };
+      // Zotero 10 (Prompter.sys.mjs, `confirmEx`) takes the label of a button only where
+      // each button before it has one: of a first and a third label it shows the first.
+      const { buttons } = question;
+      const shown = buttons.findIndex((label) => !label);
+      if (shown === 0 || (shown > 0 && buttons.slice(shown).some(Boolean)))
+        throw new Error(
+          `Zotero does not show these buttons: ${JSON.stringify(buttons)}`,
+        );
       this.questions.push(question);
       return answer(question, this.questions.length);
     };

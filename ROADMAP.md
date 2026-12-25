@@ -49,6 +49,9 @@ changed on evidence.
   Values that follow from others are computed. A paper has a record for the best result of
   each way of operation; the highest power and the shortest pulse are one record each. A
   new result enters a dataset by itself, and what does not fit is taken out by hand.
+  Collections and single papers can be linked to a dataset. A paper that is in the library
+  twice (the same DOI) is shown as a duplicate and gets no data of its own. A value links
+  to its place in the PDF instead of keeping the text.
 
 **Storage and synchronization**
 
@@ -140,7 +143,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **State.** Designed and confirmed, not built: `design7-one-menu.md`,
   `design8-lines-menu.md` and `design9-layout-menu.md` of the records
   (`%LOCALAPPDATA%\agent-records\zotero-citation-tracker\map-flow\`).
-- **Order.** After the two defects of `storage-sync` and before its rest: it is short, and the user sees it in the
+- **Order.** Before the rest of `storage-sync`: it is short, and the user sees it in the
   next version, before the switch. `map-acceptance` waits for it.
 - **Ends when** it is built, its pictures were looked at, and the user has it to look at.
 - **Function:** support.
@@ -163,15 +166,10 @@ The packages inside stage 2 and the places of all other items are the lead's.
   cancelled the first comparison of the two sides, which has a time limit of its own
   since; that a hosted project applies it has not been shown.
 - **Remaining, in this order:**
-  1. **Two defects** that an independent review found on 2026-12-25. A question of the new
-     store without a first answer has no button in Zotero's own window; this blocks the
-     switch. And the bodies of requests to Supabase, sign-in included, reach Zotero's debug
-     output when the user has it on, also in 0.21.0. Before `map-controls`, because they are
-     short and the second is in the published version.
-  2. **The rest of package 4:** CI runs `test:tracker-store`; until then these tests run
+  1. **The rest of package 4:** CI runs `test:tracker-store`; until then these tests run
      on this computer only. With it the points 3 and 4 of the
      [handoff](CODEX_HANDOFF.md#after-it-storage-sync).
-  3. **The switch.** The cutover on the user's real account, the build switch on, and the
+  2. **The switch.** The cutover on the user's real account, the build switch on, and the
      delivery to the user. No real data moves before package 4 is done. Before it, the time
      and memory of the final v2 merge on the real account are measured (it stalled at
      44 MiB before), and in an isolated Zotero: an installed update shows that the old version of the plugin has ended
@@ -180,7 +178,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
      [the steps before publishing](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing).
      The switch drops the failures of checks that v2 kept because of a refused OpenAlex key:
      v2 keeps them without the pause that ends them in the store build.
-  4. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
+  3. **Stage 3, the clean-up:** the snapshot path of v2 goes. The old local generations
      and the hosted tables go only when the user confirms it, after the hosted snapshots have
      been taken in once more
      ([the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)).
@@ -284,9 +282,13 @@ The packages inside stage 2 and the places of all other items are the lead's.
   Settle the damage check of the local store: on 11.0-beta.15 (SQLite 3.53.2)
   `PRAGMA integrity_check` no longer reports a wrong count of free pages, which it reports
   on 10.0.11 (SQLite 3.49.2), and six tests failed for this and no other reason. Check
-  that the data directory still carries the plugin's folder. Then raise
-  `strict_max_version`.
-- **Waits for** a stable new version and the user's upgrade.
+  that the data directory still carries the plugin's folder. Zotero 11 reads and writes
+  saved logins only asynchronously and `findLogins` throws, so the OpenAlex key
+  (`openAlexCredentialStore.ts`) and the saved sign-in (`supabaseCredentialStore.ts`) need
+  another way that works on both versions. An attribute such as `hidden` counts by being
+  there, `hidden="false"` included. Then raise `strict_max_version` to `11.*`, not higher.
+- **Order.** After the switch of `storage-sync`; the user stays on Zotero 10 until then
+  (2026-12-25).
 - **Ends when** both versions pass in CI and the user works with Zotero 11.
 - **Function:** support.
 
@@ -311,13 +313,14 @@ The packages inside stage 2 and the places of all other items are the lead's.
   years, and charts of them. A point is a paper of the Map in another place, so its card,
   its citation lines and the choice of works are those of the Map (`one-plugin`,
   `paper-data` above).
-- **State.** Designed with two participants (Claude Opus and Fable; Codex missing), whose
-  corrections are taken in; their second confirmation is under way. Nothing is built. The
-  values stand in the plugin's database beside the citations, as entries that are only
-  added and never changed, with a synchronization lane of their own. The chart has a
-  small renderer of its own, which shares parts with the Map. The first list of fields
-  comes from zotero-mcp-server (`docs/notebook-dictionary.md` there) and is extended for
-  waveguides.
+- **State.** Designed, and confirmed by two participants (Claude Opus and Fable; Codex
+  missing). Nothing is built. The values stand in the plugin's database beside the
+  citations, as entries that are only added and never changed, with a synchronization lane
+  of their own. The evidence of a value is a place in the PDF; no text of a paper is
+  stored. A dataset is a rule with linked collections and papers added by hand. The chart
+  has a small renderer of its own, which shares parts with the Map. The first list of
+  fields comes from zotero-mcp-server (`docs/notebook-dictionary.md` there) and is extended
+  for waveguides, single-crystal fibres and amplifiers.
 - **Records:** `%LOCALAPPDATA%\agent-records\data-grapher\` (`design.md`,
   `architecture-notes.md`). The design goes into this repository with the first commit
   that builds on it.

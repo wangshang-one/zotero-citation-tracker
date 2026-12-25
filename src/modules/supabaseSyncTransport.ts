@@ -289,6 +289,10 @@ export async function defaultHttpRequest(
   url: string,
   options: SupabaseHttpRequestOptions,
 ): Promise<SupabaseHttpResponse> {
-  const response = await Zotero.HTTP.request(method, url, options);
+  const response = await Zotero.HTTP.request(method, url, {
+    ...options,
+    // Passwords, tokens and marks stay out of the debug output that users pass on.
+    logBodyLength: 0,
+  });
   return { status: response.status, response: response.response };
 }

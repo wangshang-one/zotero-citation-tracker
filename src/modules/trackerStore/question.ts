@@ -4,6 +4,9 @@ import { config } from "../../../package.json";
  * A question to the user, with the number of the button as the answer. Button 1 is the
  * default and the answer of a window that is closed, so it must be the one that changes
  * nothing. A button without a label is not there.
+ *
+ * Zotero shows no label and no text at all when its own button 0 has none, so a third
+ * answer without a first one takes that place there and keeps its number here.
  */
 export function askUser(
   text: string,
@@ -12,18 +15,20 @@ export function askUser(
 ): number {
   const prompt = Services.prompt;
   const string = prompt.BUTTON_TITLE_IS_STRING!;
-  return prompt.confirmEx(
+  const [shown, last] = first ? [first, third ?? ""] : [third ?? "", ""];
+  const button = prompt.confirmEx(
     window as unknown as mozIDOMWindowProxy,
     config.addonName,
     text,
-    (first ? prompt.BUTTON_POS_0! * string : 0) |
+    (prompt.BUTTON_POS_0! * string) |
       (prompt.BUTTON_POS_1! * string) |
-      (third ? prompt.BUTTON_POS_2! * string : 0) |
+      (last ? prompt.BUTTON_POS_2! * string : 0) |
       prompt.BUTTON_POS_1_DEFAULT!,
-    first,
+    shown,
     second,
-    third ?? "",
+    last,
     "",
     { value: false },
   );
+  return !first && button === 0 ? 2 : button;
 }
