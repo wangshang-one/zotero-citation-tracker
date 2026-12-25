@@ -1,7 +1,7 @@
 {
   "name": "citation-tracker",
   "type": "module",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "description": "Track new works that cite selected Zotero papers using OpenAlex.",
   "config": {
     "addonName": "Zotero Citation Tracker",

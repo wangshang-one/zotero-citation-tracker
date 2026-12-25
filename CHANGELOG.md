@@ -6,6 +6,11 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+## 0.22.0 - 2026-12-26
+
+A new store for the data and a new synchronization. It needs Zotero 10; the package now says so
+itself, so an older Zotero keeps the version it has. Zotero 11 refuses it for now.
+
 **If you synchronize, read this first.** After the update no computer goes on synchronizing by
 itself. Each one takes over its own data, asks to start the synchronization and stays unlinked
 until you do; the old tables in your Supabase project stay as they are. Best synchronize all
@@ -41,8 +46,8 @@ take it in. Without synchronization there is nothing to do.
   connect to OpenAlex now stops and is repeated by itself. Until now each paper that was due
   was asked for in turn and marked as needing you, and with such a mark, or that of another
   failure of a single paper, the automatic checks could stay off, without a word, when Zotero
-  was next started a day or more later. Papers that are marked already are checked again
-  after the update.
+  was next started a day or more later. Papers that are marked already keep their mark:
+  press **Check Now** in the settings once after the update.
 - **When OpenAlex asks to wait,** a check ends and says so, and an automatic one is repeated
   later. Until now it could stay under way for as long as OpenAlex asked.
 - **An expired or revoked sign-in of the synchronization** now says that you have to sign in
@@ -64,7 +69,7 @@ take it in. Without synchronization there is nothing to do.
   tests of the store before it publishes.
 - For developers: `npm run measure:hosted` measures the new synchronization on an empty
   Supabase project
-  ([steps](doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project)). In
+  ([steps](https://github.com/wangshang-one/zotero-citation-tracker/blob/main/doc/guides/DEVELOPMENT.md#the-synchronization-on-a-real-supabase-project)). In
   its server file the pushes of a second account no longer slow down with every row, and
   the comparison of the two sides may take 60 seconds; one that the server cancels anyway
   is made later and is no failure of the synchronization.
@@ -73,6 +78,20 @@ take it in. Without synchronization there is nothing to do.
   That another program holds its file is still told after 1.5 seconds. A failure while it is
   opened is told in a message that says what to do, until now only in the error log, and rows
   of a kind that only a later version knows are refused, not skipped.
+
+Validation: Release 0.22.0 (2026-12-26, Zotero 10.0.11): on the commit before this one CI
+passed lint, the build, the default suite and the tests of the new store. On Windows, before
+that commit, 1,823 tests of the store and of the shared groups of the default suite and 285 of
+the synchronization against a local PostgreSQL passed. Lint, typecheck and the production build
+passed again on the release files. The two computers of the author have worked with the same
+scripts since 2026-12-25: the old data was taken over without a question, both are linked, a
+read mark travels at once, and a check of all 291 papers ended without an error. Not covered:
+macOS, a clean installation of the published file, and the way of the guide to take in what
+only the old tables hold.
+
+<!-- github-release-notes-end -->
+
+The results of the single changes, the newest first:
 
 Validation: The switch to the new store (2026-12-26, Zotero 10.0.11 on Windows): the scripts
 of the build equal those of the package that the author's two computers have used since
