@@ -751,8 +751,12 @@ Before any production change:
   statement timeout for the authenticated role against batch size; Realtime
   notice-plus-pull latency, reconnect after sleep and message counting.
 - The real distribution of citations per paper in the user's library.
-- Time and memory of the final v2 merge on the real account (it stalled at
-  44 MiB before).
+- Time and memory of the final v2 merge. Measured on 2026-12-25 on generated data, not on
+  the real account: with 2 to 8 snapshots of the user's size, 11 to 44 MiB in the account, the
+  merge takes 4 to 22 s, a whole pass 20 to 90 s in the first round and 12 to 55 s later, with
+  at most 1.0 GiB of memory. The stall of 2026-12-01 with 44 MiB in the account ended at the
+  third attempt and did not come back here. The merge fails, and changes nothing, when it takes
+  over 60 s or the merged state exceeds 32 MiB.
 
 Done when each measurement is recorded with its numbers and the capacity table
 above is confirmed or corrected. The numbers are in

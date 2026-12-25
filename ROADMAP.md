@@ -155,11 +155,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
   since; that a hosted project applies it has not been shown.
 - **Remaining, in this order:**
   1. **The switch** (under way, [handoff](CODEX_HANDOFF.md#current-item)). The cutover on the user's real account, the build switch on, and the
-     delivery to the user. Before it, the time
-     and memory of the final v2 merge on the real account are measured (it stalled at
-     44 MiB before), and in an isolated Zotero: an installed update shows that the old version of the plugin has ended
-     before the new one starts, and the settings, the questions and **Open Settings** are
-     looked at on a screen. Then the user follows
+     delivery to the user. The looks before it are
+     done (2026-12-25): the final v2 merge measured on generated data, an installed update, the
+     settings and the questions on a screen. Now the user follows
      [the steps before publishing](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing).
      The switch drops the failures of checks that v2 kept because of a refused OpenAlex key:
      v2 keeps them without the pause that ends them in the store build.

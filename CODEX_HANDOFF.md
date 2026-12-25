@@ -16,12 +16,14 @@ package 4 ran on 2026-12-25 and is judged
 the comparison of the two sides (`package4\design-change-1.md`), is built. No second hosted
 run; the scratch project is deleted. Delivery 4a (`97559b8`) may be published now.
 
-**Next step:** the look at the switch before it is made (`switch\` of the records), begun on
-2026-12-25 in clones of this repository, on generated data and in an isolated Zotero:
+The look at the switch before it is made is **done** (`switch\` of the records, 2026-12-25; in
+clones of this repository, on generated data and in an isolated Zotero):
 
-1. Time and memory of the last v2 synchronization (`brief-merge.md`). It decides whether v2
-   needs a change before the user can do
-   [the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing).
+1. Time and memory of the last v2 synchronization (`report-merge.md`): at the user's size it
+   ends, also with 44 MiB in the account; a pass takes 20 to 90 s, two rounds are enough and a
+   third uploads nothing. v2 stays as it is. Its merge has a fixed limit of 60 s (22 s needed at
+   most) and its saved state one of 32 MiB (the user has about 7); beyond either the round
+   fails with an unknown error and changes nothing.
 2. An installed update from the old version to the new one, and pictures of the settings
    page, the questions and the messages: **done** (`report-update.md`). Ten cases, nothing
    lost; the old version has always ended before the new one reads. The texts and small faults of the page
@@ -29,7 +31,14 @@ run; the scratch project is deleted. Delivery 4a (`97559b8`) may be published no
    steps: 0.21.0 loses a click made in the last moment (150 ms or less) before Zotero is quit, so wait a few
    seconds between the last click and quitting. Not seen again: one stall of a check in about 40 runs of 0.21.0.
 
-What they show is repaired; then the package for the user's steps is built.
+**Next step: the user goes through
+[the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)** with the
+package in `switch\package-0.22.0\` (store build of `d479e02`, version raised in a clone only,
+SHA-256 `99f4e078`…; the setup SQL and the steps in Chinese beside it) and says what each step
+shows. A correction is built with the same number, which is not published. When all computers are
+linked and one check pass has run: the build switch on for the release build, then 0.22.0 by the
+[release checklist](doc/RELEASE_CHECKLIST.md). `default-windows` ran on 2026-12-25: 36 passed, the
+case that needs the foreground not measured.
 Delivery 3b (tools to run before a version is published) is not built, because the last v2
 synchronizations and the first start of the new version show the same.
 What was checked while Codex had no quota is not checked again (the user, 2026-12-25: "不要复核之前的，往后推进").
