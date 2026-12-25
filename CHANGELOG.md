@@ -6,6 +6,12 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **The controls of the Maps.** One menu says which works are shown (**All Citations** or
+  **All References**, **Unread Citations**, **In Library**, **Not in Library**), each with
+  its number, in place of the switch and the Filter. **Lines** has the groups **Motion**,
+  **Style** and **Color**, and the colour now also tints the arrows. The layout has a menu of
+  its own, **Orbits** or **Clusters**, in place of the button Arrange by Citations. What you
+  had chosen for the lines, the layout and In Library is kept.
 - **Automatic checks go on after a time without a network.** An automatic check that cannot
   connect to OpenAlex now stops and is repeated by itself. Until now each paper that was due
   was asked for in turn and marked as needing you, and with such a mark, or that of another
@@ -66,6 +72,10 @@ real lock of another connection for 3 seconds: at the switch to WAL, at the firs
 opening and at a write of the running store. Without the change these cases fail. A lock that
 is never released ends the write after 15 seconds and loses nothing. Not covered: a disk that
 is really slow.
+
+Validation: The menus of the Maps were used in the isolated Zotero 10.0.11 of the tests, in
+both Maps, the menu of the layout and **Lines** also with the keyboard, and looked at in both
+themes in windows 1,300px wide and wider. Not covered: macOS, and a screen reader.
 
 ## 0.21.0 - 2026-12-24
 

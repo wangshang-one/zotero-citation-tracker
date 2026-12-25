@@ -136,19 +136,6 @@ synchronization against a local PostgreSQL, then the hosted measurements and the
 merge of v2 on the real account, before any real data moves.
 The packages inside stage 2 and the places of all other items are the lead's.
 
-### `map-controls`
-
-- **Purpose.** The controls of the Map as the user decided on 2026-12-25 (`map-scope`,
-  `map-lines`, `map-layouts`): one dropdown for the works that are shown, one menu
-  **Lines** with state, style and colour, one dropdown for the layout.
-- **State.** Designed and confirmed, not built: `design7-one-menu.md`,
-  `design8-lines-menu.md` and `design9-layout-menu.md` of the records
-  (`%LOCALAPPDATA%\agent-records\zotero-citation-tracker\map-flow\`).
-- **Order.** Before the rest of `storage-sync`: it is short, and the user sees it in the
-  next version, before the switch. `map-acceptance` waits for it.
-- **Ends when** it is built, its pictures were looked at, and the user has it to look at.
-- **Function:** support.
-
 ### `storage-sync`
 
 - **Purpose.** The goal above: the state in a local database by rows, and one
@@ -168,14 +155,15 @@ The packages inside stage 2 and the places of all other items are the lead's.
   since; that a hosted project applies it has not been shown.
 - **Remaining, in this order:**
   1. **The rest of package 4:** CI runs `test:tracker-store`; until then these tests run
-     on this computer only. With it the points 3 and 4 of the
-     [handoff](CODEX_HANDOFF.md#after-it-storage-sync).
+     on this computer only. With it the points 1 to 4 of the
+     [handoff](CODEX_HANDOFF.md#current-item).
   2. **The switch.** The cutover on the user's real account, the build switch on, and the
      delivery to the user. No real data moves before package 4 is done. Before it, the time
      and memory of the final v2 merge on the real account are measured (it stalled at
      44 MiB before), and in an isolated Zotero: an installed update shows that the old version of the plugin has ended
      before the new one starts, and the settings, the questions and **Open Settings** are
-     looked at on a screen. Then the user follows
+     looked at on a screen. An opening of the store that fails after its check at the start
+     only reaches the log today: decide whether the user is told. Then the user follows
      [the steps before publishing](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing).
      The switch drops the failures of checks that v2 kept because of a refused OpenAlex key:
      v2 keeps them without the pause that ends them in the store build.
@@ -203,19 +191,18 @@ The packages inside stage 2 and the places of all other items are the lead's.
 
 ### `map-acceptance`
 
-- **Purpose.** The user has judged the three new parts of the Map in Zotero, on real
-  data. They are built, not accepted: the moving light with the glow of unread works,
-  the choice In Library, and the free layout (Clusters).
+- **Purpose.** The user has judged the new parts of the Map in Zotero, on real data. They
+  are built, not accepted: the moving light with the glow of unread works, the choice In
+  Library, the free layout (Clusters), and the three controls that the user decided on
+  2026-12-25 (`map-scope`, `map-lines`, `map-layouts`).
 - **To be judged.** The look and the speed of the light. Whether the comet stays the
   default, the lead's choice until then.
   The breathing of unread works. The free layout beside the year rings.
-- **Known.** In a window 1,300 px wide the menus of the button row are a few pixels short
-  under All; the row clips. With 200 works a few overlap in the free
-  layout.
+- **Known.** With 200 works a few overlap in the free layout.
 - **Not covered by a test:** a real library, a screen reader, forced colours by eye.
 - **Records:** `%LOCALAPPDATA%\agent-records\zotero-citation-tracker\map-flow\`
-  (`design4-flow.md`, `design5-scope.md`, `design6-free.md`, `user-decisions.md`).
-- **Waits for** `map-controls`, so that the user looks once, and then for the user.
+  (`design4-flow.md` to `design9-layout-menu.md`, `user-decisions.md`; pictures `controls-*.png`).
+- **Waits for** the user.
 - **Ends when** the user has accepted each part, or a correction has its item.
 - **Function:** core.
 

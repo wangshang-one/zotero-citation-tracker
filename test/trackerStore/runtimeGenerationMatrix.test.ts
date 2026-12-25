@@ -856,6 +856,9 @@ type MapArtworkExpectation = { required: string[]; optional: string[] };
 function mapGraphic(graphic: CollectedGraphic): MapGraphic {
   const { element, token, pseudo } = graphic;
   const fixed = { slot: token, token };
+  // The line Zotero draws between two groups of a menu, in the theme's colour.
+  if (pseudo && element.localName === "menuseparator")
+    return { slot: "menuseparator", token };
   if (pseudo) return fixed;
   const role = [...element.classList].find((name) =>
     [
@@ -957,17 +960,21 @@ function fixtureMapNodes(
   selected: ObjectPath,
   unread: readonly string[],
   filter: string,
+  membershipKnown = true,
 ) {
   const root = selected === PAPER_A ? "W9001" : "W9002";
   const papers = paths.map((path) => (path === PAPER_A ? "W9001" : "W9002"));
   const seeds =
-    filter === "absent"
+    filter === "absent" || (filter === "local" && !membershipKnown)
       ? [root]
       : filter === "unread"
         ? papers.filter((id) => id === root || unread.includes(id))
         : papers;
+  // In Library shows the saved papers alone; the three works have no DOI, so
+  // they are in neither In Library nor Not in Library. A failed scan leaves no
+  // membership, and In Library then has the core paper alone.
   const works =
-    filter === "absent"
+    filter === "absent" || filter === "local"
       ? []
       : ["W1", "W2", "W3"].filter(
           (id) => filter !== "unread" || unread.includes(id),
@@ -996,9 +1003,9 @@ function expectedMapArtwork(
       .filter((id) => nodes.includes(id))
       .map((id) => "map-alert-glow:" + id),
     ...Array.from({ length: 4 }, () => "map-reticle:" + root),
-    // The layout button's symbol: three works and their lines.
-    "path:M7 8 L17 7 L12 17.5 Z",
-    "path:M7 8 m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0 M17 7 m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0 M12 17.5 m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0",
+    // Between the three groups of the Lines menu.
+    "menuseparator",
+    "menuseparator",
     "path:M12 5 A7 7 0 1 1 11.99 5",
     "path:M12 12 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0",
     "img:chrome://zotero/skin/20/universal/maximize.svg",
@@ -1326,6 +1333,7 @@ async function expectedCurrent(
   options: {
     unreadFilterUnavailable?: boolean;
     shownFilter?: string;
+    membershipKnown?: boolean;
   } = {},
 ): Promise<Presentation> {
   const summaries = await store.summaries();
@@ -1374,7 +1382,13 @@ async function expectedCurrent(
     ].sort();
     const mapNodes =
       row.id === "map"
-        ? fixtureMapNodes(paths, selected, unread, filter)
+        ? fixtureMapNodes(
+            paths,
+            selected,
+            unread,
+            filter,
+            options.membershipKnown,
+          )
         : undefined;
     let value: VisualValue;
     let actionsEnabled = false;
@@ -1517,19 +1531,27 @@ async function expectedCurrent(
           ? [
               getString("map-ring-undated"),
               "1",
-              // The Lines menu in the Map's corner, in menu order.
-              getString("map-lines-arrows"),
+              // The Layout and the Lines menu in the Map's corner, in menu
+              // order.
+              getString("map-layout-rings"),
+              ...(["rings", "free"] as const).flatMap((layout) =>
+                nativeUnreadLabelPaint(getString(`map-layout-${layout}`)),
+              ),
+              // Zotero gives a heading a native label and a radio entry none.
+              getString("map-lines-label"),
               ...(
                 [
-                  "comet-aurora",
-                  "comet-ice",
-                  "point-aurora",
-                  "point-ice",
-                  "arrows",
+                  ["motion", "dynamic", "static"],
+                  ["style", "point", "comet", "arrows"],
+                  ["color", "aurora", "ice"],
                 ] as const
-              ).flatMap((lines) =>
-                nativeUnreadLabelPaint(getString(`map-lines-${lines}`)),
-              ),
+              ).flatMap(([heading, ...entries]) => [
+                ...nativeUnreadLabelPaint(getString(`map-lines-${heading}`)),
+                ...entries.map((entry) => getString(`map-lines-${entry}`)),
+              ]),
+              // The button's own caption, which stands after its menu.
+              nativeLabelContent,
+              getString("map-lines-label"),
               // Gecko exposes the expand image's empty alt fallback in CSSOM.
               "::before:-moz-alt-content",
               getString("map-scale-cited-by"),
@@ -3451,6 +3473,7 @@ describe("T1-T3 unread generation contract", function () {
     independent: unknown,
     unreadPreselected = false,
     menuCardsPending = false,
+    membershipKnown = true,
   ) {
     const affected = row.fields.filter((field) => field.inputs.includes(input));
     assert.isNotEmpty(affected, input + " has a declared dependent field");
@@ -3467,6 +3490,7 @@ describe("T1-T3 unread generation contract", function () {
       // successful read; during a startup failure the raw store may be closed.
       const current = await expectedCurrent(lastFixtureRead, row, view, {
         unreadFilterUnavailable: true,
+        membershipKnown,
       });
       const expected = current.map((field) => {
         if (!affected.some((descriptor) => descriptor.id === field.id))
@@ -3513,16 +3537,19 @@ describe("T1-T3 unread generation contract", function () {
         .sort();
     const footer = () =>
       doc.querySelector("#citation-center-map-footer")!.textContent!;
-    const scope = doc.querySelector<HTMLButtonElement>(
-      '[data-map-scope="library"]',
-    )!;
+    const menu = doc.querySelector<XULMenuListElement>("[data-center-filter]")!;
+    const inLibrary = () =>
+      menu.querySelector('menuitem[value="map-local"]')!.getAttribute("label");
+    const named = (count: number) =>
+      filterCount(getString("reference-center-filter-local"), count);
     assert.sameMembers(nodes(), ["W9001", "W9002", "W1", "W2", "W3"]);
-    scope.click();
+    menu.value = "map-local";
+    menu.dispatchEvent(new view.window!.Event("command", { bubbles: true }));
     await until(
       () => nodes().join() === "W9001,W9002",
       "both saved fixture papers in library scope",
     );
-    assert.equal(scope.getAttribute("aria-pressed"), "true");
+    assert.equal(menu.value, "map-local");
     const pending = getString("map-scope-pending", { args: { count: 1 } });
     const getAll = Zotero.Items.getAll;
     const entered = deferred();
@@ -3543,10 +3570,7 @@ describe("T1-T3 unread generation contract", function () {
       );
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       assert.deepEqual(nodes(), ["W9001", "W9002"]);
-      assert.equal(
-        scope.textContent,
-        getString("map-scope-library", { args: { count: 1 } }),
-      );
+      assert.equal(inLibrary(), named(1));
       assert.notInclude(footer(), pending);
       assert.notInclude(footer(), getString("map-scope-none"));
       release.resolve();
@@ -3557,10 +3581,7 @@ describe("T1-T3 unread generation contract", function () {
         "failed scan withdraws membership",
       );
       assert.deepEqual(nodes(), ["W9001"]);
-      assert.equal(
-        scope.textContent,
-        getString("map-scope-library", { args: { count: 0 } }),
-      );
+      assert.equal(inLibrary(), named(0));
       assert.include(
         footer(),
         pending,
@@ -3914,7 +3935,15 @@ describe("T1-T3 unread generation contract", function () {
             release.resolve();
             await build;
             await view.settled();
-            await observeUnavailable(row, view, input, independent);
+            await observeUnavailable(
+              row,
+              view,
+              input,
+              independent,
+              false,
+              false,
+              false,
+            );
           } finally {
             release.resolve();
             Zotero.Items.getAll = getAll;

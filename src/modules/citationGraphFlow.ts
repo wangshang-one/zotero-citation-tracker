@@ -4,21 +4,32 @@ import {
   type GraphPoint,
 } from "./citationGraphLayout";
 
-/** What the Lines dropdown offers, in its order; the first is the default. */
-export const MAP_LINES_CHOICES = [
-  "comet-aurora",
-  "comet-ice",
-  "point-aurora",
-  "point-ice",
-  "arrows",
-] as const;
-export type MapLinesChoice = (typeof MAP_LINES_CHOICES)[number];
+/** What the Lines menu offers beside Arrows, which is all that Static has. */
+export const MAP_LINES_CHOICES = {
+  motion: ["dynamic", "static"],
+  style: ["point", "comet"],
+  color: ["aurora", "ice"],
+} as const;
+export type MapLines = {
+  readonly [
+    Part in keyof typeof MAP_LINES_CHOICES
+  ]: (typeof MAP_LINES_CHOICES)[Part][number];
+};
 
-export function mapLinesChoice(value: string): MapLinesChoice {
-  return (
-    MAP_LINES_CHOICES.find((choice) => choice === value) ?? MAP_LINES_CHOICES[0]
-  );
+/** The preference, which holds all three parts in one value: a choice of one
+ * part always writes the others as they are shown. `style` is that of Dynamic,
+ * also while Static is chosen. Up to 0.21.0 the value was a style and a colour,
+ * or "arrows". */
+export function mapLines(value: string): MapLines {
+  const parts = /^(?:(dynamic|static)-)?(point|comet)-(aurora|ice)$/
+    .exec(value === "arrows" ? "static-comet-aurora" : value)
+    ?.slice(1);
+  const [motion = "dynamic", style = "comet", color = "aurora"] = parts ?? [];
+  return { motion, style, color } as MapLines;
 }
+
+export const mapLinesValue = ({ motion, style, color }: MapLines): string =>
+  `${motion}-${style}-${color}`;
 
 /** One drawn edge, as the light travels it: from the cited work to the work
  * that cites it. */
@@ -291,7 +302,11 @@ const TINTS: Record<
 export class CitationGraphFlow {
   readonly canvas: HTMLCanvasElement;
   private context?: CanvasRenderingContext2D | null;
-  private choice: MapLinesChoice = "arrows";
+  private choice: MapLines = {
+    motion: "static",
+    style: "comet",
+    color: "aurora",
+  };
   private source?: FlowSource;
   private shown = false;
   private active = false;
@@ -311,7 +326,7 @@ export class CitationGraphFlow {
 
   constructor(
     private readonly window: Window,
-    /** `directing` may have changed. */
+    /** `directing` or `still` may have changed. */
     private readonly modeChanged: () => void,
   ) {
     this.canvas = window.document.createElementNS(
@@ -325,12 +340,15 @@ export class CitationGraphFlow {
 
   /** Whether light travels, rather than arrows pointing. */
   private get flowing(): boolean {
-    return Boolean(
-      this.choice !== "arrows" &&
-      this.context &&
-      !this.media?.reduced.matches &&
-      !this.media?.forced.matches,
-    );
+    return this.choice.motion === "dynamic" && !this.still;
+  }
+
+  /** Why arrows are drawn although Dynamic is chosen. */
+  get still(): "reduced" | "forced" | "canvas" | undefined {
+    if (this.choice.motion === "static") return undefined;
+    if (this.media?.reduced.matches) return "reduced";
+    if (this.media?.forced.matches) return "forced";
+    return this.context ? undefined : "canvas";
   }
 
   /** Whether light is what shows the direction of the drawn edges. */
@@ -338,9 +356,9 @@ export class CitationGraphFlow {
     return this.flowing && this.drawn;
   }
 
-  setChoice(choice: MapLinesChoice): void {
+  setChoice(choice: MapLines): void {
     this.choice = choice;
-    if (choice !== "arrows" && !this.media) this.start();
+    if (choice.motion === "dynamic" && !this.media) this.start();
     this.applyMode();
   }
 
@@ -527,10 +545,7 @@ export class CitationGraphFlow {
   ): void {
     const { selected } = this.scene!;
     const mine = selected !== undefined;
-    const [look, resting] = this.choice.split("-") as [
-      "comet" | "point",
-      "aurora" | "ice",
-    ];
+    const { style: look, color: resting } = this.choice;
     const [core, near, far] =
       TINTS[this.media!.dark.matches ? "dark" : "light"][
         target === selected ? "up" : source === selected ? "down" : resting

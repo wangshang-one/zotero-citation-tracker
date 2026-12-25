@@ -1194,7 +1194,11 @@ export class CitationGraphSvg implements FlowSource {
       marker.setAttribute("markerUnits", "userSpaceOnUse");
       marker.setAttribute("orient", "auto");
       arrow.setAttribute("d", "M 0 0 L 10 5 L 0 10 z");
-      arrow.setAttribute("fill", `var(--map-edge${suffix}, ${fill})`);
+      // The plain head alone has a tint of its own: the palette's.
+      arrow.setAttribute(
+        "fill",
+        `var(--map-${suffix ? `edge${suffix}` : "arrow"}, ${fill})`,
+      );
       marker.append(arrow);
       defs.append(marker);
       this.arrowMarkers.push(marker);

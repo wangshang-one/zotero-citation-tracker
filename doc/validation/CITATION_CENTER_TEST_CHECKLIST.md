@@ -193,7 +193,7 @@ server failure separately; it must not be confused with source coverage.
 ## Sidebar, unread state, and native Zotero surfaces
 
 - [ ] In every window the **View** dropdown leads the right pane's button
-      row, before Filter (in a Map view before **In Library | All**); the left pane's header row holds **Recent**,
+      row, before Filter; the left pane's header row holds **Recent**,
       **Monitoring**, **Unread** and **Check All** under the Citations
       views and **Recent** alone under the References views; both rows stay one line
       and clip at their end when resized, and View stays usable while the
@@ -207,7 +207,7 @@ server failure separately; it must not be confused with source coverage.
       Citations / Unread Citations / In Library / Not in Library against All
       References / In Library / Not in Library / Unresolved; Refresh
       Citations / Refresh References, Continue / Retry, Reload Source), and
-      a Map view shows In Library | All, the graph filter, Year, Level,
+      a Map view shows the menu of its shown works, Year, Level,
       Show in Collection / Library and Refresh Map. The paper block below the row shows the same title,
       date · venue line, DOI and (for a monitored paper) monitoring dates in
       both views, so a view
@@ -569,7 +569,7 @@ server failure separately; it must not be confused with source coverage.
       backdrop blurs underlying content while text/buttons remain sharp.
       Check scrolling and animated Maps with a visible footer for smoothness.
       Unsupported engines or reduced transparency retain an opaque backdrop.
-- [ ] Unless arranged by citations, the graph opens as year rings: the paper at the centre, one dashed
+- [ ] Except in **Clusters**, the graph opens as year rings: the paper at the centre, one dashed
       ring per publication year with its label at the top (nearest year
       innermost, Undated outermost), its direct references or citing works
       at their dates' angles within the year where there is room (a lone
@@ -579,19 +579,23 @@ server failure separately; it must not be confused with source coverage.
       lighter; dragging a node slides it along its year ring and it stays
       where it was left through Refresh Map and a filter change; dragging
       the centre paper pans the graph, and clicking it still selects it.
-- [ ] **In Library | All Citations** (**All References**) stands before the
-      Filter in both Maps and in no list, the active button filled in light and
-      dark themes. Switch on a Map with some works in your library: only the
-      paper and those works stay, each in its place, and both numbers follow
-      Level and Year. Zoom in each scope and switch back and forth: each keeps
-      its view, and Fit View under In Library fits the shown works. The choice
-      holds for both Maps and in a new window.
-- [ ] Under **In Library** the Filter offers no Not in Library; chosen under
-      All before, it applies again after switching back. A saved work of
-      Level 2 without a line names in its card the works it was reached
-      through. Select a work that is not saved, switch and open its card: it
-      says that the work is not in your library, and **Show in Map** returns to
-      All.
+- [ ] One menu after View says which works a Map shows: **All Citations**
+      (**All References**), **Unread Citations** (Citation Map only), **In
+      Library**, **Not in Library**, and no buttons beside it. Every entry has its
+      number, which follows Level and Year and not the choice; a work without a
+      DOI counts under All only. At a window 1,300px wide no control of the row is cut
+      off.
+- [ ] Choose **In Library** on a Map with some works in your library: only the
+      paper and those works stay, each in its place. Zoom, go to All and back:
+      each keeps its view, and Fit View under In Library fits the shown works.
+      The choice holds for both Maps and in a new window. **Unread Citations** and
+      **Not in Library** have the view of All, last for that Map only, and a new
+      window shows the last of All and In Library again.
+- [ ] A saved work of Level 2 without a line under In Library names in its card the
+      works it was reached through. Select a work that is not saved, choose In
+      Library and open its card: it says that the work is not in your library, and
+      **Show in Map** goes to All. For a saved work that only Year hides it stays
+      in In Library.
 - [ ] Under **In Library** change an item with a DOI: the shown works stay
       during the check of the library, and a work saved meanwhile appears when
       it ends. Open a window in this scope right after the start of Zotero:
@@ -599,45 +603,51 @@ server failure separately; it must not be confused with source coverage.
       the works not checked yet. In a Map with works of which none is saved the
       footer says that none was found; for a paper without works it says
       nothing.
-- [ ] **Arrange by Citations** (three linked dots) stands between **Lines** and
-      **Fit View** in the corner of both Maps, in fullscreen too. It leaves the rings
-      and their years out and puts works that cite each other together; the
-      button is filled in the light and the dark theme and keeps its name. Pressed
-      again, it brings the rings back with every work in its place.
-      Selection, scope, Filter, Year and Level stay, the button keeps the
+- [ ] The layout menu stands first in the corner of both Maps, before **Lines**,
+      in fullscreen too, and shows the present layout with its symbol; both
+      symbols can be read in the light and the dark theme, in the menu and in the
+      corner. **Clusters** leaves the rings and their years out and puts works that
+      cite each other together; **Orbits** brings the rings back with every work in
+      its place. Selection, the shown works, Year and Level stay, the menu keeps the
       keyboard focus, and the choice holds for both Maps and in a new window.
-- [ ] Arranged by citations, the groups can be told apart at the opening view
+- [ ] In **Clusters** the groups can be told apart at the opening view
       (with 200 works some bodies overlap there; zooming in parts them). Drag a
-      work anywhere, switch to the rings and back, change scope, Filter, Year and Level, and use Refresh Map: it stays
+      work anywhere, switch to Orbits and back, change the shown works, Year and Level, and use Refresh Map: it stays
       where it was left and no other work moves. Zoom in each arrangement and
       scope: each keeps its view. Close the window and open the same Map again: the
       works stand as at the first opening, without the drag.
-- [ ] Open a paper that was not read before while the works are arranged by
-      citations: they may move until its first read ends and never under your
+- [ ] Open a paper that was not read before in **Clusters**: the works may move until its first read ends and never under your
       hand during a drag; a work you dragged stays where you left it. When the
       read ends the whole graph is fitted to the frame, but not if you panned or
       zoomed before. Raising
       Level afterwards adds works and moves none.
-- [ ] **Lines** stands at the left in the corner of both Maps, in
-      fullscreen too, and in no list. Comet,
-      Aurora is the first choice; each of the four light styles sends light
-      along the lines from the cited work to the work that cites it, behind
-      the bodies, and the lines carry no arrowheads. While at least one line
-      is drawn, a sentence above the colour bar states that direction; it is
-      absent in an empty or loading Map and with **Arrows**. The choice holds
-      for both Maps and in a new window.
+- [ ] **Lines** stands after the layout in the corner of both Maps, in
+      fullscreen too, and in no list. Its menu has the groups Motion, Style and
+      Color; Dynamic, Comet, Aurora is the first choice. It stays open after a
+      choice and closes by Escape, a click outside or its button. Light Point and Comet
+      in either colour send light along the lines from the cited work to the work
+      that cites it, behind the bodies, and the lines carry no arrowheads. While at
+      least one line is drawn, a sentence above the colour bar states that
+      direction; it is absent in an empty or loading Map and with **Static**.
+      Static disables Light Point and Comet and has Arrows; back to Dynamic, the style
+      and the colour are those from before. Every choice holds for both Maps and in
+      a new window.
+- [ ] With **Static** the arrowheads take the colour, Aurora or Ice, and can be read
+      in the light and the dark theme. The lines keep their grey, and a selected
+      work's arrows their orange and blue.
 - [ ] Select a work: light runs on its own lines only, orange towards it and
       blue away from it; clear the selection and all lines take turns again.
       Drag a node, pan and zoom: no light stands beside its line. Leave the
       window and return: the light rested meanwhile and goes on from there.
       With the system's reduced motion or a high-contrast theme the Map shows
-      arrows, and light returns when the setting is cleared.
-- [ ] With **Lines** on **Arrows**, the arrows on the core paper's own edges
+      arrows, the tooltip of **Lines** says why, and light returns when the
+      setting is cleared.
+- [ ] With **Lines** on **Static**, the arrows on the core paper's own edges
       in a Citation Map leave it and point outward at the works that cite
       it; in a Reference Map they point inward at the core paper from the
       works it cites. An edge between two works that are not the core paper
       points at whichever of them does the citing, the later one.
-- [ ] With **Arrows**, every arrowhead stops just outside the work it points
+- [ ] With **Static**, every arrowhead stops just outside the work it points
       at, with the same gap and the same head size on a four-node graph and
       on a fifty-node one, and after zooming right in and right out. No arrow
       floats in open space and no line runs backwards.

@@ -232,6 +232,7 @@
         "citationCenterSidebarPaperOpacity",
         "citationCenterWorkCard",
         "itemPublishedLine",
+        "mapFilterLabel",
         "paperLocationLabel",
         "referenceFilterLabel",
         "showPaperLocation",
@@ -328,7 +329,8 @@
         "FlowSchedule",
         "MAP_LINES_CHOICES",
         "flowEligible",
-        "mapLinesChoice"
+        "mapLines",
+        "mapLinesValue"
       ]
     }
   ],
@@ -2379,7 +2381,7 @@
   "modules/windowDropdown.ts": [
     {
       "classification": "unrelated",
-      "exports": ["createWindowDropdown"]
+      "exports": ["createWindowDropdown", "createWindowRadioMenu"]
     }
   ],
   "modules/zoteroItemNavigator.ts": [

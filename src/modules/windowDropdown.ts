@@ -1,4 +1,4 @@
-/** Native single-choice selectors shared by the feature window toolbar. */
+/** Native selectors shared by the feature window's controls. */
 export type WindowDropdown = XULMenuListElement & {
   title: string;
   setOptionLabel(value: string, label: string): void;
@@ -81,5 +81,103 @@ export function createWindowDropdown(
     updateState();
     options.onCommand(control.value);
   });
+  return control;
+}
+
+/** One choice of a `WindowRadioMenu`, under its heading. */
+export interface WindowRadioGroup {
+  readonly name: string;
+  readonly heading: string;
+  readonly choices: readonly WindowDropdownOption[];
+}
+/** A button whose native menu holds several single choices. */
+export type WindowRadioMenu = XULElement & {
+  title: string;
+  /** Marks the one chosen entry of a group. */
+  setChosen(name: string, value: string): void;
+  setOptionDisabled(name: string, value: string, disabled: boolean): void;
+};
+export function createWindowRadioMenu(
+  document: Document,
+  options: {
+    /** The data attribute naming this control. */
+    readonly data: string;
+    readonly label: string;
+    readonly groups: readonly WindowRadioGroup[];
+    /** An entry's name where its heading is not read with it. */
+    readonly entryName: (heading: string, entry: string) => string;
+    /** The entries show what `setChosen` was told, not the click. */
+    readonly onCommand: (name: string, value: string) => void;
+  },
+): WindowRadioMenu {
+  const doc = document as Document & {
+    createXULElement(name: string): Element;
+  };
+  const control = doc.createXULElement("button") as WindowRadioMenu;
+  control.setAttribute("type", "menu");
+  control.setAttribute(options.data, "true");
+  control.setAttribute("label", options.label);
+  const popup = doc.createXULElement("menupopup");
+  const items = new Map<string, Element[]>();
+  for (const { name, heading, choices } of options.groups) {
+    if (items.size) popup.append(doc.createXULElement("menuseparator"));
+    const caption = doc.createXULElement("menucaption");
+    caption.setAttribute("label", heading);
+    popup.append(caption);
+    items.set(
+      name,
+      choices.map(({ value, label }) => {
+        const item = doc.createXULElement("menuitem");
+        for (const [attribute, text] of Object.entries({
+          type: "radio",
+          name,
+          value,
+          label,
+          "aria-label": options.entryName(heading, label),
+          autocheck: "false",
+          // One visit can set more than one group.
+          closemenu: "none",
+        }))
+          item.setAttribute(attribute, text);
+        popup.append(item);
+        return item;
+      }),
+    );
+  }
+  control.append(popup);
+  // Zotero closes a menu before its command runs, whatever `closemenu` says,
+  // because a dialog that opens meanwhile misbehaves (its customElements.js
+  // listens on the document). These entries open none: the window sees the
+  // command first, and the menu stays open.
+  document.defaultView!.addEventListener(
+    "command",
+    (event: Event) => {
+      const item = event.target as Element;
+      if (item.parentNode !== popup) return;
+      event.stopPropagation();
+      options.onCommand(
+        item.getAttribute("name")!,
+        item.getAttribute("value")!,
+      );
+    },
+    true,
+  );
+  Object.defineProperty(control, "title", {
+    get: () => control.getAttribute("tooltiptext") ?? "",
+    set: (text: string) => control.setAttribute("tooltiptext", text),
+  });
+  control.setChosen = (name, value) => {
+    for (const item of items.get(name) ?? [])
+      if (item.getAttribute("value") === value)
+        item.setAttribute("checked", "true");
+      else item.removeAttribute("checked");
+  };
+  control.setOptionDisabled = (name, value, disabled) => {
+    const item = items
+      .get(name)
+      ?.find((entry) => entry.getAttribute("value") === value);
+    if (disabled) item?.setAttribute("disabled", "true");
+    else item?.removeAttribute("disabled");
+  };
   return control;
 }

@@ -6,8 +6,8 @@ import {
 import { notifyCitationUiChanged } from "./citationUiInvalidation";
 import { CitationCenterHost } from "./citationCenterHost";
 import { CenterLayout } from "./centerLayout";
-import { CenterMapView, isMapView } from "./centerMapView";
-import { mapLinesChoice } from "./citationGraphFlow";
+import { CenterMapView, isMapView, mapDirection } from "./centerMapView";
+import { mapLines, mapLinesValue } from "./citationGraphFlow";
 import { mapLayoutChoice } from "./citationGraphLayout";
 import { CenterSidebar } from "./centerSidebar";
 import { CenterReferenceView } from "./centerReferenceView";
@@ -131,6 +131,7 @@ import {
   workPublishedLine,
   type CitationCenterPaperBlock,
   MAP_FILTER_CHOICES,
+  mapFilterLabel,
   MAP_FILTER_PREFIX,
   REFERENCE_FILTER_CHOICES,
   REFERENCE_FILTER_PREFIX,
@@ -1341,7 +1342,6 @@ async function openCitationCenterDialog(
           ),
         setLevel: (value) =>
           mapView.setLevel(Number(value) as 1 | 2 | 3 | 4 | 5),
-        setScope: setMapScope,
         refresh: () => {
           if (isMapView(currentView)) {
             mapView.refreshShown();
@@ -1466,9 +1466,9 @@ async function openCitationCenterDialog(
             if (paper) void selectPaper(paper);
           },
           setScope: setMapScope,
-          setLines: (choice) => {
-            setPref("mapLines", choice);
-            mapView.setLines(choice);
+          setLines: (lines) => {
+            setPref("mapLines", mapLinesValue(lines));
+            mapView.setLines(lines);
           },
           setLayout: (layout) => {
             setPref("mapLayout", layout);
@@ -1481,7 +1481,7 @@ async function openCitationCenterDialog(
         { after: referenceView.main, footerAfter: referencesFooterHost },
       );
       cleanup.register("map", () => mapView.dispose());
-      mapView.setLines(mapLinesChoice(getPref("mapLines")));
+      mapView.setLines(mapLines(getPref("mapLines")));
       mapView.setLayout(mapLayoutChoice(getPref("mapLayout")));
       mapView.setScope(mapScope);
       const unsubscribeReferenceIndex = subscribeToReliableCitationUiChanges(
@@ -1558,22 +1558,6 @@ async function openCitationCenterDialog(
           toolbar.level.disabled = !state;
           toolbar.year.value = String(state?.year ?? "all");
           toolbar.level.value = String(state?.level ?? 1);
-          for (const [value, label] of [
-            ["library", "map-scope-library"],
-            [
-              "all",
-              currentView === "citations-map"
-                ? "map-scope-all-citations"
-                : "map-scope-all-references",
-            ],
-          ] as const) {
-            const button = toolbar.scope[value];
-            button.disabled = !state;
-            button.setAttribute("aria-pressed", String(value === mapScope));
-            button.textContent = getString(label, {
-              args: { count: state?.scopeCounts[value] ?? 0 },
-            });
-          }
           toolbar.year.title = state
             ? getString("map-year-summary", {
                 args: {
@@ -1593,17 +1577,13 @@ async function openCitationCenterDialog(
                 },
               })
             : "";
-          const filterValue = `${MAP_FILTER_PREFIX}${state?.filter ?? "all"}`;
+          const remembered: MapFilter =
+            mapScope === "library" ? "local" : "all";
+          const filterValue = `${MAP_FILTER_PREFIX}${state?.filter ?? remembered}`;
           if (toolbar.filter.value !== filterValue)
             toolbar.filter.value = filterValue;
           for (const value of MAP_FILTER_CHOICES) {
-            const label = getString(
-              value === "all"
-                ? "reference-center-filter-all"
-                : value === "unread"
-                  ? "result-filter-new-citations"
-                  : "reference-center-filter-absent",
-            );
+            const label = mapFilterLabel(value, mapDirection(currentView));
             // Until the cards of every monitored paper in view have been
             // read, the unread count is not confirmed: it says whether it is
             // still arriving or unavailable instead of showing a number.
@@ -1636,10 +1616,6 @@ async function openCitationCenterDialog(
           toolbar.filter.setOptionDisabled(
             `${MAP_FILTER_PREFIX}unread`,
             Boolean(state && !state.unreadReady),
-          );
-          toolbar.filter.setOptionHidden(
-            `${MAP_FILTER_PREFIX}absent`,
-            mapScope === "library",
           );
           delete refresh.dataset.referenceRead;
           refresh.textContent = getString("map-refresh");

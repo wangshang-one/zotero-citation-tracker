@@ -8,7 +8,7 @@ import {
   type MapLevel,
   type MapYearRange,
 } from "./mapExploration";
-import type { MapLinesChoice } from "./citationGraphFlow";
+import type { MapLines } from "./citationGraphFlow";
 import type { MapLayout } from "./citationGraphLayout";
 import type { LocalCitationLibraryIndex } from "./citationLibrary";
 import {
@@ -63,10 +63,10 @@ export interface CenterMapViewHost {
     title?: string | null;
     doi?: string | null;
   }): void;
-  /** Changes the scope of both Maps, as the toolbar's switch does. */
+  /** Remembers In Library or All for both Maps. */
   setScope?(scope: MapScope): void;
   /** Changes how the lines of both Maps show their direction. */
-  setLines?(choice: MapLinesChoice): void;
+  setLines?(lines: MapLines): void;
   /** Changes how both Maps arrange their works. */
   setLayout?(layout: MapLayout): void;
   /** The button row's state changed and the window redraws it. */
@@ -155,8 +155,8 @@ export class CenterMapView {
         setScope: (scope) => {
           if (!this.disposed && !host.closed) host.setScope?.(scope);
         },
-        setLines: (choice) => {
-          if (!this.disposed && !host.closed) host.setLines?.(choice);
+        setLines: (lines) => {
+          if (!this.disposed && !host.closed) host.setLines?.(lines);
         },
         setLayout: (layout) => {
           if (!this.disposed && !host.closed) host.setLayout?.(layout);
@@ -317,9 +317,9 @@ export class CenterMapView {
   }
 
   /** How both Maps show the direction of a citation. */
-  setLines(choice: MapLinesChoice): void {
+  setLines(lines: MapLines): void {
     if (this.disposed || this.host.closed) return;
-    this.pane.setLines(choice);
+    this.pane.setLines(lines);
   }
 
   /** How both Maps arrange their works. */
@@ -328,7 +328,7 @@ export class CenterMapView {
     this.pane.setLayout(layout);
   }
 
-  /** Which works both Maps show. */
+  /** The remembered choice between In Library and All. */
   setScope(scope: MapScope): void {
     if (this.disposed || this.host.closed) return;
     this.pane.setScope(scope);

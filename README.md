@@ -150,45 +150,45 @@ disables it with an explanation) and enrolls nothing.
 In an open Map, changing the selected paper's DOI replaces its old graph;
 removing the DOI clears it. Equivalent normalized DOI forms retain the read.
 
-In a Map view the right pane's button row starts with the switch **In
-Library | All Citations** (**All References** in the Reference Map). In
-Library shows only the works around the paper that are saved in one of your
-Zotero libraries, All shows every one; each button carries its number of works.
-Every work stays in its place, each side keeps its own zoom, and the choice
-holds for both Maps and is remembered. Where the works that lead to a saved
-one are hidden, its card names them. Until your library has been checked for
-the first time the footer says how many works are not checked yet; a later check
-keeps the shown works until it ends.
-The row goes on with the graph's **Filter** (All, Unread Citations in the
-Citation Map, and Not in Library while every work is shown; works with
-unresolved membership stay under All), separate **Year** (All, Recent 3/5/10 publication
+In a Map view one menu of the right pane's button row says which works are
+shown: **All Citations** (**All References** in the Reference Map), **Unread
+Citations** (Citation Map only), **In Library** or **Not in Library**, each with
+its number of works at the present Level and Year. A work that cannot be checked,
+one without a DOI for example, is counted under All only. **In Library** shows
+only the works around the paper that are saved in one of your Zotero libraries;
+every work stays in its place, and In Library keeps a zoom of its own. Where the
+works that lead to a saved one are hidden, its card names them. Until your
+library has been checked for the first time the footer says how many works are
+not checked yet; a later check keeps the shown works until it ends. All and In
+Library hold for both Maps and are remembered; Unread Citations and Not in
+Library last for that Map while the window is open.
+The row goes on with separate **Year** (All, Recent 3/5/10 publication
 years) and **Level** (1-5) menus, the paper's **Show in
 Collection / Library** action and **Refresh Map**. Below the row the
 graph is drawn in a framed region that fills the pane (the paper's block is
 not repeated here; its top is level with the left list's first row) and
 follows the left pane's collapse and the window's size without moving the
 graph. Returning after resizing another view preserves that Map's centre and
-zoom. The region's top-right corner holds the menu **Lines** (how the lines
-show the direction of a citation, see below) and three icon buttons: **Arrange by
-Citations** (three linked dots, see below), **Fit View** (a ring with
+zoom. The region's top-right corner holds two menus, the layout (**Orbits** or
+**Clusters**, see below) and **Lines** (how the lines
+show the direction of a citation, see below), and two icon buttons: **Fit View** (a ring with
 a dot: the whole graph, or with In Library the shown works, centred in the
 frame at a fitting size, the view a graph opens with) and **Fullscreen** (a single square, the window's own maximize glyph),
 which shows the pane alone in the window until the same button (two
 overlapping squares, the restore glyph) or Escape restores the layout.
 
 The graph is meant to be read as structure and trend, so nodes carry no
-labels. By default the selected paper sits at the centre of faint concentric rings,
+labels. In the layout **Orbits**, the default, the selected paper sits at the centre of faint concentric rings,
 one per **publication year**, the nearest year to the paper's own
 innermost and undated works on the outermost ring; on a ring its direct
 references or citing works sit at their dates' angles within the year (1
 January at the top, clockwise) when there is room, and run evenly from the
 top clockwise by date when there is not.
-**Arrange by Citations** in the corner puts works that cite each other
+The layout **Clusters** puts works that cite each other
 together instead, whatever their year, so that the groups around the paper
 show; there are no rings then, and a work's year is in its tooltip and card. The same
-graph always opens the same way. The button stays pressed; press it again to
-bring the rings back. The choice holds for both Maps and
-is remembered, and each arrangement keeps its own places and its own view.
+graph always opens the same way. The choice holds for both Maps and
+is remembered, and each layout keeps its own places and its own view.
 Level 2 automatically reads every first-level work in the current Map
 direction; higher levels continue one frontier at a time. Deeper branches
 land on their own years' rings near their parent. Lowering Level hides
@@ -221,13 +221,15 @@ and reduced-motion settings leave a clear static marker.
 
 Edges bow gently, so that two works citing the same third one do not
 draw one line on top of the other. By default light travels along them, from
-the cited work to the work that cites it. **Lines** offers it as a comet or as
-a light point, each in aurora or ice colours, and **Arrows** instead; the
-choice holds for both Maps and is remembered. With a work selected only its own
+the cited work to the work that cites it. The menu **Lines** has three groups:
+**Motion** (Dynamic, or Static with arrows instead of light), **Style** (Light
+Point or Comet; Arrows when Static) and **Color** (Aurora or Ice, for the light
+and for the arrowheads). It stays open so that you can set more than one; the
+choices hold for both Maps and are remembered. With a work selected only its own
 lines carry light. The light rests while the window is inactive and while you
 drag. When the system asks for reduced motion or uses forced colours, the Map
-shows arrows. For a still image in which the direction must be seen, choose
-**Arrows**.
+shows arrows, and the tooltip of **Lines** says why. For a still image in which
+the direction must be seen, choose **Static**.
 
 An arrow follows the citation forward in time as well: it leaves
 the work that was cited and points at the work that cites it, its tip stopping just outside that work whatever the zoom. So a
@@ -237,8 +239,7 @@ everything it was built on. Cross-citations
 are faint until you select a node, which colours what it cites (orange)
 and what cites it (blue) and steps the rest back. Hovering a node shows its
 title, authors, year, venue and citation count; dragging a node slides it
-along its year ring (never off it), or anywhere when the works are arranged by
-citations, and where you leave it is kept for the window's session. Dragging
+along its year ring (never off it), or anywhere in **Clusters**, and where you leave it is kept for the window's session. Dragging
 the selected paper itself pans the graph, since it is the centre.
 **Refresh Map** rereads the root first, then surviving branches, replacing
 its own relationship facts without changing monitored baselines or unread

@@ -206,12 +206,6 @@
 .cc-detail-toolbar button {
   white-space: nowrap;
 }
-/* The Maps' switch In Library | All: two of the row's buttons, kept together. */
-.cc-map-scope {
-  display: flex;
-  flex-shrink: 0;
-  gap: 4px;
-}
 /* The View dropdown leads the button row (user decision 2026-09-23). */
 .cc-detail-toolbar > #citation-center-view-host {
   flex: 0 0 auto;
@@ -554,12 +548,14 @@
   gap: 4px;
   z-index: 6;
 }
-/* The look of the lines, as quiet as the symbols beside it. */
-#citation-center-map .map-corner menulist {
+/* The menus, as quiet as the symbols beside them. */
+#citation-center-map .map-corner > :is(menulist, button[type="menu"]) {
   appearance: none;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
+  width: auto;
+  min-width: 0;
   height: max(24px, calc(var(--ct-font-11) * 2));
   min-height: 0;
   margin: 0;
@@ -574,19 +570,45 @@
   opacity: 0.75;
 }
 #citation-center-map .map-corner menulist::part(label-box),
-#citation-center-map .map-corner menulist::part(label) {
+#citation-center-map .map-corner menulist::part(label),
+#citation-center-map .map-corner .button-text {
   margin: 0;
   padding: 0;
 }
+/* The arrow a menulist has and Zotero leaves out of a button with a menu. */
+#citation-center-map .map-corner .button-menu-dropmarker {
+  appearance: none;
+  margin-inline-start: 4px;
+  display: flex;
+  content: url("chrome://global/skin/icons/arrow-down-12.svg");
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+/* The present layout's symbol; the entries have theirs from Zotero's menus. */
+#citation-center-map .map-corner menulist::part(icon) {
+  width: 14px;
+  height: 14px;
+  margin-inline: 0 4px;
+}
+#citation-center-map .map-corner menulist::part(icon),
+#citation-center-map .map-corner menulist .menu-icon {
+  -moz-context-properties: fill, stroke;
+  fill: currentColor;
+  stroke: currentColor;
+}
 #citation-center-map
   .map-corner
-  menulist:is(:hover, :focus-visible, [open="true"]) {
+  > :is(menulist, button[type="menu"]):is(
+    :hover,
+    :focus-visible,
+    [open="true"]
+  ) {
   background: rgba(127, 127, 127, 0.25);
   opacity: 1;
 }
 /* Bare symbols, like a title bar's (user review 2026-09-24): no frame,
  * no fill, a faint tint under the pointer. */
-#citation-center-map .map-corner button {
+#citation-center-map .map-corner button:not([type="menu"]) {
   width: 24px;
   min-height: 24px;
   height: 24px;
@@ -602,8 +624,8 @@
   justify-content: center;
   line-height: 1;
 }
-#citation-center-map .map-corner button:hover,
-#citation-center-map .map-corner button:focus-visible {
+#citation-center-map .map-corner button:not([type="menu"]):hover,
+#citation-center-map .map-corner button:not([type="menu"]):focus-visible {
   background: rgba(127, 127, 127, 0.25);
   opacity: 1;
 }
@@ -668,6 +690,12 @@
   --map-edge: #5b6472;
   --map-edge-up: #b7600c;
   --map-edge-down: #2563b8;
+  /* The resting arrowheads, in the hue of the light they stand for: at the
+   * faint opacity of a line they keep the contrast of a plain head, and
+   * neither can be taken for a selection's blue. */
+  --map-arrow-aurora: #067a6a;
+  --map-arrow-ice: #0086b8;
+  --map-arrow: var(--map-arrow-aurora);
   --map-related-opacity: 0.85;
   --map-air: #6486a3;
   --map-air-local: 0.55;
@@ -688,6 +716,9 @@
   --map-popup-shadow: rgba(0, 0, 0, 0.18);
   background: var(--map-canvas);
   color: var(--map-text);
+}
+#citation-center-map .map-surface[data-map-color="ice"] {
+  --map-arrow: var(--map-arrow-ice);
 }
 #citation-center-map .map-graph {
   position: relative;
@@ -1072,6 +1103,8 @@
     --map-edge: #9aa0a6;
     --map-edge-up: #e0891a;
     --map-edge-down: #2f81f7;
+    --map-arrow-aurora: #6ff0c8;
+    --map-arrow-ice: #8fd3ff;
     --map-related-opacity: 0.75;
     --map-air: #ffffff;
     --map-air-local: 0.3;
@@ -1107,6 +1140,8 @@
     --map-edge: CanvasText;
     --map-edge-up: Highlight;
     --map-edge-down: CanvasText;
+    --map-arrow-aurora: CanvasText;
+    --map-arrow-ice: CanvasText;
     --map-selection: Highlight;
     --map-core: Highlight;
     --map-selection-inner: Canvas;

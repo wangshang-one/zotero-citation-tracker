@@ -1,7 +1,7 @@
 import { assert } from "chai";
 import {
-  MAP_LINES_CHOICES,
-  mapLinesChoice,
+  mapLines,
+  mapLinesValue,
   FlowSchedule,
   flowEligible,
   type FlowTrack,
@@ -13,7 +13,9 @@ import {
   projectCitationGraph,
 } from "../src/modules/citationGraph";
 
-// Contract: MAP_LINES_CHOICES is a readonly array of choice strings.
+// Contract: mapLines(value) reads the preference, mapLinesValue(lines) is what is
+// written. A choice is { motion, style, color }; the style is that of Dynamic,
+// also while Static is chosen.
 // flowEligible(tracks: readonly FlowCurveTrack[], frame: FlowFrame,
 // selected?: string): readonly FlowCurveTrack[]
 // FlowCurveTrack extends FlowTrack with source: string (cited work) and
@@ -36,18 +38,41 @@ const byKey = (signals: readonly FlowSignal[]) =>
   new Map(signals.map(({ key, progress }) => [key, progress]));
 
 describe("Citation Map flow", function () {
-  it("parses the five Lines choices and defaults unknown values to comet aurora", function () {
-    const choices = [
-      "comet-aurora",
-      "comet-ice",
-      "point-aurora",
-      "point-ice",
-      "arrows",
-    ];
-    assert.deepEqual([...MAP_LINES_CHOICES], choices);
-    for (const choice of choices) assert.equal(mapLinesChoice(choice), choice);
-    for (const value of ["", "unknown", "COMET-AURORA"])
-      assert.equal(mapLinesChoice(value), "comet-aurora");
+  it("takes over the five old Lines values and defaults unknown ones to dynamic, comet, aurora", function () {
+    const read = (value: string) => {
+      const { motion, style, color } = mapLines(value);
+      return [motion, style, color];
+    };
+    for (const [old, expected] of [
+      ["comet-aurora", ["dynamic", "comet", "aurora"]],
+      ["comet-ice", ["dynamic", "comet", "ice"]],
+      ["point-aurora", ["dynamic", "point", "aurora"]],
+      ["point-ice", ["dynamic", "point", "ice"]],
+      ["arrows", ["static", "comet", "aurora"]],
+    ] as const)
+      assert.deepEqual(read(old), [...expected], old);
+    for (const value of [
+      "",
+      "unknown",
+      "COMET-ICE",
+      "static-comet",
+      "static-comet-red",
+      "static-arrows-ice",
+      "static-point-ice-more",
+    ])
+      assert.deepEqual(read(value), ["dynamic", "comet", "aurora"], value);
+  });
+
+  it("reads back each of the eight choices as it was written", function () {
+    const values = new Set<string>();
+    for (const motion of ["dynamic", "static"] as const)
+      for (const style of ["point", "comet"] as const)
+        for (const color of ["aurora", "ice"] as const) {
+          const value = mapLinesValue({ motion, style, color });
+          assert.deepEqual(mapLines(value), { motion, style, color });
+          values.add(value);
+        }
+    assert.equal(values.size, 8);
   });
 
   it("carries the cited-to-citing curve in both Map directions", function () {

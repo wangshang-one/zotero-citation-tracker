@@ -56,11 +56,10 @@ view (All Citations, Unread Citations, In Library, Not in Library with
 counts — "Unread Citations" because the sidebar's Unread counts papers and
 this choice counts the selected paper's citations, user decision
 2026-09-24; All
-References, In Library, Not in Library, Unresolved; a Map view's All,
-Unread Citations in the Citation Map, and Not in Library, applied to nodes
-and counting the citations or references and not the core paper; In Library
-is there one side of the switch **In Library | All** before the Filter,
-[Map design](CITATION_MAP_DESIGN.md)), the
+References, In Library, Not in Library, Unresolved; a Map view's All Citations
+or All References, Unread Citations in the Citation Map, In Library and Not in
+Library, applied to nodes and counting the citations or references and not the
+core paper, [Map design](CITATION_MAP_DESIGN.md)), the
 dropdown taking the pressed look whenever a narrowing choice is active so
 a filtered list is visible at the control (user decision 2026-09-24),
 the paper's Show in Collection / Library action (one destination navigates
@@ -555,8 +554,8 @@ labels describe in-window expansion; the operating-system title bar is unchanged
 The camera-fit glyph remains custom. The host restore.svg is a document restore
 action and is deliberately not used for layout restoration.
 
-The three icon buttons in the graph's corner are 24px square with a centered 14px
-square icon frame. Optical adjustment happens inside that frame (10px host arrow
+The two icon buttons in the graph's corner are 24px square with a centered 14px
+square icon frame; the menus before them have the same height and quiet look. Optical adjustment happens inside that frame (10px host arrow
 image versus 14px camera SVG); hover/focus targets share button geometry.
 The decorative frame ignores pointer events and is hidden from accessibility.
 

@@ -1,7 +1,7 @@
 pref("citationCheckDiagnostics", "");
 pref("citationCenterSidebarWidth", 0);
 pref("citationCenterSidebarRatio", "");
-pref("mapLines", "comet-aurora");
+pref("mapLines", "dynamic-comet-aurora");
 pref("mapScope", "all");
 pref("mapLayout", "rings");
 pref("centerRecentPapers", "");

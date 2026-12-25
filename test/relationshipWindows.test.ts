@@ -1,6 +1,7 @@
 import { MapPane } from "../src/modules/mapPane";
 import { initializeLocalCitationLibraryIndex } from "../src/modules/citationLibrary";
 import { assert } from "chai";
+import { config } from "../package.json";
 import { openWorkView } from "../src/modules/referenceCenter";
 import { graphCitationColor } from "../src/modules/citationGraphSvg";
 import { OpenAlexRelationshipReader } from "../src/modules/openAlexRelationships";
@@ -16,6 +17,7 @@ import { recordRecentPaper } from "../src/modules/recentPapers";
 import { getCitationStateItemIndex } from "../src/modules/citationState";
 import { notifyCitationUiChanged } from "../src/modules/citationUiInvalidation";
 import { CenterMapView } from "../src/modules/centerMapView";
+import type { WindowDropdown } from "../src/modules/windowDropdown";
 import {
   citationImportOperations,
   type CitationImportOperation,
@@ -31,6 +33,22 @@ async function until(check: () => boolean, label: string): Promise<void> {
       Zotero.getMainWindow().setTimeout(resolve, 20),
     );
   }
+}
+
+/** Presses real keys in the window, as the keyboard does. */
+function keyboard(win: Window): (key: string, keyCode: number) => void {
+  const typing = Cc["@mozilla.org/text-input-processor;1"].createInstance(
+    Ci.nsITextInputProcessor,
+  );
+  assert.isTrue(
+    typing.beginInputTransactionForTests(win as unknown as mozIDOMWindow),
+  );
+  return (key, keyCode) => {
+    const code = key === " " ? "Space" : key;
+    const event = new win.KeyboardEvent("", { key, code, keyCode });
+    typing.keydown(event);
+    typing.keyup(event);
+  };
 }
 
 function button(window: Window, text: string): HTMLButtonElement {
@@ -909,13 +927,8 @@ describe("Citations & References Center native window integration", function () 
     );
     assert.strictEqual(
       view.parentElement!.nextElementSibling,
-      doc.querySelector("[data-map-scope-group]"),
-      "scope follows View",
-    );
-    assert.strictEqual(
-      doc.querySelector("[data-map-scope-group]")!.nextElementSibling,
       doc.querySelector("[data-center-filter]"),
-      "Filter follows scope",
+      "the menu of the shown works follows View",
     );
     assert.strictEqual(
       doc.querySelector(".cc-sidebar-header")!.firstElementChild,
@@ -1350,8 +1363,56 @@ describe("Citations & References Center native window integration", function () 
       else Services.prefs.setStringPref(preference, savedChoice);
     });
 
+    /** The one button of the corner whose menu has three groups. */
+    type LinesButton = HTMLElement & {
+      open: boolean;
+      readonly firstElementChild: XULMenuPopupElement;
+    };
+    type Part = "motion" | "style" | "color";
     const choice = (win: Window) =>
-      win.document.querySelector<CenterDropdown>("[data-map-lines-choice]")!;
+      win.document.querySelector<LinesButton>("[data-map-lines-choice]")!;
+    const option = (win: Window, part: Part, value: string) => {
+      const item = choice(win).querySelector<XULMenuItemElement>(
+        `menuitem[type="radio"][name="${part}"][value="${value}"]`,
+      );
+      assert.exists(item, `the Lines menu offers ${part} ${value}`);
+      return item!;
+    };
+    const chosen = (win: Window) =>
+      (["motion", "style", "color"] as const)
+        .map((part) =>
+          [
+            ...choice(win).querySelectorAll(
+              `menuitem[name="${part}"][checked="true"]`,
+            ),
+          ]
+            .map((item) => item.getAttribute("value"))
+            .join("+"),
+        )
+        .join("-");
+    const choose = async (win: Window, part: Part, value: string) => {
+      const item = option(win, part, value);
+      assert.notEqual(item.getAttribute("disabled"), "true", value);
+      item.doCommand();
+      await until(
+        () => item.getAttribute("checked") === "true",
+        `${value} is chosen`,
+      );
+    };
+    const tooltip = (win: Window) => choice(win).getAttribute("tooltiptext")!;
+    const named = (...parts: string[]) =>
+      getString("map-lines-state", {
+        args: Object.fromEntries(
+          ["motion", "style", "color"].map((part, n) => [
+            part,
+            getString(`map-lines-${parts[n]}` as "map-lines-dynamic"),
+          ]),
+        ),
+      });
+    /** The colour of an arrowhead, as it is computed in the window. */
+    const headColor = (win: Window, suffix = "") =>
+      win.getComputedStyle(svg(win).querySelector(`#map-arrow${suffix} path`)!)!
+        .fill;
     const svg = (win: Window) =>
       win.document.querySelector("#citation-center-map .map-graph svg")!;
     const mode = (win: Window) => svg(win)?.getAttribute("data-map-lines");
@@ -1492,35 +1553,18 @@ describe("Citations & References Center native window integration", function () 
     it("shows Lines in both Maps only, remembers the choice in a new window, and draws Arrows without frames", async function () {
       Services.prefs.setStringPref(preference, "unrecognized-choice");
       let win = await openMap();
-      assert.equal(choice(win).value, "comet-aurora");
+      assert.equal(chosen(win), "dynamic-comet-aurora");
       assert.isAbove(choice(win).getBoundingClientRect().width, 0);
       const corner = win.document.querySelector(".map-corner")!;
       assert.isTrue(corner.contains(choice(win)));
-      assert.isTrue(
-        Boolean(
-          choice(win).compareDocumentPosition(
-            corner.querySelector("[data-map-fit]")!,
-          ) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ),
-        "Lines precedes Fit View in the Map corner",
-      );
       assert.isNull(
         win.document.querySelector(
           ".cc-detail-toolbar [data-map-lines-choice]",
         ),
       );
-      assert.sameMembers(
-        [...choice(win).querySelectorAll("menuitem")].map((item) =>
-          item.getAttribute("value"),
-        ),
-        ["comet-aurora", "comet-ice", "point-aurora", "point-ice", "arrows"],
-      );
       await until(() => mode(win) === "flow", "default flow");
       await running(win);
-      assert.equal(
-        choice(win).getAttribute("tooltiptext"),
-        getString("map-lines-note"),
-      );
+      assert.include(tooltip(win), getString("map-lines-note"));
       assert.equal(flowNote(win)?.textContent, getString("map-lines-note"));
       assert.isTrue(noteVisible(win), "a drawn Flow explains its direction");
       const edge = () => svg(win).querySelector("path.map-edge")!;
@@ -1529,14 +1573,15 @@ describe("Citations & References Center native window integration", function () 
       assert.exists(canvas);
       assert.equal(canvas.getAttribute("aria-hidden"), "true");
       assert.equal(win.getComputedStyle(canvas)!.pointerEvents, "none");
-      pick(win, "[data-map-lines-choice]", "point-ice");
+      await choose(win, "style", "point");
+      await choose(win, "color", "ice");
       await travelsToward(win, "W2", "W1");
       pick(win, "[data-center-view]", "citations-map");
       await until(
         () => Boolean(svg(win)?.querySelector('[data-map-node="W3"]')),
         "Citations Map",
       );
-      assert.equal(choice(win).value, "point-ice");
+      assert.equal(chosen(win), "dynamic-point-ice");
       assert.isAbove(choice(win).getBoundingClientRect().width, 0);
       assert.isTrue(
         win.document.querySelector(".map-corner")!.contains(choice(win)),
@@ -1554,13 +1599,305 @@ describe("Citations & References Center native window integration", function () 
       disposeCitationCenter();
       await until(() => live.size === 0, "first Center unloaded");
       win = await openMap("citations-map");
-      assert.equal(choice(win).value, "point-ice");
+      assert.equal(chosen(win), "dynamic-point-ice");
       await running(win);
-      pick(win, "[data-map-lines-choice]", "arrows");
+      await choose(win, "motion", "static");
       await until(() => mode(win) === "arrows", "effective arrows");
       assert.include(win.getComputedStyle(edge())!.markerEnd, "map-arrow");
       assert.isFalse(noteVisible(win), "Arrows hide the Flow explanation");
       await stopped(win, "Arrows request no animation frame");
+    });
+
+    it("offers Motion, Style and Color under headings in one menu, and only the styles of the chosen motion", async function () {
+      const win = await openMap();
+      const button = choice(win);
+      const text = (id: string) => getString(`map-lines-${id}` as "map-fit");
+      assert.deepEqual(
+        [...button.firstElementChild.children].map((item) =>
+          item.localName === "menuseparator"
+            ? "-"
+            : `${item.localName}: ${item.getAttribute("label")}`,
+        ),
+        [
+          `menucaption: ${text("motion")}`,
+          `menuitem: ${text("dynamic")}`,
+          `menuitem: ${text("static")}`,
+          "-",
+          `menucaption: ${text("style")}`,
+          `menuitem: ${text("point")}`,
+          `menuitem: ${text("comet")}`,
+          `menuitem: ${text("arrows")}`,
+          "-",
+          `menucaption: ${text("color")}`,
+          `menuitem: ${text("aurora")}`,
+          `menuitem: ${text("ice")}`,
+        ],
+      );
+      // A screen reader may leave out a heading: each entry names its group.
+      for (const item of button.querySelectorAll("menuitem"))
+        assert.equal(
+          item.getAttribute("aria-label"),
+          getString("map-lines-entry", {
+            args: {
+              heading: text(item.getAttribute("name")!),
+              entry: item.getAttribute("label")!,
+            },
+          }),
+        );
+      const state = () => ({
+        chosen: chosen(win),
+        disabled: [...button.querySelectorAll('menuitem[disabled="true"]')].map(
+          (item) => item.getAttribute("value"),
+        ),
+        caption: button.getAttribute("label"),
+        name: button.getAttribute("aria-label"),
+        light: tooltip(win).includes(text("note")),
+        tooltip: tooltip(win).split("\n")[0],
+      });
+      const looks = (
+        parts: [string, string, string],
+        chosen: string,
+        disabled: string[],
+      ) =>
+        assert.deepEqual(state(), {
+          chosen,
+          disabled,
+          caption: text("label"),
+          name: named(...parts),
+          light: parts[0] === "dynamic",
+          tooltip: named(...parts),
+        });
+      looks(["dynamic", "comet", "aurora"], "dynamic-comet-aurora", ["arrows"]);
+      await choose(win, "style", "point");
+      await choose(win, "color", "ice");
+      looks(["dynamic", "point", "ice"], "dynamic-point-ice", ["arrows"]);
+      // There and back: the style and the colour are those from before.
+      await choose(win, "motion", "static");
+      looks(["static", "arrows", "ice"], "static-arrows-ice", [
+        "point",
+        "comet",
+      ]);
+      await choose(win, "color", "aurora");
+      looks(["static", "arrows", "aurora"], "static-arrows-aurora", [
+        "point",
+        "comet",
+      ]);
+      await choose(win, "motion", "dynamic");
+      looks(["dynamic", "point", "aurora"], "dynamic-point-aurora", ["arrows"]);
+    });
+
+    it("names the controls of the Map in English and Chinese", async function () {
+      const names: Record<string, [string, string]> = {
+        "map-lines-label": ["Lines", "连线"],
+        "map-lines-motion": ["Motion", "状态"],
+        "map-lines-dynamic": ["Dynamic", "动态"],
+        "map-lines-static": ["Static", "静态"],
+        "map-lines-style": ["Style", "样式"],
+        "map-lines-point": ["Light Point", "光点"],
+        "map-lines-comet": ["Comet", "彗星"],
+        "map-lines-arrows": ["Arrows", "箭头"],
+        "map-lines-color": ["Color", "颜色"],
+        "map-lines-aurora": ["Aurora", "极光"],
+        "map-lines-ice": ["Ice", "冰蓝"],
+        "map-layout-label": ["Layout", "布局"],
+        "map-layout-rings": ["Orbits", "轨道"],
+        "map-layout-free": ["Clusters", "星团"],
+        "result-filter-all-citations": ["All Citations", "全部引用"],
+        "reference-center-filter-all-references": [
+          "All References",
+          "全部参考文献",
+        ],
+        "result-filter-new-citations": ["Unread Citations", "未读引用"],
+        "reference-center-filter-local": ["In Library", "在文库中"],
+        "reference-center-filter-absent": ["Not in Library", "不在文库中"],
+      };
+      const profile = Services.dirsvc.get("ProfD", Ci.nsIFile) as nsIFile;
+      for (const [n, locale] of ["en-US", "zh-CN"].entries()) {
+        const text = await IOUtils.readUTF8(
+          PathUtils.join(
+            profile.parent!.parent!.path,
+            ...["build", "addon", "locale", locale],
+            `${config.addonRef}-addon.ftl`,
+          ),
+        );
+        const messages = new Map(
+          [...text.matchAll(/^([\w-]+) = (.+)$/gm)].map((line) => [
+            line[1]!.replace(`${config.addonRef}-`, ""),
+            line[2]!.trim(),
+          ]),
+        );
+        for (const [id, texts] of Object.entries(names))
+          assert.equal(messages.get(id), texts[n], `${id}, ${locale}`);
+        // One sentence each, and none that names a control that is gone.
+        for (const id of [
+          "map-layout-rings-note",
+          "map-layout-free-note",
+          "map-lines-still-reduced",
+          "map-lines-still-forced",
+          "map-lines-still-canvas",
+        ])
+          assert.match(messages.get(id) ?? "", /^[^.。]+[.。]$/, id);
+        assert.include(messages.get("map-hidden-scope") ?? "", "{ $choice }");
+        assert.notMatch(text, /Arrange by Citations|按引用关系排列/);
+      }
+    });
+
+    it("takes over the old choice of arrows once and stays static when a colour is chosen", async function () {
+      Services.prefs.setStringPref(preference, "arrows");
+      let win = await openMap();
+      const reopen = async () => {
+        win.close();
+        await until(() => live.size === 0, "Center unloaded");
+        win = await openMap("citations-map");
+      };
+      assert.equal(chosen(win), "static-arrows-aurora");
+      assert.equal(mode(win), "arrows");
+      await choose(win, "color", "ice");
+      assert.equal(mode(win), "arrows");
+      await reopen();
+      assert.equal(chosen(win), "static-arrows-ice");
+      assert.equal(mode(win), "arrows");
+      await choose(win, "motion", "dynamic");
+      assert.equal(chosen(win), "dynamic-comet-ice", "Comet stands behind it");
+      await until(() => mode(win) === "flow", "effective flow");
+      await reopen();
+      assert.equal(chosen(win), "dynamic-comet-ice");
+    });
+
+    it("tints the resting arrowheads in both themes, apart from a selection's, and leaves the lines", async function () {
+      const theme = "browser.theme.toolbar-theme";
+      const saved = Services.prefs.prefHasUserValue(theme)
+        ? Services.prefs.getIntPref(theme)
+        : undefined;
+      Services.prefs.setStringPref(preference, "arrows");
+      const win = await openMap();
+      const rgb = (color: string) => color.match(/[\d.]+/g)!.map(Number);
+      const light = (color: number[]) => {
+        const [r, g, b] = color.map((channel) => {
+          const c = channel / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+      };
+      try {
+        for (const [value, dark] of [
+          [1, false],
+          [0, true],
+        ] as const) {
+          Services.prefs.setIntPref(theme, value);
+          await until(
+            () =>
+              win.matchMedia("(prefers-color-scheme: dark)")!.matches === dark,
+            "theme",
+          );
+          const surface = win.document.querySelector(".map-surface")!;
+          const line = svg(win).querySelector("path.map-edge")!;
+          const sky = rgb(win.getComputedStyle(surface)!.backgroundColor);
+          const heads: string[] = [];
+          for (const color of ["aurora", "ice"]) {
+            await choose(win, "color", color);
+            const head = headColor(win);
+            const style = win.getComputedStyle(line)!;
+            // As they are seen: a line carries its head at its own opacity.
+            const seen = (color: string, opacity: string) =>
+              rgb(color).map(
+                (channel, n) =>
+                  channel * Number(opacity) + sky[n]! * (1 - Number(opacity)),
+              );
+            const resting = seen(head, style.opacity);
+            const [high, low] = [light(resting), light(sky)].sort(
+              (a, b) => b - a,
+            );
+            const where = `${color}, ${dark ? "dark" : "light"}`;
+            assert.isAtLeast(
+              (high! + 0.05) / (low! + 0.05),
+              1.8,
+              `${where}: a head is seen on the sky`,
+            );
+            const selected = seen(
+              headColor(win, "-down"),
+              win
+                .getComputedStyle(surface)!
+                .getPropertyValue("--map-related-opacity"),
+            );
+            assert.isAbove(
+              Math.hypot(
+                ...resting.map((channel, n) => channel - selected[n]!),
+              ),
+              70,
+              `${where}: not a selection's blue`,
+            );
+            heads.push(
+              [
+                head,
+                headColor(win, "-up"),
+                headColor(win, "-down"),
+                style.stroke,
+              ].join(" "),
+            );
+          }
+          const [aurora, ice] = heads.map((colors) => colors.split(" rgb"));
+          assert.notEqual(aurora![0], ice![0], "the palettes differ");
+          assert.deepEqual(
+            aurora!.slice(1),
+            ice!.slice(1),
+            "the lines and a selection keep their colours",
+          );
+        }
+      } finally {
+        if (saved === undefined) Services.prefs.clearUserPref(theme);
+        else Services.prefs.setIntPref(theme, saved);
+      }
+    });
+
+    it("works by the keyboard and stays open for a second group; Escape closes it alone and returns to the button", async function () {
+      const win = await openMap();
+      const button = choice(win);
+      const popup = button.firstElementChild;
+      win.document
+        .querySelector<HTMLButtonElement>(
+          "#citation-center-map [data-map-fullscreen]",
+        )!
+        .click();
+      const expanded = () =>
+        win.document
+          .getElementById("citation-center-layout")!
+          .getAttribute("data-map-fullscreen");
+      assert.equal(expanded(), "true");
+      const press = keyboard(win);
+      const active = () =>
+        popup
+          .querySelector('menuitem[_moz-menuactive="true"]')
+          ?.getAttribute("value");
+      const down = async (value: string) => {
+        for (let n = 0; n < 9 && active() !== value; n++) {
+          const before = active();
+          press("ArrowDown", win.KeyEvent.DOM_VK_DOWN);
+          await until(
+            () => active() !== before,
+            `an entry on the way to ${value}`,
+          );
+        }
+        assert.equal(active(), value);
+      };
+      button.focus();
+      assert.strictEqual(win.document.activeElement, button);
+      press("Enter", win.KeyEvent.DOM_VK_RETURN);
+      await until(() => popup.state === "open", "the menu opens");
+      await down("point");
+      press("Enter", win.KeyEvent.DOM_VK_RETURN);
+      await until(() => chosen(win) === "dynamic-point-aurora", "Light Point");
+      assert.equal(popup.state, "open", "it stays open after a choice");
+      await down("ice");
+      press("Enter", win.KeyEvent.DOM_VK_RETURN);
+      await until(() => chosen(win) === "dynamic-point-ice", "Ice");
+      assert.equal(popup.state, "open");
+      press("Escape", win.KeyEvent.DOM_VK_ESCAPE);
+      await until(() => popup.state === "closed", "Escape closes the menu");
+      assert.equal(expanded(), "true", "and not the expanded graph");
+      assert.strictEqual(win.document.activeElement, button);
+      press("Escape", win.KeyEvent.DOM_VK_ESCAPE);
+      assert.equal(expanded(), "false", "the next Escape does");
     });
 
     it("hides the direction sentence while loading and when the Map has no drawn edges", async function () {
@@ -1703,6 +2040,80 @@ describe("Citations & References Center native window integration", function () 
       }, "the resumed light continues toward the citing work");
     });
 
+    it("draws the light in the style and the colour chosen in the menu", async function () {
+      const win = await openMap();
+      await running(win); // The canvas has its size only after the first frame.
+      const counter = counters.get(win)!;
+      const progressAt = pointProgress(win, "W2", "W1");
+      // The light is held at the first frame that has it midway, looked at
+      // within that frame. A step is at most a sixth of the way, so none passes
+      // the span unseen. A choice then draws the same light once more.
+      let held = false;
+      counter.afterFrame = () => {
+        const progress = progressAt();
+        if (progress === undefined || progress < 0.4 || progress > 0.6) return;
+        counter.afterFrame = undefined;
+        const event = win.document.createEvent("Event");
+        event.initEvent("deactivate", false, false);
+        win.dispatchEvent(event);
+        held = true;
+      };
+      await until(() => held, "the light is held midway");
+      const canvas =
+        win.document.querySelector<HTMLCanvasElement>(".map-graph canvas")!;
+      const middle = (id: string) => {
+        const { x, y, width, height } = svg(win)
+          .querySelector(`[data-map-node="${id}"] .map-node-body`)!
+          .getBoundingClientRect();
+        return [x + width / 2, y + height / 2] as const;
+      };
+      /** How long the light is along its line, in CSS pixels, and how much
+       * bluer than green: Ice is, in either theme, and Aurora is hardly. */
+      const light = () => {
+        const { width, height } = canvas;
+        const { data } = (
+          canvas.getContext("2d") as unknown as CanvasRenderingContext2D
+        ).getImageData(0, 0, width, height);
+        const [from, to] = [middle("W2"), middle("W1")];
+        const way = [to[0] - from[0], to[1] - from[1]] as const;
+        const scale = canvas.getBoundingClientRect().width / width;
+        let first = Infinity,
+          last = -Infinity,
+          mass = 0,
+          blue = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const alpha = data[i + 3]!;
+          if (alpha < 26) continue;
+          const along =
+            (((i / 4) % width) * way[0] + Math.floor(i / 4 / width) * way[1]) *
+            (scale / Math.hypot(...way));
+          first = Math.min(first, along);
+          last = Math.max(last, along);
+          mass += alpha;
+          blue += alpha * (data[i + 2]! - data[i + 1]!);
+        }
+        assert.isAbove(mass, 0, "a light is drawn");
+        return { length: last - first, blue: blue / mass };
+      };
+      const drawn = async (part: Part, value: string) => {
+        const { delivered } = counter;
+        await choose(win, part, value);
+        await until(
+          () => counter.delivered > delivered && !counter.pending.size,
+          `${value} is drawn`,
+        );
+        return light();
+      };
+      assert.isAbove(light().length, 20, "a Comet has a tail");
+      const aurora = await drawn("style", "point");
+      assert.isBelow(aurora.length, 14, "a Light Point has none");
+      const ice = await drawn("color", "ice");
+      assert.isBelow(ice.length, 14, "Ice keeps the Light Point");
+      assert.isAbove(ice.blue - aurora.blue, 15, "Ice is bluer than Aurora");
+      const comet = await drawn("style", "comet");
+      assert.isAbove(comet.length, 20, "a Comet again");
+    });
+
     for (const [condition, setter] of [
       ["reduced motion", "reduce"],
       ["forced colours", "forceColors"],
@@ -1718,10 +2129,23 @@ describe("Citations & References Center native window integration", function () 
         counter[setter](true);
         await until(() => mode(win) === "arrows", `${condition} uses arrows`);
         assert.equal(
-          choice(win).value,
-          "comet-aurora",
+          chosen(win),
+          "dynamic-comet-aurora",
           "effective fallback preserves choice",
         );
+        const why = getString(
+          setter === "reduce"
+            ? "map-lines-still-reduced"
+            : "map-lines-still-forced",
+        );
+        assert.include(tooltip(win), why, "says why arrows are seen");
+        assert.notInclude(tooltip(win), getString("map-lines-note"));
+        // The menu does not follow the system: Static is chosen and left again.
+        await choose(win, "motion", "static");
+        assert.notInclude(tooltip(win), why);
+        await choose(win, "motion", "dynamic");
+        assert.include(tooltip(win), why);
+        assert.equal(mode(win), "arrows");
         assert.include(
           win.getComputedStyle(svg(win).querySelector("path.map-edge")!)!
             .markerEnd,
@@ -1738,6 +2162,8 @@ describe("Citations & References Center native window integration", function () 
           noteVisible(win),
           "effective flow explains its direction again",
         );
+        assert.include(tooltip(win), getString("map-lines-note"));
+        assert.notInclude(tooltip(win), why);
         await running(win);
       });
     }
@@ -1752,19 +2178,46 @@ describe("Citations & References Center native window integration", function () 
       [...svg(win).querySelectorAll("[data-map-node]")].map((n) =>
         n.getAttribute("data-map-node"),
       );
-    const scope = (win: Window, value: "all" | "library") =>
-      win.document.querySelector<HTMLButtonElement>(
-        `[data-map-scope="${value}"]`,
-      )!;
+    type Shown = "all" | "unread" | "local" | "absent";
+    /** The one menu that says which works the Map shows. */
+    const menu = (win: Window) =>
+      win.document.querySelector<CenterDropdown>("[data-center-filter]")!;
     const pick = (win: Window, selector: string, value: string) => {
       const control = win.document.querySelector<CenterDropdown>(selector)!;
       control.value = value;
       change(win, control, "command");
     };
-    const filter = (win: Window, value: string) =>
+    const entry = (win: Window, value: Shown) =>
       win.document.querySelector<XULMenuItemElement>(
         `[data-center-filter] menuitem[value="map-${value}"]`,
       )!;
+    const named = (
+      value: Shown,
+      count: number,
+      direction: "citations" | "references" = "references",
+    ) =>
+      getString("result-filter-count", {
+        args: {
+          label: getString(
+            value === "unread"
+              ? "result-filter-new-citations"
+              : value !== "all"
+                ? `reference-center-filter-${value}`
+                : direction === "references"
+                  ? "reference-center-filter-all-references"
+                  : "result-filter-all-citations",
+          ),
+          count,
+        },
+      });
+    /** One entry is chosen, and the menu's caption is its name. */
+    const chosen = (win: Window, value: Shown) => {
+      assert.equal(menu(win).value, `map-${value}`);
+      assert.equal(
+        menu(win).getAttribute("label"),
+        entry(win, value).getAttribute("label"),
+      );
+    };
     const footer = (win: Window) =>
       win.document.querySelector("#citation-center-map-footer")!.textContent!;
     const card = (win: Window) =>
@@ -1780,6 +2233,7 @@ describe("Citations & References Center native window integration", function () 
         `card for ${id}`,
       );
     };
+    /** The counts are those of all works, whatever is chosen. */
     const counts = (
       win: Window,
       local: number,
@@ -1787,48 +2241,27 @@ describe("Citations & References Center native window integration", function () 
       direction: "citations" | "references" = "references",
     ) => {
       assert.equal(
-        scope(win, "library").textContent,
-        getString("map-scope-library", { args: { count: local } }),
+        entry(win, "local").getAttribute("label"),
+        named("local", local),
       );
       assert.equal(
-        scope(win, "all").textContent,
-        getString(
-          direction === "references"
-            ? "map-scope-all-references"
-            : "map-scope-all-citations",
-          { args: { count: all } },
-        ),
+        entry(win, "all").getAttribute("label"),
+        named("all", all, direction),
       );
     };
-    const filterCount = (
-      win: Window,
-      value: string,
-      label: string,
-      count: number,
-    ) =>
-      assert.equal(
-        filter(win, value).getAttribute("label"),
-        getString("result-filter-count", { args: { label, count } }),
+    const show = async (win: Window, value: Shown, expected: string[]) => {
+      pick(win, "[data-center-filter]", `map-${value}`);
+      await until(
+        () => nodes(win).sort().join() === [...expected].sort().join(),
+        `${value} displays ${expected.join(", ")}`,
       );
-    const switchScope = async (
+      chosen(win, value);
+    };
+    const switchScope = (
       win: Window,
       value: "all" | "library",
       expected: string[],
-    ) => {
-      scope(win, value).click();
-      await until(
-        () =>
-          scope(win, value).getAttribute("aria-pressed") === "true" &&
-          nodes(win).sort().join() === [...expected].sort().join(),
-        `${value} scope displays ${expected.join(", ")}`,
-      );
-      assert.equal(
-        scope(win, value === "all" ? "library" : "all").getAttribute(
-          "aria-pressed",
-        ),
-        "false",
-      );
-    };
+    ) => show(win, value === "library" ? "local" : "all", expected);
     let baseCount: number, baseLocalCount: number;
     async function fixture(
       base = ["W2", "W3", "W4", "W5"],
@@ -1887,16 +2320,13 @@ describe("Citations & References Center native window integration", function () 
           !centers()[0].document.querySelector(
             '[data-pane-status="library-index"]',
           ) &&
-          scope(centers()[0], "library")?.textContent ===
-            getString("map-scope-library", {
-              args: { count: baseLocalCount },
-            }) &&
-          scope(centers()[0], "all")?.textContent ===
-            getString(
-              direction === "references-map"
-                ? "map-scope-all-references"
-                : "map-scope-all-citations",
-              { args: { count: baseCount } },
+          entry(centers()[0], "local")?.getAttribute("label") ===
+            named("local", baseLocalCount) &&
+          entry(centers()[0], "all").getAttribute("label") ===
+            named(
+              "all",
+              baseCount,
+              direction === "references-map" ? "references" : "citations",
             ),
         "Map read and library scan completed",
       );
@@ -1907,11 +2337,7 @@ describe("Citations & References Center native window integration", function () 
       await fixture();
       const win = await openMap();
       assert.sameMembers(nodes(win), ["W1", "W2", "W3", "W4", "W5"]);
-      assert.equal(scope(win, "all").getAttribute("aria-pressed"), "true");
-      assert.equal(
-        win.getComputedStyle(scope(win, "all"))!.backgroundImage,
-        "none",
-      );
+      chosen(win, "all");
       counts(win, 2, 4);
       const position = (id: string) =>
         node(win, id)!.getAttribute("transform")!.split(" scale(")[0];
@@ -1944,16 +2370,13 @@ describe("Citations & References Center native window integration", function () 
         ),
         "the relation between two saved works stays",
       );
-      filterCount(win, "all", getString("reference-center-filter-all"), 2);
       pick(win, "[data-map-year]", "3");
       await until(() => !node(win, "W5"), "older saved work hidden by Year");
       counts(win, 1, 3);
       await openCard(win, "W2");
       counts(win, 1, 3); // A selection can reuse the drawing.
-      filterCount(win, "all", getString("reference-center-filter-all"), 1);
       await switchScope(win, "all", ["W1", "W2", "W3", "W4"]);
       counts(win, 1, 3);
-      filterCount(win, "all", getString("reference-center-filter-all"), 3);
     });
 
     it("reads Level 2 through a hidden work and hides an unsaved promoted core", async function () {
@@ -1979,8 +2402,8 @@ describe("Citations & References Center native window integration", function () 
       );
       await until(
         () =>
-          scope(win, "all").textContent ===
-          getString("map-scope-all-references", { args: { count: 4 } }),
+          entry(win, "all").getAttribute("label") ===
+          named("all", 4, "references"),
         "both Level 2 branches read",
       );
       counts(win, 1, 4);
@@ -2086,10 +2509,8 @@ describe("Citations & References Center native window integration", function () 
       const win = await openMap();
       counts(win, 2, 205);
       assert.lengthOf(nodes(win), 200);
-      filterCount(win, "all", getString("reference-center-filter-all"), 205);
       await switchScope(win, "library", ["W1", ids[0], ids[1]]);
       counts(win, 2, 205);
-      filterCount(win, "all", getString("reference-center-filter-all"), 2);
       assert.notInclude(
         footer(win),
         // The words before the first number, so that no other count passes.
@@ -2100,36 +2521,146 @@ describe("Citations & References Center native window integration", function () 
       );
     });
 
-    it("suspends Not in Library in library scope, then restores it", async function () {
+    it("shows one choice of one menu in both Maps, from each to each, with counts that no choice changes", async function () {
+      // W4 has no DOI and cannot be checked: it is in neither of the two.
       await fixture();
       const win = await openMap();
-      assert.isNull(filter(win, "local"));
-      filterCount(
-        win,
-        "absent",
-        getString("reference-center-filter-absent"),
-        1,
+      const shows: Record<Shown, string[]> = {
+        all: ["W1", "W2", "W3", "W4", "W5"],
+        unread: ["W1"],
+        local: ["W1", "W2", "W5"],
+        absent: ["W1", "W3"],
+      };
+      const offered = () =>
+        [...menu(win).querySelectorAll("menuitem")]
+          .filter((item) => !(item as XULMenuItemElement).hidden)
+          .map((item) => item.getAttribute("label"));
+      for (const direction of ["references", "citations"] as const) {
+        if (direction === "citations") {
+          pick(win, "[data-center-view]", "citations-map");
+          await until(
+            () =>
+              nodes(win).length === 5 &&
+              entry(win, "all").getAttribute("label") ===
+                named("all", 4, "citations"),
+            "Citations Map",
+          );
+        }
+        assert.isNull(
+          win.document.querySelector(".cc-detail-toolbar [role=group]"),
+          "no group of buttons beside the menu",
+        );
+        const entries = [
+          named("all", 4, direction),
+          ...(direction === "citations" ? [named("unread", 0)] : []),
+          named("local", 2),
+          named("absent", 1),
+        ];
+        assert.deepEqual(offered(), entries);
+        const choices = (["all", "unread", "local", "absent"] as const).filter(
+          (value) => value !== "unread" || direction === "citations",
+        );
+        for (const from of choices)
+          for (const to of choices) {
+            if (from === to) continue;
+            await show(win, from, shows[from]);
+            assert.deepEqual(offered(), entries, `under ${from}`);
+            await show(win, to, shows[to]);
+          }
+        await show(win, "all", shows.all);
+      }
+    });
+
+    it("remembers In Library under a narrowing choice, which lasts for its own Map and acts as All", async function () {
+      const ids = ["W2", ...Array.from({ length: 10 }, (_, i) => `W${i + 10}`)];
+      await fixture(ids, ["W2"]);
+      let win = await openMap("citations-map");
+      const camera = () => svg(win).getAttribute("viewBox");
+      const fit = () =>
+        win.document
+          .querySelector<HTMLButtonElement>("[data-map-fit]")!
+          .click();
+      fit();
+      const allFit = camera();
+      await show(win, "local", ["W1", "W2"]);
+      assert.notEqual(camera(), allFit);
+      const remembered = () => Services.prefs.getStringPref(mapScopePreference);
+      assert.equal(remembered(), "library");
+      for (const [value, expected] of [
+        ["absent", ["W1", ...ids.slice(1)]],
+        ["unread", ["W1"]],
+      ] as const) {
+        await show(win, value, [...expected]);
+        assert.equal(camera(), allFit, `the camera of All under ${value}`);
+        fit();
+        assert.equal(camera(), allFit, `the whole graph fits under ${value}`);
+        assert.equal(remembered(), "library", `${value} is not remembered`);
+      }
+      assert.isNull(
+        win.document.querySelector('[data-pane-status="map-scope"]'),
       );
-      pick(win, "[data-center-filter]", "map-absent");
+      // Unread is offered in the Citations Map only; the other Map shows what
+      // both remember, and this one has its choice back.
+      pick(win, "[data-center-view]", "references-map");
       await until(
-        () => nodes(win).sort().join() === "W1,W3",
-        "Not in Library filter applied",
+        () =>
+          entry(win, "all").getAttribute("label") ===
+            named("all", ids.length) && nodes(win).sort().join() === "W1,W2",
+        "References Map in In Library",
       );
-      counts(win, 2, 4);
-      await switchScope(win, "library", ["W1", "W2", "W5"]);
-      assert.isTrue(filter(win, "absent").hidden);
-      assert.equal(
-        win.document.querySelector<CenterDropdown>("[data-center-filter]")!
-          .value,
-        "map-all",
+      chosen(win, "local");
+      assert.isTrue(entry(win, "unread").hidden);
+      pick(win, "[data-center-view]", "citations-map");
+      await until(
+        () => menu(win).value === "map-unread" && nodes(win).join() === "W1",
+        "Unread Citations again",
       );
-      await switchScope(win, "all", ["W1", "W3"]);
-      assert.isFalse(filter(win, "absent").hidden);
-      assert.equal(
-        win.document.querySelector<CenterDropdown>("[data-center-filter]")!
-          .value,
-        "map-absent",
+      chosen(win, "unread");
+      win.close();
+      await until(() => live.size === 0, "first Center unloaded");
+      win = await openMap("citations-map");
+      await until(
+        () => nodes(win).sort().join() === "W1,W2",
+        "a new window shows In Library",
       );
+      chosen(win, "local");
+    });
+
+    it("Show in Map goes to All for a work that is not saved and keeps In Library for one that is", async function () {
+      await fixture();
+      const win = await openMap("citations-map");
+      const reveal = () =>
+        card(win)
+          .querySelector<HTMLButtonElement>(
+            '[data-map-detail-action="show-hidden"]',
+          )!
+          .click();
+      const remembered = () => Services.prefs.getStringPref(mapScopePreference);
+      // A saved work that only the Year hides.
+      await show(win, "local", ["W1", "W2", "W5"]);
+      await openCard(win, "W5");
+      pick(win, "[data-map-year]", "3");
+      await until(() => !node(win, "W5"), "older saved work hidden by Year");
+      assert.include(card(win).textContent!, getString("map-hidden"));
+      reveal();
+      await until(() => Boolean(node(win, "W5")), "W5 shown again");
+      chosen(win, "local");
+      assert.sameMembers(nodes(win), ["W1", "W2", "W5"]);
+      // One that Not in Library hides, over the remembered In Library.
+      await openCard(win, "W2");
+      await show(win, "absent", ["W1", "W3"]);
+      reveal();
+      await until(() => Boolean(node(win, "W2")), "W2 shown again");
+      chosen(win, "local");
+      assert.equal(remembered(), "library");
+      // One that is not saved, from Unread over the remembered In Library.
+      await show(win, "absent", ["W1", "W3"]);
+      await openCard(win, "W3");
+      await show(win, "unread", ["W1"]);
+      reveal();
+      await until(() => Boolean(node(win, "W3")), "W3 shown again");
+      chosen(win, "all");
+      assert.equal(remembered(), "all");
     });
 
     it("fits and remembers each scope's camera per Map, even after returning from a list", async function () {
@@ -2171,8 +2702,8 @@ describe("Citations & References Center native window integration", function () 
       pick(win, "[data-center-view]", "citations-map");
       await until(
         () =>
-          scope(win, "all").textContent ===
-          getString("map-scope-all-citations", { args: { count: ids.length } }),
+          entry(win, "all").getAttribute("label") ===
+          named("all", ids.length, "citations"),
         "other Map ready",
       );
       await switchScope(win, "library", ["W1", "W2"]);
@@ -2190,9 +2721,7 @@ describe("Citations & References Center native window integration", function () 
       );
       pick(win, "[data-center-view]", "references-map");
       await until(
-        () =>
-          Boolean(node(win, "W2")) &&
-          scope(win, "library").getAttribute("aria-pressed") === "true",
+        () => Boolean(node(win, "W2")) && menu(win).value === "map-local",
         "return to References Map",
       );
       assert.deepEqual(camera(), libraryCamera);
@@ -2201,8 +2730,8 @@ describe("Citations & References Center native window integration", function () 
       pick(win, "[data-center-view]", "citations-map");
       await until(
         () =>
-          scope(win, "all").textContent ===
-          getString("map-scope-all-citations", { args: { count: ids.length } }),
+          entry(win, "all").getAttribute("label") ===
+          named("all", ids.length, "citations"),
         "return to Citations Map",
       );
       assert.deepEqual(camera(), citationsCamera);
@@ -2211,23 +2740,6 @@ describe("Citations & References Center native window integration", function () 
     it("remembers scope in both Maps and across windows, and reveals a scope-hidden selection", async function () {
       await fixture();
       let win = await openMap();
-      const group = win.document.querySelector<HTMLElement>(
-        "[data-map-scope-group]",
-      )!;
-      assert.equal(group.getAttribute("role"), "group");
-      assert.equal(
-        group.getAttribute("aria-label"),
-        getString("map-scope-label"),
-      );
-      assert.isAbove(scope(win, "library").getBoundingClientRect().width, 0);
-      assert.isAbove(scope(win, "all").getBoundingClientRect().width, 0);
-      assert.isTrue(
-        Boolean(
-          group.compareDocumentPosition(
-            win.document.querySelector("[data-center-filter]")!,
-          ) & Node.DOCUMENT_POSITION_FOLLOWING,
-        ),
-      );
       await switchScope(win, "library", ["W1", "W2", "W5"]);
       const referencesSvg = svg(win);
       pick(win, "[data-center-view]", "citations-map");
@@ -2236,20 +2748,18 @@ describe("Citations & References Center native window integration", function () 
           Boolean(svg(win)) &&
           svg(win) !== referencesSvg &&
           nodes(win).sort().join() === "W1,W2,W5" &&
-          scope(win, "all").textContent ===
-            getString("map-scope-all-citations", { args: { count: 4 } }),
+          entry(win, "all").getAttribute("label") ===
+            named("all", 4, "citations"),
         "Citations Map scope counts",
       );
       assert.sameMembers(nodes(win), ["W1", "W2", "W5"]);
       counts(win, 2, 4, "citations");
-      assert.equal(scope(win, "library").getAttribute("aria-pressed"), "true");
-      assert.isFalse(filter(win, "unread").hidden);
+      chosen(win, "local");
+      assert.isFalse(entry(win, "unread").hidden);
       pick(win, "[data-center-view]", "references");
       await until(
-        () =>
-          scope(win, "library").getBoundingClientRect().width === 0 &&
-          scope(win, "all").getBoundingClientRect().width === 0,
-        "scope hidden outside Maps",
+        () => menu(win).value === "ref-all" && entry(win, "local").hidden,
+        "the Map's choices hidden outside Maps",
       );
       win.close();
       await until(() => live.size === 0, "first Center unloaded");
@@ -2259,21 +2769,26 @@ describe("Citations & References Center native window integration", function () 
         "reopened Citations Map draws library scope",
       );
       assert.sameMembers(nodes(win), ["W1", "W2", "W5"]);
-      assert.equal(scope(win, "library").getAttribute("aria-pressed"), "true");
+      chosen(win, "local");
       await switchScope(win, "all", ["W1", "W2", "W3", "W4", "W5"]);
-      assert.isFalse(filter(win, "unread").hidden);
+      assert.isFalse(entry(win, "unread").hidden);
       await openCard(win, "W3");
       await switchScope(win, "library", ["W1", "W2", "W5"]);
-      assert.include(card(win).textContent!, getString("map-hidden-scope"));
+      const hidden = card(win).textContent!;
+      assert.include(
+        hidden,
+        getString("map-hidden-scope", {
+          args: { choice: getString("result-filter-all-citations") },
+        }),
+      );
+      assert.include(hidden, getString("result-filter-all-citations"));
       card(win)
         .querySelector<HTMLButtonElement>(
           '[data-map-detail-action="show-hidden"]',
         )!
         .click();
       await until(
-        () =>
-          Boolean(node(win, "W3")) &&
-          scope(win, "all").getAttribute("aria-pressed") === "true",
+        () => Boolean(node(win, "W3")) && menu(win).value === "map-all",
         "Show hidden restores All",
       );
       assert.equal(Services.prefs.getStringPref(mapScopePreference), "all");
@@ -2367,25 +2882,22 @@ describe("Citations & References Center native window integration", function () 
             entered &&
             centers().length === 1 &&
             Boolean(node(centers()[0], "W1")) &&
-            scope(centers()[0], "all").textContent ===
-              getString("map-scope-all-references", { args: { count: 2 } }) &&
+            entry(centers()[0], "all").getAttribute("label") ===
+              named("all", 2) &&
             footer(centers()[0]).includes(
               getString("map-scope-pending", { args: { count: 1 } }),
             ),
           "first Map read while the index is held",
         );
         win = centers()[0];
-        assert.equal(
-          scope(win, "library").getAttribute("aria-pressed"),
-          "true",
-        );
+        chosen(win, "local");
         assert.deepEqual(nodes(win), ["W1"]);
         counts(win, 0, 2);
         pick(win, "[data-map-year]", "3");
         await until(
           () =>
-            scope(win, "all").textContent ===
-            getString("map-scope-all-references", { args: { count: 1 } }),
+            entry(win, "all").getAttribute("label") ===
+            named("all", 1, "references"),
           "only the DOI-less work remains in the year projection",
         );
         assert.isNull(
@@ -2429,12 +2941,10 @@ describe("Citations & References Center native window integration", function () 
       );
     });
 
-    // The free layout (design6-free.md, 2026-12-23). Names relied on: the
-    // corner button `[data-map-layout]`, the preference `mapLayout`
-    // ("rings" by default, "free") and the string `map-layout-free`: the
-    // button's one name as label and tooltip in both layouts, `aria-pressed`
-    // alone telling the state (second revision of the design). A work's
-    // accessible label names its publication year in both layouts.
+    // Names relied on: the corner's dropdown `[data-map-layout]` with the
+    // choices "rings" (default) and "free", the preference `mapLayout`, and for
+    // each a name and a sentence (`map-layout-rings`, `map-layout-rings-note`).
+    // A work's accessible label names its publication year in both layouts.
     describe("Map layout", function () {
       const preference = "extensions.zotero.citationtracker.mapLayout";
       let savedLayout: string | undefined;
@@ -2451,29 +2961,36 @@ describe("Citations & References Center native window integration", function () 
         else Services.prefs.setStringPref(preference, savedLayout);
       });
       const layout = (win: Window) =>
-        win.document.querySelector<HTMLButtonElement>("[data-map-layout]")!;
+        win.document.querySelector<CenterDropdown>("[data-map-layout]")!;
       const guides = (win: Window) =>
         svg(win)?.querySelectorAll("[data-map-ring], .map-ring-label").length ??
         0;
       const position = (win: Window, id: string) =>
         node(win, id)!.getAttribute("transform")!.split(" scale(")[0];
       const shows = (win: Window, value: "rings" | "free") => {
+        const control = layout(win);
+        assert.equal(control.value, value);
         assert.equal(
-          layout(win).getAttribute("aria-pressed"),
-          String(value === "free"),
+          control.getAttribute("label"),
+          getString(`map-layout-${value}`),
         );
-        const name = getString("map-layout-free");
-        assert.equal(layout(win).getAttribute("aria-label"), name);
-        assert.equal(layout(win).title, name);
+        assert.equal(
+          control.getAttribute("tooltiptext"),
+          getString(`map-layout-${value}-note`),
+        );
+        const image = control
+          .querySelector(`menuitem[value="${value}"]`)!
+          .getAttribute("image");
+        assert.isOk(image, "a symbol of its own");
+        assert.equal(control.getAttribute("image"), image);
         if (value === "free") assert.equal(guides(win), 0);
         else assert.isAbove(guides(win), 0);
       };
       const switchLayout = async (win: Window, value: "rings" | "free") => {
-        layout(win).click();
+        pick(win, "[data-map-layout]", value);
         await until(
           () =>
-            layout(win).getAttribute("aria-pressed") ===
-              String(value === "free") &&
+            layout(win).value === value &&
             guides(win) > 0 === (value === "rings"),
           `${value} layout drawn`,
         );
@@ -2481,33 +2998,46 @@ describe("Citations & References Center native window integration", function () 
         assert.equal(Services.prefs.getStringPref(preference), value);
       };
 
-      it("switches both Maps between Year Rings and Free from the corner and remembers the choice", async function () {
+      it("switches both Maps between Orbits and Clusters, first in the corner, and remembers the choice", async function () {
         Services.prefs.setStringPref(preference, "unrecognized-layout");
         await fixture();
         let win = await openMap();
         const corner = win.document.querySelector(".map-corner")!;
-        assert.isTrue(corner.contains(layout(win)));
-        const follows = (first: Element, second: Element) =>
-          Boolean(
-            first.compareDocumentPosition(second) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-          );
-        assert.isTrue(
-          follows(
-            corner.querySelector("[data-map-lines-choice]")!,
-            layout(win),
+        assert.deepEqual(
+          [...corner.children].map((control) =>
+            [
+              "data-map-layout",
+              "data-map-lines-choice",
+              "data-map-fit",
+              "data-map-fullscreen",
+            ].find((name) => control.hasAttribute(name)),
           ),
-          "after the Lines menu",
-        );
-        assert.isTrue(
-          follows(layout(win), corner.querySelector("[data-map-fit]")!),
-          "before Fit View",
+          [
+            "data-map-layout",
+            "data-map-lines-choice",
+            "data-map-fit",
+            "data-map-fullscreen",
+          ],
         );
         assert.isAbove(layout(win).getBoundingClientRect().width, 0);
-        assert.equal(layout(win).textContent!.trim(), "", "a symbol button");
+        const entries = [...layout(win).querySelectorAll("menuitem")];
+        assert.deepEqual(
+          entries.map((item) => [
+            item.getAttribute("label"),
+            item.getAttribute("tooltiptext"),
+          ]),
+          [
+            [getString("map-layout-rings"), getString("map-layout-rings-note")],
+            [getString("map-layout-free"), getString("map-layout-free-note")],
+          ],
+        );
+        const images = entries.map((item) => item.getAttribute("image"));
+        assert.notEqual(images[0], images[1]);
+        for (const image of images)
+          assert.include(await (await fetch(image!)).text(), "<svg");
         shows(win, "rings");
         const year = new Date().getFullYear();
-        const named = () => {
+        const dated = () => {
           assert.include(
             node(win, "W2")!.getAttribute("aria-label"),
             String(year),
@@ -2517,13 +3047,13 @@ describe("Citations & References Center native window integration", function () 
             String(year - 8),
           );
         };
-        named();
+        dated();
         const lines = svg(win).querySelectorAll("path.map-edge").length;
         assert.isAbove(lines, 0);
         await switchLayout(win, "free");
         assert.sameMembers(nodes(win), ["W1", "W2", "W3", "W4", "W5"]);
         assert.lengthOf(svg(win).querySelectorAll("path.map-edge"), lines);
-        named();
+        dated();
         const referencesSvg = svg(win);
         pick(win, "[data-center-view]", "citations-map");
         await until(
@@ -2531,15 +3061,15 @@ describe("Citations & References Center native window integration", function () 
             Boolean(svg(win)) &&
             svg(win) !== referencesSvg &&
             nodes(win).length === 5 &&
-            scope(win, "all").textContent ===
-              getString("map-scope-all-citations", { args: { count: 4 } }),
+            entry(win, "all").getAttribute("label") ===
+              named("all", 4, "citations"),
           "Citations Map",
         );
         shows(win, "free");
         pick(win, "[data-center-view]", "references");
         await until(
           () => layout(win).getBoundingClientRect().width === 0,
-          "the layout button hidden outside the Maps",
+          "the layout menu hidden outside the Maps",
         );
         win.close();
         await until(() => live.size === 0, "first Center unloaded");
@@ -2550,12 +3080,167 @@ describe("Citations & References Center native window integration", function () 
         pick(win, "[data-center-view]", "references-map");
         await until(
           () =>
-            scope(win, "all").textContent ===
-              getString("map-scope-all-references", { args: { count: 4 } }) &&
-            guides(win) > 0,
+            entry(win, "all").getAttribute("label") ===
+              named("all", 4, "references") && guides(win) > 0,
           "References Map in the rings",
         );
         shows(win, "rings");
+      });
+
+      it("works by the keyboard and keeps the focus on the menu", async function () {
+        await fixture();
+        const win = await openMap();
+        win.focus();
+        await until(
+          () => win.document.hasFocus() && !win.document.hidden,
+          "active Map window",
+        );
+        const control = layout(win);
+        const popup = control.querySelector<XULMenuPopupElement>("menupopup")!;
+        const active = () =>
+          popup
+            .querySelector('menuitem[_moz-menuactive="true"]')
+            ?.getAttribute("value");
+        const press = keyboard(win);
+        control.focus();
+        assert.strictEqual(win.document.activeElement, control);
+        press(" ", win.KeyEvent.DOM_VK_SPACE);
+        await until(() => popup.state === "open", "the menu opens");
+        await until(() => active() === "rings", "at the present layout");
+        press("ArrowDown", win.KeyEvent.DOM_VK_DOWN);
+        await until(() => active() === "free", "Clusters is reached");
+        shows(win, "rings");
+        press("Enter", win.KeyEvent.DOM_VK_RETURN);
+        await until(
+          () => popup.state === "closed" && guides(win) === 0,
+          "Clusters is drawn and the menu closed",
+        );
+        shows(win, "free");
+        assert.equal(Services.prefs.getStringPref(preference), "free");
+        assert.strictEqual(
+          win.document.activeElement,
+          control,
+          "the focus is on the menu",
+        );
+      });
+
+      /** Every menu of the button row has room for its longest label, all four
+       * at once and with the counts of a paper that is cited often. The menus
+       * give way before the row overflows: only their labels show the lack. */
+      const wholeLabels = (
+        win: Window,
+        direction: "citations" | "references",
+      ) => {
+        const ruler = (
+          win.document.createElementNS(
+            "http://www.w3.org/1999/xhtml",
+            "canvas",
+          ) as HTMLCanvasElement
+        ).getContext("2d") as unknown as CanvasRenderingContext2D;
+        const width = (text: string, label: Element) => {
+          const style = win.getComputedStyle(label)!;
+          ruler.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+          return ruler.measureText(text).width;
+        };
+        const works = (["all", "unread", "local", "absent"] as const).map(
+          (value) => [value, entry(win, value).getAttribute("label")!] as const,
+        );
+        const shown = menu(win) as WindowDropdown;
+        for (const [value] of works)
+          shown.setOptionLabel(`map-${value}`, named(value, 12345, direction));
+        const menus = [
+          ...win.document.querySelectorAll<CenterDropdown>(
+            ".cc-detail-toolbar menulist",
+          ),
+        ]
+          .filter((control) => control.getBoundingClientRect().width > 0)
+          .map((control) => {
+            const label = (
+              control as unknown as { openOrClosedShadowRoot: ShadowRoot }
+            ).openOrClosedShadowRoot.querySelector('[part="label"]')!;
+            const [longest] = [...control.querySelectorAll("menuitem")]
+              .filter((item) => item.getAttribute("hidden") !== "true")
+              .sort(
+                (a, b) =>
+                  width(b.getAttribute("label")!, label) -
+                  width(a.getAttribute("label")!, label),
+              );
+            const { value } = control;
+            control.value = longest!.getAttribute("value")!;
+            return { control, label, value };
+          });
+        assert.lengthOf(menus, 4, "View, the shown works, Year and Level");
+        for (const { control, label } of menus) {
+          const text = control.getAttribute("label")!;
+          assert.isAtLeast(
+            label.getBoundingClientRect().width,
+            width(text, label) - 0.5,
+            `${direction}: "${text}" is cut`,
+          );
+        }
+        for (const { control, value } of menus) control.value = value;
+        for (const [value, label] of works)
+          shown.setOptionLabel(`map-${value}`, label);
+      };
+
+      it("keeps the button row whole at 1300px, and the corner clear of the works, the years and the scale also in a narrow Map", async function () {
+        await fixture();
+        const win = await openMap("citations-map");
+        const size = [win.outerWidth, win.outerHeight] as const;
+        const box = (element: Element) => element.getBoundingClientRect();
+        try {
+          for (const width of [1300, 900]) {
+            win.resizeTo(width, 700);
+            await until(() => win.outerWidth === width, `${width}px wide`);
+            await new Promise<void>((resolve) => win.setTimeout(resolve, 200));
+            if (width === 1300) {
+              const row = win.document.querySelector(".cc-detail-toolbar")!;
+              const last = win.document.querySelector("[data-center-refresh]")!;
+              assert.isAtMost(row.scrollWidth, row.clientWidth);
+              assert.isAtMost(box(last).right, box(row).right);
+              for (const direction of ["citations", "references"] as const) {
+                pick(win, "[data-center-view]", `${direction}-map`);
+                await until(
+                  () =>
+                    entry(win, "all").getAttribute("label") ===
+                    named("all", baseCount, direction),
+                  `the ${direction} Map`,
+                );
+                wholeLabels(win, direction);
+              }
+              pick(win, "[data-center-view]", "citations-map");
+              await until(
+                () =>
+                  entry(win, "all").getAttribute("label") ===
+                  named("all", baseCount, "citations"),
+                "the Citations Map again",
+              );
+            }
+            win.document
+              .querySelector<HTMLButtonElement>("[data-map-fit]")!
+              .click();
+            const corner = box(win.document.querySelector(".map-corner")!);
+            const surface = box(win.document.querySelector(".map-surface")!);
+            assert.isAtLeast(corner.left, surface.left);
+            const marks = [
+              ...svg(win).querySelectorAll("[data-map-node], text"),
+              ...win.document.querySelectorAll(".map-scale, .map-flow-note"),
+            ].filter((mark) => box(mark).width > 0);
+            assert.isAbove(marks.length, 5);
+            for (const mark of marks) {
+              const { left, right, top, bottom } = box(mark);
+              assert.isTrue(
+                right <= corner.left ||
+                  left >= corner.right ||
+                  bottom <= corner.top ||
+                  top >= corner.bottom,
+                `${width}px: the corner covers ${mark.textContent}`,
+              );
+            }
+          }
+        } finally {
+          win.resizeTo(...size);
+        }
       });
 
       it("keeps selection, keyboard focus and the Year filter over a switch, and no shown work moves in Free", async function () {
@@ -2743,7 +3428,7 @@ describe("Citations & References Center native window integration", function () 
               win.document
                 .querySelector<HTMLButtonElement>("[data-map-fit]")!
                 .click();
-            assert.equal(layout(win).getAttribute("aria-pressed"), "true");
+            assert.equal(layout(win).value, "free");
             const early = camera();
             fit();
             assert.equal(camera(), early, "the first works were fitted");
@@ -3360,7 +4045,7 @@ describe("Citations & References Center native window integration", function () 
       filter.getAttribute("label"),
       getString("result-filter-count", {
         args: {
-          label: getString("reference-center-filter-all"),
+          label: getString("reference-center-filter-all-references"),
           count: drawn - 1,
         },
       }),

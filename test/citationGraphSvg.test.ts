@@ -525,9 +525,10 @@ describe("Citation Map SVG in the native document environment", function () {
               .pointerEvents,
             "stroke",
           );
+          // The palette's tint: Aurora, until the Map says Ice.
           assert.equal(
             win.getComputedStyle(head)!.fill,
-            dark ? "rgb(154, 160, 166)" : "rgb(91, 100, 114)",
+            dark ? "rgb(111, 240, 200)" : "rgb(6, 122, 106)",
           );
           const air = renderer.svg.querySelector("#map-atmosphere stop")!;
           assert.equal(

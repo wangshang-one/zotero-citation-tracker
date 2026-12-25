@@ -611,14 +611,12 @@ export function buildCenterViewDropdown(
   });
 }
 
-/** Which works around the paper both Maps show: every one, or only those
- * saved in a Zotero library. */
+/** What both Maps remember of the works they show: every one around the paper,
+ * or only those saved in a Zotero library. */
 export type MapScope = "all" | "library";
 
 export interface CitationCenterDetailToolbar {
   readonly element: HTMLElement;
-  /** The Maps' switch In Library | All. */
-  readonly scope: Readonly<Record<MapScope, HTMLButtonElement>>;
   readonly filter: WindowDropdown;
   readonly year: WindowDropdown;
   readonly level: WindowDropdown;
@@ -644,18 +642,35 @@ export const REFERENCE_FILTER_CHOICES = [
 ] as const;
 export type ReferenceFilterChoice = (typeof REFERENCE_FILTER_CHOICES)[number];
 
-/** The Map views' filter choices as dropdown values (doc/archive/MAP_MERGE_PLAN.md),
- * applied to the works of the shown scope. */
+/** What the Maps' one menu offers, as dropdown values, in the order of the
+ * Citations List (user decision 2026-12-25). In Library and Not in Library are
+ * named like the membership they show; both Maps remember All and In Library
+ * (`MapScope`), and each Map keeps the other two for itself. */
 export const MAP_FILTER_PREFIX = "map-";
-export type MapFilter = "all" | "unread" | "absent";
+export type MapFilter = "all" | "unread" | "local" | "absent";
 export const MAP_FILTER_CHOICES: readonly MapFilter[] = [
   "all",
   // Unread Citations follows the List's choice (user decision 2026-09-24);
   // the controller hides it outside the Citations Map.
   "unread",
-  // Hidden by the controller while only works in the library are shown.
+  "local",
   "absent",
 ];
+
+export function mapFilterLabel(
+  filter: MapFilter,
+  direction: "citing" | "references",
+): string {
+  return getString(
+    filter === "unread"
+      ? "result-filter-new-citations"
+      : filter !== "all"
+        ? `reference-center-filter-${filter}`
+        : direction === "citing"
+          ? "result-filter-all-citations"
+          : "reference-center-filter-all-references",
+  );
+}
 
 /** The List's filter counts under the tracker store switch: the selected
  * paper's unread works, read from its cards (design package 3, T5). */
@@ -698,7 +713,6 @@ export function buildCitationCenterDetailToolbar(
     setFilter(value: string): void;
     setYear(value: string): void;
     setLevel(value: string): void;
-    setScope(value: MapScope): void;
     /** The selected paper's current locations, revalidated on click. */
     locationDestinations(): ZoteroNavigationDestination[];
     /** Where a location failure reports: the visible view's scroller. */
@@ -715,21 +729,6 @@ export function buildCitationCenterDetailToolbar(
   // Map merge: the view belongs with the pane it switches).
   const viewHost = html("div");
   viewHost.id = "citation-center-view-host";
-  // The Maps' scope: two buttons, the active one pressed.
-  const scopeGroup = html("div");
-  scopeGroup.className = "cc-map-scope";
-  scopeGroup.setAttribute("role", "group");
-  scopeGroup.setAttribute("aria-label", getString("map-scope-label"));
-  scopeGroup.setAttribute("data-map-scope-group", "true");
-  const scopeButton = (value: MapScope) => {
-    const button = html("button");
-    button.type = "button";
-    button.setAttribute("data-map-scope", value);
-    button.addEventListener("click", () => actions.setScope(value));
-    scopeGroup.append(button);
-    return button;
-  };
-  const scope = { library: scopeButton("library"), all: scopeButton("all") };
   const filter = createWindowDropdown(document, {
     data: "data-center-filter",
     label: getString("center-filter-label"),
@@ -744,13 +743,7 @@ export function buildCitationCenterDetailToolbar(
       })),
       ...MAP_FILTER_CHOICES.map((value) => ({
         value: `${MAP_FILTER_PREFIX}${value}`,
-        label: getString(
-          value === "all"
-            ? "reference-center-filter-all"
-            : value === "unread"
-              ? "result-filter-new-citations"
-              : "reference-center-filter-absent",
-        ),
+        label: mapFilterLabel(value, "citing"),
       })),
     ],
     onCommand: (value) => actions.setFilter(value),
@@ -790,7 +783,6 @@ export function buildCitationCenterDetailToolbar(
   level.hidden = true;
   const setView = (current: CenterViewChoice) => {
     const map = current === "citations-map" || current === "references-map";
-    scopeGroup.hidden = !map;
     year.hidden = !map;
     level.hidden = !map;
     for (const value of CITATION_RESULT_FILTER_CHOICES)
@@ -829,10 +821,9 @@ export function buildCitationCenterDetailToolbar(
   refresh.setAttribute("data-center-refresh", "true");
   refresh.textContent = getString("action-refresh-citations");
   refresh.addEventListener("click", () => actions.refresh());
-  element.append(viewHost, scopeGroup, filter, year, level, location, refresh);
+  element.append(viewHost, filter, year, level, location, refresh);
   return {
     element,
-    scope,
     filter,
     year,
     level,

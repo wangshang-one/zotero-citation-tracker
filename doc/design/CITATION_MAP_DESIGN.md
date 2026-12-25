@@ -78,18 +78,24 @@ An open recent-year Map invalidates its display projection when the local
 calendar year changes. Leaving the Map cancels that calendar wake-up until the
 Map is shown again; Year All does not depend on that clock.
 
-**In Library | All** (user decision 2026-12-22) are two buttons before the
-Filter, the active one pressed. In Library shows the root and every work saved
+**One menu says which works are shown** (user decision 2026-12-25, in place of
+the switch In Library | All of 2026-12-22 and a Filter beside it): All Citations or
+All References, Unread Citations (Citations Map only), In Library, Not in
+Library, in the order of the Citations List; exactly one is chosen. In Library
+shows the root and every work saved
 in any Zotero library, with the relations among them; only the root is exempt,
 so a promoted core that is not saved is hidden too. It is a display projection:
 reads follow Level, and layout, rings and sizes come from the whole graph, so
-no work moves on a switch.
+no work moves on a switch. The other three narrow the display under the scope
+All: they share its camera, fit and notices. Unread within In Library is given up.
 
-- _Choice._ The preference `mapScope` (`all` by default) holds for both Maps
-  and is read when a window opens.
-- _Counts._ Each button counts the works at the current Level and Year without
-  the root, before the filter and the drawing limit. The filter's counts, that
-  limit and its notice follow the shown scope.
+- _Choice._ The preference `mapScope` (`all` by default, `library`) holds for both
+  Maps and is read when a window opens. Unread Citations and Not in Library are
+  not remembered: they belong to one Map session and leave the preference as it is.
+- _Counts._ Each entry counts the works at the current Level and Year without
+  the root, before the drawing limit, whatever is chosen. A work whose membership
+  is not known is neither In Library nor Not in Library. The limit and its notice
+  follow the shown scope.
 - _Membership._ It comes from the last finished scan of the library, which
   holds while a new one runs: every change in the library starts a scan, and
   the shown works must not vanish each time. The start of a scan therefore
@@ -105,8 +111,9 @@ no work moves on a switch.
 - _Camera._ Each scope keeps its own per Map and layout. In Library fits the shown works
   when it first shows one, and Fit View does so there; under All it fits the
   whole graph.
-- _Hidden selection._ The card of a selected work outside the scope says so,
-  and its Show in Map switches to All.
+- _Hidden selection._ The card of a selected work outside In Library says so and
+  names All Citations or All References. Show in Map clears Year and the narrowing
+  choice; it goes to All unless the work is saved and In Library is remembered.
 
 A session retains separate base/branch cursors, failures and pending hydration.
 The exploration controller serializes automatic reads over that single active
@@ -144,8 +151,8 @@ paper in the view's direction — into the right pane below the fixed button
 row ([region plan](../archive/MAP_REGION_PLAN.md), stage 1, 2026-09-23): a framed
 region — the cards' border and radius, at least 240px tall, filling the
 pane inside its inset — that holds the canvas and a corner
-cluster: the **Lines** dropdown (below), then three icon buttons: Arrange by
-Citations (Free Layout, below), and two camera and window actions (user decision
+cluster: the layout dropdown and the **Lines** menu (both below), then two icon
+buttons, the camera and window actions (user decision
 2026-09-24, folding Center on Paper into one action): Fit to View — a ring with a dot; the whole graph,
 its outermost ring and year labels included, centred in the frame both
 ways at a fitting size, the view a graph opens with (the camera never
@@ -433,18 +440,27 @@ words, the Citation Map's filter offers Unread Citations (hidden in the
 Reference Map), and a citation or monitoring state change re-renders the
 shown graph. A drawn key of the marks was tried inside the frame and
 withdrawn the same day (2026-09-24) for crowding the graph.
-**Lines** (user decision 2026-12-22), a dropdown in the region's corner left
-of the layout switch (the look belongs to the drawing, is chosen rarely, and the button
-row has no room for it at 1300px),
-chooses how an edge shows its direction: travelling light as a comet or a
-round point, each in aurora or ice colours, or arrows. The preference
-`mapLines` keeps the choice (`comet-aurora` by default) and is read when a
-window opens. Light travels along the drawn curve from the cited work to the
+**Lines** (user decisions 2026-12-22 and 2026-12-25), a button with a native menu
+in the region's corner right of the layout (the look belongs to the drawing and is
+chosen rarely), chooses how an edge shows its direction, in three groups of radio entries: Motion (Dynamic,
+Static), Style (Light Point, Comet under Dynamic, Arrows under Static; those of the
+other motion are disabled, so that the open menu does not move) and Color (Aurora,
+Ice). The caption never changes; the tooltip and the accessible name give the
+present choice. The menu stays open after a choice: Zotero closes a menu before its
+command runs, so [`windowDropdown.ts`](../../src/modules/windowDropdown.ts) takes
+the command earlier. The preference `mapLines` holds the three parts in one value
+(`dynamic-comet-aurora` by default), so that in one window a choice of one never
+loses another; it is read when a window opens. Of two windows with different choices
+the last choice counts, with all three parts as that window shows them. The values up to 0.21.0 are read too: a style and a
+colour are Dynamic, `arrows` is Static with Comet and Aurora behind it. Color also
+tints the resting arrowheads (`--map-arrow`); the lines and what marks a selection
+keep their colours. Light travels along the drawn curve from the cited work to the
 work that cites it, so it says what an arrow says; the lines then carry no
 arrowheads, and while an edge is drawn a sentence above the colour bar states
 the direction. With
 reduced motion, in forced colours or without a canvas the Map shows arrows
-whatever the choice, and follows those settings live.
+whatever the choice, and follows those settings live. The menu does not change for
+it; while Dynamic is chosen the tooltip says why arrows are seen.
 
 [`citationGraphFlow.ts`](../../src/modules/citationGraphFlow.ts) owns the light.
 
@@ -556,11 +572,11 @@ same day (rings or grid) are withdrawn; the drawing guards are unchanged.
 
 **Free Layout** (user decision 2026-12-22) arranges the works by their
 citations alone, so that works that cite each other stand together and the
-groups around a paper show. The button left of Fit View switches both Maps
-between it and the year rings; its name, Arrange by Citations, stays, and its
-pressed state tells which one is shown. The preference `mapLayout`
+groups around a paper show. A dropdown, first in the corner, chooses it (**Clusters**)
+or the year rings (**Orbits**) for both Maps and shows the present one with its symbol
+(names and place: user decision 2026-12-25). The preference `mapLayout`
 (`rings` by default, `free`) is read when a window opens. Selection, focus,
-scope, filter, Year and Level stay as they are at a switch. Free has no year
+the shown works, Year and Level stay as they are at a switch. Free has no year
 rings and no year labels; bodies, lines, light and marks are the same, and the
 year stands in the tooltip, the card and the accessible name.
 
@@ -607,11 +623,9 @@ or view shows, resumed when it returns, and disposed with the window. Only a
 read still loading when navigation interrupts it is marked for automatic
 resumption; already paused, partial, failed or completed reads are not restarted
 by a return. The marker is consumed on return and removed on eviction or disposal.
-The filter (All, Unread Citations, Not in Library; works
-with unresolved membership stay under All), the selection, the node
+A chosen Unread Citations or Not in Library, the selection, the node
 positions and the camera of each layout and scope belong to the session for the window's
-session. Not in Library is offered in the scope All only; it waits while In
-Library is shown and applies again afterwards.
+session.
 Each view retains its last nonzero visible surface size. Show and resize
 notifications share size reconciliation, preserving centre and scale once per
 actual change, including returning after another view resized. Hidden/zero
@@ -623,9 +637,9 @@ Zotero metadata, and the Center ignores the initial `about:blank` unload
 emitted by `openDialog`; only its owned chrome document initializes or
 disposes its controller.
 
-The Map views' button row is View, In Library | All, Filter, Year, Level,
-the paper's Show in Collection / Library action and Refresh Map (Lines, the
-layout switch and Fit View are in the region's corner cluster). Refresh Map rereads
+The Map views' button row is View, the menu of the shown works, Year, Level,
+the paper's Show in Collection / Library action and Refresh Map (the layout,
+Lines and Fit View are in the region's corner cluster). Refresh Map rereads
 the base before still-reachable enabled branches under one request budget
 and is disabled while a read runs; the Map footer carries the run's
 progress with Pause, the brief scope and budget notices, and a drawing

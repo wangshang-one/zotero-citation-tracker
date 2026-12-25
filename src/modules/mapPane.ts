@@ -1,3 +1,4 @@
+import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { htmlElement } from "./windowDom";
 import type { PaperMapSession, PaperMapState } from "./paperMapSession";
@@ -14,12 +15,15 @@ import {
   graphCitationMaximum,
   type GraphCamera,
 } from "./citationGraphSvg";
-import { graphYear, type MapLayout } from "./citationGraphLayout";
+import {
+  graphYear,
+  mapLayoutChoice,
+  type MapLayout,
+} from "./citationGraphLayout";
 import {
   CitationGraphFlow,
   MAP_LINES_CHOICES,
-  mapLinesChoice,
-  type MapLinesChoice,
+  type MapLines,
 } from "./citationGraphFlow";
 import { relationshipDoi } from "./relationshipData";
 import { indexedItem, type LocalCitationLibraryIndex } from "./citationLibrary";
@@ -32,12 +36,18 @@ import { openAlexErrorMessage } from "./openalex";
 import type { PaneFooter } from "./paneFooter";
 import {
   MAP_FILTER_CHOICES,
+  mapFilterLabel,
   paperLocationLabel,
   showPaperLocation,
   type MapFilter,
   type MapScope,
 } from "./citationCenterView";
-import { createWindowDropdown, type WindowDropdown } from "./windowDropdown";
+import {
+  createWindowDropdown,
+  createWindowRadioMenu,
+  type WindowDropdown,
+  type WindowRadioMenu,
+} from "./windowDropdown";
 import { runAsyncUiAction } from "./asyncUiAction";
 import { trackerPaperMonitored as isPaperEffectivelyMonitored } from "./trackerStoreAccess";
 import {
@@ -67,12 +77,11 @@ import { publicationTicket, publishIf } from "../utils/publication";
 
 /** What the host's button row shows for the shown graph. */
 export interface MapToolbarState {
-  /** The filter in effect, and what each choice counts in the shown scope. */
+  /** The chosen entry, and how many works each entry has at the current Level
+   * and Year, whatever is chosen: without the core paper, before the drawing
+   * limit. A work that cannot be checked is neither in nor not in the library. */
   readonly filter: MapFilter;
   readonly counts: Record<MapFilter, number>;
-  /** The works of each scope at the current Level and Year, without the core
-   * paper, before the filter and the drawing limit. */
-  readonly scopeCounts: Record<MapScope, number>;
   readonly refreshEnabled: boolean;
   /** A read failed: Refresh Map carries the Unresolved colour. */
   readonly attention: boolean;
@@ -146,10 +155,10 @@ export interface MapPaneHost {
     doi?: string | null;
   }): void;
   exploration(): MapExploration | undefined;
-  /** Changes the scope of both Maps, as the toolbar's switch does. */
+  /** Remembers In Library or All for both Maps. */
   setScope(scope: MapScope): void;
   /** Changes how the lines of both Maps show their direction. */
-  setLines(choice: MapLinesChoice): void;
+  setLines(lines: MapLines): void;
   /** Changes how both Maps arrange their works. */
   setLayout(layout: MapLayout): void;
   toolbar(state: MapToolbarState): void;
@@ -160,7 +169,9 @@ export interface MapPaneHost {
   toggleFullscreen(): void;
 }
 
-type MapSymbol = "layout" | "fit" | "fullscreen" | "exit";
+type MapLinesEntry = MapLines[keyof MapLines] | "arrows";
+
+type MapSymbol = "fit" | "fullscreen" | "exit";
 
 interface MapView {
   readonly renderer: CitationGraphSvg;
@@ -171,7 +182,8 @@ interface MapView {
    * keeps the selection and its upstream/downstream colouring (user
    * decision 2026-09-24): the card covers the very relations it explains. */
   cardOpen?: boolean;
-  filter: MapFilter;
+  /** Unread or Not in Library, chosen in this Map over what both remember. */
+  narrowing?: Exclude<MapFilter, "all" | "local">;
   /** The first read has ended: from then on Free keeps every place. */
   settled: boolean;
   /** The layout and scope the renderer's camera belongs to, and the cameras of
@@ -189,7 +201,6 @@ interface MapView {
     graph: NonNullable<PaperMapState["graph"]>;
     index: LocalCitationLibraryIndex | undefined;
     filter: MapFilter;
-    mapScope: MapScope;
     layout: MapLayout;
     settling: boolean;
     monitored: Set<string>;
@@ -399,10 +410,15 @@ export class MapPane {
   private readonly flow: CitationGraphFlow;
   private readonly flowNote: HTMLElement;
   /** How both Maps show the direction of a citation: travelling light in one
-   * of four looks, or arrows. */
-  private readonly lines: WindowDropdown;
-  /** Switches both Maps between the year rings and Free. */
-  private readonly layoutButton: HTMLButtonElement;
+   * of two looks, or arrows, and the colour of either. */
+  private readonly linesMenu: WindowRadioMenu;
+  private lines: MapLines = {
+    motion: "static",
+    style: "comet",
+    color: "aurora",
+  };
+  /** Orbits (the year rings) or Clusters (Free), in both Maps. */
+  private readonly layoutMenu: WindowDropdown;
   private readonly fullscreenButton: HTMLButtonElement;
   private readonly views = new Map<PaperMapSession, MapView>();
   private observer?: ResizeObserver;
@@ -462,33 +478,62 @@ export class MapPane {
     this.surface.className = "map-surface";
     this.graph = this.element("div");
     this.graph.className = "map-graph";
-    // The corner cluster: the look of the lines, then the layout, the graph's
-    // camera action and fullscreen, as symbols with accessible labels.
+    // The corner cluster: the menus of the layout and of the lines, then the
+    // graph's camera action and fullscreen, as symbols with accessible labels.
     const corner = this.element("div");
     corner.className = "map-corner";
-    this.lines = createWindowDropdown(this.host.window.document, {
+    this.layoutMenu = createWindowDropdown(this.host.window.document, {
+      data: "data-map-layout",
+      label: getString("map-layout-label"),
+      choices: (["rings", "free"] as const).map((value) => ({
+        value,
+        label: getString(`map-layout-${value}`),
+        attributes: {
+          class: "menuitem-iconic",
+          image: `chrome://${config.addonRef}/content/icons/map-${value}.svg`,
+          tooltiptext: getString(`map-layout-${value}-note`),
+        },
+      })),
+      onCommand: (value) => this.host.setLayout(mapLayoutChoice(value)),
+    });
+    const entry = (value: MapLinesEntry) => ({
+      value,
+      label: getString(`map-lines-${value}`),
+    });
+    this.linesMenu = createWindowRadioMenu(this.host.window.document, {
       data: "data-map-lines-choice",
       label: getString("map-lines-label"),
-      choices: MAP_LINES_CHOICES.map((value) => ({
-        value,
-        label: getString(`map-lines-${value}`),
-      })),
-      onCommand: (value) => this.host.setLines(mapLinesChoice(value)),
+      groups: [
+        {
+          name: "motion",
+          heading: getString("map-lines-motion"),
+          choices: MAP_LINES_CHOICES.motion.map(entry),
+        },
+        {
+          name: "style",
+          heading: getString("map-lines-style"),
+          choices: [...MAP_LINES_CHOICES.style, "arrows" as const].map(entry),
+        },
+        {
+          name: "color",
+          heading: getString("map-lines-color"),
+          choices: MAP_LINES_CHOICES.color.map(entry),
+        },
+      ],
+      entryName: (heading, name) =>
+        getString("map-lines-entry", { args: { heading, entry: name } }),
+      onCommand: (part, value) => {
+        // Arrows is all that Static has: choosing it changes nothing.
+        if (!this.disposed && !this.host.closed && value !== "arrows")
+          this.host.setLines({ ...this.lines, [part]: value });
+      },
     });
-    this.lines.title = getString("map-lines-note");
     // Fit to View (user decision 2026-09-24: the one camera action — the
     // whole graph centred in the frame at a fitting size, the view a graph
     // opens with) and Expand Graph / Restore Layout, with accessible labels.
-    this.layoutButton = this.symbol(
-      "layout",
-      "map-layout-free",
-      "data-map-layout",
-      () => this.host.setLayout(this.layout === "free" ? "rings" : "free"),
-    );
-    this.setLayout(this.layout);
     corner.append(
-      this.lines,
-      this.layoutButton,
+      this.layoutMenu,
+      this.linesMenu,
       this.symbol("fit", "map-fit", "data-map-fit", () => this.fit()),
     );
     this.fullscreenButton = this.symbol(
@@ -545,6 +590,7 @@ export class MapPane {
     this.flowNote.hidden = true;
     this.flow = new CitationGraphFlow(this.host.window, () => {
       this.flowNote.hidden = !this.flow.directing;
+      this.describeLines();
     });
     this.surface.append(
       this.graph,
@@ -746,7 +792,7 @@ export class MapPane {
     this.openCardSession = undefined;
   }
 
-  /** Layout and Fit are custom glyphs; expand/restore reuse Zotero's paired
+  /** Fit is a custom glyph; expand/restore reuse Zotero's paired
    * content-expansion icons, not operating-system title-bar buttons. */
   private icon(kind: MapSymbol): HTMLSpanElement {
     const frame = this.element("span");
@@ -782,26 +828,11 @@ export class MapPane {
     svg.setAttribute("stroke-width", "1.2");
     svg.setAttribute("stroke-linecap", "round");
     svg.setAttribute("stroke-linejoin", "round");
-    // Fit is a ring around a dot; Free is three works and their lines.
-    const paths =
-      kind === "fit"
-        ? [
-            "M12 5 A7 7 0 1 1 11.99 5",
-            "M12 12 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0",
-          ]
-        : [
-            "M7 8 L17 7 L12 17.5 Z",
-            [
-              [7, 8],
-              [17, 7],
-              [12, 17.5],
-            ]
-              .map(
-                ([x, y]) => `M${x} ${y} m-2 0 a2 2 0 1 0 4 0 a2 2 0 1 0 -4 0`,
-              )
-              .join(" "),
-          ];
-    paths.forEach((d, index) => {
+    // A ring around a dot.
+    [
+      "M12 5 A7 7 0 1 1 11.99 5",
+      "M12 12 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0",
+    ].forEach((d, index) => {
       const path = this.host.window.document.createElementNS(
         svgNs,
         "path",
@@ -815,7 +846,7 @@ export class MapPane {
 
   private symbol(
     kind: MapSymbol,
-    label: "map-fit" | "map-fullscreen" | "map-layout-free",
+    label: "map-fit" | "map-fullscreen",
     data: string,
     action: () => void,
   ): HTMLButtonElement {
@@ -853,14 +884,44 @@ export class MapPane {
     this.host.scheduleRender();
   }
 
-  setLines(choice: MapLinesChoice): void {
-    this.lines.value = choice;
-    this.flow.setChoice(choice);
+  setLines(lines: MapLines): void {
+    this.lines = lines;
+    const { motion, style, color } = lines;
+    const still = motion === "static";
+    this.linesMenu.setChosen("motion", motion);
+    this.linesMenu.setChosen("style", still ? "arrows" : style);
+    this.linesMenu.setChosen("color", color);
+    for (const value of MAP_LINES_CHOICES.style)
+      this.linesMenu.setOptionDisabled("style", value, still);
+    this.linesMenu.setOptionDisabled("style", "arrows", !still);
+    this.surface.dataset.mapColor = color;
+    this.flow.setChoice(lines);
+  }
+
+  /** The button of the lines names the present choice, and how to read it: the
+   * way the light travels, or why arrows are drawn in its place. */
+  private describeLines(): void {
+    const { motion, style, color } = this.lines;
+    const name = (value: MapLinesEntry) => getString(`map-lines-${value}`);
+    const state = getString("map-lines-state", {
+      args: {
+        motion: name(motion),
+        style: name(motion === "static" ? "arrows" : style),
+        color: name(color),
+      },
+    });
+    const { still } = this.flow;
+    this.linesMenu.setAttribute("aria-label", state);
+    this.linesMenu.title =
+      motion === "static"
+        ? state
+        : `${state}\n${getString(still ? `map-lines-still-${still}` : "map-lines-note")}`;
   }
 
   /** Arranges both Maps by year or by the relations alone. */
   setLayout(layout: MapLayout): void {
-    this.layoutButton.setAttribute("aria-pressed", String(layout === "free"));
+    this.layoutMenu.value = layout;
+    this.layoutMenu.title = getString(`map-layout-${layout}-note`);
     if (this.layout === layout) return;
     this.layout = layout;
     if (this.session) this.host.scheduleRender();
@@ -881,7 +942,7 @@ export class MapPane {
           layout: view.renderer.retainedView(),
           cameras: [...view.cameras],
           selected: view.selected,
-          filter: view.filter,
+          narrowing: view.narrowing,
         }
       : undefined;
   }
@@ -927,12 +988,21 @@ export class MapPane {
     this.shownNotices.clear();
   }
 
+  /** The one choice of the shown works. Unread and Not in Library stay with
+   * this Map; All and In Library are remembered for both. */
   setFilter(filter: MapFilter): void {
     const view = this.session && this.views.get(this.session);
     if (!view) return;
     this.pendingReveal = undefined;
-    view.filter = filter;
+    view.narrowing =
+      filter === "unread" || filter === "absent" ? filter : undefined;
+    if (!view.narrowing)
+      this.host.setScope(filter === "local" ? "library" : "all");
     this.host.scheduleRender();
+  }
+
+  private chosen(view: MapView): MapFilter {
+    return view.narrowing ?? (this.scope === "library" ? "local" : "all");
   }
 
   /** Shows every work, or only those saved in a library. Nothing is read or
@@ -951,22 +1021,26 @@ export class MapPane {
   private fitView(view: MapView): void {
     const shown = view.drawing?.overview.visible.nodes;
     view.renderer.fit(
-      this.scope === "library" && shown
+      this.chosen(view) === "local" && shown
         ? new Set(shown.map((node) => node.id))
         : undefined,
     );
     view.provisional = Boolean(view.drawing?.settling);
   }
 
-  private cameraKey(): string {
-    return `${this.layout}:${this.scope}`;
+  /** Unread and Not in Library narrow the view of All and share its camera. */
+  private cameraKey(view?: MapView): string {
+    const library = view
+      ? this.chosen(view) === "local"
+      : this.scope === "library";
+    return `${this.layout}:${library ? "library" : "all"}`;
   }
 
   /** Each scope has its own camera in each layout: a switch exchanges them, and
    * one without a camera is fitted as soon as it shows a work beside the core
    * paper. A fit waits until the reader lets go. */
   private syncCamera(view: MapView): void {
-    const key = this.cameraKey();
+    const key = this.cameraKey(view);
     const provisional = () => view.provisional && !view.renderer.readerView;
     if (view.cameraKey !== key) {
       if (!view.unfitted && !provisional())
@@ -1010,14 +1084,13 @@ export class MapPane {
         if (
           this.session === session &&
           current?.drawing &&
-          current.cameraKey === this.cameraKey()
+          current.cameraKey === this.cameraKey(current)
         )
           this.syncCamera(current);
       },
     );
     view = {
       renderer,
-      filter: "all",
       settled: false,
       cameraKey: this.cameraKey(),
       cameras: new Map(),
@@ -1424,11 +1497,7 @@ export class MapPane {
         exploration.year !== "all",
     );
     const explorationKey = mapExplorationDrawingKey(exploration, currentYear);
-    // Not in Library waits while only works in the library are shown.
-    const filter =
-      this.scope === "library" && view.filter === "absent"
-        ? "all"
-        : view.filter;
+    const filter = this.chosen(view);
     // The first read ends when the base has been read, as far as it can be. A
     // pause or an error is not its end: what follows can still bring the
     // relations that make the groups. A later refresh or expansion does not
@@ -1442,7 +1511,6 @@ export class MapPane {
       drawing.graph === state.graph &&
       drawing.index === this.host.membershipIndex &&
       drawing.filter === filter &&
-      drawing.mapScope === this.scope &&
       drawing.layout === this.layout &&
       drawing.settling === settling &&
       drawing.explorationKey === explorationKey &&
@@ -1469,7 +1537,7 @@ export class MapPane {
     const inYear = (node: GraphNode) =>
       coreContext.has(node.id) || yearMatches(node);
     const inScope = (node: GraphNode) =>
-      this.scope === "all" ||
+      filter !== "local" ||
       node.id === root ||
       this.membership(node) === "local";
     const displayScope = reuseDrawing
@@ -1489,7 +1557,8 @@ export class MapPane {
               inLevel(node) &&
               inYear(node) &&
               inScope(node) &&
-              (filter === "all"
+              // In Library is the scope itself, with its core paper.
+              (filter === "all" || filter === "local"
                 ? true
                 : filter === "unread"
                   ? // Without an unread state the choice cannot narrow the
@@ -1558,27 +1627,28 @@ export class MapPane {
     // The counts are the citations or references at the current Level and
     // Year, not the core paper (user review 2026-09-24: the List said 4, the
     // Map said 5).
-    const counts: Record<MapFilter, number> = { all: 0, unread: 0, absent: 0 };
-    const scopeCounts: Record<MapScope, number> = { library: 0, all: 0 };
+    const counts: Record<MapFilter, number> = {
+      all: 0,
+      unread: 0,
+      local: 0,
+      absent: 0,
+    };
     let unchecked = 0;
     for (const node of scope?.nodes ?? []) {
       if (node.id === root || !inLevel(node) || !inYear(node)) continue;
       const membership = this.membership(node);
-      scopeCounts.all += 1;
-      if (membership === "local") scopeCounts.library += 1;
-      if (membership === "unknown" && this.doi(node)) unchecked += 1;
-      if (!inScope(node)) continue;
       counts.all += 1;
       if (states.unread.has(node.id)) counts.unread += 1;
-      if (membership === "absent") counts.absent += 1;
+      if (membership !== "unknown") counts[membership] += 1;
+      else if (this.doi(node)) unchecked += 1;
     }
     this.footer.setStatus(
       "map-scope",
-      this.scope === "all"
+      filter !== "local"
         ? null
         : unchecked
           ? getString("map-scope-pending", { args: { count: unchecked } })
-          : this.host.membershipIndex && scopeCounts.all && !scopeCounts.library
+          : this.host.membershipIndex && counts.all && !counts.local
             ? getString("map-scope-none")
             : null,
     );
@@ -1586,7 +1656,6 @@ export class MapPane {
     this.host.toolbar({
       filter,
       counts,
-      scopeCounts,
       refreshEnabled: !busy && state.phase !== "disposed",
       attention: Boolean(state.error),
       year: exploration?.year ?? "all",
@@ -1718,7 +1787,6 @@ export class MapPane {
             graph: state.graph!,
             index: this.host.membershipIndex,
             filter,
-            mapScope: this.scope,
             layout: this.layout,
             settling,
             monitored: states.monitored,
@@ -1986,17 +2054,17 @@ export class MapPane {
       card.append(
         this.element(
           "p",
-          getString(
-            hiddenByLevel
-              ? "map-hidden-level"
-              : hiddenByScope
-                ? "map-hidden-scope"
-                : "map-hidden",
-          ),
+          hiddenByScope
+            ? getString("map-hidden-scope", {
+                args: {
+                  choice: mapFilterLabel("all", this.session!.direction),
+                },
+              })
+            : getString(hiddenByLevel ? "map-hidden-level" : "map-hidden"),
         ),
       );
     else if (
-      this.scope === "library" &&
+      this.chosen(view) === "local" &&
       selected.id !== root &&
       !drawn.edges.some(
         (edge) =>
@@ -2093,8 +2161,12 @@ export class MapPane {
     if (hiddenByFilter) {
       const reveal = this.button(getString("map-show-hidden"), () => {
         this.host.exploration()?.setYear("all");
-        this.setFilter("all");
-        if (hiddenByScope) this.host.setScope("all");
+        // A saved work is also shown under a remembered In Library.
+        this.setFilter(
+          this.scope === "library" && this.membership(selected) === "local"
+            ? "local"
+            : "all",
+        );
       });
       reveal.dataset.mapDetailAction = "show-hidden";
       reveal.dataset.mapFocusAction = "show-hidden";
