@@ -16,19 +16,20 @@ package 4 ran on 2026-12-25 and is judged
 the comparison of the two sides (`package4\design-change-1.md`), is built. No second hosted
 run; the scratch project is deleted. Delivery 4a (`97559b8`) may be published now.
 
-**Next step:** point 1, then the others in this order.
+**Next step:** the result of the first runs of the CI job `store`, then the points in this order.
 
-1. CI runs `test:tracker-store`.
-2. `runtimeMonitoredSet` (S2) counts every request of Zotero and failed once on Zotero's own
-   download of the retraction list; it should count the plugin's only.
-3. `node test/trackerStore/runtimeArchitecture.mjs` fails since before 3a, because its list of
-   exports is old, and no script calls it: bring it up to date or drop it.
-4. Delivery 3b, two tools to run before a version is published, is not built: the last v2
+1. `node test/trackerStore/runtimeArchitecture.mjs` fails since before 3a, because its list of
+   exports is old, and no script calls it. Decided: lint rules for who may import the store and
+   the readers of the old library index, and a refusal in `trackerCitationLibraryIndex` while
+   the store is on, take its place (`package4\brief-ci-2.md`, point 2, of the records).
+2. One case of `runtimeGenerationMatrix` ("T3 menuRead: request, failure after replacement") fails
+   now and then on a busy computer, last on 2026-12-25, 20:16. Find the cause, now that CI runs it.
+3. Delivery 3b, two tools to run before a version is published, is not built: the last v2
    synchronizations and the first start of the new version show the same
    (`package3\design.md`, Part D;
    [the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)). Nobody
    has seen the settings page or the questions of package 3 on a screen.
-5. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
+4. Codex Sol (no quota before 2026-12-29 12:48): the confirmation of the work of section 18,
    of sections 17.7 to 17.14 of `client.md` with their work, and of `package3\design.md` with
    the work of 3a. A review of 2b, 3a and the alert rule by another model than the author's,
    as needed: tests and work were reviewed by fresh contexts of Claude Opus, as the user
@@ -37,6 +38,9 @@ run; the scratch project is deleted. Delivery 4a (`97559b8`) may be published no
 **Settled on 2026-12-25:** "Tracker store opening failed" and "lock wait expired" under load.
 The limit of 1.5 s also counted the time of a busy disk; it holds only for the check at the
 start now, every other wait gets 15 s (`busy-computer\` of the records).
+
+CI runs the tests of the store since 2026-12-25 too, in a job of its own, and `runtimeMonitoredSet`
+counts the requests of the plugin only.
 
 **Tests side by side** (`test-runner-room\` of the records). The runs start a Zotero only
 while the computer has room, so that the tests of several repositories can go on at once.
@@ -81,7 +85,7 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-25 19:00): Claude usable (week 12 %, Fable 15 %, reset 2027-01-01 14:00);
+Families (2026-12-25 20:55): Claude usable (week 14 %, Fable 16 %, reset 2027-01-01 14:00);
 Codex not usable (7d 100 %, reset 2026-12-29 12:48; no credits).
 
 ## Waits for the user

@@ -154,8 +154,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
   cancelled the first comparison of the two sides, which has a time limit of its own
   since; that a hosted project applies it has not been shown.
 - **Remaining, in this order:**
-  1. **The rest of package 4:** CI runs `test:tracker-store`; until then these tests run
-     on this computer only. With it the points 1 to 4 of the
+  1. **The rest of package 4:** the points of the
      [handoff](CODEX_HANDOFF.md#current-item).
   2. **The switch.** The cutover on the user's real account, the build switch on, and the
      delivery to the user. No real data moves before package 4 is done. Before it, the time
