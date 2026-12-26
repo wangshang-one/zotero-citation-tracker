@@ -200,15 +200,44 @@ detail model transfers that transient retention; saved per-paper reading positio
 do not, so navigation cannot resurrect read cards. An unread ID absent from cached
 metadata gets an actionable localized placeholder with its OpenAlex ID. That
 placeholder is view-only and is never persisted as real work metadata. After
-acknowledgement it follows the same transient card-retention rule. A successful
+acknowledgement it follows the same transient card-retention rule.
+
+**A mark disturbs nothing else** (2026-12-26, after the window flickered at each
+Mark as Read). From the submission of a write until the next read of the
+tracker store, the detail, the sidebar and the Map are _updating_: they keep the
+values of the last successful read, however many writes overlap. The values
+become _unavailable_ only when their read failed, when there was none for the
+selection, when the library index they need is not there, or when the store's
+runtime ended or was replaced. An old value never passes as current: the
+attribute `data-unread-availability` says the state at once.
+
+- _Updating_ moves nothing and is not announced. Its line "Updating…" stands
+  outside the flow and shows only after a second without a break; the delay is
+  in the stylesheet. _Unavailable_ is shown and announced at once.
+- The clicked button is off and busy until its card is new. Mark as Read and
+  Mark as Unread of the other cards go on working, because the store reads each
+  card again before it writes; they are off when the store takes no writes. The
+  Unread filter and the choice Unread Citations go on working too and filter the
+  kept rows and cards at once. Actions that take their target from an unread
+  state (the latest unread citation of the item menu, mark all) wait.
+- The next read replaces only the cards, rows and header lines that differ. The
+  focus goes to the same action of the same work, also when a write overtakes
+  the painting and when the card has other buttons now, but never away from
+  where the user has put it meanwhile. An action that is gone or off leaves the
+  focus on its card, a work that is gone on the pane: neither does anything on
+  Enter, and Tab goes on from there. Each window has one record of where the
+  reader is (`followReader`), which every paint asks. A window that is behind
+  takes no focus; it asks when it is in front again. The scroll position stays.
+
+A successful
 complete citation check intersects unread IDs with the returned citation set,
 while preserving seen-ID history; cache restoration alone never clears alerts.
 The sidebar deliberately has no numeric
 unread badge: unread state drives filtering, visual emphasis, and
 accessible labels only, never ordering (2026-09-23). Do not restore a sidebar count badge without an explicit
-product change. Sidebar rendering reuses a row while its title, location,
-monitoring and unread data are unchanged; selection updates its marks in
-place, and its listeners dispatch with the current paper object. Only changed
+product change. Sidebar rendering reuses a row while its title and location are
+unchanged; selection, monitoring and the unread count update it in place, and
+its listeners dispatch with the current paper object. Only changed
 rows are rebuilt and only reordered rows move. Its divider is resizable with a machine-local
 remembered user split ratio; before the user resizes it, the sidebar uses a bounded
 responsive width, and double-clicking the divider restores that adaptive

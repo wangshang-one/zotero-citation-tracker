@@ -8,7 +8,7 @@ import { RelationshipService } from "../../src/modules/relationshipService";
 import * as access from "../../src/modules/trackerStoreAccess";
 import { getString } from "../../src/utils/locale";
 import { pluginInstance } from "../pluginInstance";
-import { deferred } from "./fixtures";
+import { deferred, until, visible } from "./fixtures";
 import { steadyLibrary, type Paper, type SteadyLibrary } from "./steadyFixture";
 
 /** An open Citation Tracker window, its list and its Map, while single items
@@ -584,6 +584,62 @@ describe("the list and the Map stay while single items change", function () {
       assert.equal(reads, expected);
       await mapStays(win, "it leaves", () => setDoi(made, ""), ["W4"]);
     }
+  });
+
+  it("the Map keeps its marks while writes overlap; its line shows after a second and is not announced", async function () {
+    const { papers, history, runtime } = library;
+    await history(papers.one, works(4));
+    const win = await open("citations-map", works(4));
+    const host = win.document.getElementById("citation-center-map")!;
+    const line = () => host.querySelector<HTMLElement>("[data-unread-marker]");
+    const state = () => host.getAttribute("data-unread-availability");
+    const { citations } = runtime;
+    const release = deferred();
+    runtime.citations = async (...args) => {
+      const read = await citations.apply(runtime, args);
+      await release.promise;
+      return read;
+    };
+    undo.push(() => {
+      runtime.citations = citations;
+      release.resolve();
+    });
+    const wrong = new Set<string>();
+    const observer = new win.MutationObserver(() => {
+      if (state() === "unavailable") wrong.add("the Map is unavailable");
+      if (nodes(win).get("W3") !== "map-unread") wrong.add("W3 has no mark");
+    });
+    observer.observe(host, {
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+    const began = Date.now();
+    const mark = (work: string) =>
+      runtime.mark({ paper: papers.one.path, work, read: true });
+    await Promise.all([mark("W2"), mark("W4"), mark("W5")]);
+    await until(() => state() === "updating", "the Map says its state");
+    const first = line()!;
+    assert.equal(first.textContent, getString("unread-state-updating"));
+    let shown: number | undefined;
+    while (shown === undefined && Date.now() - began < 5000) {
+      await new Promise((resolve) => win.requestAnimationFrame(resolve));
+      if (visible(win, line())) shown = Date.now() - began;
+    }
+    assert.isAtLeast(shown ?? 0, 950, "the line shows after a second");
+    assert.strictEqual(line(), first, "the same line");
+    assert.isFalse(first.hasAttribute("role"), "the line is not announced");
+    assert.isNull(first.closest("[aria-live], [role=status]"));
+    release.resolve();
+    await until(() => state() === "current", "the reads arrive");
+    await rest(win);
+    observer.disconnect();
+    assert.isEmpty([...wrong]);
+    assert.isNull(line());
+    const marks = nodes(win);
+    for (const work of ["W2", "W4", "W5"])
+      assert.notInclude(marks.get(work), "map-unread", work);
+    assert.equal(marks.get("W3"), "map-unread");
   });
 
   it("a read of the Map under way still arrives", async function () {

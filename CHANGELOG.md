@@ -26,6 +26,10 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   a paper no longer turns every mark in the left pane into the slashed circle for a moment; only the
   numbers that change are drawn again. An open list and the Map in the Citations Center keep
   their marks and actions, too.
+- **Mark as Read and Mark as Unread no longer make the window flicker.** Only the card you click, the
+  numbers and the row of its paper change; the other cards and buttons stay as they are, and you
+  can mark several works one after the other, also while a synchronization runs. "Updating…"
+  appears only when it takes longer than a second, and moves nothing.
 
 Validation: The click on the notice (2026-12-26, Zotero 10.0.11 on Windows, without a visible
 window): tests with made-up papers for one and three papers, deleted ones, windows that are open
@@ -54,6 +58,14 @@ the library index was the one that a scan gives. With a made-up library of 3,000
 numbers stood 23 to 35 ms after Zotero's notice, before 152 to 308 ms with the slashed circle
 meanwhile. Not covered: collections that are moved, renamed or deleted still show the slashed
 circle while the libraries are read.
+
+Validation of the marks without flicker: in Zotero without a window on the screen, with a made-up
+store of 290 papers, 161 of them with unread citations. For one mark, every change of the window and
+the position of its parts at each frame were looked at from the click to the end. No card went with
+two and four clicks in quick succession and with marks that arrive from the synchronization
+meanwhile; a failed write, a failed read and a store that stops say so. "Updating" lasted 45 to 150 ms for
+one mark, and up to 304 ms with a batch of 100 or 600 changes beside it. Not covered: how it looks on a
+screen, and what a screen reader says.
 
 ## 0.23.0 - 2026-12-26
 

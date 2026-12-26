@@ -736,7 +736,9 @@ function observePaint(
         );
       }
       const graphic = cssGraphicToken(style, style, "element");
-      if (graphic)
+      // The line of "updating" has a ground of its own in the detail, where
+      // cards scroll below it.
+      if (graphic && el.getAttribute("data-unread-marker") !== "updating")
         addGraphic(
           el,
           el === element && options.rootFrameIsStructural
@@ -1695,13 +1697,21 @@ function expectedDisabledActions(field: ObservedField): ObservedField {
 /** The views whose values stay as they are, without a mark, while the store writes:
  * there only the paper being checked has one (user decision 2026-12-26). */
 const unmarkedWhileWriting = ["column", "collection-badges"];
+/** The views whose actions work on the kept values while these are updating. */
+const usableWhileUpdating = [
+  "center-sidebar",
+  "center-detail",
+  "center-filter",
+];
 function expectedUpdating(
   row: UnreadView,
   field: ObservedField,
 ): ObservedField {
   if (unmarkedWhileWriting.includes(row.id)) return field;
   return {
-    ...expectedDisabledActions(field),
+    ...(usableWhileUpdating.includes(row.id)
+      ? field
+      : expectedDisabledActions(field)),
     marker: "updating",
     ...(field.id.endsWith("-latest") ? { value: [] } : {}),
   };
@@ -2889,6 +2899,11 @@ describe("T1-T3 unread generation contract", function () {
             };
           },
           observe() {
+            // The line of "updating" shows after a second: seen as after it.
+            for (const line of doc.querySelectorAll(
+              '[data-unread-marker="updating"]',
+            ))
+              for (const delay of line.getAnimations()) delay.finish();
             if (sidebar) {
               const aRow = rowFor(a.key);
               const bRow = rowFor(b.key);
@@ -4937,7 +4952,7 @@ describe("T1-T3 unread generation contract", function () {
     );
   }
 
-  it("T3 overlapping writes retain only marked previous values until the first settlement", async function () {
+  it("T3 overlapping writes retain only marked previous values until a read replaces them", async function () {
     const row = registryRow("center-detail");
     const view = await mount(row);
     const first = deferred();
@@ -4972,8 +4987,8 @@ describe("T1-T3 unread generation contract", function () {
       assertPresentation(
         row,
         view,
-        before.map((field) => expectedUnavailable(row, field)),
-        "first overlapping settlement withdraws pre-write values",
+        before.map((field) => expectedUpdating(row, field)),
+        "the first overlapping settlement keeps the qualified values",
       );
       releaseSecond.resolve();
       await Promise.all([one, two]);
@@ -5298,29 +5313,26 @@ describe("T1-T3 unread generation contract", function () {
         row.id === "column" ? paintedColumn : view.observe().fields;
       // Check the already-painted views while the write queue is stopped.
       // No refresh, filter change or call to the global idle seam can heal them.
-      const intermediate = async (
-        phase: string,
-        state: "updating" | "unavailable",
-      ) => {
-        assert.equal(access.unreadAvailability(previousStamp), state, phase);
+      const intermediate = async (phase: string) => {
+        assert.equal(
+          access.unreadAvailability(previousStamp),
+          "updating",
+          phase,
+        );
         for (const fixture of views) {
           const expected = fixture.before.map((field) =>
-            state === "updating"
-              ? expectedUpdating(fixture.row, field)
-              : expectedUnavailable(fixture.row, field),
+            expectedUpdating(fixture.row, field),
           );
           await until(
             () => {
               const actual = observes(fixture);
               return (
-                (state === "unavailable" ||
-                  actual.every(
-                    ({ marker }, index) => marker === expected[index].marker,
-                  )) &&
-                matchesPresentation(actual, expected)
+                actual.every(
+                  ({ marker }, index) => marker === expected[index].marker,
+                ) && matchesPresentation(actual, expected)
               );
             },
-            fixture.row.id + " displays " + state + " at " + phase,
+            fixture.row.id + " displays updating at " + phase,
           );
         }
         checkpoints.push({ phase, notices: events.splice(0).sort() });
@@ -5353,28 +5365,25 @@ describe("T1-T3 unread generation contract", function () {
         );
         if (scenario === "overlapping writes") {
           await waitGate(commit.promise);
-          await intermediate("first submission", "updating");
+          await intermediate("first submission");
           issue(false);
-          await intermediate("second submission", "updating");
+          await intermediate("second submission");
           release.resolve();
           await waitGate(secondCommit.promise);
-          await intermediate("retention ends", "unavailable");
+          await intermediate("first settlement");
           releaseSecond.resolve();
           await waitGate(reread.entered.promise);
-          await intermediate(
-            "final settlement keeps retention ended",
-            "unavailable",
-          );
+          await intermediate("final settlement");
         } else {
           await waitGate(reread.entered.promise);
-          await intermediate("settlement while reread is held", "updating");
+          await intermediate("settlement while reread is held");
           if (scenario === "overtaken reread") {
             replacement = hold("summaries");
             issue(false);
-            await intermediate("second submission", "unavailable");
+            await intermediate("second submission");
             reread.release.resolve();
             await waitGate(replacement.entered.promise);
-            await intermediate("replacement reread is held", "unavailable");
+            await intermediate("replacement reread is held");
           }
         }
 
@@ -5417,11 +5426,9 @@ describe("T1-T3 unread generation contract", function () {
             ? [
                 { phase: "first submission", notices: notice },
                 { phase: "second submission", notices: notice },
-                { phase: "retention ends", notices: notice },
-                {
-                  phase: "final settlement keeps retention ended",
-                  notices: [],
-                },
+                // The values stay updating: a settlement changes nothing.
+                { phase: "first settlement", notices: [] },
+                { phase: "final settlement", notices: [] },
               ]
             : [{ phase: "settlement while reread is held", notices: notice }]),
           ...(scenario === "overtaken reread"

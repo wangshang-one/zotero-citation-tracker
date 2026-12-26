@@ -75,6 +75,7 @@ import {
 import type { PaperMonitored } from "./effectiveMonitoring";
 import { getString } from "../utils/locale";
 import { renderTitlesIn } from "./richTitle";
+import { htmlElement, markUnreadAvailability } from "./windowDom";
 import { getPref, setPref } from "../utils/prefs";
 import { createCitationTemporalClassifier } from "./citationClassification";
 import { normalizeOpenAlexWorkId } from "./citationIdentifiers";
@@ -162,8 +163,13 @@ import {
 } from "./citationViewChecks";
 import {
   captureCitationReadingPosition,
+  focusReader,
+  followReader,
   restoreCitationReadingPosition,
+  returnReader,
+  takeReader,
   type CitationReadingPosition,
+  type ReaderPlace,
 } from "./citationReadingPosition";
 import {
   citationUiChangeReloadsCenterDetail,
@@ -1057,6 +1063,7 @@ async function openCitationCenterDialog(
         return;
       }
       const document = window.document;
+      followReader(document);
       // The window's own functions. Each is assigned once below, and until
       // then reports a call rather than absorbing it. They are declared
       // together so the order of assignment stays visible while the regions
@@ -1194,6 +1201,8 @@ async function openCitationCenterDialog(
             signature: string;
             model: CitationResultListModel<DetailValue>;
             render: (options?: { resetReadingPosition?: boolean }) => void;
+            /** A long list of the store is painted in batches. */
+            batched: boolean;
             /** The model its entries were last built for (`detailModel`). */
             built: string;
             /** Its entries, and the index of local items that classified
@@ -1251,21 +1260,50 @@ async function openCitationCenterDialog(
         detailView.model.replaceEntries(detailView.entries);
         detailView.render();
       };
-      /** What the block above a list and its reading position belong to. */
-      const detailSignature = (
-        key: string,
-        data: CitationPaperResults,
-        block: CitationCenterPaperBlock,
-      ) =>
+      /** What a list and its cards' actions belong to: another one is built
+       * anew, the same one changes only where it differs. */
+      const detailSignature = (key: string, data: CitationPaperResults) =>
         JSON.stringify([
           key,
           data.seedOpenAlexId,
-          data.seedTitle,
-          data.doi,
-          data.citationCheck.initializedAt,
-          data.citationCheck.lastCheckedAt,
-          block,
+          Boolean(data.readOnly),
+          Boolean(data.storeCards),
         ]);
+      /** What the blocks above the lists say. */
+      const paperBlocks = new WeakMap<Element, string>();
+      const shownPaperBlock = () =>
+        document.querySelector(
+          "#citation-center-paper-detail > [data-citation-paper-info]",
+        );
+      const paperBlockStands = (block: CitationCenterPaperBlock) => {
+        const info = shownPaperBlock();
+        return Boolean(info && paperBlocks.get(info) === JSON.stringify(block));
+      };
+      const addPaperDetail = (
+        container: Element,
+        block: CitationCenterPaperBlock,
+      ) => {
+        ztoolkit.UI.appendElement(citationCenterPaperDetail(block), container);
+        renderTitlesIn(container);
+        const info = shownPaperBlock();
+        if (info) paperBlocks.set(info, JSON.stringify(block));
+      };
+      /** Replaces the block in its place when it has something else to say;
+       * the cards below it stay where they are in the window. */
+      const updatePaperBlock = (block: CitationCenterPaperBlock) => {
+        const info = shownPaperBlock();
+        if (!info || paperBlockStands(block)) return;
+        const container = info.closest(
+          "#citation-center-detail",
+        ) as HTMLElement | null;
+        const position = container && captureCitationReadingPosition(container);
+        ztoolkit.UI.replaceElement(citationCenterPaperBlock(block), info);
+        const shown = shownPaperBlock()!;
+        renderTitlesIn(shown);
+        paperBlocks.set(shown, JSON.stringify(block));
+        if (container && position)
+          restoreCitationReadingPosition(container, position);
+      };
       let renderVersion = 0;
       // Under the store switch the list's actions come back only once the
       // repaint of the current model has completed (design R1, R2, G-1): the
@@ -1916,6 +1954,8 @@ async function openCitationCenterDialog(
         {
           view: { filter: CitationResultFilter; visibleLimit: number };
           position: CitationReadingPosition;
+          /** Where the reader was as they went to another paper. */
+          reader?: ReaderPlace;
         }
       >();
       const saveReading = () => {
@@ -2844,7 +2884,16 @@ async function openCitationCenterDialog(
           // asynchronous cache/library lookup is pending. Reading was saved above.
           updateRefreshActionState();
           detailView = undefined;
-          document.getElementById("citation-center-detail")?.replaceChildren();
+          const pane = document.getElementById("citation-center-detail")!;
+          const [left, next] = [
+            reading.get(selectedKey),
+            reading.get(paperKey),
+          ];
+          const reader = takeReader(pane);
+          if (left) left.reader = reader;
+          pane.replaceChildren();
+          returnReader(next?.reader);
+          delete next?.reader;
           // A's detail-pane messages must not stay under B's detail either.
           detailFooter.clearMessages();
           detailFooter.announce("read-only", null);
@@ -2957,18 +3006,15 @@ async function openCitationCenterDialog(
           if (data.readOnly) {
             detailView = undefined;
             container.replaceChildren();
-            ztoolkit.UI.appendElement(
-              citationCenterPaperDetail(
-                paperBlockFor(
-                  currentCenterPapers().find(
-                    (paper) => paper.key === selectedKey,
-                  ),
-                  data,
-                ),
-              ),
+            addPaperDetail(
               container,
+              paperBlockFor(
+                currentCenterPapers().find(
+                  (paper) => paper.key === selectedKey,
+                ),
+                data,
+              ),
             );
-            renderTitlesIn(container);
           }
           paintDetailAvailability();
           return;
@@ -3114,7 +3160,7 @@ async function openCitationCenterDialog(
           // construction and sort included, runs in slices that yield. Each
           // slice first rechecks that this render still builds the current
           // model, and an overtaken one stops before anything is painted.
-          // The rows shown meanwhile are updating, their actions off.
+          // The rows shown meanwhile are updating.
           paintDetailAvailability();
           const ticket = detailTicket(readStamps.get(data));
           const inSlices = <T>(items: readonly T[], step: (item: T) => void) =>
@@ -3177,18 +3223,15 @@ async function openCitationCenterDialog(
           currentCenterPapers().find((paper) => paper.key === key),
           data,
         );
-        const signature = detailSignature(key, data, block);
+        const signature = detailSignature(key, data);
         const reuse =
           detailView?.key === key &&
           detailView.signature === signature &&
           container.querySelector("#citation-center-paper-detail");
-        if (!reuse) {
+        if (reuse) updatePaperBlock(block);
+        else {
           container.replaceChildren();
-          ztoolkit.UI.appendElement(
-            citationCenterPaperDetail(block),
-            container,
-          );
-          renderTitlesIn(container);
+          addPaperDetail(container, block);
         }
         detailStamp = readStamps.get(data);
         const built = detailModel();
@@ -3212,6 +3255,7 @@ async function openCitationCenterDialog(
             key,
             signature,
             model: resultList,
+            batched: Boolean(data.storeCards),
             render: (() => {}) as NonNullable<typeof detailView>["render"],
             built,
             entries,
@@ -3239,9 +3283,21 @@ async function openCitationCenterDialog(
             data.storeCards
               ? {
                   size: DETAIL_PUBLICATION_BATCH,
-                  ticket: detailTicket,
+                  // What a filter paints from kept cards is painted to its
+                  // end, unless they are withdrawn or a later render begins.
+                  ticket: () =>
+                    unreadAvailability(detailStamp, selectedKey) === "updating"
+                      ? publicationTicket(
+                          () =>
+                            unreadAvailability(detailStamp, selectedKey) ===
+                            "unavailable",
+                          () => selectionVersion,
+                          () => dialogClosed,
+                        )
+                      : detailTicket(),
                   yield: (remaining, ticket) => {
-                    // Rows painted so far take the list's qualification.
+                    // Rows painted so far take the list's qualification, and
+                    // the focus if it was there.
                     paintDetailAvailability();
                     return unreadPublicationBatch(
                       { view: "center-detail", remaining },
@@ -3273,6 +3329,18 @@ async function openCitationCenterDialog(
         paintDetailAvailability();
         updateRefreshActionState();
       };
+
+      // A window that is behind takes no focus, so what was painted meanwhile
+      // asks again when the user is back. At `activate` the document has no
+      // focus yet; the window's own `focus` comes after that.
+      window.addEventListener("focus", () => {
+        if (dialogClosed) return;
+        const pane = document.getElementById("citation-center-detail");
+        const painted =
+          detailView && (!detailView.batched || paintedModel === detailModel());
+        if (pane) focusReader(pane, Boolean(painted));
+        referenceView.focusReader();
+      });
 
       const changeIncludesSelectedPaper = (change: CitationUiChange) =>
         !change.targets?.length ||
@@ -3386,8 +3454,8 @@ async function openCitationCenterDialog(
       };
       /**
        * Paints the shown store list's availability (design R1): current, or
-       * updating (cards stay, their actions off), or unavailable (cards and
-       * actions withdrawn); each non-current state carries a visible marker.
+       * updating (cards stay and their actions work), or unavailable (cards
+       * and actions withdrawn); each non-current state carries a marker.
        * Returns whether a store list was painted.
        */
       const paintDetailAvailability = (storeKey?: string): boolean => {
@@ -3396,6 +3464,7 @@ async function openCitationCenterDialog(
         const readOnly = Boolean(key && detailCache.get(key)?.readOnly);
         const unmark = (element: Element | null) => {
           element?.removeAttribute("data-unread-availability");
+          element?.removeAttribute("aria-busy");
           element?.querySelector(":scope > [data-unread-marker]")?.remove();
         };
         // A read-only list has no unread state, but like any list it is
@@ -3426,61 +3495,49 @@ async function openCitationCenterDialog(
         // still updating (`detailModel`).
         if (availability === "current" && paintedModel !== detailModel())
           availability = "updating";
-        host.setAttribute("data-unread-availability", availability);
-        let marker = host.querySelector<HTMLElement>(
-          ":scope > [data-unread-marker]",
+        markUnreadAvailability(
+          host,
+          availability,
+          host.querySelector<HTMLElement>(":scope > [data-unread-marker]"),
+          () => {
+            const marker = htmlElement(document, "p");
+            host.prepend(marker);
+            return marker;
+          },
         );
-        // The Unread Citations choice counts the list's unread cards: it acts
-        // only on a current list; an unavailable list has no count to show.
-        toolbar.filter.setOptionDisabled("new", availability !== "current");
-        if (availability === "unavailable")
+        // The Unread Citations choice counts the list's unread cards, the kept
+        // ones too; an unavailable list has no count to show.
+        const known = availability !== "unavailable";
+        toolbar.filter.setOptionDisabled("new", !known);
+        if (!known)
           toolbar.filter.setOptionLabel(
             "new",
             getString("map-unread-unavailable", {
               args: { label: citationResultFilterLabel("new") },
             }),
           );
-        if (availability === "current") {
-          marker?.remove();
-          // Give back only the actions this qualification turned off. A
-          // store that stopped taking writes keeps them off (design item 5).
-          const writable = trackerStoreWritable();
-          for (const button of detail.querySelectorAll<HTMLButtonElement>(
-            "[data-citation-read-action]",
-          )) {
-            if (!writable) {
-              if (button.disabled) continue;
-              button.disabled = true;
-              button.setAttribute("data-unread-disabled", "");
-            } else if (button.hasAttribute("data-unread-disabled")) {
-              button.removeAttribute("data-unread-disabled");
-              button.disabled = false;
-            }
-          }
-          return true;
-        }
-        if (!marker) {
-          marker = document.createElementNS(
-            "http://www.w3.org/1999/xhtml",
-            "p",
-          ) as HTMLElement;
-          marker.setAttribute("data-unread-marker", "");
-          marker.setAttribute("role", "status");
-          host.prepend(marker);
-        }
-        marker.textContent = getString(
-          availability === "updating"
-            ? "unread-state-updating"
-            : "unread-state-unavailable",
-        );
+        // Off without a known state and with a store that stopped taking
+        // writes (design item 5); given back is only what was turned off here
+        // and, once the list is painted from a current read, a clicked button
+        // that is still there: its card did not change.
+        const offered = known && trackerStoreWritable();
         for (const button of detail.querySelectorAll<HTMLButtonElement>(
           "[data-citation-read-action]",
         )) {
-          if (button.disabled) continue;
-          button.disabled = true;
-          button.setAttribute("data-unread-disabled", "");
+          if (availability === "current" && button.hasAttribute("aria-busy")) {
+            button.removeAttribute("aria-busy");
+            button.setAttribute("data-unread-disabled", "");
+          }
+          if (!offered) {
+            if (button.disabled) continue;
+            button.disabled = true;
+            button.setAttribute("data-unread-disabled", "");
+          } else if (button.hasAttribute("data-unread-disabled")) {
+            button.removeAttribute("data-unread-disabled");
+            button.disabled = false;
+          }
         }
-        if (availability === "unavailable") {
+        if (!known) {
           // The filter and reading position come back with the next list.
           saveReading();
           for (const card of detail.querySelectorAll(
@@ -3495,7 +3552,7 @@ async function openCitationCenterDialog(
           );
           if (more) more.style.display = "none";
           detailView = undefined;
-        }
+        } else focusReader(detail);
         return true;
       };
       /** Under the store switch: a newly selected paper, unless it is known
@@ -3517,11 +3574,7 @@ async function openCitationCenterDialog(
         detailStamp = undefined;
         arrivedStamp = undefined;
         container.replaceChildren();
-        ztoolkit.UI.appendElement(
-          citationCenterPaperDetail(paperBlockFor(paper)),
-          container,
-        );
-        renderTitlesIn(container);
+        addPaperDetail(container, paperBlockFor(paper));
         paintDetailAvailability(paper.key);
         updateRefreshActionState();
       };
@@ -3529,19 +3582,9 @@ async function openCitationCenterDialog(
        * come from the summaries, not from the list's cards, so they follow
        * the summaries also while the list is not current (design R1). */
       const refreshStorePaperBlock = () => {
-        const info = document.querySelector(
-          "#citation-center-paper-detail > [data-citation-paper-info]",
-        );
         const paper = selectedStorePaper();
-        if (!info || !paper || paper.monitored === false) return;
-        const block = paperBlockFor(paper, detailCache.get(paper.key));
-        const shown = [...info.querySelectorAll(".cc-detail-meta > span")].map(
-          (node) => node.textContent ?? "",
-        );
-        if (JSON.stringify(shown) === JSON.stringify(block.meta)) return;
-        const parent = info.parentElement!;
-        ztoolkit.UI.replaceElement(citationCenterPaperBlock(block), info);
-        renderTitlesIn(parent);
+        if (!paper || paper.monitored === false) return;
+        updatePaperBlock(paperBlockFor(paper, detailCache.get(paper.key)));
       };
       /** The selected paper, also while a projection that is not ready hides
        * it from the paper list (its monitored status is then unknown). */
@@ -3612,12 +3655,8 @@ async function openCitationCenterDialog(
         detailView?.key === selectedKey &&
         paintedModel === detailModel() &&
         unreadAvailability(detailStamp, selectedKey) === "current" &&
-        detailView.signature ===
-          detailSignature(
-            selectedKey,
-            data,
-            paperBlockFor(selectedPaper(), data),
-          );
+        detailView.signature === detailSignature(selectedKey, data) &&
+        paperBlockStands(paperBlockFor(selectedPaper(), data));
       const reloadSelectedDetail = () => {
         if (activeLoadController) return;
         const paper = selectedPaper();

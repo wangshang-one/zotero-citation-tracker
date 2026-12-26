@@ -157,6 +157,13 @@ describe("Citation Center view contract", function () {
         String(markRead?.properties?.textContent),
         /action-mark-read$/,
       );
+      assert.deepEqual(
+        viewNodes(unreadCard)
+          .filter((node) => node.tag === "button")
+          .map((node) => node.attributes?.["data-card-action"]),
+        ["add", "official-page", "openalex", "read"],
+        "each button of a card says its action",
+      );
       const readOnlyCard = citationCenterWorkCard(
         work,
         "known",

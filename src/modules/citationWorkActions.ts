@@ -19,6 +19,10 @@ import {
   type ZoteroNavigationDestination,
   type ZoteroNavigationMenuKind,
 } from "./citationNavigation";
+import {
+  CARD_ACTION_ATTRIBUTE,
+  type CardAction,
+} from "./citationReadingPosition";
 import { openNativePopupMenuAtAnchor } from "./nativePopupMenu";
 import { showItemInZotero } from "./zoteroItemNavigator";
 import {
@@ -47,6 +51,7 @@ export function citationImportErrorMessage(error: unknown): string {
 }
 
 function button(
+  action: CardAction,
   label: string,
   listener: (button: HTMLButtonElement) => void,
   primary = false,
@@ -57,7 +62,11 @@ function button(
     // Base metrics come from sharedWindow.css; cc-primary carries the
     // main-action Highlight emphasis shared with Reference Center cards.
     ...(primary ? { classList: ["cc-primary"] } : {}),
-    attributes: { type: "button", "data-citation-work-action": "true" },
+    attributes: {
+      type: "button",
+      "data-citation-work-action": "true",
+      [CARD_ACTION_ATTRIBUTE]: action,
+    },
     properties: { textContent: label },
     listeners: [
       {
@@ -112,6 +121,7 @@ function showButton(
   );
   const initialKind = zoteroNavigationMenuKind(initialDestinations);
   return button(
+    "show",
     showActionLabel(initialKind),
     (element) => {
       const document = element.ownerDocument;
@@ -289,6 +299,7 @@ function importButton(
   };
 
   return button(
+    "add",
     label,
     (element) => {
       if (state.kind !== "idle" && state.kind !== "done") return;

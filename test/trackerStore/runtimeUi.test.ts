@@ -225,6 +225,7 @@ function rowHasEnabledAction(win: Window, row: Element) {
   );
 }
 
+/** "Unavailable" is visible at once; the line of "updating" shows after a second. */
 function unreadQualification(win: Window, element: Element): boolean {
   const host = element.closest("[data-unread-availability]");
   const state = host?.getAttribute("data-unread-availability");
@@ -233,7 +234,7 @@ function unreadQualification(win: Window, element: Element): boolean {
     [host!, ...host!.querySelectorAll("[data-unread-marker]")].some(
       (marker) =>
         marker.hasAttribute("data-unread-marker") &&
-        visible(win, marker) &&
+        (state === "updating" || visible(win, marker)) &&
         Boolean(
           marker.textContent?.trim() || marker.getAttribute("aria-label"),
         ),
@@ -1100,20 +1101,29 @@ describe("real tracker-store user actions", function () {
               );
             } else {
               // Which of the two depends on whether the newer read has arrived
-              // before its repaint; the actions are off in both.
+              // before its repaint. The old cards may stay, with their actions,
+              // when the pane says that they are updating.
               assert.include(
                 ["unavailable", "updating"],
                 state,
                 "hidden old detail is not current before a later signal",
               );
-              assert.isFalse(
-                [
-                  ...hiddenDetail!.querySelectorAll<HTMLButtonElement>(
-                    "[data-citation-read-action]",
-                  ),
-                ].some((button) => !button.disabled),
-                '[ ...hiddenDetail!.querySelectorAll<HTMLButtonElement>( "[data-citation-read-action]", ), ].some((button) => !button.disabled) must be false',
+              assert.equal(
+                hiddenDetail!
+                  .querySelector(":scope > [data-unread-marker]")
+                  ?.getAttribute("data-unread-marker"),
+                state,
+                "the hidden old detail has the line that says so",
               );
+              if (state === "unavailable")
+                assert.isFalse(
+                  [
+                    ...hiddenDetail!.querySelectorAll<HTMLButtonElement>(
+                      "[data-citation-read-action]",
+                    ),
+                  ].some((button) => !button.disabled),
+                  "an unavailable hidden detail offers no action",
+                );
             }
             switchView(win, "citations");
             await showAll(win);
@@ -1423,7 +1433,7 @@ describe("real tracker-store user actions", function () {
     }
   });
 
-  it("A-3 rows retain their qualification and disabled actions throughout a detail repaint", async function () {
+  it("A-3 rows retain their qualification and their actions throughout a detail repaint", async function () {
     const { win, markAll } = await longDetail();
     const staleRows: string[] = [];
     let yields = 0;
@@ -1434,7 +1444,7 @@ describe("real tracker-store user actions", function () {
         for (const row of visibleDetailRows(win)) {
           if (
             !reminderBadges(win, row).includes("read") &&
-            (!unreadQualification(win, row) || rowHasEnabledAction(win, row))
+            (!unreadQualification(win, row) || !rowHasEnabledAction(win, row))
           )
             staleRows.push(row.getAttribute("data-citation-result-entry-id")!);
         }
@@ -1444,7 +1454,7 @@ describe("real tracker-store user actions", function () {
       assert.isAbove(yields, 0, "the large detail yielded during publication");
       assert.isEmpty(
         staleRows,
-        "unrepainted rows stay visibly qualified and actionless at every yield",
+        "unrepainted rows stay qualified and can be marked at every yield",
       );
       assert.lengthOf(
         visibleDetailRows(win),
@@ -1503,10 +1513,9 @@ describe("real tracker-store user actions", function () {
         const old = oldRows();
         if (
           old.length &&
-          (detail()?.getAttribute("data-unread-availability") === "current" ||
-            old.some((row) => rowHasEnabledAction(win, row)))
+          detail()?.getAttribute("data-unread-availability") === "current"
         )
-          badPaints.push(stage + ": obsolete cards look current or actionable");
+          badPaints.push(stage + ": obsolete cards look current");
         if (old.length > 50)
           badPaints.push(stage + ": another old page was appended");
       };
@@ -1748,7 +1757,7 @@ describe("real tracker-store user actions", function () {
     });
   }
 
-  it("B-1 a short filter repaint cannot enable the obsolete detail model", async function () {
+  it("B-1 a short filter repaint cannot make the obsolete detail model current", async function () {
     const { win, markAll } = await longDetail(
       undefined,
       true,
@@ -1778,15 +1787,21 @@ describe("real tracker-store user actions", function () {
         "the replacement detail is transforming",
       );
       chooseFilter(win, "not-in-library");
-      const enabledOldRows = visibleDetailRows(win).filter((row) =>
-        rowHasEnabledAction(win, row),
-      );
+      const kept = {
+        works: visibleDetailRows(win).map((row) =>
+          row.getAttribute("data-citation-result-entry-id")!.split("/").pop(),
+        ),
+        state: win.document
+          .getElementById("citation-center-paper-detail")!
+          .getAttribute("data-unread-availability"),
+      };
       release.resolve();
       await painting;
       await settled(win, "center-detail");
-      assert.isEmpty(
-        enabledOldRows,
-        "the short filter repaint cannot restore actions before the current model finishes",
+      assert.deepEqual(
+        kept,
+        { works: ["W2"], state: "updating" },
+        "the filter acts on the kept cards, which stay updating until the current model finishes",
       );
       assert.lengthOf(
         visibleDetailRows(win),
@@ -2105,7 +2120,9 @@ describe("real tracker-store user actions", function () {
       "#citation-center-filter-unread",
     )!;
     const marker = () =>
-      scope.querySelector<HTMLElement>('[role="status"][data-unread-marker]');
+      scope.querySelector<HTMLElement>(
+        "#citation-center-paper-list > [data-unread-marker]",
+      );
     const position = () => ({
       scroll: scroller.scrollTop,
       rows: rows().map((row) => {
@@ -2122,11 +2139,17 @@ describe("real tracker-store user actions", function () {
       assert.equal(
         marker()?.textContent,
         text,
-        "live status announces the qualification",
+        "the line says the qualification",
       );
-      assert.isTrue(
+      assert.equal(
+        marker()?.getAttribute("role"),
+        state === "unavailable" ? "status" : null,
+        "only unavailable is announced",
+      );
+      assert.equal(
         button.disabled,
-        "Unread is gated while the list is qualified",
+        state === "unavailable",
+        "Unread is gated while the list is unavailable",
       );
       const status = marker()!;
       const rect = status.getBoundingClientRect();
@@ -2196,6 +2219,10 @@ describe("real tracker-store user actions", function () {
       await until(
         () => marker()?.textContent === getString("unread-state-updating"),
         "sidebar announces updating",
+      );
+      await until(
+        () => visible(win, marker()),
+        "the line of updating shows after a second",
       );
       updatingScrolled = position();
       updatingVisible = shows("updating");
@@ -3475,7 +3502,8 @@ describe("real tracker-store user actions", function () {
             ...state.querySelectorAll("[data-unread-marker]"),
           ].some(
             (marker) =>
-              visible(win, marker) &&
+              // The line of "updating" shows after a second.
+              (rowState(row) === "updating" || visible(win, marker)) &&
               (!marker.closest(rowSelector) ||
                 marker.closest(rowSelector) === row) &&
               Boolean(
@@ -3502,11 +3530,12 @@ describe("real tracker-store user actions", function () {
             paints.push("new obsolete read value: " + rowId(row));
           if (behind && !marked(row))
             paints.push(
-              "row lacks visible updating/unavailable marker: " +
+              "row lacks its updating/unavailable marker: " +
                 row.getAttribute(rowSelector.slice(1, -1)),
             );
           if (
             behind &&
+            rowState(row) === "unavailable" &&
             [
               ...row.querySelectorAll<HTMLButtonElement>(
                 "[data-citation-read-action]",
@@ -3641,14 +3670,15 @@ describe("real tracker-store user actions", function () {
             detail.getAttribute("data-unread-availability"),
             '["updating", "unavailable"] must include detail.getAttribute("data-unread-availability")',
           );
-          assert.isFalse(
-            [
-              ...detail.querySelectorAll<HTMLButtonElement>(
-                "[data-citation-read-action]",
-              ),
-            ].some((button) => !button.disabled && visible(win, button)),
-            "unpainted rows cannot offer stale actions",
-          );
+          if (detail.getAttribute("data-unread-availability") === "unavailable")
+            assert.isFalse(
+              [
+                ...detail.querySelectorAll<HTMLButtonElement>(
+                  "[data-citation-read-action]",
+                ),
+              ].some((button) => !button.disabled && visible(win, button)),
+              "withdrawn rows cannot offer stale actions",
+            );
         } finally {
           // Hold the actual replacement read, not an arbitrary time delay.
           // Observe until that read has entered, including a final obsolete
@@ -5301,7 +5331,7 @@ describe("real tracker-store user actions", function () {
               return (
                 (state.availability === "updating" ||
                   state.availability === "unavailable") &&
-                state.filterDisabled === true
+                state.filterDisabled === (state.availability === "unavailable")
               );
             }, "the sidebar reflects the store invalidation before the comparison");
         } else {

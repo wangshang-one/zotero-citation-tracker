@@ -2,7 +2,7 @@ import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
 import { citationResultFilterLabel } from "./citationResultList";
-import { htmlElement } from "./windowDom";
+import { htmlElement, markUnreadAvailability } from "./windowDom";
 import type { PaperMapSession, PaperMapState } from "./paperMapSession";
 import type { MapExploration, MapLevel, MapYearRange } from "./mapExploration";
 import {
@@ -659,10 +659,10 @@ export class MapPane {
     }
     if (trackerStoreEnabled()) {
       // A write or a publication makes reads of an older generation behind:
-      // they are dropped and read again (design R2); the values of the last
-      // quiet point stay, marked as updating, until their read replaces
-      // them. A change of the inputs that say which papers are in view and
-      // monitored repaints as well.
+      // they are dropped and read again (design R2); their values stay,
+      // marked as updating, until a later read replaces them. A change of the
+      // inputs that say which papers are in view and monitored repaints as
+      // well.
       const inputs = () =>
         `${trackerLibraryIndex().kind} ${trackerProjectionAvailability()} ${trackerMonitoringSnapshot().pending}`;
       let shown = inputs();
@@ -1331,26 +1331,18 @@ export class MapPane {
     availability: "current" | "updating" | "unavailable",
   ): void {
     if (this.disposed) return;
-    this.container.setAttribute("data-unread-availability", availability);
-    if (availability === "current") {
-      this.unreadMarker?.remove();
-      this.unreadMarker = undefined;
-      return;
-    }
-    if (!this.unreadMarker) {
-      const marker = this.element("span");
-      marker.setAttribute("data-unread-marker", "");
-      marker.setAttribute("role", "status");
-      marker.className = "map-unread-unavailable";
-      marker.style.cssText =
-        "position: absolute; inset-block-start: 8px; inset-inline-start: 8px; z-index: 2; font-size: smaller; pointer-events: none";
-      this.surface.append(marker);
-      this.unreadMarker = marker;
-    }
-    this.unreadMarker.textContent = getString(
-      availability === "updating"
-        ? "unread-state-updating"
-        : "unread-state-unavailable",
+    this.unreadMarker = markUnreadAvailability(
+      this.container,
+      availability,
+      this.unreadMarker,
+      () => {
+        const marker = this.element("span");
+        marker.className = "map-unread-unavailable";
+        marker.style.cssText =
+          "position: absolute; inset-block-start: 8px; inset-inline-start: 8px; z-index: 2; font-size: smaller; pointer-events: none";
+        this.surface.append(marker);
+        return marker;
+      },
     );
   }
 
@@ -1359,8 +1351,8 @@ export class MapPane {
    * while they are being read (then the read starts, and its arrival
    * repaints), "failed" after a read failed: that repaints at once, to show
    * the unread state as unavailable, and reads again after a pause. While
-   * a read runs after a write, the works of the last quiet point are given,
-   * marked as updating.
+   * a read runs after a write, the works read before it are given, marked as
+   * updating.
    */
   private storeUnread(
     item: Zotero.Item,

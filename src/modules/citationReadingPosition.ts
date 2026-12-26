@@ -1,8 +1,110 @@
+/** What a button of a card does, for the focus: it goes to the button that does
+ * the same, wherever it stands in a card painted anew. The read button is one
+ * action, whichever way it marks. */
+export type CardAction =
+  "show" | "add" | "official-page" | "openalex" | "read" | "more";
+export const CARD_ACTION_ATTRIBUTE = "data-card-action";
+
+export function markCardAction(button: Element, action: CardAction): void {
+  button.setAttribute(CARD_ACTION_ATTRIBUTE, action);
+}
+
 export interface CitationReadingPosition {
   scrollTop: number;
   anchors: { id: string; offset: number }[];
-  focus?: { id: string; button: number };
 }
+
+/** Where the reader is in a list: at a button of a card, by its action, or at
+ * the card itself. */
+export interface ReaderPlace {
+  pane: Element;
+  id: string;
+  action: string | null;
+}
+
+const CARD = "[data-citation-result-entry-id]";
+const PANE = "#citation-center-detail, #citation-center-references";
+
+/** The one record for each window: what has the focus or, while nothing has
+ * it, what had it last. */
+const readers = new WeakMap<Document, ReaderPlace>();
+
+/** What has the focus, if not the page itself. */
+function focusedElement(document: Document): Element | null {
+  const active = document.activeElement;
+  return active === document.documentElement || active === document.body
+    ? null
+    : active;
+}
+
+/** Keeps the record of a window. A button that is turned off and a card that
+ * is replaced or removed lose the focus too, but the reader is still there. */
+export function followReader(document: Document): void {
+  document.addEventListener("focusin", (event: Event) => {
+    const element = event.target as Element;
+    const card = element.closest(CARD);
+    const pane = card?.closest(PANE);
+    if (card && pane)
+      readers.set(document, {
+        pane,
+        id: card.getAttribute("data-citation-result-entry-id")!,
+        action: element.getAttribute(CARD_ACTION_ATTRIBUTE),
+      });
+    else readers.delete(document);
+  });
+  // The reader may also leave for nothing, which gets no focusin.
+  document.addEventListener("focusout", (event: Event) => {
+    const left = event.target as HTMLButtonElement;
+    if (left.isConnected && !left.disabled && !focusedElement(document))
+      readers.delete(document);
+  });
+}
+
+/** Ends the record for a pane that goes to another paper, and gives what it
+ * was. */
+export function takeReader(pane: Element): ReaderPlace | undefined {
+  const document = pane.ownerDocument!;
+  const reader = readers.get(document);
+  if (reader?.pane !== pane) return undefined;
+  readers.delete(document);
+  return reader;
+}
+
+/** The reader is back at a paper, unless something has the focus. */
+export function returnReader(reader: ReaderPlace | undefined): void {
+  const document = reader?.pane.ownerDocument;
+  if (reader && document && !focusedElement(document))
+    readers.set(document, reader);
+}
+
+/** Gives the focus back to where the reader is in the pane of this element, if
+ * nothing has it: to the button of the same action, else to the card, never to
+ * a button that does something else. Once the list is `complete`, the pane
+ * stands for a card that is gone. */
+export function focusReader(element: Element, complete = false): void {
+  const document = element.ownerDocument!;
+  const pane = element.closest(PANE) as HTMLElement | null;
+  const reader = readers.get(document);
+  if (!pane || reader?.pane !== pane) return;
+  if (!document.hasFocus() || focusedElement(document)) return;
+  const card = [...pane.querySelectorAll<HTMLElement>(CARD)].find(
+    (card) => card.dataset.citationResultEntryId === reader.id,
+  );
+  const button = [...(card?.querySelectorAll("button") ?? [])].find(
+    (button) =>
+      reader.action &&
+      button.getAttribute(CARD_ACTION_ATTRIBUTE) === reader.action,
+  );
+  // A busy button gets the focus when it is on again, or the one in its place.
+  if (button?.hasAttribute("aria-busy")) return;
+  const target =
+    button && !button.disabled ? button : (card ?? (complete ? pane : null));
+  if (!target) return;
+  // A card or the pane does nothing by itself; Tab goes on from there.
+  if (target !== button) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+}
+
 export function captureCitationReadingPosition(
   container: HTMLElement,
 ): CitationReadingPosition {
@@ -17,25 +119,12 @@ export function captureCitationReadingPosition(
     // nearly invisible previous card moves the actual reading target on removal.
     (card) => card.getBoundingClientRect().bottom > top + 1,
   );
-  const focused = container.ownerDocument?.activeElement;
-  const focusedCard = focused?.closest(
-    "[data-citation-result-entry-id]",
-  ) as HTMLElement | null;
   return {
     scrollTop: container.scrollTop,
     anchors: visible.slice(0, 3).map((card) => ({
       id: card.dataset.citationResultEntryId!,
       offset: card.getBoundingClientRect().top - top,
     })),
-    focus:
-      focusedCard && container.contains(focusedCard)
-        ? {
-            id: focusedCard.dataset.citationResultEntryId!,
-            button: [...focusedCard.querySelectorAll("button")].indexOf(
-              focused as HTMLButtonElement,
-            ),
-          }
-        : undefined,
   };
 }
 export function restoreCitationReadingPosition(
@@ -60,16 +149,5 @@ export function restoreCitationReadingPosition(
         anchor.offset;
       break;
     }
-  }
-  if (position.focus && container.ownerDocument?.hasFocus()) {
-    const card =
-      cards.find(
-        (card) => card.dataset.citationResultEntryId === position.focus!.id,
-      ) || cards[0];
-    const buttons = card?.querySelectorAll("button") as
-      NodeListOf<HTMLButtonElement> | undefined;
-    (buttons?.[Math.max(0, position.focus.button)] || buttons?.[0])?.focus({
-      preventScroll: true,
-    });
   }
 }

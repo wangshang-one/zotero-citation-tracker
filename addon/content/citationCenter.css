@@ -147,6 +147,19 @@
   font-size: var(--ct-font-11);
   line-height: 10px;
 }
+/* "Updating…" is mostly over in a moment. Its line shows only when it lasts a
+ * second, counted from its beginning: the delay is here, not in a timer. */
+[data-unread-marker="updating"] {
+  animation: cc-unread-updating 0s linear 1s both;
+}
+@keyframes cc-unread-updating {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
 #citation-center-splitter {
   grid-column: 2;
   grid-row: 2;
@@ -320,6 +333,23 @@
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
+}
+/* The line takes no room and stays in view: in the pane's top inset, over what
+ * is scrolled below it. */
+#citation-center-paper-detail > [data-unread-marker="updating"] {
+  position: sticky;
+  top: 10px;
+  z-index: 2;
+  width: fit-content;
+  height: 10px;
+  margin: 0 auto -10px;
+  padding: 0 6px;
+  transform: translateY(-10px);
+  background: var(--material-background, Canvas);
+  white-space: nowrap;
+  font-size: var(--ct-font-11);
+  line-height: 10px;
+  pointer-events: none;
 }
 .cc-detail-info {
   display: grid;

@@ -185,6 +185,12 @@ export class CenterReferenceView {
     this.pane.reset();
   }
 
+  /** The window is in front again. */
+  focusReader(): void {
+    if (this.disposed || this.host.closed) return;
+    this.pane.focusReader();
+  }
+
   read(): void {
     if (this.disposed || this.host.closed) return;
     void this.pane.read();

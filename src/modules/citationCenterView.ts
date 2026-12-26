@@ -17,6 +17,11 @@ import {
 } from "./citationWindowFeedback";
 import { runAsyncUiAction } from "./asyncUiAction";
 import {
+  CARD_ACTION_ATTRIBUTE,
+  focusReader,
+  type CardAction,
+} from "./citationReadingPosition";
+import {
   registerUnreadView,
   trackerRuntimeEpoch,
   trackerStoreReread,
@@ -52,6 +57,7 @@ export function citationCenterButton(
     disabled?: boolean;
     write?: boolean;
     readAction?: "read" | "unread";
+    cardAction?: CardAction;
     title?: string;
   } = {},
 ): TagElementProps {
@@ -65,6 +71,9 @@ export function citationCenterButton(
       ...(options.write ? { "data-citation-write": "true" } : {}),
       ...(options.readAction
         ? { "data-citation-read-action": options.readAction }
+        : {}),
+      ...(options.cardAction
+        ? { [CARD_ACTION_ATTRIBUTE]: options.cardAction }
         : {}),
       ...(options.title
         ? { title: options.title, "aria-label": `${text}. ${options.title}` }
@@ -220,13 +229,16 @@ export function citationCenterWorkCard(
           ...citationWorkActionButtons(work, libraryID, libraryStatus),
           ...(officialUrl
             ? [
-                citationCenterButton(getString("action-official-page"), () =>
-                  Zotero.launchURL(officialUrl),
+                citationCenterButton(
+                  getString("action-official-page"),
+                  () => Zotero.launchURL(officialUrl),
+                  { cardAction: "official-page" },
                 ),
               ]
             : []),
           citationCenterButton("OpenAlex", () => Zotero.launchURL(work.id), {
             quiet: true,
+            cardAction: "openalex",
           }),
           ...(canMarkRead || canMarkUnread
             ? [
@@ -271,6 +283,7 @@ export function citationCenterWorkCard(
                   {
                     write: true,
                     readAction: canMarkRead ? "read" : "unread",
+                    cardAction: "read",
                     title: getString(
                       canMarkRead
                         ? "action-mark-read-scope"
@@ -304,6 +317,7 @@ function markStoreCard(
   const release = () => {
     button.disabled = !trackerStoreWritable();
     button.removeAttribute("aria-busy");
+    focusReader(button);
   };
   button.disabled = true;
   button.setAttribute("aria-busy", "true");

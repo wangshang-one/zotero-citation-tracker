@@ -176,6 +176,8 @@ the pane clears that reuse state when suspending its drawing. Full redraws forma
 each distinct evidence timestamp once, retaining the same locale and tooltip text.
 An unchanged drawing also reuses its bounded overview and expansion anchors;
 progress and card updates do not recompute either.
+While the tracker store writes, the Map keeps its unread marks and says so only after a second,
+as the rest of the window does ([A mark disturbs nothing else](CITATION_CENTER_DESIGN.md)).
 Fullscreen is in-window: the layout's `data-map-fullscreen` hides the left
 pane, the splitter, the button row, the block and the strip, the columns
 collapse to the region, the Map footer stays for progress and notices, and

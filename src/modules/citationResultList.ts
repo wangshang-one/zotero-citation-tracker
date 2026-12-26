@@ -10,6 +10,7 @@ import {
 import { renderTitlesIn } from "./richTitle";
 import {
   captureCitationReadingPosition,
+  focusReader,
   restoreCitationReadingPosition,
 } from "./citationReadingPosition";
 
@@ -296,7 +297,7 @@ export function bindCitationResultList<T>(
       "#citation-center-detail",
     ) as HTMLElement | null;
     // Explicit filter choices start a new result list; passive updates keep
-    // the current reading anchor and focus.
+    // the current reading anchor.
     const position =
       scroller && !options?.resetReadingPosition
         ? captureCitationReadingPosition(scroller)
@@ -355,14 +356,8 @@ export function bindCitationResultList<T>(
       // The old card goes in the same step, not at the end of the paint: no
       // moment between two batches shows both.
       if (old) {
-        const focused = [...old.querySelectorAll("button")].indexOf(
-          document.activeElement as HTMLButtonElement,
-        );
         if (cursor === old) cursor = card as Element;
         old.replaceWith(card as Element);
-        const buttons = (card as Element).querySelectorAll("button");
-        if (focused >= 0 && document.hasFocus())
-          buttons[focused]?.focus({ preventScroll: true });
       }
       place(card as Element);
     };
@@ -418,6 +413,7 @@ export function bindCitationResultList<T>(
       if (scroller && options?.resetReadingPosition) scroller.scrollTop = 0;
       else if (scroller && position)
         restoreCitationReadingPosition(scroller, position);
+      if (scroller) focusReader(scroller, true);
       batch?.painted?.();
     }
   };

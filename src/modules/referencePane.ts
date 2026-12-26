@@ -9,8 +9,13 @@ import {
 } from "./citationNavigation";
 import {
   captureCitationReadingPosition,
+  focusReader,
+  markCardAction,
   restoreCitationReadingPosition,
+  returnReader,
+  takeReader,
   type CitationReadingPosition,
+  type ReaderPlace,
 } from "./citationReadingPosition";
 import { openAlexErrorMessage } from "./openalex";
 import {
@@ -97,6 +102,11 @@ export interface ReferencePopupEntry {
   action: () => unknown;
 }
 
+function isReading({ session }: ReferenceEntry): boolean {
+  const phase = session?.state?.phase;
+  return phase === "loading" || phase === "refreshing";
+}
+
 /**
  * The References View: the highlighted paper block (title, DOI and retrieval
  * time, the paper's location actions), the truncation line
@@ -113,7 +123,10 @@ export class ReferencePane {
   private readonly noMatches: HTMLElement;
   private readonly showMore: HTMLButtonElement;
   private readonly cardSignatures = new WeakMap<Element, string>();
-  private readonly positions = new Map<string, CitationReadingPosition>();
+  private readonly positions = new Map<
+    string,
+    CitationReadingPosition & { reader?: ReaderPlace }
+  >();
   private renderedKey?: string;
   /** The rendered entry's read action (Refresh / Continue / Reload). */
   private readAction?: () => unknown;
@@ -190,6 +203,7 @@ export class ReferencePane {
     this.summary.hidden = true;
     this.list.replaceChildren();
     this.renderedKey = undefined;
+    takeReader(this.scroller);
     this.readAction = undefined;
     this.footer.setProgress(null);
     this.footer.announce("read", null);
@@ -255,13 +269,15 @@ export class ReferencePane {
     if (this.renderedKey && this.renderedKey !== entry.source.key)
       this.footer.clearMessages();
     if (this.renderedKey)
-      this.positions.set(
-        this.renderedKey,
-        captureCitationReadingPosition(this.scroller),
-      );
+      this.positions.set(this.renderedKey, {
+        ...captureCitationReadingPosition(this.scroller),
+        // Only the return to another paper has a place of its own.
+        reader:
+          this.renderedKey === entry.source.key
+            ? undefined
+            : takeReader(this.scroller),
+      });
     const document = this.host.window.document;
-    const focused = document.activeElement as HTMLElement | null;
-    const focusKey = focused?.dataset.referenceFocus;
     const state = entry.session?.state,
       source = state?.source;
     // The block is the host's (the paper's title, DOI and monitoring dates,
@@ -278,7 +294,7 @@ export class ReferencePane {
     const local = currentReferenceItem(entry.source);
     const sourceWork = source?.value;
     const phase = state?.phase;
-    const busy = phase === "loading" || phase === "refreshing";
+    const busy = isReading(entry);
     const available = entry.source.kind === "remote" || Boolean(local);
     // The read state (disabled while a read runs and the footer's progress
     // row carries Pause; Continue / Retry after an interrupted, budget-limited
@@ -383,7 +399,7 @@ export class ReferencePane {
       attention: readEnabled && (resumable || entry.stale),
       locations,
     });
-    this.renderList(entry, rows, visible, busy, focusKey, document);
+    this.renderList(entry, rows, visible, busy);
   }
 
   private renderList(
@@ -391,8 +407,6 @@ export class ReferencePane {
     rows: ReferenceRow[],
     visible: ReferenceRow[],
     busy: boolean,
-    focusKey: string | undefined,
-    document: Document,
   ): void {
     // While a load is running, unresolved IDs stay hidden and cards stream in
     // as their metadata resolves. ID placeholders appear only once loading
@@ -446,12 +460,18 @@ export class ReferencePane {
     const position = this.positions.get(this.renderedKey);
     if (position) restoreCitationReadingPosition(this.scroller, position);
     else this.scroller.scrollTop = 0;
-    if (focusKey && document.hasFocus()) {
-      [...document.querySelectorAll<HTMLElement>("[data-reference-focus]")]
-        .find((element) => element.dataset.referenceFocus === focusKey)
-        ?.focus({ preventScroll: true });
-    }
+    returnReader(position?.reader);
+    delete position?.reader;
+    this.focusReader();
     this.renderImportOutcome();
+  }
+
+  /** Gives the focus back to where the reader is in the shown list. While it
+   * is still read, the work may yet come. */
+  focusReader(): void {
+    const entry = this.host.model?.selected;
+    if (entry && entry.source.key === this.renderedKey)
+      focusReader(this.scroller, !isReading(entry));
   }
 
   /** The pane's footer: indeterminate while the reference list itself is
@@ -613,8 +633,7 @@ export class ReferencePane {
     const controls = this.controls();
     // The card's one main action (its location, or the import below) carries
     // the shared Highlight emphasis, matching Citation Center cards.
-    if (destinations.length)
-      this.appendLocations(controls, destinations, `location:${row.id}`, true);
+    if (destinations.length) this.appendLocations(controls, destinations, true);
     if (work && !doi) {
       const note = this.element(
         "p",
@@ -655,23 +674,26 @@ export class ReferencePane {
         ),
         () => this.beginImport(row, parent.source.key),
       );
+      markCardAction(add, "add");
       add.disabled = Boolean(phase);
       if (!destinations.length) add.classList.add("cc-primary");
       controls.append(add);
     }
     const url = work?.landingPageUrl || (doi ? `https://doi.org/${doi}` : "");
     const safeURL = normalizePublicHttpUrl(url);
-    if (safeURL)
-      controls.append(
-        this.button(getString("action-official-page"), () =>
-          Zotero.launchURL(safeURL),
-        ),
+    if (safeURL) {
+      const official = this.button(getString("action-official-page"), () =>
+        Zotero.launchURL(safeURL),
       );
+      markCardAction(official, "official-page");
+      controls.append(official);
+    }
     const openAlexId = work?.id || row.id;
     if (openAlexId) {
       const openAlex = this.button("OpenAlex", () =>
         Zotero.launchURL(`https://openalex.org/${openAlexId}`),
       );
+      markCardAction(openAlex, "openalex");
       openAlex.className = "cc-quiet";
       controls.append(openAlex);
     }
@@ -683,7 +705,6 @@ export class ReferencePane {
   appendLocations(
     parent: HTMLElement,
     destinations: ZoteroNavigationDestination[],
-    focusKey: string,
     primary = false,
   ): void {
     if (!destinations.length) return;
@@ -719,7 +740,7 @@ export class ReferencePane {
     button.title = destinations
       .map((destination) => destination.label)
       .join("\n");
-    button.dataset.referenceFocus = focusKey;
+    markCardAction(button, "show");
     if (primary) button.classList.add("cc-primary");
     parent.append(button);
   }
@@ -765,6 +786,7 @@ export class ReferencePane {
         })),
       );
     });
+    markCardAction(button, "more");
     button.disabled = !id;
     parent.append(button);
   }
@@ -811,7 +833,6 @@ export class ReferencePane {
       this.appendLocations(
         locations,
         zoteroNavigationDestinationsForItems([item]),
-        "import-outcome",
       );
     this.footer.announce("import-outcome", {
       text: citationImportOutcomeText(outcome),
@@ -832,7 +853,6 @@ export class ReferencePane {
             Boolean(item && !item.deleted),
           ),
       ),
-      "existing-import",
     );
     this.footer.addMessage({
       text: getString("reference-center-already-local", {

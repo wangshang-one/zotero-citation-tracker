@@ -2202,8 +2202,8 @@ describe("F1 native monitored-set property", function () {
           await until(
             () =>
               detail()?.getAttribute("data-unread-availability") ===
-                "unavailable" && !unread(),
-            "the later write withdraws B's displayed cards while its refresh waits",
+                "updating" && Boolean(unread()),
+            "the later write keeps B's displayed cards, updating, while its refresh waits",
           );
         await lock.unlock();
         await until(

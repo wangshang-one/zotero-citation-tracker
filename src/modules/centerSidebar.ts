@@ -28,6 +28,7 @@ import {
   trackUnreadViewWork,
   unreadPublicationBatch,
 } from "./trackerStoreAccess";
+import { htmlElement, markUnreadAvailability } from "./windowDom";
 import {
   publicationTicket,
   publishIf,
@@ -241,9 +242,9 @@ export class CenterSidebar<P extends SidebarPaper> {
 
   /**
    * Under the tracker store switch: a write made the summaries behind. The
-   * rows keep their values, so only the list's marker and the Unread filter
-   * change; a batched paint of the older summaries stops at its next batch
-   * (design R2, G-1).
+   * rows keep their values, so only the list's marker changes; a batched
+   * paint that began before the write stops at its next batch (design R2,
+   * G-1).
    */
   paintAvailability(): void {
     if (this.disposed || this.host.closed) return;
@@ -279,12 +280,12 @@ export class CenterSidebar<P extends SidebarPaper> {
     if (this.disposed || this.host.closed) return;
     const { document } = this.host;
     const list = document.getElementById("citation-center-paper-list");
-    // Without a current read the shown rows are not repainted: they keep
-    // their values under the list's marker (design R1, R2).
+    // Without a known unread state the shown rows are not repainted, under
+    // the list's marker. While it is updating they are painted from the
+    // values kept, so that a filter chosen meanwhile acts at once (design R1).
     const availability = this.host.unreadAvailability?.();
     const keepsRows =
-      availability !== undefined &&
-      availability !== "current" &&
+      availability === "unavailable" &&
       Boolean(list?.querySelector("[data-citation-center-paper-key]"));
     if (!keepsRows) this.endObsoleteDeparture();
     const selectedKey = this.host.selectedKey();
@@ -471,7 +472,6 @@ export class CenterSidebar<P extends SidebarPaper> {
         paper.title,
         locationText,
         libraryLocationTooltip,
-        paper.unreadCount,
       ]);
       const old = previous.get(paper.key);
       const state = old && this.rows.get(old);
@@ -479,7 +479,7 @@ export class CenterSidebar<P extends SidebarPaper> {
         old &&
         (old === this.departingRow || state?.signature === signature)
       ) {
-        this.paintMembership(old, state, paper);
+        this.paintPaper(old, state, paper);
         place(old);
         return;
       }
@@ -500,9 +500,6 @@ export class CenterSidebar<P extends SidebarPaper> {
             "aria-current": selected ? "true" : "false",
             "data-citation-center-selected": selected ? "true" : "false",
             "data-citation-center-paper-key": paper.key,
-            "data-citation-center-read-state": paper.unreadCount
-              ? "unread"
-              : "read",
           },
           classList: ["cc-paper-row"],
           children: [
@@ -557,7 +554,7 @@ export class CenterSidebar<P extends SidebarPaper> {
         rows,
       ) as Element;
       this.rows.set(row, current);
-      this.paintMembership(row, current, paper);
+      this.paintPaper(row, current, paper);
       place(row);
     };
     const finish = () => {
@@ -580,7 +577,11 @@ export class CenterSidebar<P extends SidebarPaper> {
     };
     // Under the tracker store switch a long list is painted in batches that
     // yield; each batch stops once the summaries it shows are behind
-    // (design G-1). The rows not yet repainted carry the list's marker.
+    // (design G-1). The rows not yet repainted carry the list's marker. What
+    // is painted from kept values is behind already: it is painted to its end,
+    // unless they are withdrawn or a later render begins.
+    if (availability === "updating")
+      this.paintUnreadAvailability(list, unreadButton);
     if (
       !trackerStoreEnabled() ||
       visiblePapers.length <= SIDEBAR_PUBLICATION_BATCH
@@ -591,7 +592,9 @@ export class CenterSidebar<P extends SidebarPaper> {
     }
     const ticket = publicationTicket(
       () => this.renderToken,
-      trackerStoreRevision,
+      availability === "updating"
+        ? () => this.host.unreadAvailability?.() === "unavailable"
+        : trackerStoreRevision,
       () => this.disposed || this.host.closed,
     );
     const work = (async () => {
@@ -619,12 +622,18 @@ export class CenterSidebar<P extends SidebarPaper> {
     );
   }
 
-  /** Shows the paper on its row, with what rests on whether it is monitored:
-   * the title with its tooltip, the label and the attribute. */
-  private paintMembership(row: Element, shown: SidebarRow<P>, paper: P): void {
-    const known = shown.paper?.monitored;
+  /** Shows the paper on its row, with what rests on whether it is monitored
+   * and on its unread count: the title with its tooltip, the label and the
+   * attributes. The row stays the same one: a new one would first be laid out
+   * with a guessed height, which moves the rows below it. */
+  private paintPaper(row: Element, shown: SidebarRow<P>, paper: P): void {
+    const before = shown.paper;
     shown.paper = paper;
-    if (known === paper.monitored) return;
+    if (
+      before?.monitored === paper.monitored &&
+      before.unreadCount === paper.unreadCount
+    )
+      return;
     const title =
       paper.monitored === false
         ? `${paper.title} — ${getString("citation-center-retained-paper")}`
@@ -635,20 +644,23 @@ export class CenterSidebar<P extends SidebarPaper> {
     // A title that stays the same is not rendered again: a long list becomes
     // unknown in one step.
     if (heading.getAttribute(RICH_TITLE_ATTRIBUTE) !== title) {
-      const plainTitle = titleText(title);
       heading.setAttribute(RICH_TITLE_ATTRIBUTE, title);
-      heading.title = plainTitle;
+      heading.title = titleText(title);
       renderTitlesIn(row);
-      const label = [
-        plainTitle,
-        row.querySelector(".cc-paper-loc")?.textContent ?? "",
-      ];
-      if (paper.unreadCount)
-        label.push(
-          getString("result-unread", { args: { count: paper.unreadCount } }),
-        );
-      row.setAttribute("aria-label", label.join(", "));
     }
+    const label = [
+      heading.title,
+      row.querySelector(".cc-paper-loc")?.textContent ?? "",
+    ];
+    if (paper.unreadCount)
+      label.push(
+        getString("result-unread", { args: { count: paper.unreadCount } }),
+      );
+    row.setAttribute("aria-label", label.join(", "));
+    row.setAttribute(
+      "data-citation-center-read-state",
+      paper.unreadCount ? "unread" : "read",
+    );
     // Without the attribute it is not known whether it is monitored.
     if (paper.monitored === "unknown")
       row.removeAttribute("data-citation-center-monitored");
@@ -669,7 +681,7 @@ export class CenterSidebar<P extends SidebarPaper> {
       const shown = this.rows.get(row);
       // A remote work is in no library: that it is not monitored is known.
       if (shown?.paper?.item)
-        this.paintMembership(row, shown, {
+        this.paintPaper(row, shown, {
           ...shown.paper,
           monitored: "unknown",
         });
@@ -678,10 +690,10 @@ export class CenterSidebar<P extends SidebarPaper> {
 
   /**
    * Under the tracker store switch (design R1): without a current read of
-   * the summaries the rows lose their read-state emphasis and the Unread
-   * filter its count; while a write is pending they keep the retained values.
-   * Either way one visible marker, in its own place above the rows, says so
-   * and the Unread filter is off.
+   * the summaries the rows lose their read-state emphasis, and the Unread
+   * filter its count and is off; while the summaries are updating the rows and
+   * the filter keep their values and work. Either way one marker, in its own
+   * place above the rows, says so.
    */
   private paintUnreadAvailability(
     list: Element,
@@ -690,35 +702,20 @@ export class CenterSidebar<P extends SidebarPaper> {
     this.withdrawMembership(list);
     const availability = this.host.unreadAvailability?.();
     if (!availability) return;
-    list.setAttribute("data-unread-availability", availability);
-    const { document } = this.host;
-    let marker = list.querySelector<HTMLElement>(
-      ":scope > [data-unread-marker]",
+    markUnreadAvailability(
+      list,
+      availability,
+      list.querySelector<HTMLElement>(":scope > [data-unread-marker]"),
+      () => {
+        const marker = htmlElement(this.host.document, "p");
+        marker.classList.add("cc-dim");
+        list.prepend(marker);
+        return marker;
+      },
     );
     unreadButton.querySelector("[data-unread-marker]")?.remove();
     unreadButton.removeAttribute("data-unread-marker");
-    if (availability === "current") {
-      marker?.remove();
-      unreadButton.disabled = false;
-      return;
-    }
-    const text = getString(
-      availability === "updating"
-        ? "unread-state-updating"
-        : "unread-state-unavailable",
-    );
-    if (!marker) {
-      marker = document.createElementNS(
-        "http://www.w3.org/1999/xhtml",
-        "p",
-      ) as HTMLElement;
-      marker.setAttribute("data-unread-marker", "");
-      marker.setAttribute("role", "status");
-      marker.classList.add("cc-dim");
-      list.prepend(marker);
-    }
-    marker.textContent = text;
-    unreadButton.disabled = true;
+    unreadButton.disabled = availability === "unavailable";
     if (availability === "unavailable") {
       unreadButton.setAttribute("data-unread-marker", "");
       unreadButton.textContent = getString("map-unread-unavailable", {

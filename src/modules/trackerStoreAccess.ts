@@ -114,7 +114,7 @@ export function setActiveTrackerRuntime(
   // it stay current until a write or the next start.
   if (runtime) generation++;
   pendingWrites = 0;
-  retainFrom = -1;
+  retainFrom = generation;
   // Zotero's changes are observed before the first monitored set and the
   // first library index are made, so that none falls between.
   if (runtime) stopObserving = observeZotero();
@@ -453,17 +453,16 @@ export async function trackerCitations(
 
 let generation = 0;
 let pendingWrites = 0;
-/** The generation of the last quiet point (no write pending), whose values a
- * view may keep, marked as updating, while writes are pending; -1 once a
- * settlement happened while another write was still pending. */
-let retainFrom = -1;
+/** The generation at which the present runtime was opened, or the last one
+ * stopped: what was read before it is not kept. */
+let retainFrom = 0;
 const availabilityListeners = new Set<() => void>();
 let availabilityQueued = false;
 let announcedMonitoring = 0;
 
 /** Something an unread view derives its fields from changed state: a write
- * was submitted, retained values ended, the library index, the monitored set
- * or a projection changed. The listeners are called once per turn of the
+ * was submitted, the library index, the monitored set or a projection
+ * changed. The listeners are called once per turn of the
  * event loop. */
 export function subscribeTrackerAvailability(listener: () => void): () => void {
   availabilityListeners.add(listener);
@@ -494,22 +493,17 @@ function availabilityChanged(): void {
 /** The runtime calls this synchronously when it accepts a writing method,
  * before the store call is queued: every view is behind from now on. */
 export function trackerWriteSubmitted(): void {
-  if (!pendingWrites) retainFrom = generation;
   pendingWrites++;
   generation++;
   availabilityChanged();
 }
 
 /** The runtime calls this when the store call of a writing method settled,
- * resolved or rejected, before it reads the projection again. */
+ * resolved or rejected, before it reads the projection again. A value that
+ * was behind stays so until that read replaces it, so nothing is announced. */
 export function trackerWriteSettled(): void {
   if (pendingWrites > 0) pendingWrites--;
   generation++;
-  // A settlement while another write is pending ends the retained values; no
-  // other settlement changes the availability of a value (design F2).
-  if (!pendingWrites || retainFrom < 0) return;
-  retainFrom = -1;
-  availabilityChanged();
 }
 
 export type UnreadAvailability = "current" | "updating" | "unavailable";
@@ -548,9 +542,11 @@ export function unreadReadPublishable(stamp: UnreadReadStamp): boolean {
 /**
  * Design R1: the fields derived from a read are current only while that read
  * is the latest and no write is pending (a store that stopped taking writes
- * still reads, and its settlement read is current); while
- * writes are pending they may keep the values of the last quiet point, marked
- * as updating; otherwise they are unavailable. There is no default value.
+ * still reads, and its settlement read is current). A write leaves them
+ * updating, whatever number of writes overlaps, until a later read replaces
+ * them. They are unavailable without a successful read for this selection,
+ * without the library index they need, and once the runtime they were read
+ * under has ended. There is no default value.
  */
 export function unreadAvailability(
   stamp: UnreadReadStamp | undefined,
@@ -566,12 +562,11 @@ export function unreadAvailability(
   )
     return "unavailable";
   if (!pendingWrites && stamp.store === generation) return "current";
-  if (retainFrom >= 0 && stamp.store === retainFrom) return "updating";
-  return "unavailable";
+  return stamp.store >= retainFrom ? "updating" : "unavailable";
 }
 
 /** An input of an unread view as it may be shown (design R1): current, the
- * value of the last quiet point marked as updating, or unavailable. */
+ * value a write made behind, marked as updating, or unavailable. */
 export function trackerReadState<T>(
   read: TrackerRead<T> | undefined,
 ):

@@ -253,6 +253,11 @@ server failure separately; it must not be confused with source coverage.
       Citations with a gray Read badge and gray Mark as Unread available until the
       filter is chosen again. Clicking it restores the cleared alert, count,
       sidebar emphasis and Map mark; a previously read relationship stays read.
+- [ ] Mark one citation as read, then as unread, then four different ones in
+      quick succession, also while a synchronization runs. Only the clicked
+      cards, the counts and the paper's row change: nothing moves, no other
+      button turns gray, no card disappears, and "Updating…" does not flash at
+      the top left. After the last one the counts are right.
 - [ ] Monitored citing cards always have one read-state badge: green Unread
       before marking, gray Read after marking, green again after reversal.
       Mark as Read is green; Mark as Unread is gray. A read-only citing list

@@ -848,6 +848,14 @@ describe("Citations & References Center native window integration", function () 
       "the read completes and the button reads Refresh References",
     );
     assert.equal(refresh.textContent, getString("reference-center-refresh"));
+    const cardActions = [
+      ...doc.querySelectorAll(
+        '#citation-center-references [data-citation-result-entry-id="W2"] button',
+      ),
+    ].map((button) => button.getAttribute("data-card-action"));
+    assert.includeMembers(cardActions, ["openalex", "more"]);
+    assert.notInclude(cardActions, null, "each button says its action");
+    assert.lengthOf([...new Set(cardActions)], cardActions.length);
     const blockText = doc.querySelector(
       "#citation-center-references .cc-detail-info",
     )?.textContent;
@@ -5115,6 +5123,123 @@ describe("Citations & References Center native window integration", function () 
     filter.value = "ref-all";
     change(center, filter, "command");
     await until(() => Boolean(cardW2()), "the card returns under All");
+  });
+
+  it("keeps the focus in the References View on the same action, also over the visit of another paper", async function () {
+    const parent = await collection();
+    const doi = "10.1000/reference-focus";
+    read = async (query) =>
+      query.kind === "work"
+        ? work(query.target.value, ["W2", "W3"])
+        : query.kind === "citing"
+          ? { results: [], meta: { count: 0, next_cursor: null } }
+          : {
+              results: query.ids.map((id) => ({
+                ...work(id),
+                ...(id === "W2" ? { doi: "https://doi.org/" + doi } : {}),
+              })),
+            };
+    openWorkView({ id: "W9", title: "Fixture W9" }, "references");
+    await until(() => centers().length === 1, "the window");
+    const { document } = centers()[0];
+    document.hasFocus = () => true;
+    const card = (id: string) =>
+      document.querySelector(
+        `#citation-center-references [data-citation-result-entry-id="${id}"]`,
+      );
+    const action = (id: string, name: string) =>
+      card(id)?.querySelector<HTMLButtonElement>(
+        `[data-card-action="${name}"]`,
+      ) ?? null;
+    const row = (id: string) =>
+      document.querySelector<HTMLElement>(
+        `[data-citation-center-paper-key="remote:id:${id}"]`,
+      );
+    await until(() => Boolean(card("W2")), "the references of W9");
+    openWorkView({ id: "W1", title: "Fixture W1" }, "references");
+    await until(
+      () =>
+        row("W1")?.getAttribute("aria-current") === "true" &&
+        Boolean(action("W2", "add") && card("W3")),
+      "the references of W1",
+    );
+    const old = action("W2", "openalex")!;
+    old.focus();
+    assert.strictEqual(document.activeElement, old);
+    await article(parent, "Fixture W2", doi);
+    notifyCitationUiChanged({ kind: "library-scope" });
+    await until(() => Boolean(action("W2", "show")), "W2 is in the library");
+    assert.isFalse(old.isConnected, "the card is painted anew");
+    assert.strictEqual(document.activeElement, action("W2", "openalex"));
+
+    // The other paper lists the same work: the focus does not go there.
+    row("W9")!.click();
+    await until(
+      () =>
+        row("W9")!.getAttribute("aria-current") === "true" &&
+        Boolean(card("W2")),
+      "W9 again",
+    );
+    assert.isNull(document.activeElement!.closest("[data-card-action]"));
+    row("W1")!.click();
+    await until(
+      () =>
+        row("W1")!.getAttribute("aria-current") === "true" &&
+        document.activeElement === action("W2", "openalex"),
+      "the focus is back with W1",
+    );
+  });
+
+  it("gives the focus in the References View back once its window is in front again", async function () {
+    const parent = await collection();
+    const doi = "10.1000/reference-behind";
+    read = async (query) =>
+      query.kind === "work"
+        ? work(query.target.value, ["W2", "W3"])
+        : query.kind === "citing"
+          ? { results: [], meta: { count: 0, next_cursor: null } }
+          : {
+              results: query.ids.map((id) => ({
+                ...work(id),
+                ...(id === "W2" ? { doi: "https://doi.org/" + doi } : {}),
+              })),
+            };
+    openWorkView({ id: "W1", title: "Fixture W1" }, "references");
+    const action = (id: string, name: string) =>
+      centers()[0]?.document.querySelector<HTMLButtonElement>(
+        `#citation-center-references [data-citation-result-entry-id="${id}"] [data-card-action="${name}"]`,
+      ) ?? null;
+    await until(
+      () => Boolean(action("W2", "add") && action("W3", "openalex")),
+      "the references",
+    );
+    const [win] = centers();
+    const main = Zotero.getMainWindow();
+    const goTo = async (window: Window) => {
+      window.focus();
+      await until(() => window.document.hasFocus(), "the window in front");
+    };
+    await goTo(win);
+    const old = action("W2", "openalex")!;
+    old.focus();
+    await goTo(main);
+    await article(parent, "Fixture W2", doi);
+    notifyCitationUiChanged({ kind: "library-scope" });
+    await until(() => Boolean(action("W2", "show")), "W2 is in the library");
+    assert.isFalse(old.isConnected, "the card is painted anew");
+    assert.isTrue(main.document.hasFocus(), "the other window stays in front");
+    await goTo(win);
+    assert.strictEqual(win.document.activeElement, action("W2", "openalex"));
+    // The list is complete, so the pane stands in for a work that is gone.
+    await goTo(main);
+    const filter = win.document.querySelector(
+      "[data-center-filter]",
+    ) as CenterDropdown;
+    filter.value = "ref-absent";
+    change(win, filter, "command");
+    await until(() => !action("W2", "openalex"), "W2 is filtered out");
+    await goTo(win);
+    assert.equal(win.document.activeElement?.id, "citation-center-references");
   });
 
   it("does not reuse a native window closed before its document finished opening", async function () {
