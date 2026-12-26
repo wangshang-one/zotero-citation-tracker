@@ -75,6 +75,25 @@ function work(id: string, ids: string[] = [], citedBy?: number) {
   };
 }
 
+/** The texts of one language as the build has them, by their names. */
+async function builtTexts(locale: string) {
+  const profile = Services.dirsvc.get("ProfD", Ci.nsIFile) as nsIFile;
+  const text = await IOUtils.readUTF8(
+    PathUtils.join(
+      profile.parent!.parent!.path,
+      ...["build", "addon", "locale", locale],
+      `${config.addonRef}-addon.ftl`,
+    ),
+  );
+  const messages = new Map(
+    [...text.matchAll(/^([\w-]+) = (.+)$/gm)].map((line) => [
+      line[1]!.replace(`${config.addonRef}-`, ""),
+      line[2]!.trim(),
+    ]),
+  );
+  return { text, messages };
+}
+
 describe("Citations & References Center native window integration", function () {
   this.timeout(20000);
   const globals = globalThis as typeof globalThis & {
@@ -1176,7 +1195,7 @@ describe("Citations & References Center native window integration", function () 
     const setCurrent = nodeCard.querySelector<HTMLButtonElement>(
       '[data-map-detail-action="set-current"]',
     )!;
-    assert.equal(setCurrent.textContent, getString("map-set-current"));
+    assert.equal(setCurrent.textContent, getString("map-core-first"));
     setCurrent.click();
     await until(
       () =>
@@ -1731,21 +1750,8 @@ describe("Citations & References Center native window integration", function () 
         "reference-center-filter-local": ["In Library", "在文库中"],
         "reference-center-filter-absent": ["Not in Library", "不在文库中"],
       };
-      const profile = Services.dirsvc.get("ProfD", Ci.nsIFile) as nsIFile;
       for (const [n, locale] of ["en-US", "zh-CN"].entries()) {
-        const text = await IOUtils.readUTF8(
-          PathUtils.join(
-            profile.parent!.parent!.path,
-            ...["build", "addon", "locale", locale],
-            `${config.addonRef}-addon.ftl`,
-          ),
-        );
-        const messages = new Map(
-          [...text.matchAll(/^([\w-]+) = (.+)$/gm)].map((line) => [
-            line[1]!.replace(`${config.addonRef}-`, ""),
-            line[2]!.trim(),
-          ]),
-        );
+        const { text, messages } = await builtTexts(locale);
         for (const [id, texts] of Object.entries(names))
           assert.equal(messages.get(id), texts[n], `${id}, ${locale}`);
         // One sentence each, and none that names a control that is gone.
@@ -3000,6 +3006,893 @@ describe("Citations & References Center native window integration", function () 
       assert.isNull(
         win.document.querySelector('[data-pane-status="map-scope"]'),
       );
+    });
+
+    // The rows below the badges of a work's card (doc/design/CITATION_MAP_DESIGN.md).
+    // Names relied on: `[data-map-action-row]` with "location", "links", "cores"
+    // and "read"; `[data-map-focus-action]` on every button, whatever its state;
+    // `[data-map-detail-action]` only on a part of the control that can be taken;
+    // `[data-map-core-note]` for the line of text below the control.
+    describe("work card", function () {
+      const row = (win: Window, name: string) =>
+        card(win).querySelector<HTMLElement>(`[data-map-action-row="${name}"]`);
+      const action = (win: Window, key: string) =>
+        card(win).querySelector<HTMLButtonElement>(
+          `[data-map-focus-action="${key}"]`,
+        )!;
+      const keys = (parent: Element) =>
+        [
+          ...parent.querySelectorAll<HTMLElement>("[data-map-focus-action]"),
+        ].map((button) => button.dataset.mapFocusAction);
+      const lines = (win: Window) =>
+        [...row(win, "location")!.querySelectorAll("[data-map-location]")].map(
+          (line) => line.textContent,
+        );
+      const note = (win: Window) =>
+        card(win).querySelector("[data-map-core-note]")?.textContent;
+      const point = (
+        win: Window,
+        element: Element,
+        type: "mouseenter" | "mouseleave",
+      ) => {
+        element.dispatchEvent(new win.MouseEvent(type));
+        // A pointer that comes to an element also moves on it.
+        if (type === "mouseenter")
+          element.dispatchEvent(new win.MouseEvent("mousemove"));
+      };
+      /** What the line says while the pointer is on a button; it says the state
+       * again once the pointer has left. */
+      const said = (win: Window, key: string) => {
+        const rest = note(win);
+        point(win, action(win, key), "mouseenter");
+        const text = note(win);
+        assert.equal(described(win, key), text, `${key} is described so`);
+        point(win, action(win, key), "mouseleave");
+        assert.equal(note(win), rest, `the state again after ${key}`);
+        return text;
+      };
+      /** The description of a button for a screen reader. */
+      const described = (win: Window, key: string) => {
+        const id = action(win, key).getAttribute("aria-describedby")!;
+        assert.lengthOf(win.document.querySelectorAll(`[id="${id}"]`), 1);
+        const text = win.document.getElementById(id)!;
+        assert.isNull(
+          text.closest("[data-map-core-note]"),
+          "a text of its own",
+        );
+        return text.textContent;
+      };
+      const parts = ["set-current", "set-core-2", "set-core-3"] as const;
+      type Look = "filled" | "open" | "dimmed";
+      const look = (win: Window, key: string): Look => {
+        const part = action(win, key);
+        assert.isFalse(part.disabled, `${key} can be reached`);
+        const looks: Look[] = [];
+        if (part.getAttribute("aria-pressed") === "true") looks.push("filled");
+        if (part.getAttribute("aria-disabled") === "true") looks.push("dimmed");
+        if (part.dataset.mapDetailAction === key) looks.push("open");
+        assert.lengthOf(looks, 1, `${key} has one state`);
+        return looks[0]!;
+      };
+      const control = (win: Window, rest: string, ...expected: string[][]) => {
+        assert.equal(note(win), rest);
+        assert.deepEqual(
+          parts.map((key) => [look(win, key), said(win, key)]),
+          expected,
+        );
+      };
+      const marked = (win: Window) =>
+        [...svg(win).querySelectorAll("[data-map-core-marker]")]
+          .map((marker) => marker.getAttribute("data-map-core-marker"))
+          .sort()
+          .join();
+      const take = async (win: Window, key: string, cores: string) => {
+        action(win, key).click();
+        await until(() => marked(win) === cores, `cores ${cores}`);
+      };
+      const settled = (win: Window) =>
+        new Promise<void>((resolve) => win.setTimeout(resolve, 100));
+      const OTHER = (rank: string) => `Another work is the ${rank} Core.`;
+      const FIRST = "Draws the Map anew around this work.";
+      const NEXT = "Extends the path of cores through this work.";
+      const ALREADY = "This work is already a core.";
+      const NONE = "This work is not a core of the Map.";
+      const ONLY = (rank: string) =>
+        `Only a work found directly from the ${rank} Core can be the next one.`;
+
+      /** Records where the main window is asked to go, and stays there. */
+      async function navigated(run: () => void | Promise<void>) {
+        const view = Zotero.getActiveZoteroPane()!
+          .collectionsView as unknown as {
+          selectCollection(id: number): Promise<boolean>;
+        };
+        const original = view.selectCollection;
+        const went: number[] = [];
+        view.selectCollection = async (id) => {
+          went.push(id);
+          return false;
+        };
+        try {
+          await run();
+          await until(() => went.length > 0, "navigation");
+        } finally {
+          view.selectCollection = original;
+        }
+        return went;
+      }
+      const popup = (win: Window) =>
+        win.document.getElementById(
+          "citation-tracker-location-popup",
+        ) as XULMenuPopupElement | null;
+
+      it("shows the one place of a saved work as text and goes there directly", async function () {
+        const { parent } = await fixture();
+        const win = await openMap();
+        await openCard(win, "W2");
+        const path = `${Zotero.Libraries.userLibrary.name} / ${parent.name}`;
+        assert.deepEqual(lines(win), [path]);
+        assert.notInclude(
+          card(win).querySelector(".cc-card-status")!.textContent!,
+          parent.name,
+          "the path is no longer beside the badges",
+        );
+        const show = action(win, "location");
+        assert.isFalse(show.disabled);
+        assert.include(show.textContent!, "Show in Library");
+        assert.notInclude(show.textContent!, "▾");
+        assert.deepEqual(await navigated(() => show.click()), [parent.id]);
+        assert.isNull(popup(win), "no chooser for one place");
+      });
+
+      it("shows several places on a line each, at most three, and offers all of them", async function () {
+        const { parent } = await fixture();
+        const others: Zotero.Collection[] = [];
+        for (const name of ["Place B", "Place C", "Place D", "Place E"]) {
+          const other = await collection();
+          other.name = name;
+          await other.saveTx();
+          others.push(other);
+        }
+        const saved = (id: string) =>
+          fixtureItems.find(
+            (item) => item.getField("title") === `Local ${id}`,
+          )!;
+        saved("W2").setCollections([parent.id, others[0]!.id]);
+        await saved("W2").saveTx();
+        saved("W5").setCollections([parent, ...others].map(({ id }) => id));
+        await saved("W5").saveTx();
+        const library = Zotero.Libraries.userLibrary.name;
+        const all = ["Map fixture", "Place B", "Place C", "Place D", "Place E"];
+        const paths = all.map((name) => `${library} / ${name}`);
+        const win = await openMap();
+        for (const [id, count, shown] of [
+          ["W2", 2, paths.slice(0, 2)],
+          ["W5", 5, [...paths.slice(0, 3), "and 2 more"]],
+        ] as const) {
+          await openCard(win, id);
+          assert.deepEqual(lines(win), [...shown]);
+          const show = action(win, "location");
+          assert.include(show.textContent!, "Show in Library");
+          assert.include(show.textContent!, "▾");
+          show.click();
+          await until(() => Boolean(popup(win)), "chooser");
+          const offered = [...popup(win)!.querySelectorAll("menuitem")].slice(
+            1,
+          ) as XULMenuItemElement[];
+          assert.deepEqual(
+            offered.map((entry) => entry.getAttribute("label")),
+            paths.slice(0, count),
+          );
+          assert.deepEqual(
+            await navigated(() => change(win, offered[1]!, "command")),
+            [others[0]!.id],
+          );
+          popup(win)!.hidePopup();
+        }
+      });
+
+      it("keeps the three buttons in their places and disables one without a target", async function () {
+        await fixture();
+        // OpenAlex gives a DOI as an address.
+        const address = <T>(value: T): T => {
+          const work = value as { doi?: string };
+          return work.doi
+            ? { ...value, doi: `https://doi.org/${work.doi}` }
+            : value;
+        };
+        const answer = read;
+        read = async (query) => {
+          const value = (await answer(query)) as { results?: unknown[] };
+          return value.results
+            ? { ...value, results: value.results.map(address) }
+            : address(value);
+        };
+        const win = await openMap();
+        const launched: string[] = [];
+        const launchURL = Zotero.launchURL;
+        Zotero.launchURL = (url) => void launched.push(url);
+        try {
+          for (const [id, membership, disabled] of [
+            ["W2", "local", []],
+            ["W3", "absent", ["location"]],
+            // Without a DOI there is no page and no way to find a copy.
+            ["W4", "unknown", ["location", "official"]],
+          ] as const) {
+            await openCard(win, id);
+            assert.exists(
+              card(win).querySelector(
+                `[data-reference-membership="${membership}"]`,
+              ),
+            );
+            assert.equal(Boolean(row(win, "location")), id === "W2", id);
+            const open = row(win, "links")!;
+            const symbol = action(win, "location").querySelector("img")!;
+            await until(() => symbol.complete, "folder symbol");
+            assert.isAbove(symbol.naturalWidth, 0, "the symbol is there");
+            assert.equal(symbol.alt, "");
+            assert.deepEqual(keys(open), ["location", "official", "openalex"]);
+            assert.deepEqual(
+              [...open.querySelectorAll("button")]
+                .filter((button) => button.disabled)
+                .map((button) => button.dataset.mapFocusAction),
+              [...disabled],
+              id,
+            );
+            assert.include(
+              action(win, "location").textContent!,
+              "Show in Library",
+            );
+            for (const key of ["official", "openalex"])
+              assert.include(action(win, key).textContent!, "↗");
+          }
+          await openCard(win, "W3");
+          for (const key of ["location", "official", "openalex"])
+            action(win, key).click();
+          await until(() => launched.length === 2, "two pages");
+          assert.match(launched[0]!, /^https:\/\/doi\.org\/10\.1234\//);
+          assert.equal(launched[1], "https://openalex.org/W3");
+        } finally {
+          Zotero.launchURL = launchURL;
+        }
+      });
+
+      it("says for each part of the core control which state it has and why, and takes and removes roles", async function () {
+        await fixture();
+        const win = await openMap();
+        const IS = (rank: string) => `This work is the ${rank} Core.`;
+        await openCard(win, "W1");
+        assert.deepEqual(keys(row(win, "cores")!), [...parts]);
+        assert.deepEqual(
+          parts.map((key) => action(win, key).textContent),
+          ["First", "Second", "Third"],
+        );
+        control(
+          win,
+          IS("First"),
+          ["filled", IS("First")],
+          ["dimmed", ALREADY],
+          ["dimmed", ALREADY],
+        );
+        await openCard(win, "W3");
+        assert.isNull(card(win).querySelector("[data-map-core-rank]"));
+        control(
+          win,
+          NONE,
+          ["open", FIRST],
+          ["open", NEXT],
+          ["dimmed", "Choose a Second Core first."],
+        );
+        // A part that cannot be taken does nothing.
+        action(win, "set-core-3").click();
+        await settled(win);
+        assert.equal(marked(win), "W1");
+        assert.equal(note(win), NONE);
+
+        await take(win, "set-core-2", "W1,W3");
+        await until(() => Boolean(node(win, "W6")), "the works around W3");
+        assert.deepEqual(keys(row(win, "cores")!), [
+          "set-current",
+          "set-core-2",
+          "remove-core",
+          "set-core-3",
+        ]);
+        control(
+          win,
+          IS("Second"),
+          ["open", FIRST],
+          ["filled", IS("Second")],
+          ["dimmed", ALREADY],
+        );
+        assert.equal(
+          action(win, "remove-core").getAttribute("aria-label"),
+          "Remove Second Core",
+        );
+        assert.equal(said(win, "remove-core"), "Removes this core.");
+        // Neither do the filled one and a dimmed one of a core.
+        action(win, "set-core-2").click();
+        action(win, "set-core-3").click();
+        await settled(win);
+        assert.equal(marked(win), "W1,W3");
+        await openCard(win, "W2");
+        control(
+          win,
+          NONE,
+          ["open", FIRST],
+          ["dimmed", OTHER("Second")],
+          ["dimmed", ONLY("Second")],
+        );
+        await openCard(win, "W6");
+        control(
+          win,
+          NONE,
+          ["open", FIRST],
+          ["dimmed", OTHER("Second")],
+          ["open", NEXT],
+        );
+
+        await take(win, "set-core-3", "W1,W3,W6");
+        control(
+          win,
+          IS("Third"),
+          ["open", FIRST],
+          ["dimmed", OTHER("Second")],
+          ["filled", IS("Third")],
+        );
+        assert.equal(
+          action(win, "remove-core").getAttribute("aria-label"),
+          "Remove Third Core",
+        );
+        assert.equal(said(win, "remove-core"), "Removes this core.");
+        await openCard(win, "W1");
+        control(
+          win,
+          IS("First"),
+          ["filled", IS("First")],
+          ["dimmed", OTHER("Second")],
+          ["dimmed", OTHER("Third")],
+        );
+        assert.isNull(action(win, "remove-core"), "the First Core has no ✕");
+        action(win, "set-current").click();
+        await settled(win);
+        assert.equal(marked(win), "W1,W3,W6");
+        await openCard(win, "W3");
+        control(
+          win,
+          IS("Second"),
+          ["open", FIRST],
+          ["filled", IS("Second")],
+          ["dimmed", OTHER("Third")],
+        );
+        assert.equal(
+          said(win, "remove-core"),
+          "Removes this core and the Third Core.",
+        );
+
+        await take(win, "remove-core", "W1");
+        control(
+          win,
+          NONE,
+          ["open", FIRST],
+          ["open", NEXT],
+          ["dimmed", "Choose a Second Core first."],
+        );
+        // The Third Core alone goes without the Second.
+        await take(win, "set-core-2", "W1,W3");
+        await until(() => Boolean(node(win, "W6")), "W6 again");
+        await openCard(win, "W6");
+        await take(win, "set-core-3", "W1,W3,W6");
+        await take(win, "remove-core", "W1,W3");
+        control(
+          win,
+          NONE,
+          ["open", FIRST],
+          ["dimmed", OTHER("Second")],
+          ["open", NEXT],
+        );
+        assert.isNull(action(win, "remove-core"));
+        // A work of the second level is not found from the First Core.
+        await openCard(win, "W3");
+        await take(win, "remove-core", "W1");
+        pick(win, "[data-map-level]", "2");
+        await until(() => Boolean(node(win, "W6")), "W6 at Level 2");
+        await openCard(win, "W6");
+        control(
+          win,
+          NONE,
+          ["open", FIRST],
+          ["dimmed", ONLY("First")],
+          ["dimmed", "Choose a Second Core first."],
+        );
+      });
+
+      it("offers no role to a local-only work and disables its OpenAlex page", async function () {
+        // No read gives such a work at present, so the node of a real one gets
+        // the identity here.
+        const prototype = MapPane.prototype as unknown as {
+          renderDetail(...args: any[]): void;
+        };
+        const original = prototype.renderDetail;
+        const local = "local:1:ABCD2345";
+        let asRoot = false;
+        prototype.renderDetail = function (...args) {
+          const [state, scope, ...rest] = args;
+          const view = { ...rest[4], selected: local };
+          original.call(
+            this,
+            state,
+            {
+              ...scope,
+              nodes: scope.nodes.map((n: { id: string }) =>
+                n.id === "W2" ? { ...n, id: local } : n,
+              ),
+            },
+            ...rest.slice(0, 4),
+            view,
+            asRoot ? local : rest[5],
+            rest[6],
+          );
+        };
+        try {
+          await fixture();
+          const win = await openMap();
+          await openCard(win, "W2");
+          assert.isNull(row(win, "cores"));
+          assert.isFalse(action(win, "location").disabled);
+          assert.isTrue(action(win, "openalex").disabled);
+          asRoot = true;
+          pick(win, "[data-map-year]", "10");
+          await until(() => Boolean(row(win, "cores")), "local First Core");
+          control(
+            win,
+            "This work is the First Core.",
+            ["filled", "This work is the First Core."],
+            ["dimmed", ALREADY],
+            ["dimmed", ALREADY],
+          );
+        } finally {
+          prototype.renderDetail = original;
+        }
+      });
+
+      it("offers the First Core no other role when the Second Core cites it back", async function () {
+        await fixture(undefined, undefined, { W3: ["W1", "W6"] });
+        const win = await openMap();
+        await openCard(win, "W3");
+        await take(win, "set-core-2", "W1,W3");
+        await until(() => Boolean(node(win, "W6")), "the works around W3");
+        await openCard(win, "W1");
+        control(
+          win,
+          "This work is the First Core.",
+          ["filled", "This work is the First Core."],
+          ["dimmed", OTHER("Second")],
+          ["dimmed", ALREADY],
+        );
+        action(win, "set-core-3").click();
+        await settled(win);
+        assert.equal(marked(win), "W1,W3");
+      });
+
+      it("takes and removes roles by Enter and Space, and does nothing on a dimmed part", async function () {
+        await fixture();
+        const win = await openMap();
+        win.focus();
+        await until(() => win.document.hasFocus(), "foreground");
+        const press = keyboard(win);
+        const enter = () => press("Enter", 13);
+        const space = () => press(" ", 32);
+        const focused = () =>
+          (win.document.activeElement as HTMLElement).dataset.mapFocusAction;
+        await openCard(win, "W3");
+        for (const push of [enter, space]) {
+          action(win, "set-core-3").focus();
+          push();
+          await settled(win);
+          assert.equal(marked(win), "W1", "dimmed");
+        }
+        action(win, "set-core-2").focus();
+        enter();
+        await until(() => marked(win) === "W1,W3", "Second Core by Enter");
+        await until(() => Boolean(node(win, "W6")), "the works around W3");
+        await openCard(win, "W6");
+        action(win, "set-core-3").focus();
+        space();
+        await until(() => marked(win) === "W1,W3,W6", "Third Core by Space");
+        assert.equal(focused(), "set-core-3");
+        action(win, "remove-core").focus();
+        space();
+        await until(() => marked(win) === "W1,W3", "Third Core removed");
+        assert.equal(focused(), "set-core-3");
+        assert.equal(note(win), NEXT);
+      });
+
+      it("explains the part that the pointer or the focus came to last", async function () {
+        await fixture();
+        const win = await openMap();
+        win.focus();
+        await until(() => win.document.hasFocus(), "foreground");
+        await openCard(win, "W3");
+        const SECOND = "Choose a Second Core first.";
+        point(win, action(win, "set-current"), "mouseenter");
+        assert.equal(note(win), FIRST);
+        // The pointer rests there while the focus goes on.
+        action(win, "set-core-3").focus();
+        assert.equal(note(win), SECOND);
+        action(win, "set-core-2").focus();
+        assert.equal(note(win), NEXT);
+        action(win, "openalex").focus();
+        assert.equal(note(win), FIRST, "the pointer is still there");
+        action(win, "set-core-3").focus();
+        point(win, action(win, "set-current"), "mouseleave");
+        assert.equal(note(win), SECOND);
+        point(win, action(win, "set-current"), "mouseenter");
+        assert.equal(note(win), FIRST, "the pointer came last");
+        point(win, action(win, "set-current"), "mouseleave");
+        assert.equal(note(win), SECOND);
+        // A redraw brings a new part under a pointer that rests: this is no
+        // move of the pointer.
+        const { left, top, width, height } = action(
+          win,
+          "set-current",
+        ).getBoundingClientRect();
+        win.windowUtils.sendMouseEvent(
+          "mousemove",
+          left + width / 2,
+          top + height / 2,
+          0,
+          0,
+          0,
+        );
+        await until(() => note(win) === FIRST, "a real pointer");
+        action(win, "set-core-2").focus();
+        action(win, "set-core-3").focus();
+        assert.equal(note(win), SECOND);
+        const before = action(win, "set-core-3");
+        pick(win, "[data-map-year]", "10");
+        await until(() => action(win, "set-core-3") !== before, "a redraw");
+        action(win, "set-core-3").focus();
+        await settled(win);
+        assert.isTrue(action(win, "set-current").matches(":hover"));
+        assert.equal(note(win), SECOND);
+        win.windowUtils.sendMouseEvent("mousemove", 1, 1, 0, 0, 0);
+        await settled(win);
+        action(win, "openalex").focus();
+        assert.equal(note(win), NONE);
+        // Taking a role keeps the focus on its part, also in the redraws that
+        // the read of the works around it brings.
+        action(win, "set-core-2").focus();
+        await take(win, "set-core-2", "W1,W3");
+        await until(() => Boolean(node(win, "W6")), "the works around W3");
+        assert.strictEqual(
+          win.document.activeElement,
+          action(win, "set-core-2"),
+        );
+        assert.equal(look(win, "set-core-2"), "filled");
+        // With its role the ✕ goes, and the focus to the part before it.
+        action(win, "remove-core").focus();
+        assert.equal(note(win), "Removes this core.");
+        await take(win, "remove-core", "W1");
+        await until(() => !action(win, "remove-core"), "✕ gone");
+        assert.strictEqual(
+          win.document.activeElement,
+          action(win, "set-core-2"),
+        );
+        assert.equal(note(win), NEXT);
+      });
+
+      it("offers Show in Map beside the sentence that a filter hides the work", async function () {
+        await fixture();
+        const win = await openMap();
+        await openCard(win, "W5");
+        assert.isNull(action(win, "show-hidden"));
+        pick(win, "[data-map-year]", "3");
+        await until(
+          () => Boolean(action(win, "show-hidden")),
+          "hidden by Year",
+        );
+        const reveal = action(win, "show-hidden");
+        assert.isFalse(row(win, "links")!.contains(reveal));
+        assert.include(
+          reveal.parentElement!.textContent!,
+          getString("map-hidden"),
+        );
+        reveal.click();
+        await until(() => Boolean(node(win, "W5")), "W5 shown again");
+        assert.isNull(action(win, "show-hidden"));
+        // Beyond the Level the sentence stands alone.
+        pick(win, "[data-map-level]", "2");
+        await until(() => Boolean(node(win, "W6")), "W6 at Level 2");
+        await openCard(win, "W6");
+        pick(win, "[data-map-level]", "1");
+        await until(
+          () => card(win).textContent!.includes(getString("map-hidden-level")),
+          "hidden by the Level",
+        );
+        assert.isNull(action(win, "show-hidden"));
+      });
+
+      for (const core of [false, true])
+        it(`continues a stopped read in a row of its own for a work that is ${core ? "a core" : "no core"}`, async function () {
+          await fixture();
+          const answer = read;
+          let refuse = true;
+          read = async (query) => {
+            if (refuse && query.kind === "batch" && query.ids.includes("W6"))
+              throw new Error("Fixture read refused");
+            return answer(query);
+          };
+          const win = await openMap();
+          await openCard(win, "W3");
+          assert.isNull(row(win, "read"));
+          if (core) await take(win, "set-core-2", "W1,W3");
+          else pick(win, "[data-map-level]", "2");
+          await until(() => Boolean(row(win, "read")), "the read stopped");
+          assert.equal(
+            look(win, "set-core-2"),
+            core ? "filled" : "open",
+            "the role is what it was",
+          );
+          assert.deepEqual(keys(row(win, "read")!), ["continue-core"]);
+          const resume = action(win, "continue-core");
+          assert.equal(
+            resume.textContent,
+            getString("reference-center-continue"),
+          );
+          refuse = false;
+          resume.click();
+          await until(
+            () =>
+              !row(win, "read") &&
+              Boolean(node(win, "W6")?.textContent?.includes("Fixture W6")),
+            "the read went on",
+          );
+        });
+
+      it("sets the labels level with the first line, gives the buttons one height and wraps in a narrow card", async function () {
+        const { parent } = await fixture();
+        const second = await collection();
+        const saved = fixtureItems.find(
+          (item) => item.getField("title") === "Local W2",
+        )!;
+        saved.setCollections([parent.id, second.id]);
+        await saved.saveTx();
+        const win = await openMap();
+        await openCard(win, "W2");
+        await take(win, "set-core-2", "W1,W2");
+        const middle = (element: Element) => {
+          const { top, height } = element.getBoundingClientRect();
+          return top + height / 2;
+        };
+        const label = (name: string) =>
+          row(win, name)!.querySelector("[data-map-row-label]")!;
+        for (const [name, first] of [
+          [
+            "location",
+            row(win, "location")!.querySelector("[data-map-location]")!,
+          ],
+          ["links", action(win, "location")],
+          ["cores", action(win, "set-current")],
+        ] as const)
+          assert.closeTo(middle(label(name)), middle(first), 1.5, name);
+        const buttons = ["links", "cores"].flatMap((name) => [
+          ...row(win, name)!.querySelectorAll("button"),
+        ]);
+        assert.lengthOf(buttons, 7);
+        const { height } = buttons[0]!.getBoundingClientRect();
+        for (const button of buttons)
+          assert.closeTo(
+            button.getBoundingClientRect().height,
+            height,
+            0.5,
+            button.textContent!,
+          );
+        card(win).style.width = "250px";
+        const box = card(win).getBoundingClientRect();
+        const pieces = [
+          ...card(win).querySelectorAll(
+            "[data-map-row-label], [data-map-action-row] button, [data-map-location], [data-map-core-note]",
+          ),
+        ].map((element) => ({
+          text: element.textContent!,
+          rect: element.getBoundingClientRect(),
+        }));
+        for (const [n, { text, rect }] of pieces.entries()) {
+          assert.isAtLeast(rect.left, box.left, text);
+          assert.isAtMost(rect.right, box.right, text);
+          for (const other of pieces.slice(n + 1))
+            assert.isTrue(
+              rect.right <= other.rect.left + 0.5 ||
+                other.rect.right <= rect.left + 0.5 ||
+                rect.bottom <= other.rect.top + 0.5 ||
+                other.rect.bottom <= rect.top + 0.5,
+              `${text} and ${other.text} do not overlap`,
+            );
+        }
+        // A line that has grown stays so high: the card is centred, and the
+        // parts must not move to and fro under the pointer.
+        await take(win, "remove-core", "W1");
+        const line = card(win).querySelector("[data-map-core-note]")!;
+        const high = () => line.getBoundingClientRect().height;
+        const one = high();
+        point(win, action(win, "set-core-2"), "mouseenter");
+        const two = high();
+        assert.isAbove(two, one * 1.5, "the text takes two lines");
+        point(win, action(win, "set-core-2"), "mouseleave");
+        assert.closeTo(high(), two, 0.5);
+      });
+
+      it("breaks a long path and keeps the ✕ beside its part in a narrow card", async function () {
+        const { parent } = await fixture();
+        parent.name = "Unbroken".repeat(20);
+        await parent.saveTx();
+        const win = await openMap();
+        await openCard(win, "W2");
+        await take(win, "set-core-2", "W1,W2");
+        // Every width between one row and one part in each.
+        const tops = () =>
+          new Set(
+            [...parts, "remove-core"].map((key) =>
+              Math.round(action(win, key).getBoundingClientRect().top),
+            ),
+          ).size;
+        const rows = new Set<number>();
+        for (let width = 420; width >= 130; width -= 4) {
+          card(win).style.width = `${width}px`;
+          rows.add(tops());
+          const path = row(win, "location")!.querySelector<HTMLElement>(
+            "[data-map-location]",
+          )!;
+          assert.isAtMost(path.scrollWidth, path.clientWidth, `${width}px`);
+          assert.isAtMost(
+            path.getBoundingClientRect().right,
+            card(win).getBoundingClientRect().right,
+          );
+          const part = action(win, "set-core-2").getBoundingClientRect();
+          const remove = action(win, "remove-core").getBoundingClientRect();
+          assert.closeTo(remove.top, part.top, 0.5, `${width}px`);
+          assert.closeTo(remove.left, part.right, 0.5, `${width}px`);
+        }
+        assert.isAbove(rows.size, 1, "the control wraps in some of them");
+      });
+
+      it("keeps the filled part, the pointer and the focus apart in forced colours", async function () {
+        await fixture();
+        const win = await openMap();
+        win.focus();
+        await until(() => win.document.hasFocus(), "foreground");
+        await openCard(win, "W3");
+        await take(win, "set-core-2", "W1,W3");
+        await until(() => Boolean(node(win, "W6")), "the works around W3");
+        const context = win.browsingContext as unknown as {
+          forcedColorsOverride: "none" | "active";
+        };
+        const inspector = (
+          win as unknown as { InspectorUtils: typeof InspectorUtils }
+        ).InspectorUtils;
+        const probe = win.document.createElement("span");
+        probe.style.setProperty("forced-color-adjust", "none");
+        const system = (color: string) => {
+          probe.style.color = color;
+          return win.getComputedStyle(probe)!.color;
+        };
+        const drawn = (key: string) => {
+          // The colours that a change ends with.
+          action(win, key).style.transition = "none";
+          const style = win.getComputedStyle(action(win, key))!;
+          return {
+            back: style.backgroundColor,
+            text: style.color,
+            edge: style.borderBottomColor,
+            outline: `${style.outlineStyle} ${style.outlineColor}`,
+          };
+        };
+        const under = (key: string, state: string) => {
+          const part = action(win, key);
+          inspector.addPseudoClassLock(part, state);
+          const style = drawn(key);
+          inspector.removePseudoClassLock(part, state);
+          return style;
+        };
+        context.forcedColorsOverride = "active";
+        try {
+          await until(
+            () => win.matchMedia("(forced-colors: active)")!.matches,
+            "forced colours",
+          );
+          card(win).append(probe);
+          const fill = system("Highlight");
+          const ink = system("HighlightText");
+          const dim = system("GrayText");
+          assert.notEqual(fill, ink);
+          for (const key of ["set-core-2", "remove-core"]) {
+            const { back, text } = drawn(key);
+            assert.deepEqual([back, text], [fill, ink], key);
+          }
+          assert.notEqual(drawn("set-current").back, fill, "not filled");
+          assert.deepInclude(drawn("set-core-3"), { text: dim, edge: dim });
+          // The pointer: on a part that can be taken, on the ✕ and on Open.
+          for (const key of ["set-current", "remove-core", "openalex"])
+            assert.notDeepEqual(under(key, ":hover"), drawn(key), key);
+          assert.deepInclude(under("remove-core", ":hover"), {
+            back: system("ButtonFace"),
+            text: system("ButtonText"),
+            edge: fill,
+          });
+          for (const key of [...parts, "remove-core"]) {
+            const { outline } = under(key, ":focus-visible");
+            if (key === "set-core-2" || key === "remove-core")
+              assert.equal(outline, `solid ${system("CanvasText")}`);
+            assert.notEqual(outline, drawn(key).outline, key);
+            assert.notInclude(outline, "none", key);
+            assert.notEqual(outline, under(key, ":hover").outline, key);
+          }
+        } finally {
+          probe.remove();
+          context.forcedColorsOverride = "none";
+        }
+      });
+
+      it("has every text of the card in English and Chinese", async function () {
+        const names: Record<string, [string, string]> = {
+          "map-card-location": ["Location", "位置"],
+          "map-card-open": ["Open", "打开"],
+          "map-card-core": ["Map core", "图中核心"],
+          "map-card-reading": ["Reading", "读取"],
+          "map-card-more-locations": [
+            "and { $count } more",
+            "另有 { $count } 处",
+          ],
+          "map-core-first": ["First", "第一"],
+          "map-core-second": ["Second", "第二"],
+          "map-core-third": ["Third", "第三"],
+          "map-core-is-none": [NONE, "这篇文献不是此图的核心。"],
+          "map-core-is-first": [
+            "This work is the First Core.",
+            "这篇文献是第一核心。",
+          ],
+          "map-core-is-second": [
+            "This work is the Second Core.",
+            "这篇文献是第二核心。",
+          ],
+          "map-core-is-third": [
+            "This work is the Third Core.",
+            "这篇文献是第三核心。",
+          ],
+          "map-core-take-first": [FIRST, "以这篇文献为中心重新绘制此图。"],
+          "map-core-take-next": [NEXT, "让核心路径经由这篇文献继续延伸。"],
+          "map-core-other-second": [OTHER("Second"), "另一篇文献是第二核心。"],
+          "map-core-other-third": [OTHER("Third"), "另一篇文献是第三核心。"],
+          "map-core-already": [ALREADY, "这篇文献已经是核心。"],
+          "map-core-needs-second": [
+            "Choose a Second Core first.",
+            "请先选择第二核心。",
+          ],
+          "map-core-only-from-first": [
+            ONLY("First"),
+            "只有从第一核心直接找到的文献才能成为下一个核心。",
+          ],
+          "map-core-only-from-second": [
+            ONLY("Second"),
+            "只有从第二核心直接找到的文献才能成为下一个核心。",
+          ],
+          "map-core-remove-second": ["Remove Second Core", "移除第二核心"],
+          "map-core-remove-third": ["Remove Third Core", "移除第三核心"],
+          "map-core-removes": ["Removes this core.", "移除这个核心。"],
+          "map-core-removes-both": [
+            "Removes this core and the Third Core.",
+            "移除这个核心和第三核心。",
+          ],
+          "citation-action-show-in-library": [
+            "Show in Library",
+            "在文库中显示",
+          ],
+        };
+        for (const [n, locale] of ["en-US", "zh-CN"].entries()) {
+          const { messages } = await builtTexts(locale);
+          for (const [id, texts] of Object.entries(names))
+            assert.equal(messages.get(id), texts[n], `${id}, ${locale}`);
+        }
+      });
     });
 
     // Names relied on: the corner's dropdown `[data-map-layout]` with the
@@ -4453,10 +5346,10 @@ describe("Citations & References Center native window integration", function () 
       action("set-core-2").focus();
       action("set-core-2").click();
       pane.render();
-      assert.isNull(card.querySelector('[data-map-focus-action="set-core-2"]'));
-      assert.equal(
-        card.querySelector('[data-map-core-rank="2"]')?.textContent,
-        getString("map-core-rank", { args: { rank: 2 } }),
+      assert.equal(action("set-core-2").getAttribute("aria-pressed"), "true");
+      assert.isUndefined(
+        action("set-core-2").dataset.mapDetailAction,
+        "the role that was taken is not offered again",
       );
       assert.lengthOf(
         doc.querySelectorAll(
@@ -4473,8 +5366,8 @@ describe("Citations & References Center native window integration", function () 
       );
       assert.strictEqual(
         doc.activeElement,
-        card,
-        "replaced promotion action falls back to the card",
+        action("set-core-2"),
+        "the part that was pressed keeps the focus",
       );
       action("remove-core").focus();
       pane.render();

@@ -99,6 +99,55 @@ describe("Map multi-hop exploration", function () {
     }
   });
 
+  it("never offers the First Core a second role, also when a core cites it back", async function () {
+    const references: Record<string, string[]> = {
+      W1: ["W2"],
+      W2: ["W1", "W3"],
+    };
+    const work = (id: string) => ({
+      id,
+      title: id,
+      referenced_works: references[id] ?? [],
+    });
+    const service = new RelationshipService(
+      new OpenAlexRelationshipReader(async (query) =>
+        query.kind === "work"
+          ? work(query.target.value)
+          : {
+              results: query.kind === "batch" ? query.ids.map(work) : [],
+              meta: { count: 0, next_cursor: null },
+            },
+      ),
+    );
+    const session = new PaperMapSession(
+      service,
+      { kind: "id", value: "W1" },
+      "references",
+    );
+    const exploration = new MapExploration(
+      session,
+      () => undefined,
+      () => undefined,
+    );
+    try {
+      await session.load();
+      assert.isFalse(exploration.canPromote("W1"));
+      assert.isTrue(exploration.promote("W2"));
+      await exploration.start();
+      assert.isTrue(
+        exploration.canPromote("W3"),
+        "the works around W2 are read",
+      );
+      assert.isFalse(exploration.canPromote("W1"));
+      assert.isFalse(exploration.promote("W1"));
+      assert.deepEqual([...exploration.cores], ["W2"]);
+    } finally {
+      exploration.pause();
+      session.dispose();
+      await service.dispose();
+    }
+  });
+
   it("keeps the root and selected work in a bounded, explicitly limited drawing", function () {
     const nodes = Array.from({ length: 205 }, (_, index) => ({
       id: `W${index + 1}`,

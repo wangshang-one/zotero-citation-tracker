@@ -1,4 +1,5 @@
 import { config } from "../../package.json";
+import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
 import { htmlElement } from "./windowDom";
 import type { PaperMapSession, PaperMapState } from "./paperMapSession";
@@ -37,7 +38,6 @@ import type { PaneFooter } from "./paneFooter";
 import {
   MAP_FILTER_CHOICES,
   mapFilterLabel,
-  paperLocationLabel,
   showPaperLocation,
   type MapFilter,
   type MapScope,
@@ -133,6 +133,35 @@ export const mapUnreadView = registerUnreadView({
  * every frame. */
 const FAILED_CARD_READ_RETRY_MS = 2000;
 
+/** The parts of the card's core control, in their order. `key` finds a part
+ * again after a redraw. */
+const CORE_PARTS = [
+  {
+    key: "set-current",
+    name: "map-core-first",
+    is: "map-core-is-first",
+  },
+  {
+    key: "set-core-2",
+    name: "map-core-second",
+    is: "map-core-is-second",
+    other: "map-core-other-second",
+    onlyFrom: "map-core-only-from-first",
+    remove: "map-core-remove-second",
+  },
+  {
+    key: "set-core-3",
+    name: "map-core-third",
+    is: "map-core-is-third",
+    other: "map-core-other-third",
+    onlyFrom: "map-core-only-from-second",
+    remove: "map-core-remove-third",
+  },
+] as const;
+
+/** The card names this many places of a work; the chooser has all of them. */
+const CARD_PLACES = 3;
+
 /** What the pane needs from the Citations & References Center window that
  * hosts it as a Map view (doc/archive/MAP_MERGE_PLAN.md). */
 export interface MapPaneHost {
@@ -147,7 +176,7 @@ export interface MapPaneHost {
   readonly membershipIndex?: LocalCitationLibraryIndex;
   scheduleRender(): void;
   report(error: unknown): void;
-  /** Set as First Core: the node joins the list and is selected; the
+  /** The card's First: the node joins the list and is selected; the
    * view stays, so the graph redraws around it. */
   setCurrentPaper(node: {
     id: string;
@@ -1929,9 +1958,9 @@ export class MapPane {
    * and its ✕, Escape or a click outside close it while the node stays
    * selected. It carries the work's identity (title, authors, date · venue,
    * DOI), four figures (OpenAlex citations, what it cites and what cites it
-   * in this map, the year), the state badges the graph draws, and the
-   * actions: Show in Collection / Library, Official Page, OpenAlex, Set as
-   * Core Paper, Expand or Continue per direction and Collapse. */
+   * in this map, the year), the state badges the graph draws, and rows
+   * (user decision 2026-12-26): its places in Zotero, what it can open, its
+   * role among the cores and, for a read that stopped short, Continue. */
   private renderDetail(
     state: PaperMapState,
     scope: GraphProjection,
@@ -1948,6 +1977,12 @@ export class MapPane {
     const focusedAction =
       document.hasFocus() && hadFocus
         ? (document.activeElement as HTMLElement | null)?.dataset.mapFocusAction
+        : undefined;
+    // The ✕ goes with its role: the focus then goes to the part before it.
+    const focusedPart =
+      focusedAction === "remove-core"
+        ? (document.activeElement?.previousElementSibling as HTMLElement | null)
+            ?.dataset.mapFocusAction
         : undefined;
     const previous = this.openCardFor;
     const previousSession = this.openCardSession;
@@ -2050,20 +2085,35 @@ export class MapPane {
     const hiddenByScope = !hiddenByLevel && !inScope(selected);
     const hiddenByFilter =
       !hiddenByLevel && !visible.nodes.some((n) => n.id === selected.id);
-    if (hiddenByLevel || hiddenByFilter)
-      card.append(
-        this.element(
-          "p",
-          hiddenByScope
-            ? getString("map-hidden-scope", {
-                args: {
-                  choice: mapFilterLabel("all", this.session!.direction),
-                },
-              })
-            : getString(hiddenByLevel ? "map-hidden-level" : "map-hidden"),
-        ),
+    if (hiddenByLevel || hiddenByFilter) {
+      const reason = this.element(
+        "p",
+        hiddenByScope
+          ? getString("map-hidden-scope", {
+              args: {
+                choice: mapFilterLabel("all", this.session!.direction),
+              },
+            })
+          : getString(hiddenByLevel ? "map-hidden-level" : "map-hidden"),
       );
-    else if (
+      if (hiddenByFilter) {
+        const reveal = this.button(getString("map-show-hidden"), () => {
+          this.host.exploration()?.setYear("all");
+          // A saved work is also shown under a remembered In Library.
+          this.setFilter(
+            this.scope === "library" && this.membership(selected) === "local"
+              ? "local"
+              : "all",
+          );
+        });
+        reveal.dataset.mapDetailAction = "show-hidden";
+        reveal.dataset.mapFocusAction = "show-hidden";
+        const line = this.element("div");
+        line.className = "map-card-hidden";
+        line.append(reason, reveal);
+        card.append(line);
+      } else card.append(reason);
+    } else if (
       this.chosen(view) === "local" &&
       selected.id !== root &&
       !drawn.edges.some(
@@ -2104,25 +2154,6 @@ export class MapPane {
     badge.className = "cc-badge";
     badge.dataset.referenceMembership = membership;
     status.append(badge);
-    const promotedRank =
-      this.host.exploration()?.cores.indexOf(selected.id) ?? -1;
-    const coreRank =
-      root && selected.id === root
-        ? 1
-        : promotedRank >= 0
-          ? promotedRank + 2
-          : undefined;
-    if (coreRank) {
-      const core = this.element(
-        "span",
-        getString("map-core-rank", {
-          args: { rank: coreRank },
-        }),
-      );
-      core.className = "cc-badge";
-      core.dataset.mapCoreRank = String(coreRank);
-      status.append(core);
-    }
     // The states the graph draws (halo, star), in the cards' words.
     const nodeStates = this.nodeStates(scope);
     for (const [kind, string] of [
@@ -2135,128 +2166,102 @@ export class MapPane {
       mark.dataset.mapState = kind;
       status.append(mark);
     }
-    if (destinations.length) {
-      const location = this.element(
-        "span",
-        destinations.map((destination) => destination.label).join("; "),
-      );
-      location.className = "cc-location";
-      location.setAttribute("data-location-layout", "row");
-      status.append(location);
-    }
     card.append(status);
     if (!data && !selected.id.startsWith("local:"))
       card.append(
         this.element("p", getString("reference-center-metadata-pending")),
       );
-    const actions = this.element("div");
-    actions.className = "cc-card-actions";
-    actions.dataset.mapActionRow = "links";
-    const coreActions = this.element("div");
-    coreActions.className = "cc-card-actions";
-    coreActions.dataset.mapActionRow = "cores";
-    const readActions = this.element("div");
-    readActions.className = "cc-card-actions";
-    readActions.dataset.mapActionRow = "read";
-    if (hiddenByFilter) {
-      const reveal = this.button(getString("map-show-hidden"), () => {
-        this.host.exploration()?.setYear("all");
-        // A saved work is also shown under a remembered In Library.
-        this.setFilter(
-          this.scope === "library" && this.membership(selected) === "local"
-            ? "local"
-            : "all",
-        );
-      });
-      reveal.dataset.mapDetailAction = "show-hidden";
-      reveal.dataset.mapFocusAction = "show-hidden";
-      actions.append(reveal);
-    }
-    if (destinations.length) {
-      const location = this.button(paperLocationLabel(destinations), () =>
-        showPaperLocation(
-          location,
-          items.length ? zoteroNavigationDestinationsForItems(items) : [],
-          this.host.feedbackAnchor(),
+    const rows = this.element("div");
+    rows.className = "map-card-rows";
+    if (destinations.length)
+      rows.append(
+        this.cardRow(
+          "location",
+          "map-card-location",
+          ...destinations
+            .slice(0, CARD_PLACES)
+            .map((destination) => destination.label)
+            .concat(
+              destinations.length > CARD_PLACES
+                ? getString("map-card-more-locations", {
+                    args: { count: destinations.length - CARD_PLACES },
+                  })
+                : [],
+            )
+            .map((text) => {
+              const line = this.element("div", text);
+              line.dataset.mapLocation = "true";
+              return line;
+            }),
         ),
       );
-      location.dataset.mapDetailAction = "location";
-      location.dataset.mapFocusAction = "location";
-      actions.append(location);
-    }
+    // Always these three in this order: one without a target is disabled, so
+    // that the others keep their places (user decision 2026-12-26).
+    const several = destinations.length > 1;
+    const location = this.openButton(
+      "location",
+      getString("citation-action-show-in-library"),
+      several ? "▾" : "",
+      destinations.length > 0 &&
+        (() =>
+          showPaperLocation(
+            location,
+            zoteroNavigationDestinationsForItems(items),
+            this.host.feedbackAnchor(),
+          )),
+    );
+    location.dataset.mapDetailAction = "location";
+    if (several) location.setAttribute("aria-haspopup", "menu");
+    const folder = this.element("img");
+    folder.className = "map-card-icon";
+    folder.src = "chrome://zotero/skin/16/universal/folder.svg";
+    folder.alt = "";
+    location.prepend(folder);
     const url = normalizePublicHttpUrl(data?.landingPageUrl || data?.doi);
-    if (url) {
-      const official = this.button(getString("action-official-page"), () =>
-        Zotero.launchURL(url),
-      );
-      official.dataset.mapFocusAction = "official";
-      actions.append(official);
+    const localOnly = selected.id.startsWith("local:");
+    rows.append(
+      this.cardRow(
+        "links",
+        "map-card-open",
+        location,
+        this.openButton(
+          "official",
+          getString("action-official-page"),
+          "↗",
+          Boolean(url) && (() => Zotero.launchURL(url!)),
+        ),
+        this.openButton(
+          "openalex",
+          "OpenAlex",
+          "↗",
+          !localOnly &&
+            (() => Zotero.launchURL(`https://openalex.org/${selected.id}`)),
+        ),
+      ),
+    );
+    if (!localOnly || selected.id === root)
+      rows.append(this.coreRow(selected, root));
+    const branch = state.expansions.find(
+      (b) =>
+        b.source === selected.id && b.direction === this.session?.direction,
+    );
+    if (
+      !localOnly &&
+      branch &&
+      ["error", "unavailable", "partial", "paused"].includes(branch.phase)
+    ) {
+      const retry = this.button(getString("reference-center-continue"), () => {
+        const session = this.session;
+        if (!session) return;
+        const exploration = this.host.exploration();
+        void session
+          .expand(selected.id, session.direction)
+          .then(() => exploration?.continueByUser());
+      });
+      retry.dataset.mapFocusAction = "continue-core";
+      rows.append(this.cardRow("read", "map-card-reading", retry));
     }
-    if (!selected.id.startsWith("local:")) {
-      const openAlex = this.button("OpenAlex", () =>
-        Zotero.launchURL(`https://openalex.org/${selected.id}`),
-      );
-      openAlex.dataset.mapFocusAction = "openalex";
-      actions.append(openAlex);
-    }
-    if (!selected.id.startsWith("local:") && selected.id !== root) {
-      const current = this.button(getString("map-set-current"), () =>
-        this.host.setCurrentPaper({
-          id: selected.id,
-          title: data?.title,
-          doi: data?.doi,
-        }),
-      );
-      current.dataset.mapDetailAction = "set-current";
-      current.dataset.mapFocusAction = "set-current";
-      coreActions.append(current);
-    }
-    // Core promotions extend this Map in its current direction. The level
-    // scheduler and promotions share the same per-source read job.
-    if (!selected.id.startsWith("local:")) {
-      const exploration = this.host.exploration();
-      if (exploration?.canPromote(selected.id)) {
-        const rank = exploration.cores.length + 2;
-        const promote = this.button(
-          getString(rank === 2 ? "map-set-second-core" : "map-set-third-core"),
-          () => exploration.promote(selected.id),
-        );
-        promote.dataset.mapDetailAction = `set-core-${rank}`;
-        promote.dataset.mapFocusAction = `set-core-${rank}`;
-        coreActions.append(promote);
-      }
-      if (exploration?.cores.includes(selected.id)) {
-        const remove = this.button(getString("map-remove-core"), () =>
-          exploration.removeCore(selected.id),
-        );
-        remove.dataset.mapFocusAction = "remove-core";
-        coreActions.append(remove);
-      }
-      const branch = state.expansions.find(
-        (b) =>
-          b.source === selected.id && b.direction === this.session?.direction,
-      );
-      if (
-        branch &&
-        ["error", "unavailable", "partial", "paused"].includes(branch.phase)
-      ) {
-        const retry = this.button(
-          getString("reference-center-continue"),
-          () => {
-            const session = this.session;
-            if (!session) return;
-            void session
-              .expand(selected.id, session.direction)
-              .then(() => exploration?.continueByUser());
-          },
-        );
-        retry.dataset.mapFocusAction = "continue-core";
-        readActions.append(retry);
-      }
-    }
-    for (const row of [actions, coreActions, readActions]) {
-      if (row.childElementCount) card.append(row);
-    }
+    card.append(rows);
     // Opening the card moves the focus into it; a redraw while it is open
     // leaves the focus where the user put it.
     if (
@@ -2265,14 +2270,158 @@ export class MapPane {
     )
       this.card.focus({ preventScroll: true });
     else if (focusedAction && document.hasFocus()) {
-      const replacement = [
+      const buttons = [
         ...this.card.querySelectorAll<HTMLButtonElement>(
           "[data-map-focus-action]",
         ),
-      ].find((button) => button.dataset.mapFocusAction === focusedAction);
+      ];
+      const named = (key?: string) =>
+        buttons.find((button) => button.dataset.mapFocusAction === key);
+      const replacement = named(focusedAction) ?? named(focusedPart);
       (replacement && !replacement.disabled ? replacement : this.card).focus({
         preventScroll: true,
       });
     }
+  }
+
+  /** A row below the badges: a label, level with the first line of what
+   * stands beside it. */
+  private cardRow(
+    name: "location" | "links" | "cores" | "read",
+    label: FluentMessageId,
+    ...content: HTMLElement[]
+  ): HTMLElement {
+    const row = this.element("div");
+    row.className = "map-card-row";
+    row.dataset.mapActionRow = name;
+    row.setAttribute("role", "group");
+    const caption = this.element("span", getString(label));
+    caption.className = "map-card-label";
+    caption.dataset.mapRowLabel = "true";
+    caption.id = `citation-center-map-card-${name}`;
+    row.setAttribute("aria-labelledby", caption.id);
+    const cell = this.element("div");
+    cell.className = "map-card-content";
+    cell.append(...content);
+    row.append(caption, cell);
+    return row;
+  }
+
+  /** A button of the row Open; `mark` says how it opens: ▾ a chooser, ↗ the
+   * browser. Without an action it is disabled. */
+  private openButton(
+    key: string,
+    label: string,
+    mark: string,
+    action: false | (() => unknown),
+  ): HTMLButtonElement {
+    const button = this.button("", () => action && action());
+    button.disabled = !action;
+    button.dataset.mapFocusAction = key;
+    button.append(this.element("span", label));
+    if (mark) {
+      const sign = this.element("span", mark);
+      sign.className = "map-card-mark";
+      sign.setAttribute("aria-hidden", "true");
+      button.append(sign);
+    }
+    return button;
+  }
+
+  /** First | Second | Third: the part of the work's role is filled, one that it
+   * can take is a button, and any other is dimmed but can still be reached, so
+   * that it can say why: in the line below, which explains the part that the
+   * pointer or the focus came to last, and in a description of its own. */
+  private coreRow(node: GraphNode, root: string): HTMLElement {
+    const exploration = this.host.exploration();
+    const holders = [root, ...(exploration?.cores ?? [])];
+    const role = holders.indexOf(node.id);
+    const next = holders.length;
+    const rest = getString(role < 0 ? "map-core-is-none" : CORE_PARTS[role].is);
+    const note = this.element("p", rest);
+    note.className = "map-core-note";
+    note.dataset.mapCoreNote = "true";
+    let pointed: string | undefined;
+    let focused: string | undefined;
+    const say = (text = pointed ?? focused ?? rest) => {
+      // The centred card moves when it grows. It does not shrink again, or a
+      // part could move away from under the pointer and back without end.
+      note.style.minHeight = `${note.getBoundingClientRect().height}px`;
+      note.textContent = text;
+    };
+    const about = this.element("div");
+    about.hidden = true;
+    const explain = (button: HTMLButtonElement, text: string) => {
+      const own = this.element("span", text);
+      own.id = `citation-center-map-core-${button.dataset.mapFocusAction}`;
+      about.append(own);
+      button.setAttribute("aria-describedby", own.id);
+      // A part also comes under a pointer that rests, by a redraw or when the
+      // card grows. This does not take the line from the focus; a move does.
+      button.addEventListener("mouseenter", () => {
+        pointed = text;
+        say(focused);
+      });
+      button.addEventListener("mousemove", () => {
+        if (note.textContent !== text) say(text);
+      });
+      button.addEventListener("mouseleave", () => {
+        pointed = undefined;
+        say();
+      });
+      button.addEventListener("focus", () => {
+        focused = text;
+        say(text);
+      });
+      button.addEventListener("blur", () => {
+        focused = undefined;
+        say();
+      });
+    };
+    const control = this.element("div");
+    control.className = "map-core-control";
+    CORE_PARTS.forEach((part, rank) => {
+      let take: (() => void) | undefined;
+      let text: FluentMessageId;
+      if (rank === role) text = part.is;
+      else if (!("other" in part)) {
+        text = "map-core-take-first";
+        take = () =>
+          this.host.setCurrentPaper({
+            id: node.id,
+            title: node.metadata?.title,
+            doi: node.metadata?.doi,
+          });
+      } else if (rank === next && exploration?.canPromote(node.id)) {
+        text = "map-core-take-next";
+        take = () => void exploration.promote(node.id);
+      } else if (rank < next && holders[rank] !== node.id) text = part.other;
+      else if (role >= 0) text = "map-core-already";
+      else if (rank > next) text = "map-core-needs-second";
+      else text = part.onlyFrom;
+      const button = this.button(getString(part.name), () => take?.());
+      button.dataset.mapFocusAction = part.key;
+      button.setAttribute("aria-pressed", String(rank === role));
+      if (take) button.dataset.mapDetailAction = part.key;
+      else if (rank !== role) button.setAttribute("aria-disabled", "true");
+      explain(button, getString(text));
+      const place = this.element("span");
+      place.className = "map-core-part";
+      place.append(button);
+      control.append(place);
+      if (rank !== role || !("remove" in part)) return;
+      const remove = this.button("✕", () => exploration?.removeCore(node.id));
+      remove.className = "map-core-remove";
+      remove.dataset.mapFocusAction = "remove-core";
+      remove.setAttribute("aria-label", getString(part.remove));
+      explain(
+        remove,
+        getString(
+          next > rank + 1 ? "map-core-removes-both" : "map-core-removes",
+        ),
+      );
+      place.append(remove);
+    });
+    return this.cardRow("cores", "map-card-core", control, note, about);
   }
 }

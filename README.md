@@ -270,14 +270,16 @@ the frame dimmed (the context-menu key does the same on a focused node).
 The card gives the work's title, authors, date · venue and
 DOI; four figures — **Cited By** on OpenAlex, **Cites in Map**, **Cited in
 Map** and **Published**; its In Library, Monitored and New Citation
-badges with the location; and its actions: **Show in Collection /
-Library** for a node with a local copy, **Official Page**, **OpenAlex**,
-**Set as First Core** (the work joins the Recent list and becomes the
-new year-ring centre while the view stays), **Set as Second Core** for a
-direct first-level work, **Set as Third Core** for a work reached from that
-Second Core, and **Remove Core** for a promoted work. Promotion reads only
-the current Map direction and shares an existing Level read for the same
-source; an interrupted source offers **Continue**.
+badges; and below them what you can do with it. **Location** names its places in
+your library. **Open** has **Show in Library** (with ▾ a choice of several places),
+**Official Page** and **OpenAlex**; one that leads nowhere is greyed. **Map core**
+is one control, **First | Second | Third**: the filled part is the work's present
+role, and a part that you can choose is a button. **First** draws the Map anew around
+the work, which joins the Recent list; **Second** is for a work found directly
+from the First Core and **Third** for one found from that Second Core. The line below
+says what a part does or why it cannot be chosen, and **✕** takes the role away.
+Promotion reads only the current Map direction and shares an existing Level read
+for the same source; an interrupted source offers **Continue** under **Reading**.
 
 Close the card with its **✕**, with Escape, or by clicking anywhere
 outside it; that click closes the card and does nothing else, so it can

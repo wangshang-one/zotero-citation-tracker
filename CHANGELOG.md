@@ -12,6 +12,11 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   without a click it goes by itself, as before.
 - **The unread entry of the item menu always shows the unread citations.** A window of the paper
   that was open on its references or on a Map stayed there.
+- **The card of a work in the Map says what its buttons do.** The place in your library stands
+  on a line of its own; Show in Library, Official Page and OpenAlex always stand in this order,
+  and one that leads nowhere is greyed. One control, First, Second and Third, shows which core
+  of the Map the work is and which it can become; a line below says what a choice does or why it
+  is not possible, and ✕ takes the role away.
 - **A script removes the old synchronization tables** from your Supabase project
   (`supabase/sync/old-tables-remove.sql`). It first compares what is monitored and every known
   citation in them with the new tables, and changes nothing when something is missing there. The
@@ -24,6 +29,12 @@ already on the citations, the references or a Map (also from the item menu), the
 the time, a double click and an opening that fails, and pictures of the notice in the light and
 the dark theme, in English and Chinese. Not covered: which window is in front after a click on a
 real desktop, macOS and Linux.
+
+Validation: The card of a work in the Map (2026-12-26): 65 tests of the Center's windows passed in
+an isolated Zotero 10 on Windows, 15 of them new for the card. Looked at with made-up papers in
+the light and the dark theme, in English and Chinese, and in a narrow card; the colours of a
+contrast theme were tested with Zotero's own switch for them. Not covered: a contrast theme of
+Windows itself, a screen reader, macOS and Linux.
 
 Validation: 77 tests of the script on PostgreSQL 17.12 with the roles and rights of a Supabase
 project, among them 400 papers with 100,000 citations, refusals for everything that is missing,

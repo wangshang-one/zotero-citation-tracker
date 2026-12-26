@@ -102,7 +102,8 @@ export class MapExploration {
     }
   }
 
-  /** The next core must have been admitted directly by the preceding core. */
+  /** The next core must have been admitted directly by the preceding core. The
+   * root is the First Core already, also when a core cites it back. */
   canPromote(id: string): boolean {
     const graph = this.session.state.graph;
     if (
@@ -112,10 +113,8 @@ export class MapExploration {
       this.cores.includes(id)
     )
       return false;
-    const source =
-      this.cores.at(-1) ??
-      (graph.scope.kind === "paper" ? graph.scope.root : undefined);
-    if (!source || source === id) return false;
+    if (id === graph.scope.root) return false;
+    const source = this.cores.at(-1) ?? graph.scope.root;
     const key =
       source === graph.scope.root
         ? "base"

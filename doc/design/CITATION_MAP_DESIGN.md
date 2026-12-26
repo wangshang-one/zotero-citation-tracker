@@ -682,16 +682,42 @@ and not `aria-modal`, because the button row, the sidebar and the footer
 stay reachable. It carries the work's title, up to six authors,
 "date · venue" and DOI; four figures, each number meaning one thing —
 OpenAlex's Cited By, Cites in Map and Cited in Map from the visible edges,
-and Published; the membership badge with the location path and the
-Monitored / New Citation badges the graph draws; and its actions — Show in
-Collection / Library for a node with a local copy, Official Page,
-OpenAlex, Set as First Core (which records the work in the Recent history
-and makes it the year-ring centre while the view stays), Set as Second/Third
-Core when its direct provenance supports the next place in the core chain,
-Remove Core for a promoted work, and **Continue** when that source read
-has stopped short. Collection and external links occupy the first action row;
-core actions occupy the second, with Continue below them when needed. The old
-root session stays retained under the budget.
+and Published; the membership badge and the Monitored / New Citation badges the
+graph draws. When a filter hides the work, a sentence says so with **Show in Map**
+beside it.
+
+Below the badges stand rows with a label level with the first line beside it (user
+decision 2026-12-26, in place of like buttons for unlike things and a "Core N"
+badge):
+
+- **Location**, only for a work with a place in Zotero: each path on its own line,
+  at most three, then how many more.
+- **Open**: Show in Library, Official Page and OpenAlex, always these three in this
+  order. One without a target is disabled and keeps its place. With several places
+  Show in Library has ▾ and opens the chooser; ↗ stands for the browser.
+- **Map core**, not for a local-only work unless it is the First Core: one control
+  First | Second | Third. The part of the work's role is filled. Second and Third
+  have a ✕ behind it, a button of its own that takes the role away, from the Second
+  Core together with the Third. First records the work in the Recent history and
+  makes it the year-ring centre while the view stays; Second or Third can be taken
+  when its direct provenance supports the next place in the core chain, and never by
+  the First Core itself, also when a core cites it back. Every other
+  part is dimmed with `aria-disabled`, not `disabled`: it does nothing but can be
+  reached, so that the line below can say why. That line says the work's state at
+  rest and otherwise what a part or the ✕ does or why it cannot be taken, for the
+  one that the pointer or the focus came to last. When a redraw finds them on two
+  different ones, the line says what belongs to the focus. Each part and the ✕ also has this text as a
+  description of its own for a screen reader. Once the line has grown to
+  two lines it stays as high until the next redraw: the card is centred, so a line
+  that shrank again would move the parts under the pointer to and fro. A narrow card
+  wraps the control between the parts, never between a part and its ✕. In forced
+  colours the filled part has Highlight and HighlightText, and the ✕ under the
+  pointer ButtonFace and ButtonText: HighlightText can stand for the colour of the
+  text and is no fill.
+- **Reading**, with **Continue**, when the work's read in the present direction has
+  stopped short, whether it is a core or not.
+
+The old root session stays retained under the budget.
 
 The card closes on its ×, on Escape, or on a click anywhere outside it.
 That outside click lands on the scrim, which stops it there: it cannot
@@ -701,8 +727,9 @@ upstream/downstream colouring, which the card had been covering; a click
 on the empty canvas clears the selection, and right-clicking the same node
 again reopens its card. Opening the card moves the focus into it and closing it
 hands the focus back to the node. A same-session/node redraw restores a focused
-enabled action by its stable action/direction key; a removed or disabled action
-falls back to the card. These changes require foreground document focus; outside
+enabled action by its stable action/direction key, so a part of the core control
+that was pressed keeps the focus. When the ✕ goes with its role, the focus goes to
+the part before it; any other removed or disabled action falls back to the card. These changes require foreground document focus; outside
 focus and background windows remain undisturbed. Cards still rebuild when drawn
 so callbacks and displayed facts stay current; no card cache is introduced.
 Fullscreen changes nothing but the frame's

@@ -515,8 +515,145 @@
   margin: 0 0 8px;
   padding-inline-end: 26px;
 }
-#citation-center-map .map-popup .cc-card-actions {
-  margin-top: 8px;
+/* The sentence that a filter hides the work, with the way out beside it. */
+#citation-center-map .map-card-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+}
+#citation-center-map .map-popup .map-card-hidden p {
+  margin: 0;
+}
+/* The rows below the badges: a label and what belongs to it. A label is as high
+ * as the first line beside it. In a narrow card the content goes below it. */
+#citation-center-map .map-card-rows {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(127, 127, 127, 0.38);
+}
+#citation-center-map .map-card-row {
+  --map-card-line: var(--ct-toolbar-control-height);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 12px;
+  min-width: 0;
+}
+#citation-center-map .map-card-row[data-map-action-row="location"] {
+  --map-card-line: calc(var(--ct-font-13) * 1.5);
+}
+#citation-center-map .map-card-label {
+  flex: 0 0 calc(var(--ct-font-12) * 6);
+  font-size: var(--ct-font-12);
+  line-height: var(--map-card-line);
+  white-space: nowrap;
+  opacity: 0.72;
+}
+#citation-center-map .map-card-content {
+  flex: 1 1 calc(var(--ct-font-13) * 17);
+  min-width: 0;
+}
+#citation-center-map [data-map-location] {
+  font-size: var(--ct-font-13);
+  line-height: var(--map-card-line);
+  overflow-wrap: anywhere;
+}
+#citation-center-map
+  :is([data-map-action-row="links"], [data-map-action-row="read"])
+  .map-card-content {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+#citation-center-map :is(.map-card-rows, .map-card-hidden) button {
+  gap: 6px;
+  min-height: var(--ct-toolbar-control-height);
+  padding: 4px 11px;
+}
+#citation-center-map .map-card-icon {
+  width: 14px;
+  height: 14px;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+#citation-center-map .map-card-mark {
+  opacity: 0.7;
+}
+/* Greyed: a button without a target, and a part that cannot be taken, which
+ * stays reachable to say why. */
+#citation-center-map
+  .map-card-rows
+  button:is(:disabled, [aria-disabled="true"]) {
+  background: transparent;
+  color: color-mix(in srgb, CanvasText 45%, transparent);
+  opacity: 1;
+  cursor: default;
+}
+/* The cores: one joined control, whose filled part has the reticle's colour. In
+ * a narrow card it wraps between the parts, never between a part and its ✕. */
+#citation-center-map .map-core-control {
+  display: flex;
+  flex-wrap: wrap;
+}
+#citation-center-map .map-core-part {
+  display: flex;
+}
+#citation-center-map .map-core-control button {
+  position: relative;
+  border-radius: 0;
+}
+#citation-center-map
+  :is(.map-core-part:not(:first-child) > button, .map-core-remove) {
+  border-inline-start: none;
+}
+#citation-center-map .map-core-part:first-child > :first-child {
+  border-start-start-radius: 6px;
+  border-end-start-radius: 6px;
+}
+#citation-center-map .map-core-part:last-child > :last-child {
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
+}
+#citation-center-map .map-core-control [data-map-detail-action]:hover {
+  box-shadow: inset 0 0 0 1px var(--map-core);
+}
+#citation-center-map
+  .map-core-control
+  :is([aria-pressed="true"], .map-core-remove) {
+  background: var(--map-core);
+  border-color: var(--map-core);
+  color: var(--map-core-ink);
+  font-weight: 600;
+}
+#citation-center-map .map-core-control [aria-pressed="true"] {
+  cursor: default;
+}
+/* The ✕ belongs to the filled part before it. */
+#citation-center-map
+  .map-core-control
+  [aria-pressed="true"]:has(+ .map-core-remove) {
+  padding-inline-end: 4px;
+}
+#citation-center-map .map-core-control .map-core-remove {
+  padding-inline: 6px 10px;
+}
+#citation-center-map .map-core-control .map-core-remove:hover {
+  background: color-mix(in srgb, var(--map-core), var(--map-core-ink) 20%);
+}
+#citation-center-map .map-core-control .map-core-remove:active {
+  background: color-mix(in srgb, var(--map-core), var(--map-core-ink) 35%);
+}
+/* Its outline lies over the neighbours. */
+#citation-center-map .map-core-control button:focus-visible {
+  z-index: 1;
+}
+#citation-center-map .map-popup .map-core-note {
+  margin: 6px 0 0;
+  opacity: 0.72;
 }
 /* The four figures, the card's headline numbers. */
 #citation-center-map .map-figures {
@@ -706,6 +843,7 @@
   --map-contour: #626b78;
   --map-selection: #374151;
   --map-core: #176b91;
+  --map-core-ink: #ffffff;
   --map-selection-inner: #ffffff;
   --map-deep-body: 1;
   --map-dim-body: 1;
@@ -1115,6 +1253,7 @@
     --map-contour: #a5acb8;
     --map-selection: #f2f2f5;
     --map-core: #7ad5f0;
+    --map-core-ink: #0c2a33;
     --map-selection-inner: #202124;
     --map-deep-body: 0.78;
     --map-dim-body: 0.22;
@@ -1144,11 +1283,35 @@
     --map-arrow-ice: CanvasText;
     --map-selection: Highlight;
     --map-core: Highlight;
+    --map-core-ink: HighlightText;
     --map-selection-inner: Canvas;
     --map-contour: CanvasText;
     --map-air: CanvasText;
     --map-alert: Highlight;
     --map-dim-edge: 1;
+  }
+  #citation-center-map
+    .map-card-rows
+    button:hover:not(:disabled, [aria-disabled="true"]) {
+    border-color: Highlight;
+  }
+  #citation-center-map
+    .map-card-rows
+    button:is(:disabled, [aria-disabled="true"]) {
+    border-color: GrayText;
+    color: GrayText;
+  }
+  /* An outline in the colour of the text could vanish outside the fill. */
+  #citation-center-map
+    .map-core-control
+    :is([aria-pressed="true"], .map-core-remove):focus-visible {
+    outline-color: CanvasText;
+  }
+  /* Not HighlightText as a fill: it can stand for the colour of the text, and
+   * the ✕ would vanish. */
+  #citation-center-map .map-core-control .map-core-remove:is(:hover, :active) {
+    background: ButtonFace;
+    color: ButtonText;
   }
   #citation-center-map .map-node:is(.map-deep, .map-dim) {
     --map-body-opacity: 1;
