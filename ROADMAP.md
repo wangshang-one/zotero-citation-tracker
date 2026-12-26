@@ -201,6 +201,16 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Ends when** it is published and the user sees no flicker.
 - **Function:** support.
 
+### `quiet-mark`
+
+- **Purpose.** Marking a work read or unread changes that work and its numbers and nothing else on
+  the screen. The user, 2026-12-26, on 0.23.0: the page flickers at each click, and the top left
+  with the Unread filter too. Cause: until the store is read again both sides show "Updating…"
+  and turn their buttons grey for a moment (records: `quiet-mark\`).
+- **Order.** With the next version, after `steady-marks`, which changes the same window.
+- **Ends when** it is published and the user sees no flicker.
+- **Function:** support.
+
 ### `card-actions`
 
 - **Purpose.** The buttons of the card of a work in the Map say what they do and which state they
