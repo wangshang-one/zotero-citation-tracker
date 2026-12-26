@@ -15,9 +15,9 @@ First the publication of 0.24.0, then [`shell`](ROADMAP.md#shell), the new main 
   publication (2026-12-26). Left are the release commit, the check of its text by the other family, the tag and the
   acceptance of the published files, by the [release checklist](doc/RELEASE_CHECKLIST.md); the forms are in
   `after-0220\release\` of the records.
-- **`shell`:** the design is final for the code: version 17, confirmed by Codex Sol (`shell\design.md` of the
-  records; the user's words in `user-decisions.md`, the last pictures `v20-*.png`, made by
-  `mock-20.py`). The user accepted the look; nothing is built.
+- **`shell`:** the design is final for the code: version 19, confirmed by Codex Sol (`shell\design.md` of the
+  records; the user's words in `user-decisions.md`, the last pictures `v21-*.png`, made by
+  `mock-21.py`). The user accepted the look; nothing is built.
 - **Next step of `shell`:** cut the design into packages that each leave a working window (section "Before code" of
   the design names what has to be tried first), name writer and checker of the tests and of the code, and
   put the design into `doc/design/` with the first commit that builds on it. It replaces parts of
