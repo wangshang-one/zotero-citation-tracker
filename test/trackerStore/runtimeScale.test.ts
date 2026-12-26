@@ -572,7 +572,6 @@ async function measureViews(
   const pref = (name: string, value: string | number) =>
     Zotero.Prefs.set(config.prefsPrefix + "." + name, value);
   pref("autoCheckIntervalHours", 48);
-  pref("recentPapersLimit", 0);
   let reads!: ReturnType<typeof observeStore>;
   f.environment.onStoreOpened = (store) => {
     reads = observeStore(store);
@@ -1198,7 +1197,6 @@ describeScale("tracker store full runtime scale", function () {
       installedSlot[config.addonInstance] = installed;
       for (const name of [
         "autoCheckRecoveryState",
-        "centerRecentPapers",
         "centerView",
         "openAlexApiKey",
       ]) {

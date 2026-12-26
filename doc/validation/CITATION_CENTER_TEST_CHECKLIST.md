@@ -37,7 +37,7 @@ not physical-monitor or macOS acceptance.
       macOS Retina/default/scaled modes and moving windows between monitors.
       Record platform availability; absence is untested scope, not a failure.
 - [ ] Change Zotero text size before and after opening two windows; repeat with
-      hidden Maps, fullscreen, collapsed sidebar, narrow window and user split.
+      hidden Maps, fullscreen, the list at its floor, narrow window and user split.
       Preserve reading anchor, selection, focus, camera and explicit read state.
       Toolbar clipping remains intentional; look for vertical glyph clipping,
       badge/footer collisions or inaccessible actions rather than forcing wrap.
@@ -171,16 +171,15 @@ server failure separately; it must not be confused with source coverage.
       `paper:<library>:<itemKey>`, so they are peers rather than replacements.
 - [ ] Confirm a paper window offers Check All like the overview (2026-09-23)
       and that it checks every monitored paper whichever filter is shown.
-- [ ] **Recent** lists viewed papers newest first, an ordinary window opens on Recent
-      when the history has entries and on All when it is empty, a paper viewed
-      this session joins Recent without reordering the rest, and the
-      `recentPapersLimit` / `recentPapersDays` preferences bound the list.
+- [ ] An ordinary window opens on **All** and the entry for unread citations on **Unread**.
+      After an update from 0.24.0 nothing of the former list Recent is left: no button, no
+      settings; the papers you monitor and their marks are as before.
 - [ ] Filter and scroll in a paper window, switch away, and invoke its entry
       again while it remains open. Its filter and reading position remain
       independent of the overview. Closing it ends that reading session;
       do not require closed-window reading-state persistence.
 - [ ] In either window type, ordinary sidebar clicks switch the current detail
-      without opening/activating another window and retain Monitored/Unread. Mark the
+      without opening/activating another window and retain All/Unread. Mark the
       selected paper's last unread citation read, then click a remaining unread
       paper: the current window stays in Unread and shows the clicked paper.
 - [ ] Right-click a sidebar paper and choose **Open in New Window**. A separate
@@ -194,14 +193,13 @@ server failure separately; it must not be confused with source coverage.
 ## Sidebar, unread state, and native Zotero surfaces
 
 - [ ] In every window the **View** dropdown leads the right pane's button
-      row, before Filter; the left pane's header row holds **Recent**,
-      **Monitoring**, **Unread** and **Check All** under the Citations
-      views and **Recent** alone under the References views; both rows stay one line
-      and clip at their end when resized, and View stays usable while the
-      left pane is collapsed.
+      row, before Filter; the head of the list holds **All**, **Unread** and
+      **Check All** in every view, the Maps included; both rows stay one line,
+      48 high, with one rule below them.
 - [ ] **Open in Citation List** and **Open in Reference List** open the
-      one Citation Tracker on the named view; with several
-      papers selected they all join Recent and the first opens. The View
+      one Citation Tracker on the named view. With several
+      papers selected the four entries that open a paper are disabled and say Select one paper;
+      the commands for monitoring still take all of them. The View
       dropdown switches the right pane for the selected paper and the view
       is global (selecting another paper keeps it); the Filter, Show in
       Collection / Library and Refresh buttons follow the view (All
@@ -213,16 +211,19 @@ server failure separately; it must not be confused with source coverage.
       date · venue line, DOI and (for a monitored paper) monitoring dates in
       both views, so a view
       switch does not redraw it. A remote work opened from a card and an
-      unmonitored paper appear under Recent and open a read-only Citation
+      unmonitored paper have no row; the footer of the list names them with Not monitored. They open a read-only Citation
       List: the block keeps to title and DOI, the read-only status sits in the
       footer, no Unread choice, nothing recorded.
 - [ ] Sidebar titles wrap to at most two lines; long library paths ellipsize.
-      Switching Recent → Monitoring with a monitored paper selected scrolls
+      Switching Unread → All with a paper of the list selected scrolls
       its row to the top of the list without reordering (scrolling up shows
-      the newer papers); with an unmonitored or remote paper selected the
-      full list shows, the left footer briefly says the paper is not
-      monitored, and the right pane keeps it.
-- [ ] The first sidebar row and the paper block start on one line; the
+      the newer papers). Under Unread a selected paper without unread citations has no row: the
+      footer names it with Not among the unread until All is chosen or another paper is
+      opened. The right pane keeps the paper all the while. The last rows can be scrolled out
+      from under the footer, also while Check All runs.
+- [ ] Change the DOI of an open monitored paper: its row goes, All and Unread count
+      their rows, and the footer says that the DOI changed.
+- [ ] The heads of both panes end on one line; the
       button row, the cards and any footer row share the right pane's left
       edge; the block shows title, date · venue, DOI, then Monitoring since
       and Last checked on separate lines; the block-to-card and card-to-card
@@ -237,19 +238,19 @@ server failure separately; it must not be confused with source coverage.
       the flat native menu lists every direct collection path, including an
       explicitly assigned ancestor and descendant, and every path selects the
       requested collection before bringing Zotero forward.
-- [ ] Sidebar papers never show numeric unread badges. Unread papers retain
-      normal emphasis; read, unselected papers are subdued. Marking citations
-      read updates this emphasis and the Unread view; accessible labels retain
-      the unread count. Under Unread, marking the selected paper's last
+- [ ] A paper with unread citations has their number in green at the end of its first line and
+      a bold title, in full also with three digits or more; the others have neither. Marking citations
+      read changes the number in place and the Unread view; a screen reader hears the
+      number once. Under Unread, marking the selected paper's last
       unread citation read keeps its row in place (reading as read) and the
-      chip count drops; clicking another paper or the Unread chip releases
+      count of the part drops; clicking another paper or Unread again releases
       the row. On choosing the next paper, that row becomes selected before
       the read row closes from its bottom edge upward over 300 ms. Try a
       read row in the middle: rows above stay still while rows below rise
       with the shrinking wrapper, with no text rescaling, early fade or scroll
-      jump. Trigger a sidebar rerender during the fold and confirm the wrapper
-      remains in place until the fold ends.
-      Reduced motion skips the fold. In the right pane the marked card stays under Unread
+      jump. Trigger a sidebar rerender meanwhile and confirm the wrapper
+      remains in place until it is closed.
+      Reduced motion skips this. In the right pane the marked card stays under Unread
       Citations with a gray Read badge and Mark as Unread available until the
       filter is chosen again. Clicking it restores the cleared alert, count,
       sidebar emphasis and Map mark; a previously read relationship stays read.
@@ -343,7 +344,7 @@ server failure separately; it must not be confused with source coverage.
 - [ ] Cancel stops future papers, retains already committed successes, and
       restores both refresh controls.
 - [ ] Completion updates the affected sidebar papers and native indicators, but
-      does not reorder sidebar rows: Monitoring and Unread list newest
+      does not reorder sidebar rows: All and Unread list newest
       publication first, undated papers last, whatever was checked or read.
 - [ ] A stopped/unavailable target is skipped safely and cannot prevent later
       monitored papers from being checked.
@@ -402,13 +403,11 @@ server failure separately; it must not be confused with source coverage.
 
 ## Layout, accessibility, and themes
 
-- [ ] Both panes use the same 14px horizontal base inset and symmetric native
-      scrollbar reservation. The collapse toggle aligns with paper cards
-      before and after list overflow. Changing list/Map views keeps the inset;
-      folding still produces the 36px strip and fullscreen the graph alone.
-      Sidebar and result cards use the same 8px spacing between cards.
-      At the end of each list the last card has no extra margin, leaving 14px
-      bottom padding. Long sidebar titles expose the full plain title on hover;
+- [ ] The list, its head and its footer have an inset of 12px and the right pane one of 14px with
+      symmetric native scrollbar reservation. Changing list/Map views keeps the insets;
+      fullscreen shows the graph alone. The rows of the list reach its edges with a rule below each,
+      the selected one tinted over its whole width. Result cards are 8px apart, and
+      the last one has no extra margin, leaving 14px bottom padding. Long sidebar titles expose the full plain title on hover;
       assistive labels contain no title markup and retain unread information.
       In both themes, idle sidebar cards have transparent fill and the same
       subtle outline/corners as results; selection fill, hover and keyboard
@@ -477,40 +476,32 @@ server failure separately; it must not be confused with source coverage.
       a descendant command must not select its ancestor. Native save failures
       must show their actual error message, not an unrelated invalid-target error.
 
-- [ ] Dragging the divider respects the right pane's 620px minimum without
-      imposing a fixed expanded minimum on the sidebar. Widen then drag below
-      320px and the header's width: filters clip and the chosen narrow width
-      stays after release. Press within either edge of the divider: starting
+- [ ] Dragging the divider respects the right pane's 620px minimum and the list's
+      320px. Where the head has too little room, with long counts or larger type, Check All
+      shows its sign alone, with name and tooltip; where that has no room either it stands on a
+      second line. Nothing is cut. Press within either edge of the divider: starting
       the drag must not jump. Keyboard arrows work in both directions,
-      Home folds, End expands, and double-click restores the actual pane width to
+      Home goes to 320px, End to the right limit, and double-click restores the actual pane width to
       the adaptive default with the header visible, including in Map. A narrow
-      saved split survives header/count updates, collapse/restore, view changes,
+      saved split survives header/count updates, view changes,
       resizing and reopening.
-- [ ] Drag to 60px or less: a 36px strip with its expand toggle previews folding,
-      with the divider retained. Only one divider line is visible, including
-      during preview and after release; hovering or dragging highlights that
-      same line without another sidebar-edge highlight or width animation.
-      Move away after release: the line returns to thin grey even if the
-      divider retains focus. Tab focus remains visible with a separate outline.
-      Drag back to 84px or more to cancel the preview;
-      movement between thresholds must not flicker. Release to commit folding;
-      use the retained divider to drag right and expand. Folding keeps the
-      earlier expanded ratio, and Escape during either direction restores the
-      pre-drag layout. Double-click while folded expands to the default.
+- [ ] Drag to the left edge and beyond: the list stops at 320px and never folds. Only one divider
+      line is visible; hovering or dragging highlights it without another sidebar-edge highlight
+      or width animation. Move away after release: the line returns to thin grey even if the
+      divider retains focus. Tab focus remains visible with a separate outline. Escape
+      during a drag restores the width before it.
 - [ ] Interrupt a divider drag by leaving the app or switching fullscreen;
       releasing the mouse must stop resizing and restore text selection.
       Subsequent hovering must not move the divider; a new drag must work.
-      Cancellation must not save its unfinished width or folding state.
+      Cancellation must not save its unfinished width.
 - [ ] The overview's divider ratio survives reopening, shrinking and growing.
       Temporary clamping preserves the preferred ratio; double-click restores
       the default. Existing pixel widths migrate without a jump. New paper
       windows use the overview's layout defaults; changing their layouts does
       not overwrite the overview's saved ratio or geometry.
-- [ ] The right pane retains its 620px minimum; the sidebar has no fixed
-      expanded minimum. Manual width changes do not fit the header again.
-      The adaptive default fits Recent, Monitoring, Unread, Check All and the
-      toggle even when their combined width exceeds 320px. At the default width the row is
-      complete and the toggle visible. The
+- [ ] The right pane retains its 620px minimum and the list its 320px. Manual width changes do
+      not fit the header again. The adaptive default fits All, Unread and Check All with its
+      word even when their combined width exceeds 320px. The
       window itself has no minimum: dragged narrower than the layout's current
       minimum, horizontal scrolling reaches the full layout. Toolbar rows never
       wrap: buttons keep one-line labels, in the right pane the menus shorten
@@ -520,9 +511,6 @@ server failure separately; it must not be confused with source coverage.
       window; none refuses the snap size. The Center scrolls sideways below
       its current layout minimum, and a Map view's canvas and floating node card shrink
       with the pane.
-- [ ] The left pane collapses to its toggle strip and expands again (divider
-      still draggable, expanded split ratio kept). The state is not remembered across windows
-      or restarts.
 - [ ] In a Map view the left pane is the same paper list as in the List
       views; the right pane is the graph alone, from the button row to
       the pane's edges without a frame, and nothing scrolls. The wheel zooms anywhere in
@@ -537,8 +525,7 @@ server failure separately; it must not be confused with source coverage.
       suspended graph. Review responsiveness while a background check runs;
       check-status alone must not rebuild the sidebar or disturb its focus.
 - [ ] Switching papers or refreshing unchanged data keeps unchanged sidebar
-      rows, rendered titles and citation cards in place. Recent still reorders
-      correctly; updated title, location, monitoring and unread data appear,
+      rows, rendered titles and citation cards in place. Updated title, location, monitoring and unread data appear,
       and reused click/context-menu actions use current paper data. Keyboard
       focus and the citation reading anchor remain usable after updates.
 - [ ] Right-clicking a node opens its card over the dimmed graph: title,
@@ -563,7 +550,7 @@ server failure separately; it must not be confused with source coverage.
 - [ ] An interrupted read of the star or of another source is counted in the
       pane's footer with one Continue for all of them, also while its work is not
       drawn; the card of the work has a Continue for its own.
-- [ ] Collapsing the left pane or resizing the window widens the
+- [ ] Moving the divider or resizing the window widens the
       frame without moving the graph; the ring-with-a-dot button fits and
       centres the whole graph, the single square (the window's maximize
       glyph) shows the pane alone in the window, the
@@ -787,9 +774,9 @@ mapping/recovery is covered by
 - [ ] Retain pane buttons/popup callbacks, dispose their Map/References owner
       while its document stays open, then invoke them: no navigation, index
       refresh or toolbar update occurs. References content and footer are hidden.
-- [ ] Empty Recent/Unread lists with large counts or longer localized labels
+- [ ] An empty Unread list, large counts and longer localized labels
       fit their header at default opening/reset; a saved narrow manual split
-      remains narrow and a folded strip stays folded.
+      remains narrow.
 
 - [ ] Open the center from a non-primary monitor and record actual placement,
       size and clipping. Initial sizing uses the Zotero main window's screen;

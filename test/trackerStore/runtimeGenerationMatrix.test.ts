@@ -1078,6 +1078,40 @@ function fixtureLocation(): string {
   return ((library && library.name) || "1") + " / Fixture collection";
 }
 
+/** What a button of the segmented switch paints: the name of the part and,
+ * lighter beside it, its number. */
+function partPaint(label: string, count: number, chosen: boolean): string[] {
+  const theme = (centerTheme ??= fixtureCenterTheme());
+  return [
+    centerGraphic(
+      4,
+      chosen ? centerFrameColor : "rgba(0, 0, 0, 0)",
+      chosen ? theme.chosenPart : undefined,
+    ),
+    label,
+    String(count),
+  ];
+}
+/** What a row of the list paints: the rule below it, the title, the number of
+ * unread works at the end of its first line, and the place. */
+function rowPaint(title: string, unread: number, selected: boolean): string[] {
+  const theme = (centerTheme ??= fixtureCenterTheme());
+  return [
+    "element:graphic:border=//1px solid " +
+      theme.line +
+      "/" +
+      (selected
+        ? ";background=" + theme.selection + ";shadow=" + theme.stripe
+        : "") +
+      ";radius=0px",
+    title,
+    ...(unread
+      ? [centerGraphic(999, undefined, theme.number), String(unread)]
+      : []),
+    fixtureLocation(),
+  ];
+}
+
 const centerFrameColor = "rgba(127, 127, 127, 0.28)";
 const unreadPaintColor = "rgb(40, 126, 79)";
 const readBadgeColor = "rgb(114, 114, 114)";
@@ -1105,11 +1139,18 @@ function fixtureCenterTheme() {
   try {
     const dark = win.matchMedia("(prefers-color-scheme: dark)")!.matches;
     const teal = dark ? "rgb(76, 196, 181)" : "rgb(0, 107, 98)";
+    const { backgroundColor } = computed(win, probe);
+    probe.style.backgroundColor = dark
+      ? "color-mix(in srgb, #5fc987 18%, #28282b)"
+      : "color-mix(in srgb, #176b38 14%, #ffffff)";
     return {
       teal,
+      line: dark ? "rgba(255, 255, 255, 0.11)" : "rgba(0, 0, 0, 0.13)",
+      chosenPart: dark ? "rgb(58, 58, 63)" : "rgb(255, 255, 255)",
+      number: computed(win, probe).backgroundColor,
       selection: dark ? "rgba(76, 196, 181, 0.13)" : "rgba(10, 122, 112, 0.1)",
       stripe: teal + " 3px 0px 0px 0px inset",
-      backgroundColor: computed(win, probe).backgroundColor,
+      backgroundColor,
     };
   } finally {
     probe.remove();
@@ -1364,17 +1405,15 @@ async function expectedCurrent(
             : "current-dot"
           : undefined;
       else if (descriptor.id === "sidebar-unread-filter") {
-        value = [
-          centerButtonPaint(filter === "unread" ? "pressed" : "ordinary"),
-          filterCount(
-            unreadFilterLabel(row),
-            paths.filter((path) => countFor(path) > 0).length,
-          ),
-        ];
+        value = partPaint(
+          unreadFilterLabel(row),
+          paths.filter((path) => countFor(path) > 0).length,
+          filter === "unread",
+        );
         actionsEnabled = true;
       } else if (row.id === "center-sidebar")
         value =
-          paths[0] === selected ? "selected" : count ? "emphasized" : "dimmed";
+          paths[0] === selected ? "selected" : count ? "emphasized" : undefined;
       else if (row.id === "latest-unread-menu") {
         value = count
           ? [getString("menu-view-new-citations", { args: { count } })]
@@ -1385,18 +1424,11 @@ async function expectedCurrent(
         row.id === "center-sidebar" &&
         descriptor.id !== "sidebar-unread-filter"
       )
-        extra = [
-          paths[0] === selected
-            ? centerGraphic(
-                8,
-                centerFrameColor,
-                (centerTheme ??= fixtureCenterTheme()).selection,
-                centerTheme.stripe,
-              )
-            : centerGraphic(8, centerFrameColor),
+        extra = rowPaint(
           paths[0] === PAPER_A ? a.title : b.title,
-          fixtureLocation(),
-        ];
+          count,
+          paths[0] === selected,
+        );
       else if (row.id === "collection-badges") {
         extra = ["Fixture collection"];
         if (hasCollectionBadge)
@@ -1617,7 +1649,8 @@ function expectedUnavailable(
                     : []),
                 ]
               : row.id === "center-sidebar"
-                ? field.extra
+                ? // Without the number, which nobody knows.
+                  [field.extra[0]!, field.extra[1]!, field.extra.at(-1)!]
                 : [],
         }
       : {}),
@@ -2499,7 +2532,7 @@ describe("T1-T3 unread generation contract", function () {
       filters: map
         ? [...MAP_FILTER_CHOICES]
         : sidebar
-          ? ["recent", "monitored", "unread"]
+          ? ["monitored", "unread"]
           : ["all", "new", "in-library", "not-in-library"],
       async open(options) {
         if (map) includeSecondMapNode = options.papers.includes(PAPER_B);
@@ -2562,7 +2595,7 @@ describe("T1-T3 unread generation contract", function () {
         const window = win!;
         const doc = window.document;
         if (sidebar) {
-          for (const suffix of ["recent", "all", "unread"])
+          for (const suffix of ["all", "unread"])
             assert.exists(
               doc.getElementById("citation-center-filter-" + suffix),
               'doc.getElementById("citation-center-filter-" + suffix) must exist',
@@ -2678,10 +2711,12 @@ describe("T1-T3 unread generation contract", function () {
         };
         const sidebarMark = (element: Element | null, path: ObjectPath) => {
           if (!element || !visible(element, window)) return undefined;
-          const opacity = window.getComputedStyle(element)!.opacity;
-          if (selected() === path && opacity === "1") return "selected";
-          if (Number(opacity) < 1) return "dimmed";
-          return (element as HTMLElement).style.opacity
+          if (selected() === path && element.matches('[aria-current="true"]'))
+            return "selected";
+          const title = element.querySelector(
+            "[data-citation-center-paper-title]",
+          )!;
+          return window.getComputedStyle(title)!.fontWeight === "600"
             ? "emphasized"
             : undefined;
         };
@@ -2733,26 +2768,6 @@ describe("T1-T3 unread generation contract", function () {
             if (id === "center-filter")
               await boundary().whenUnreadViewSettled(window, "center-detail");
             await boundary().whenUnreadViewSettled(window, id);
-            if (sidebar) {
-              const unfinishedOpacityTransitions = () =>
-                [rowFor(a.key), rowFor(b.key)]
-                  .flatMap((row) => row?.getAnimations() ?? [])
-                  .filter(
-                    (animation) =>
-                      "transitionProperty" in animation &&
-                      animation.transitionProperty === "opacity" &&
-                      animation.playState !== "finished",
-                  );
-              // Occluded and minimized windows may stall these transitions.
-              // Sample their CSS endpoints without changing the row styles or
-              // showing the window. Any new transition still has to finish.
-              for (const transition of unfinishedOpacityTransitions())
-                transition.finish();
-              await until(
-                () => unfinishedOpacityTransitions().length === 0,
-                "sidebar row opacity transitions finish",
-              );
-            }
           },
           dispose() {
             window.close();
@@ -3424,8 +3439,8 @@ describe("T1-T3 unread generation contract", function () {
     if (id === "center-sidebar")
       assert.sameMembers(
         [...row.filters],
-        ["recent", "monitored", "unread"],
-        '[...row.filters] must contain exactly ["recent", "monitored", "unread"]',
+        ["monitored", "unread"],
+        '[...row.filters] must contain exactly ["monitored", "unread"]',
       );
     if (id === "center-detail" || id === "center-filter")
       assert.sameMembers(

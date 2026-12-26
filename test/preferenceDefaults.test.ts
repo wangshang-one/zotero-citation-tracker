@@ -1,9 +1,5 @@
 import { assert } from "chai";
 import { config } from "../package.json";
-import {
-  RECENT_PAPERS_DAYS_DEFAULT,
-  RECENT_PAPERS_LIMIT_DEFAULT,
-} from "../src/modules/recentPapers";
 import { getAutomaticSyncIntervalMs } from "../src/modules/syncAutomatic";
 
 /**
@@ -21,17 +17,6 @@ function declaredDefault(key: string): number {
 }
 
 describe("declared preference defaults", function () {
-  it("agrees with the viewing history's own fallbacks", function () {
-    assert.equal(
-      declaredDefault("recentPapersLimit"),
-      RECENT_PAPERS_LIMIT_DEFAULT,
-    );
-    assert.equal(
-      declaredDefault("recentPapersDays"),
-      RECENT_PAPERS_DAYS_DEFAULT,
-    );
-  });
-
   it("agrees with the automatic sync interval's fallback", function () {
     // The fallback is private, so it is read through the conversion every
     // caller uses: an interval outside the allowed set falls back to it.

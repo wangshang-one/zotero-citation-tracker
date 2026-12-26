@@ -10,8 +10,24 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   of the system, in the light and the dark theme; elsewhere, and when Windows reduces transparency or
   uses a contrast theme, its colours are opaque. Teal marks what is selected and what a button does,
   the Map has no box around it any more, and the menus of the window fit to it. The title bar shows the
-  icon of the plugin and its name in every view, and the taskbar has a button for the window. The layout
-  and the functions are as before, and the other windows of Zotero do not change.
+  icon of the plugin and its name in every view, and the taskbar has a button for the window. The
+  other windows of Zotero do not change.
+  - **The list on the left has two parts, All and Unread,** in every view, with **Check All** beside them.
+    All, which was called Monitoring, holds every monitored paper whose citations are confirmed, and
+    its number is that of its rows. A paper with unread citations shows their number in green. Rows
+    with a line below them take the place of the cards.
+  - **Recent is gone,** and with it the history of the papers you opened and its two settings; the
+    stored history is deleted once. What you monitor, what is unread and what has been read from OpenAlex stay.
+    A work that is not monitored opens as before. While the open work has no row in the list, the foot
+    of the list names it and says why: not monitored, not among the unread, or its citations are not
+    confirmed, as after a change of its DOI.
+  - **The list can no longer be folded away** and is at least 320 pixels wide. Where its head is
+    narrow, Check All shows its sign alone, and with large type and long numbers it goes to a
+    second line.
+  - **The commands in Zotero's menu that open a paper need exactly one paper.** With several selected they
+    are greyed and say **Select one paper**; before, the first one opened and the others went to Recent.
+    They and View Unread Citations look again at what is selected when they run.
+  - The tooltip of the column Citation Status says "1 unread citation" instead of "1 unread citations".
 
 Validation: The new look (2026-12-27, Zotero 10.0.11 on Windows 11, made-up papers, isolated
 profile): tests of the ground and its change to opaque colours while the window is open, of the two
@@ -19,6 +35,14 @@ preferences (two windows, switching off, values of the user, nothing in the prof
 main window and its menus, of contrast on light, dark and colourful wallpapers by calculation, of
 forced colours, menus, title and icon, and the tests of the window around them. Pictures of the real
 window with the list and the Map, dark and light, in English and Chinese, opaque and with open menus.
+The list (2026-12-27, the same surroundings): tests that the five stored values of the history are
+cleared once from a profile of 0.24.0 and nothing else; of an open work without a row, with each reason;
+of a mark that changes a number while no row is built anew and scroll and focus stay; of several papers
+selected in Zotero, when the menu shows and when the command runs; of the numbers and the foot after a
+changed DOI, a lookup without a result and a deletion; of the narrowest width by dragging, keys, a
+stored width and a small window; of the head with long numbers; of the room below the last row; of the
+sizes with a wider font. Pictures of the real window with both parts, the foot for each reason, the
+narrowest list and the Map.
 Not covered: the switches of Windows themselves, a contrast theme of Windows, Windows 10, a remote session, a
 scaled screen, macOS and Linux.
 

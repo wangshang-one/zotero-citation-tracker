@@ -1,8 +1,7 @@
 /* Citation Center window layout. Shared component constants (buttons, chips,
  * cards, badges, locations, empty states) live in sharedWindow.css; dynamic
  * values the controller writes at runtime stay inline (sidebar grid columns,
- * layout minimum width, progress display toggles, read-state opacity and
- * badge kind colors). Text roles follow the native UI scale. */
+ * layout minimum width, progress display toggles and badge kind colors). Text roles follow the native UI scale. */
 /* The one ground of the whole window; the parts of the window have none of
  * their own, but for the denser tint of the content. */
 :root {
@@ -66,47 +65,82 @@
   min-height: 0;
   overflow: hidden;
 }
-/* Filters on the left, the collapse toggle at the row's right end (the same
- * place as Reference Center's navigator toggle). */
+/* The head of the list: its two parts, and Check All at the end. In a narrow head
+ * Check All is a sign; where that has no room either it goes to a second line,
+ * and the head grows. */
+.cc-sidebar {
+  --cc-pane-inset: 12px;
+}
 .cc-sidebar-header {
   display: flex;
   min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: var(--ct-space-2);
-  padding: 12px var(--cc-pane-inset) 10px;
+  padding: 9.5px var(--cc-pane-inset);
   overflow: hidden;
   border-bottom: 1px solid var(--ct-line);
 }
-.cc-sidebar-header > .cc-pane-toggle {
+.cc-sidebar-header > * {
+  /* The layout measures their natural width. */
   flex: 0 0 auto;
+}
+.cc-sidebar-header[data-narrow],
+.cc-sidebar-header[data-narrow] > .cc-switch {
+  flex-wrap: wrap;
+}
+.cc-sidebar-header[data-narrow] > .cc-switch {
+  max-width: 100%;
+}
+.cc-sidebar-header > #citation-center-refresh-all {
   margin-inline-start: auto;
 }
-.cc-sidebar-filters {
-  display: flex;
-  align-items: center;
-  /* The layout measures scrollWidth as the header's natural minimum.
-   * Growing into spare space would make the current pane width its floor. */
-  flex: 0 1 auto;
+#citation-center-refresh-all {
   gap: 6px;
-  /* Toolbar rows never wrap; a row that no longer fits is clipped. */
-  flex-wrap: nowrap;
-  min-width: 0;
-  overflow: hidden;
+  white-space: nowrap;
 }
-/* Collapsed sidebar (2026-09-23): only the toggle strip remains; the
- * controller narrows the grid column and retains the draggable divider. The batch
- * progress overlay toggles an inline display, hence the override. */
-#citation-center-layout[data-sidebar-collapsed="true"] .cc-sidebar-header {
-  padding: 12px 4px 10px;
-  scrollbar-gutter: auto;
-  border-bottom: none;
+.cc-sign {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: url("chrome://zotero/skin/16/universal/refresh.svg") center / 16px
+    no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
 }
-#citation-center-layout[data-sidebar-collapsed="true"] .cc-sidebar-filters,
-#citation-center-layout[data-sidebar-collapsed="true"]
-  .cc-sidebar
-  > :not(.cc-sidebar-header) {
-  display: none !important;
+/* Both words have one place, so that the frame stays while a check runs. */
+.cc-words {
+  display: grid;
+}
+.cc-words > * {
+  grid-area: 1 / 1;
+}
+#citation-center-refresh-all:not([data-checking]) [data-word="checking"],
+#citation-center-refresh-all[data-checking] [data-word="check"] {
+  visibility: hidden;
+}
+#citation-center-refresh-all[data-checking] {
+  color: var(--ct-teal);
+}
+#citation-center-refresh-all[data-checking] .cc-sign {
+  animation: cc-turn 1.2s linear infinite;
+}
+@keyframes cc-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #citation-center-refresh-all[data-checking] .cc-sign {
+    animation: none;
+  }
+}
+.cc-sidebar-header[data-narrow] #citation-center-refresh-all {
+  min-width: var(--ct-toolbar-control-height);
+  padding: 0;
+}
+.cc-sidebar-header[data-narrow] .cc-words {
+  display: none;
 }
 #citation-center-paper-list {
   height: 100%;
@@ -114,41 +148,45 @@
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
-  padding: 10px var(--cc-pane-inset) 14px;
-  /* Automatic selection reveal must preserve the same inset as initial layout. */
-  scroll-padding-block: 10px 14px;
   box-sizing: border-box;
 }
+#citation-center-paper-list > .cc-dim,
+.cc-paper-rows > .cc-dim {
+  margin: 0;
+  padding: var(--ct-space-3);
+}
 #citation-center-paper-list[data-citation-center-collapsing="true"] {
-  /* Keep rows above a folding card still while rows below follow its height. */
+  /* Keep rows above a closing row still while rows below follow its height. */
   overflow-anchor: none;
 }
-/* With an unread marker to show, the rows scroll in a box of their own and the
- * list's top inset stays free for the marker: it moves and covers no row. */
+/* With an unread marker to show, the rows scroll in a box of their own. The
+ * marker stands in the free strip below the controls of the head: it moves and
+ * covers no row. */
 #citation-center-paper-list:has(> .cc-paper-rows) {
   position: relative;
   overflow: visible;
-  padding: 0;
-  scrollbar-gutter: auto;
 }
 #citation-center-paper-list > .cc-paper-rows {
-  position: absolute;
-  inset: 10px 0 0;
+  height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0 var(--cc-pane-inset) 14px;
-  scroll-padding-block: 0 14px;
   box-sizing: border-box;
 }
 #citation-center-paper-list[data-citation-center-collapsing="true"]
   > .cc-paper-rows {
   overflow-anchor: none;
 }
+/* The footer lies over the list; the last row can be scrolled out from under it.
+ * The layout sets how high it is (centerLayout.ts). */
+:is(.cc-paper-rows, #citation-center-paper-list:not(:has(> .cc-paper-rows))) {
+  padding-bottom: var(--cc-list-foot, 0);
+}
 #citation-center-paper-list > [data-unread-marker] {
   position: absolute;
-  inset: 0 var(--cc-pane-inset) auto;
+  inset: -11px var(--cc-pane-inset) auto;
   height: 10px;
   margin: 0;
+  padding: 0;
   overflow: visible;
   text-align: center;
   white-space: nowrap;
@@ -174,29 +212,20 @@
   position: relative;
   cursor: col-resize;
   touch-action: none;
-  /* The tint of the content begins at the line; the rules under the two heads
-   * meet across the 8px. */
+  /* The line stands at the end of the list, so that its rows reach it. The 8px
+   * after it are ground of the content, with the rule under its toolbar. */
   background:
     linear-gradient(var(--ct-line), var(--ct-line)) right
       calc(var(--ct-toolbar-height) - 1px) / 100% 1px no-repeat,
-    linear-gradient(to right, transparent 50%, var(--ct-content) 50%);
-}
-#citation-center-layout[data-sidebar-collapsed="true"]
-  #citation-center-splitter {
-  background-size:
-    50% 1px,
-    auto;
+    var(--ct-content);
 }
 #citation-center-splitter-line {
-  /* One visible boundary for idle, hover and fold-preview states; the full
-   * 8px splitter remains the hit target. The folded strip and toggle show
-   * the preview without a second highlighted sidebar edge. */
+  /* One visible boundary; the full 8px splitter remains the hit target. */
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 50%;
+  left: 0;
   width: 1px;
-  transform: translateX(-50%);
   background-color: var(--ct-line);
   pointer-events: none;
 }
@@ -233,7 +262,7 @@
   gap: 6px;
   min-width: 0;
   overflow: hidden;
-  padding: 12px var(--cc-pane-inset, 14px) 10px;
+  padding: 0 var(--cc-pane-inset, 14px);
   border-bottom: 1px solid var(--ct-line);
 }
 .cc-detail-toolbar button {
@@ -274,8 +303,6 @@
 .cc-detail-pane > #citation-center-detail-footer {
   grid-row: 3;
 }
-/* The same top inset as the sidebar's paper list (10px), so the first row
- * on each side starts on one line (user review 2026-09-23). */
 #citation-center-detail,
 #citation-center-references {
   min-width: 0;
@@ -288,11 +315,8 @@
 }
 /* Native symmetric gutters keep card edges aligned with fixed controls,
  * including when a list starts or stops scrolling. */
-.cc-sidebar-header,
 .cc-detail-toolbar,
-.cc-pane-footer,
-#citation-center-paper-list,
-.cc-paper-rows,
+.cc-detail-pane .cc-pane-footer,
 #citation-center-detail,
 #citation-center-references {
   scrollbar-width: thin;
@@ -412,26 +436,31 @@
   line-height: var(--ct-line-detail);
 }
 
-/* Sidebar paper rows; opacity stays controller-owned. */
+/* The rows of the list: the title in two lines, with the number of unread
+ * citations at the end of the first, and the place under it. */
 .cc-paper-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
   align-items: start;
   width: 100%;
-  min-height: 66px;
-  padding: 8px 10px;
-  margin-bottom: var(--cc-card-gap, 8px);
+  min-height: 64px;
+  padding: var(--ct-space-2) var(--cc-pane-inset);
   text-align: left;
-  border-radius: var(--ct-corner-surface);
-  border: 1px solid var(--ct-frame);
+  border: none;
+  border-bottom: 1px solid var(--ct-line);
+  border-radius: var(--ct-corner-row);
   background: transparent;
   color: inherit;
-  transition: opacity 120ms ease-out;
   font-size: var(--ct-type-control);
   line-height: var(--ct-line-control);
   /* A list of thousands of papers lays out only the rows in view. */
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 48px;
+  contain-intrinsic-block-size: auto 58px;
+}
+/* The rows reach the edges of the list, so the ring stands inside. */
+#citation-center-host .cc-paper-row:focus-visible {
+  outline-offset: -4px;
 }
 #citation-center-paper-list .cc-paper-row:hover:not([aria-current="true"]) {
   background-color: var(--ct-pointer);
@@ -460,42 +489,75 @@
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cc-paper-row,
   .cc-paper-departure {
     transition: none;
   }
 }
-.cc-paper-content {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: center;
-  min-width: 0;
-  min-height: 48px;
-}
 .cc-paper-title {
-  /* Reserve two text lines even for short navigation titles. */
-  line-height: 1.35;
-  height: 2.7em;
+  font-size: var(--ct-type-title);
+  line-height: var(--ct-line-title);
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-weight: 600;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
+.cc-paper-row[data-citation-center-read-state="unread"] .cc-paper-title {
+  font-weight: 600;
+}
+.cc-paper-unread {
+  box-sizing: border-box;
+  min-width: 20px;
+  min-height: 18px;
+  margin: 1px 0 0 var(--ct-space-2);
+  padding: 1px 6px;
+  border-radius: var(--ct-corner-badge);
+  background: var(--ct-green-ground);
+  color: var(--ct-green);
+  font-size: var(--ct-type-detail);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--ct-line-detail);
+  text-align: center;
+}
+.cc-paper-unread:empty {
+  display: none;
+}
+/* While the unread state is not known no row says anything of it. */
+#citation-center-paper-list[data-unread-availability="unavailable"]
+  .cc-paper-title {
+  font-weight: 400;
+}
+#citation-center-paper-list[data-unread-availability="unavailable"]
+  .cc-paper-unread {
+  visibility: hidden;
+}
 .cc-paper-loc {
+  grid-column: 1 / -1;
   min-width: 0;
-  margin-top: 3px;
+  margin-top: 2px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--ct-type-detail);
-  font-weight: 400;
+  line-height: var(--ct-line-detail);
   color: var(--ct-text-secondary);
 }
-/* The list owns its trailing 14px inset. Intermediate cards retain 8px. */
-#citation-center-paper-list > .cc-paper-row:last-child,
-.cc-paper-rows > .cc-paper-row:last-child,
+/* The open work, named in the footer of the list while it has no row. */
+.cc-open-work {
+  display: grid;
+}
+.cc-open-work-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--ct-type-control);
+  line-height: var(--ct-line-control);
+  color: var(--ct-text);
+}
+/* The list of results owns its trailing 14px inset. */
 #citation-center-detail .cc-card:last-child,
 #citation-center-references .cc-card:last-child {
   margin-bottom: 0;
@@ -1368,16 +1430,6 @@
   min-width: 0;
 }
 
-/* Keep location text legible: the read row already supplies its dimming. */
-.cc-paper-row[data-citation-center-read-state="read"] .cc-paper-loc {
-  color: inherit;
-}
-@media (forced-colors: active) {
-  .cc-paper-row {
-    opacity: 1 !important;
-  }
-}
-
 /* One toolbar geometry/skin for HTML actions and native single-choice controls.
  * The menulist retains its native popup, selection and keyboard implementation. */
 #citation-center-host {
@@ -1385,19 +1437,28 @@
     28px,
     calc(var(--ct-type-control) * 2.15384615)
   );
-  --ct-toolbar-height: calc(var(--ct-toolbar-control-height) + 23px);
+  --ct-toolbar-height: calc(var(--ct-toolbar-control-height) + 20px);
 }
 .cc-sidebar-header,
 .cc-detail-toolbar {
   box-sizing: border-box;
-  height: var(--ct-toolbar-height);
   min-height: var(--ct-toolbar-height);
 }
+.cc-detail-toolbar {
+  height: var(--ct-toolbar-height);
+}
 .cc-detail-toolbar :is(button, menulist),
-.cc-sidebar-header button:not(.cc-pane-toggle) {
+.cc-sidebar-header > * {
   box-sizing: border-box;
   height: var(--ct-toolbar-control-height);
   min-height: var(--ct-toolbar-control-height);
+}
+.cc-sidebar-header[data-narrow] > .cc-switch {
+  height: auto;
+}
+.cc-sidebar-header[data-narrow] > .cc-switch button {
+  height: auto;
+  min-height: calc(var(--ct-toolbar-control-height) - 4px);
 }
 .cc-detail-toolbar menulist {
   appearance: none;

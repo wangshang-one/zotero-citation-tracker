@@ -1,11 +1,9 @@
 import type { PaperMonitored } from "./effectiveMonitoring";
 
 export type CitationCenterMode = "all-monitored" | "focused-paper";
-/** Recent (viewing history, newest first), Monitoring (every monitored
- * paper; the element id still reads filter-all) or Unread (monitored papers
- * with unread citations; withdrawn with the Map merge and restored the same
- * day at the user's decision). */
-export type CitationCenterSidebarFilter = "recent" | "monitored" | "unread";
+/** The two parts of the list: All, every monitored paper, and Unread, those
+ * of them with unread citations. */
+export type CitationCenterSidebarFilter = "monitored" | "unread";
 
 export interface ReusableCitationCenterWindow {
   readonly closed: boolean;
@@ -31,17 +29,13 @@ export function activateReusableCitationCenterWindow<T>(
   return true;
 }
 
-/** Opening/reset default only; user splits have no 320px floor. */
-export const CITATION_CENTER_SIDEBAR_DEFAULT_MIN_WIDTH = 320;
+/** The floor of the list, whichever way its width is set. */
+export const CITATION_CENTER_SIDEBAR_MIN_WIDTH = 320;
 export const CITATION_CENTER_SPLITTER_WIDTH = 8;
-/** The sidebar column while collapsed to its toggle strip (2026-09-23). */
-export const CITATION_CENTER_COLLAPSED_SIDEBAR_WIDTH = 36;
-export const CITATION_CENTER_COLLAPSE_PREVIEW_WIDTH = 60;
-export const CITATION_CENTER_EXPAND_PREVIEW_WIDTH = 84;
 const CITATION_CENTER_SIDEBAR_DEFAULT_MAX_WIDTH = 480;
 export const CITATION_CENTER_DETAIL_MIN_WIDTH = 620;
 export const CITATION_CENTER_MIN_WIDTH =
-  CITATION_CENTER_SIDEBAR_DEFAULT_MIN_WIDTH +
+  CITATION_CENTER_SIDEBAR_MIN_WIDTH +
   CITATION_CENTER_SPLITTER_WIDTH +
   CITATION_CENTER_DETAIL_MIN_WIDTH;
 
@@ -53,12 +47,10 @@ export function citationCenterSidebarRatio(value: string): number | undefined {
 export function citationCenterSidebarWidthFromRatio(
   ratio: number,
   layoutWidth: number,
-  minimum = 0,
 ): number {
   return clampCitationCenterSidebarWidth(
     ratio * (layoutWidth - CITATION_CENTER_SPLITTER_WIDTH),
     layoutWidth,
-    minimum,
   );
 }
 
@@ -82,23 +74,28 @@ export function citationCenterWindowDimension(
   return Math.min(available, Math.max(minimum, Math.round(available * ratio)));
 }
 
-/** The default width: a share of the layout, capped, never below the
- * minimum — which the window raises to its header row's natural width so
- * the row is never clipped at rest (user review 2026-09-23). */
+/** The default width: a share of the layout, capped, and wide enough for the
+ * head of the list where the window has the room. */
 export function defaultCitationCenterSidebarWidth(
   layoutWidth: number,
-  minimum = CITATION_CENTER_SIDEBAR_DEFAULT_MIN_WIDTH,
+  headWidth = 0,
 ): number {
-  const responsiveWidth = Math.min(
-    CITATION_CENTER_SIDEBAR_DEFAULT_MAX_WIDTH,
-    Math.round(layoutWidth * 0.24),
+  return clampCitationCenterSidebarWidth(
+    Math.max(
+      headWidth,
+      Math.min(
+        CITATION_CENTER_SIDEBAR_DEFAULT_MAX_WIDTH,
+        Math.round(layoutWidth * 0.24),
+      ),
+    ),
+    layoutWidth,
   );
-  return clampCitationCenterSidebarWidth(responsiveWidth, layoutWidth, minimum);
 }
 
+/** Never below the floor: a narrower window scrolls sideways. */
 export function maximumCitationCenterSidebarWidth(layoutWidth: number): number {
   return Math.max(
-    0,
+    CITATION_CENTER_SIDEBAR_MIN_WIDTH,
     layoutWidth -
       CITATION_CENTER_DETAIL_MIN_WIDTH -
       CITATION_CENTER_SPLITTER_WIDTH,
@@ -108,10 +105,9 @@ export function maximumCitationCenterSidebarWidth(layoutWidth: number): number {
 export function clampCitationCenterSidebarWidth(
   width: number,
   layoutWidth: number,
-  minimum = 0,
 ): number {
   return Math.max(
-    minimum,
+    CITATION_CENTER_SIDEBAR_MIN_WIDTH,
     Math.min(maximumCitationCenterSidebarWidth(layoutWidth), Math.round(width)),
   );
 }
@@ -128,39 +124,26 @@ export interface CitationCenterCandidate<T> {
   publishedAt: string;
 }
 
-/** Monitoring and Unread show monitored papers only, in the candidates'
- * order; Recent follows the history and may show unmonitored local items
- * and remote works. The selected paper is not added to a list it does not
- * belong to (user decision 2026-09-23): switching to Monitoring with an
- * unmonitored paper selected shows the full list and a brief notice. */
+/** Both parts show monitored papers only, in the candidates' order. The open
+ * work is not added to a part it does not belong to: the footer of the list
+ * names it then. */
 export function filterCitationCenterCandidates<
   T extends { unreadCount: number; monitored: PaperMonitored },
 >(
   candidates: readonly T[],
   filter: CitationCenterSidebarFilter,
-  recent?: { keys: readonly string[]; keyOf: (candidate: T) => string },
   /** A monitored paper Unread keeps although its unread count reached
    * zero: the selected paper whose last unread citation the user marked
    * read stays in place until the user navigates (decision 2026-09-24). */
   retained?: (candidate: T) => boolean,
 ): T[] {
-  if (filter === "unread")
-    return candidates.filter(
-      (candidate) =>
-        candidate.monitored === true &&
-        (candidate.unreadCount > 0 || Boolean(retained?.(candidate))),
-    );
-  if (filter === "recent") {
-    // The history's order wins over the sidebar's own ranking.
-    if (!recent) return [];
-    const byKey = new Map(
-      candidates.map((candidate) => [recent.keyOf(candidate), candidate]),
-    );
-    return recent.keys
-      .map((key) => byKey.get(key))
-      .filter((candidate): candidate is T => candidate !== undefined);
-  }
-  return candidates.filter((candidate) => candidate.monitored === true);
+  return candidates.filter(
+    (candidate) =>
+      candidate.monitored === true &&
+      (filter !== "unread" ||
+        candidate.unreadCount > 0 ||
+        Boolean(retained?.(candidate))),
+  );
 }
 
 export function citationCenterBatchProgress(
@@ -178,7 +161,7 @@ export function citationCenterBatchProgress(
 /**
  * Builds the navigation list from all currently monitored papers, newest
  * publication first (user decision 2026-09-23: a fixed, predictable order
- * for a long Monitoring list; papers without a date last, ties by title;
+ * for a long list; papers without a date last, ties by title;
  * unread state and check times no longer order the list, so nothing moves
  * while the window is open). A paper-specific entry keeps the exact focused
  * paper in the list, in its place, even if it is not currently monitored.

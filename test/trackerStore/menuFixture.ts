@@ -1,5 +1,9 @@
 import { assert } from "chai";
 import { clearUnreadCitationActionIndex } from "../../src/modules/citationUnreadActions";
+import {
+  centerViewMenuLabel,
+  type CenterViewChoice,
+} from "../../src/modules/citationCenterView";
 import { whenUnreadViewSettled } from "../../src/modules/trackerStoreAccess";
 
 export const whenLatestMenuSettled = () =>
@@ -143,6 +147,7 @@ export async function registerFixtureItemMenu() {
         get enabled() {
           return !element.hasAttribute("disabled");
         },
+        shows: Boolean(definition.onShowing),
         show(event = new window.Event("popupshowing")) {
           definition.onShowing!(event, context);
         },
@@ -162,6 +167,18 @@ export async function registerFixtureItemMenu() {
       launched,
       select(...items: Zotero.Item[]) {
         selected = items;
+      },
+      /** The entries that open the chosen paper on a view, each as shown. */
+      openActions(views: readonly CenterViewChoice[]) {
+        const all = entries!.map((definition) => entry(definition));
+        for (const one of all) if (one.shows) one.show();
+        return views.map((view) => {
+          const found = all.filter(
+            ({ label }) => label === centerViewMenuLabel(view),
+          );
+          assert.lengthOf(found, 1, view);
+          return found[0]!;
+        });
       },
       paperAction(action: "check" | "monitor" | "stop") {
         const afterLatest = entries!.indexOf(latest!) + 2;

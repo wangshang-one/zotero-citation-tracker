@@ -145,8 +145,6 @@ reference-center-state-paused = Reading paused; { $pending } references are stil
 reference-center-state-interrupted = Reading paused before a new reference list arrived; retained results stay. Continue / Retry reads it.
 reference-center-state-partial = { $missing } references have no OpenAlex metadata. Continue / Retry requests them again.
 reference-center-checking-library = Checking library status…
-window-collapse-sidebar = Collapse the left column
-window-expand-sidebar = Expand the left column
 reference-center-counts = Showing { $shown } of { $matching } matches · { $resolved } resolved / { $total } source references
 reference-center-no-matches = No references match the current filters.
 reference-center-show-more = Show More
@@ -252,8 +250,8 @@ result-baseline-label = Baseline
 result-untitled-work = Untitled work
 result-unknown-date = Unknown date
 result-unread = { $count } unread
-result-filter-recent = Recent
-center-filter-monitored = Monitoring
+center-list-parts = Papers
+center-filter-all = All
 result-filter-all-citations = All Citations
 center-view-label = View
 center-view-citations = Citation List
@@ -278,8 +276,10 @@ action-failed = Zotero Citation Tracker could not complete this action. Check Zo
 citation-feedback-dismiss = Dismiss message
 center-message-show = Show
 citation-window-waiting-check = Waiting for the citation check to start…
-citation-center-retained-paper = Not monitored · kept for reading
-citation-center-not-monitored = This paper is not monitored, so the Monitoring and Unread lists do not include it.
+citation-center-open-not-monitored = Not monitored
+citation-center-open-not-unread = Not among the unread
+citation-center-open-doi-changed = DOI changed: citations not confirmed
+citation-center-open-not-confirmed = Citations not confirmed
 citation-center-read-only = This paper is not monitored. Its citations are read on demand; nothing is recorded and no unread state is kept.
 citation-center-read-only-partial = { $loaded } of { $total } citations were read; Refresh Citations reads the same first pages again.
 citation-center-reading-citations = Reading citations… { $loaded } of { $total }
@@ -311,6 +311,8 @@ monitor-citation-details-unavailable = Citation details are not available on thi
 citation-center-title = Zotero Citation Tracker
 citation-center-empty = No papers are currently monitored.
 citation-center-refresh-all = Check All
+citation-center-checking = Checking
+citation-center-checking-cancel = Checking. Click to cancel.
 projection-refresh-failed = View refresh failed. Saved data has been retained.
 projection-retry = Retry View
 citation-history-recovery-required = Citation history was upgraded. Run Sync Now to restore all item histories before citation checks and read actions resume.
@@ -323,8 +325,7 @@ citation-center-refresh-all-ended =
        *[other] Check All ended: which papers are monitored is not known at the moment. { $count } papers were not checked.
     }
 citation-center-empty-detail = Monitor a paper to view it here.
-citation-center-resize-sidebar = Resize monitored-paper sidebar
-citation-center-no-recent-papers = No recently viewed papers yet. Select a paper to start the list.
+citation-center-resize-sidebar = Resize the list of papers
 citation-center-no-unread-papers = No monitored paper has unread citations.
 citation-action-open-new-window = Open in New Window
 citation-center-select-paper = Select a paper to view its citation details.
@@ -365,7 +366,11 @@ tracking-status-failed-authentication = Citation checking requires attention. Re
 tracking-status-failed-rate-limit = OpenAlex temporarily limited requests. Zotero Citation Tracker will retry automatically.
 tracking-status-failed-network = Citation checking could not reach OpenAlex. Zotero Citation Tracker will retry automatically.
 tracking-status-not-checked-action = Citations have not been checked yet. Right-click this paper to check now.
-tracking-tooltip-unread = { $unread } unread citations
+tracking-tooltip-unread =
+    { $unread ->
+        [one] { $unread } unread citation
+       *[other] { $unread } unread citations
+    }
 tracking-tooltip-current = Citation check is up to date. Last checked: { $time }
 citation-coverage-missing-doi = Citation monitoring is unavailable. This item has no DOI. Add a DOI to resume automatic checks.
 citation-coverage-invalid-doi = Citation monitoring is unavailable. The DOI is invalid or incomplete. Correct the DOI to resume automatic checks.
@@ -466,6 +471,7 @@ collection-tree-monitored-current =
     } · no unread citations
 
 map-requires-doi = A valid DOI is required to open this paper in Citation Map.
+menu-select-one-paper = Select one paper
 
 tracker-store-unavailable = The citation tracker store is not open, so nothing was changed.
 unread-state-unavailable = Unavailable

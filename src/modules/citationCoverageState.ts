@@ -489,6 +489,16 @@ export function isCitationCoverageAvailable(item: Zotero.Item): boolean {
   return getCitationAvailability(item).kind === "available";
 }
 
+/** Whether the last lookup was for another DOI than the paper has now. Its
+ * citations wait for a lookup of the present one. */
+export function citationCoverageDoiChanged(item: Zotero.Item): boolean {
+  const known = storedRecord(item)?.identifier;
+  return (
+    Boolean(known) &&
+    known !== normalizeCoverageDoi(String(item.getField("DOI") || ""))
+  );
+}
+
 export function citationCoverageUnavailableMessage(
   reason: CitationCoverageReason,
 ): string {

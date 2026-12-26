@@ -2,21 +2,18 @@ import { assert } from "chai";
 import {
   citationCenterPaperDetail,
   citationCenterWorkCard,
-  citationCenterSidebarPaperOpacity,
   citationCenterShell,
   type CitationCenterPaperDetailLabels,
   type CitationCenterShellLabels,
 } from "../src/modules/citationCenterView";
 
 const shellLabels: CitationCenterShellLabels = {
-  recent: "Recent",
-  monitored: "Monitored",
+  parts: "Papers",
+  all: "All",
   unread: "Unread",
   refreshAll: "Check All",
+  checking: "Checking",
   resizeSidebar: "Resize sidebar",
-  cancel: "Cancel",
-  collapseSidebar: "Collapse the left column",
-  expandSidebar: "Expand the left column",
 };
 
 const detailLabels: CitationCenterPaperDetailLabels = {
@@ -192,19 +189,12 @@ describe("Citation Center view contract", function () {
     }
   });
 
-  it("de-emphasizes read papers without dimming unread or selected papers", function () {
-    assert.equal(citationCenterSidebarPaperOpacity(0, false), ".68");
-    assert.equal(citationCenterSidebarPaperOpacity(1, false), "1");
-    assert.equal(citationCenterSidebarPaperOpacity(0, true), "1");
-  });
-
   it("keeps every controller-owned shell target unique and available", function () {
     const shell = citationCenterShell(
       400,
       {
         setSidebarFilter: () => {},
         refreshAll: () => {},
-        toggleSidebar: () => {},
       },
       shellLabels,
     );
@@ -214,8 +204,6 @@ describe("Citation Center view contract", function () {
     const controllerTargets = [
       "citation-center-layout",
       "citation-center-projection-status",
-      "citation-center-sidebar-toggle",
-      "citation-center-filter-recent",
       "citation-center-filter-all",
       "citation-center-filter-unread",
       "citation-center-refresh-all",
@@ -243,10 +231,9 @@ describe("Citation Center view contract", function () {
     ]);
   });
 
-  it("keeps the three peer sidebar actions wired to their own commands", function () {
+  it("keeps the three actions in the head of the list wired to their own commands", function () {
     const filters: string[] = [];
     let refreshes = 0;
-    let toggles = 0;
     const shell = citationCenterShell(
       360,
       {
@@ -254,30 +241,18 @@ describe("Citation Center view contract", function () {
         refreshAll: () => {
           refreshes += 1;
         },
-        toggleSidebar: () => {
-          toggles += 1;
-        },
       },
       shellLabels,
     );
 
-    click(shell, "citation-center-filter-recent");
     click(shell, "citation-center-filter-all");
     click(shell, "citation-center-filter-unread");
     click(shell, "citation-center-refresh-all");
-    click(shell, "citation-center-sidebar-toggle");
 
-    assert.deepEqual(filters, ["recent", "monitored", "unread"]);
+    assert.deepEqual(filters, ["monitored", "unread"]);
     assert.equal(refreshes, 1);
-    assert.equal(toggles, 1);
     assert.equal(
-      nodeByID(shell, "citation-center-sidebar-toggle").attributes?.[
-        "aria-label"
-      ],
-      "Collapse the left column",
-    );
-    assert.equal(
-      nodeByID(shell, "citation-center-refresh-all").properties?.textContent,
+      nodeByID(shell, "citation-center-refresh-all").attributes?.["aria-label"],
       "Check All",
     );
   });

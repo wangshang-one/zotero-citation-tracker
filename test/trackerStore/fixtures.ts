@@ -701,7 +701,11 @@ export function fakeItem(data: typeof a): Zotero.Item {
 }
 
 export function fakeLibrary() {
-  const prefs = new Map<string, string | number | boolean>();
+  // Zotero always has these two; the sizes of its windows follow from them.
+  const prefs = new Map<string, string | number | boolean>([
+    ["fontSize", "1.00"],
+    ["uiDensity", "comfortable"],
+  ]);
   const oldRequest = Zotero.HTTP.request;
   Zotero.HTTP.request = (async () => {
     throw new Error("Unexpected network request in store tests");

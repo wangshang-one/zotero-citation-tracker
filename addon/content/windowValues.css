@@ -43,6 +43,9 @@
   --ct-teal: #006b62;
   --ct-on-teal: #ffffff;
   --ct-green: #176b38;
+  /* Under the number of unread citations: opaque, so that the number is as
+   * legible in the open row and under the pointer. */
+  --ct-green-ground: color-mix(in srgb, var(--ct-green) 14%, #ffffff);
   --ct-blue: #2560b8;
   --ct-amber: #854d00;
   --ct-on-amber: #ffffff;
@@ -59,6 +62,10 @@
   --ct-on-selection: var(--ct-text);
   --ct-on-selection-secondary: var(--ct-text-secondary);
   --ct-control: var(--color-button, rgba(127, 127, 127, 0.14));
+  /* A segmented switch and its chosen entry, which lies on top of it. */
+  --ct-switch: color-mix(in srgb, var(--ct-ink) 6%, transparent);
+  --ct-switch-chosen: #ffffff;
+  --ct-on-switch-chosen: var(--ct-text);
   --ct-frame: rgba(127, 127, 127, 0.28);
   --ct-frame-pointed: var(--ct-frame);
   --ct-attention-frame: var(--ct-attention);
@@ -164,6 +171,7 @@
     --ct-teal: #4cc4b5;
     --ct-on-teal: #0c211e;
     --ct-green: #5fc987;
+    --ct-green-ground: color-mix(in srgb, var(--ct-green) 18%, #28282b);
     --ct-blue: #7fb2ff;
     --ct-amber: #eeb04e;
     --ct-on-amber: #2a1c04;
@@ -171,6 +179,7 @@
     --ct-line: rgba(255, 255, 255, 0.11);
     --ct-ink: #ffffff;
     --ct-selection: rgba(76, 196, 181, 0.13);
+    --ct-switch-chosen: #3a3a3f;
     --ct-ground: var(--material-sidepane, #28282b);
     --ct-content: var(--material-background, #1e1e1e);
     --ct-content-tint: rgba(18, 18, 21, 0.34);
@@ -228,6 +237,7 @@
     --ct-text-secondary: CanvasText;
     --ct-teal: LinkText;
     --ct-green: CanvasText;
+    --ct-green-ground: Canvas;
     --ct-blue: CanvasText;
     --ct-amber: CanvasText;
     --ct-red: CanvasText;
@@ -253,6 +263,9 @@
     --ct-control: ButtonFace;
     --ct-control-pointer: ButtonFace;
     --ct-control-pressed: ButtonFace;
+    --ct-switch: Canvas;
+    --ct-switch-chosen: Highlight;
+    --ct-on-switch-chosen: HighlightText;
     --ct-frame: ButtonBorder;
     --ct-frame-pointed: Highlight;
     --ct-pointer: Canvas;

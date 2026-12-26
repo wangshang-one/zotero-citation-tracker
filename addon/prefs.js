@@ -5,12 +5,6 @@ pref("mapLines", "dynamic-comet-aurora");
 pref("mapScope", "all");
 pref("mapLayout", "rings");
 pref("mapYears", "show");
-pref("centerRecentPapers", "");
-// Legacy pre-merge histories, merged into centerRecentPapers once, then empty.
-pref("citationCenterRecentPapers", "");
-pref("referenceCenterRecentPapers", "");
-pref("recentPapersLimit", 50);
-pref("recentPapersDays", 90);
 pref("monitoringMigrationVersion", 0);
 pref("runtimeCleanupVersion", 0);
 pref("checkMode", "automatic");

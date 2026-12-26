@@ -129,9 +129,6 @@ const preferences = [
   "autoCheckRecoveryState",
   "autoCheckLastAttempt",
   "autoCheckLastRun",
-  "centerRecentPapers",
-  "citationCenterRecentPapers",
-  "referenceCenterRecentPapers",
   "autoCheckIntervalHours",
   "autoCheckPause",
 ].map((key) => config.prefsPrefix + "." + key);
@@ -1904,15 +1901,12 @@ describe("F1 native monitored-set property", function () {
           monitoringFilter.getAttribute("aria-pressed") === "true",
         "the collection-only paper is selected with Monitoring open",
       );
-      // Opening with this filter sets its initial state. Choosing it in the
-      // mounted sidebar is what also announces the selected paper's membership.
-      monitoringFilter.click();
-      sample("Monitoring notice", () => {
+      sample("the footer of the list", () => {
         const sidebar = doc.querySelector('[data-feedback-scope="sidebar"]')!;
         assert.notInclude(
           sidebar.textContent ?? "",
-          getString("citation-center-not-monitored"),
-          "the Monitoring sidebar must not announce nonmembership while the set is pending",
+          getString("citation-center-open-not-monitored"),
+          "it does not say so while the set is pending",
         );
       });
       sample("Monitoring", () => {
@@ -2042,7 +2036,7 @@ describe("F1 native monitored-set property", function () {
     }
   });
 
-  it("S1 withdraws retained Recent membership claims while the set is unknown", async function () {
+  it("S1 names an open paper that is not monitored in the footer, and gives no reason while the set is unknown", async function () {
     runtime = await running(f);
     await newAnchor();
     await runtime.write({
@@ -2051,59 +2045,27 @@ describe("F1 native monitored-set property", function () {
     subscribe();
     await openNativeCenter(String(anchor!.getField("DOI")), {
       view: "citations",
-      sidebarFilter: "recent",
     });
     const doc = center!.document;
-    const key = citationStateItemIdentity(anchor!.libraryID, anchor!.key);
-    const row = () =>
-      doc.querySelector(`[data-citation-center-paper-key="${key}"]`);
-    const label = getString("citation-center-retained-paper");
-    const membership = "data-citation-center-monitored";
-    const claims = () => ({
-      attribute: row()?.getAttribute(membership) ?? null,
-      text: [
-        row()?.textContent,
-        row()?.getAttribute("aria-label"),
-        ...[...(row()?.querySelectorAll("[title]") ?? [])].map((element) =>
-          element.getAttribute("title"),
-        ),
-      ].some((text) => text?.includes(label)),
-    });
-    await until(
-      () => claims().attribute === "false" && claims().text,
-      "Recent first states the known nonmembership",
-    );
+    const footer = () =>
+      doc.querySelector(
+        '#citation-center-sidebar-footer [data-pane-status="open-work"]',
+      )?.textContent ?? "";
+    const reason = getString("citation-center-open-not-monitored");
+    const title = anchor!.getDisplayTitle();
+    await until(() => footer().includes(reason), "the reason is said");
+    assert.include(footer(), title);
     const held = await pendingRule();
     try {
       await whenUnreadViewSettled(center, "center-sidebar");
       assert.exists(
         doc.querySelector("#citation-center-paper-list [data-unread-marker]"),
       );
-      const recent = claims();
-      doc
-        .querySelector<HTMLButtonElement>("#citation-center-filter-all")!
-        .click();
-      await whenUnreadViewSettled(center, "center-sidebar");
-      const monitoring = claims();
+      assert.notInclude(footer(), reason, "nobody knows it now");
       held.load.release();
       await held.completion();
       await whenUnreadViewSettled(center, "center-sidebar");
-      doc
-        .querySelector<HTMLButtonElement>("#citation-center-filter-recent")!
-        .click();
-      await whenUnreadViewSettled(center, "center-sidebar");
-      await until(
-        () => claims().attribute === "false" && claims().text,
-        "Recent again states the ready set's nonmembership",
-      );
-      assert.deepEqual(
-        { recent, monitoring },
-        {
-          recent: { attribute: null, text: false },
-          monitoring: { attribute: null, text: false },
-        },
-        "retained rows withdraw membership text, tooltips and attributes while unknown",
-      );
+      await until(() => footer().includes(reason), "it is known again");
     } finally {
       held.load.release();
     }
@@ -2497,7 +2459,8 @@ describe("F1 native monitored-set property", function () {
         } else if (order === "Check All stopped") {
           await until(
             () =>
-              button?.textContent === getString("citation-center-refresh-all"),
+              button?.getAttribute("aria-label") ===
+              getString("citation-center-refresh-all"),
             "Check All finishes after the Stop",
           );
           assert.deepEqual(
@@ -2514,7 +2477,8 @@ describe("F1 native monitored-set property", function () {
         } else if (checkAll) {
           await until(
             () =>
-              button?.textContent === getString("citation-center-refresh-all"),
+              button?.getAttribute("aria-label") ===
+              getString("citation-center-refresh-all"),
             "Check All finishes while the load is still held",
           );
           const footer = [
@@ -2659,7 +2623,7 @@ describe("F1 native monitored-set property", function () {
         serializeAutomaticCheckRecoveryState(retry),
         true,
       );
-      Zotero.Prefs.set(preferences[8], "", true);
+      Zotero.Prefs.set(preferences[5], "", true);
       Zotero.Prefs.set(preferences[0], "automatic", true);
       const entered = deferred();
       const release = deferred();
@@ -2968,7 +2932,7 @@ describe("F1 native monitored-set property", function () {
     await newAnchor();
     subscribe();
     Zotero.Prefs.set(preferences[0], "manual", true);
-    Zotero.Prefs.set(preferences[8], "", true);
+    Zotero.Prefs.set(preferences[5], "", true);
     startAutomaticCitationChecks();
     const original = Zotero.HTTP.request;
     const first = deferred();
@@ -3054,7 +3018,7 @@ describe("F1 native monitored-set property", function () {
     await seed(b.path, 0, "W9002", true);
     subscribe();
     Zotero.Prefs.set(preferences[0], "manual", true);
-    Zotero.Prefs.set(preferences[8], "", true);
+    Zotero.Prefs.set(preferences[5], "", true);
     const firstLoad = await pendingRule("");
     let secondLoad: Awaited<ReturnType<typeof pendingRule>> | undefined;
     const failure = new OpenAlexRequestError("authentication", 401);
@@ -3147,7 +3111,7 @@ describe("F1 native monitored-set property", function () {
     // No ordinary periodic pass can account for an attempt after restart.
     Zotero.Prefs.set(preferences[0], "manual", true);
     Zotero.Prefs.set(preferences[1], "", true);
-    Zotero.Prefs.set(preferences[8], "", true);
+    Zotero.Prefs.set(preferences[5], "", true);
     const requests: string[] = [];
     const restore = await fakeCitingService(f, (seed) => {
       requests.push(seed);
@@ -3560,7 +3524,7 @@ describe("F1 native monitored-set property", function () {
     await newAnchor();
     subscribe();
     const held = await pendingRule();
-    Zotero.Prefs.set(preferences[8], "", true);
+    Zotero.Prefs.set(preferences[5], "", true);
     const failure = new OpenAlexRequestError("authentication", 401);
     const requests: string[] = [];
     const restore = await fakeCitingService(f, (seed) => {
@@ -3696,8 +3660,8 @@ describe("F1 native monitored-set property", function () {
         return [citingWork("W1")];
       });
       try {
-        Zotero.Prefs.set(preferences[7], 24, true);
-        Zotero.Prefs.set(preferences[8], "", true);
+        Zotero.Prefs.set(preferences[4], 24, true);
+        Zotero.Prefs.set(preferences[5], "", true);
         const recovery = serializeAutomaticCheckRecoveryState(
           recordAutomaticCheckFailure(
             emptyAutomaticCheckRecoveryState(),
@@ -3847,8 +3811,8 @@ describe("F1 native monitored-set property", function () {
         subscribe();
         await whenUnreadViewSettled(undefined, "column");
         Zotero.Prefs.set(preferences[0], "automatic", true);
-        Zotero.Prefs.set(preferences[7], 24, true);
-        Zotero.Prefs.set(preferences[8], "", true);
+        Zotero.Prefs.set(preferences[4], 24, true);
+        Zotero.Prefs.set(preferences[5], "", true);
         const ids = [first, second].map(({ item }) =>
           automaticCheckTargetId(item.libraryID, item.key),
         );

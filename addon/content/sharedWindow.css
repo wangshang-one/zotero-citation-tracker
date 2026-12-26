@@ -28,7 +28,8 @@
   font-size: var(--ct-type-control);
   line-height: var(--ct-line-control);
   white-space: normal;
-  overflow-wrap: anywhere;
+  /* Not `anywhere`: that lets a narrow place squeeze a label to its letters. */
+  overflow-wrap: break-word;
   cursor: pointer;
 }
 /* The states are the same everywhere: a step of the ink under the pointer and
@@ -93,14 +94,6 @@
   /* Secondary actions remain fully legible; reserve dimming for disabled. */
   font-weight: 400;
 }
-/* Every window's left column collapses to this small toggle (user decision
- * 2026-09-23); the state lives only for that window's session. */
-.cc-pane-toggle {
-  min-height: 24px;
-  padding: 2px 7px;
-  font-size: var(--ct-type-detail);
-  line-height: var(--ct-line-detail);
-}
 /* A card's or row's one main action: a teal border and weight, not a fill,
  * which is reserved for selection and the main button (user decision
  * 2026-09-24: three meanings had shared one look). */
@@ -108,17 +101,51 @@
   border-color: var(--ct-teal);
   font-weight: 600;
 }
-/* Toolbar rows never wrap (user decision 2026-09-23): buttons keep one-line
- * labels and a row that no longer fits is clipped at its end, leading items
- * first. List rows and card actions are not toolbars and still wrap. */
-.cc-sidebar-filters {
-  overflow: hidden;
-  /* Room for the focus ring inside the clipped box. */
-  padding: var(--ct-space-1);
-  margin: -4px;
+/* A choice among few that is always in sight. The entries lie on one ground and
+ * the chosen one lies on top of it; a count in it keeps its weight. */
+.cc-switch {
+  display: flex;
+  box-sizing: border-box;
+  padding: 2px;
+  border-radius: var(--ct-corner-switch);
+  background: var(--ct-switch);
 }
-.cc-sidebar-filters button {
+.cc-switch button {
+  gap: var(--ct-space-1);
+  height: 100%;
+  min-height: 0;
+  padding: 0 10px;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--ct-text-secondary);
   white-space: nowrap;
+}
+.cc-switch button:hover:not(:disabled) {
+  background-color: var(--ct-pointer);
+}
+.cc-switch button:active:not(:disabled) {
+  background-color: var(--ct-pressed);
+  color: var(--ct-text);
+}
+.cc-switch button[aria-pressed="true"],
+.cc-switch button[aria-pressed="true"]:is(:hover, :active):not(:disabled) {
+  background-color: var(--ct-switch-chosen);
+  border-color: var(--ct-frame);
+  color: var(--ct-on-switch-chosen);
+  font-weight: 600;
+}
+.cc-switch .cc-part::after {
+  /* The room of the chosen weight: a choice moves nothing beside it. */
+  content: attr(data-label);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  font-weight: 600;
+  visibility: hidden;
+}
+.cc-switch .cc-part-count {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .cc-load-more {
   display: none;
@@ -383,6 +410,10 @@
     opacity: 1;
     border-color: var(--ct-disabled-text);
     color: var(--ct-disabled-text);
+  }
+  .cc-paper-unread {
+    outline: 1px solid var(--ct-text);
+    outline-offset: -1px;
   }
   .cc-badge {
     /* The colour of a kind is written inline. */

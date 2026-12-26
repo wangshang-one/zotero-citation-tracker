@@ -101,19 +101,19 @@ describe("Citation Center model", function () {
     assert.equal(citationCenterWindowDimension(700, 980, 0.9), 700);
   });
 
-  it("lets a user sidebar shrink freely while retaining the right pane limit", function () {
-    assert.equal(clampCitationCenterSidebarWidth(100, 1200), 100);
-    assert.equal(clampCitationCenterSidebarWidth(-10, 1200), 0);
+  it("keeps the list between its floor and the limit of the right pane", function () {
+    assert.equal(clampCitationCenterSidebarWidth(100, 1200), 320);
+    assert.equal(clampCitationCenterSidebarWidth(-10, 1200), 320);
     assert.equal(clampCitationCenterSidebarWidth(400, 1200), 400);
     assert.equal(clampCitationCenterSidebarWidth(900, 1200), 572);
-    assert.equal(clampCitationCenterSidebarWidth(500, 800), 172);
+    assert.equal(clampCitationCenterSidebarWidth(500, 800), 320);
   });
 
   it("preserves a preferred ratio through both minimum-width limits", function () {
     assert.equal(citationCenterSidebarWidthFromRatio(0.4, 1608), 640);
     assert.equal(citationCenterSidebarWidthFromRatio(0.4, 948), 320);
     assert.equal(citationCenterSidebarWidthFromRatio(0.4, 1608), 640);
-    assert.equal(citationCenterSidebarWidthFromRatio(0.1, 1208), 120);
+    assert.equal(citationCenterSidebarWidthFromRatio(0.1, 1208), 320);
     assert.equal(citationCenterSidebarWidthFromRatio(0.9, 1208), 580);
   });
 
@@ -122,10 +122,10 @@ describe("Citation Center model", function () {
     assert.equal(citationCenterSidebarWidthFromRatio(1 / 3, 1208), 400);
     assert.equal(
       citationCenterSidebarWidthFromRatio(
-        citationCenterRatioFromSidebarWidth(100, 1208),
+        citationCenterRatioFromSidebarWidth(360, 1208),
         1208,
       ),
-      100,
+      360,
     );
     for (const value of ["", "0", "1", "NaN", "-0.3"])
       assert.isUndefined(citationCenterSidebarRatio(value));
@@ -184,7 +184,6 @@ describe("Citation Center model", function () {
       filterCitationCenterCandidates(
         papers,
         "unread",
-        undefined,
         (paper) => paper.item.key === "kept" || paper.item.key === "stopped",
       ).map((paper) => paper.item.key),
       ["unread", "kept"],
@@ -192,12 +191,12 @@ describe("Citation Center model", function () {
     );
   });
 
-  it("lists monitored papers only under Monitoring, in the given order", function () {
+  it("lists every monitored paper and no other under All, in the given order", function () {
     const papers = [
       candidate("unread", 2),
       candidate("read", 0),
       // The selected unmonitored paper is not added to the list (user
-      // decision 2026-09-23); the controller announces it instead.
+      // decision 2026-09-23); the footer of the list names it instead.
       candidate("kept", 3, false),
     ];
 

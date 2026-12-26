@@ -856,7 +856,7 @@ describe("marking a work read or unread disturbs nothing else", function () {
       const { win, button, filterButton, list, rows, state } = center;
       const keys = () => rows().filter((row) => visible(win, row)).length;
       const pressed = () =>
-        (["recent", "all", "unread"] as const).filter(
+        (["all", "unread"] as const).filter(
           (filter) =>
             filterButton(filter).getAttribute("aria-pressed") === "true",
         );
@@ -896,7 +896,7 @@ describe("marking a work read or unread disturbs nothing else", function () {
       access.setUnreadPublicationBatchHook(undefined);
       filterButton("all").click();
       await until(() => keys() === center.library.items.length, "all papers");
-      agree("all", center.library.items.length, "Monitoring");
+      agree("all", center.library.items.length, "All");
       filterButton("unread").click();
       await until(() => keys() === UNREAD_PAPERS, "the unread papers again");
       reread.release();
@@ -994,6 +994,103 @@ describe("marking a work read or unread disturbs nothing else", function () {
     row(1)!.click();
     await until(() => !row(0), "the row leaves");
     assert.equal(rows().length, UNREAD_PAPERS - 1);
+  });
+
+  // The list on the left (doc/design/MAIN_WINDOW_DESIGN.md, rule 8).
+  it("a mark made elsewhere changes the number of its row in place: the row, the scroll and the focus stay", async function () {
+    const { win, row, rows, list, filterButton, settled, frame } = center;
+    win.document.hasFocus = () => true;
+    filterButton("all").click();
+    await settled();
+    const before = rows();
+    const own = row(120)!;
+    const scroller = list().querySelector(".cc-paper-rows")!;
+    own.scrollIntoView({ block: "center" });
+    own.focus();
+    await frame();
+    await frame();
+    const top = scroller.scrollTop;
+    assert.isAbove(top, 0, "the list is scrolled");
+    const place = own.getBoundingClientRect().top;
+    const number = own.querySelector<HTMLElement>(".cc-paper-unread")!;
+    const title = own.querySelector(".cc-paper-title")!;
+    const says = (count: number) => {
+      assert.equal(number.textContent, count ? String(count) : "");
+      assert.equal(visible(win, number), count > 0);
+      assert.equal(
+        win.getComputedStyle(title)!.fontWeight,
+        count ? "600" : "400",
+      );
+      // The name of the row says it, once.
+      const name = own.getAttribute("aria-label")!;
+      const told = getString("result-unread", { args: { count } });
+      assert.equal(name.split(told).length - 1, count ? 1 : 0, name);
+      assert.isNotNull(number.closest('[aria-hidden="true"]'));
+    };
+    says(UNREAD_WORKS);
+    for (const [marked, left] of [
+      [1, UNREAD_WORKS - 1],
+      [UNREAD_WORKS, 0],
+    ] as const) {
+      await center.page(
+        Array.from({ length: marked }, (_, index) => workOf(120, index)),
+        true,
+      );
+      await settled();
+      await until(
+        () => number.textContent === (left ? String(left) : ""),
+        "the number",
+      );
+      says(left);
+      await frame();
+      assert.deepEqual(rows(), before, "no row is built anew");
+      assert.equal(scroller.scrollTop, top);
+      assert.closeTo(own.getBoundingClientRect().top, place, 0.5);
+      assert.strictEqual(win.document.activeElement, own);
+    }
+  });
+
+  it("an open paper without unread works has no row under Unread: the footer names it until it has a row or another opens", async function () {
+    const { win, row, filterButton, settled } = center;
+    const { document } = win;
+    const footer = () =>
+      document.querySelector(
+        '#citation-center-sidebar-footer [data-pane-status="open-work"]',
+      )?.textContent ?? null;
+    const selected = () =>
+      document.documentElement!.getAttribute("data-citation-selected-key");
+    const choose = async (part: "all" | "unread") => {
+      filterButton(part).click();
+      await settled();
+    };
+    const read = UNREAD_PAPERS + 3;
+    const title = center.library.items[read]!.getDisplayTitle();
+    await choose("all");
+    row(read)!.click();
+    await settled();
+    assert.isNull(footer(), "it has a row");
+    const key = selected();
+    await choose("unread");
+    assert.isNull(row(read));
+    assert.equal(selected(), key, "it stays open");
+    assert.include(footer(), title);
+    assert.include(footer(), getString("citation-center-open-not-unread"));
+    await choose("all");
+    assert.exists(row(read));
+    assert.isNull(footer(), "it has its row again");
+    await choose("unread");
+    assert.isNotNull(footer());
+    // A row opens its paper in the present view.
+    const view =
+      document.querySelector<XULMenuListElement>("[data-center-view]")!.value;
+    row(1)!.click();
+    await settled();
+    assert.isNull(footer(), "another paper is open");
+    assert.notEqual(selected(), key);
+    assert.equal(
+      document.querySelector<XULMenuListElement>("[data-center-view]")!.value,
+      view,
+    );
   });
 
   // Case 8.

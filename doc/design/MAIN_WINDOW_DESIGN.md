@@ -8,13 +8,13 @@ what is built. What the views do is owned by
 | Package | Content                                                                                                        | State   |
 | ------- | -------------------------------------------------------------------------------------------------------------- | ------- |
 | A       | Named values and their check, ground, colours of meaning, states, menus, title bar                             | Built   |
-| B       | The list: All and Unread, no viewing history, the number of unread citations, its footer, no folding, its rows | To come |
+| B       | The list: All and Unread, no viewing history, the number of unread citations, its footer, no folding, its rows | Built   |
 | C       | The rail                                                                                                       | To come |
 | D       | Toolbar and content: switches, filters, Paper Info, rows of results, wrapping, narrow windows                  | To come |
 | E       | Over the Map: controls, captions, years, footers, focus after Pause or Cancel                                  | To come |
 | Later   | The data part                                                                                                  | To come |
 
-A rule marked **(B)** to **(E)** or **(data)** is decided and not built. Until its package, the present
+A rule marked **(C)** to **(E)** or **(data)** is decided and not built. Until its package, the present
 form stays as [the Center design](CITATION_CENTER_DESIGN.md) describes it. Decisions of the user are
 marked **user**; they are from 2026-12-26 unless a date says otherwise.
 
@@ -47,15 +47,15 @@ At Zotero's default size of 13:
 - Weights 400 and 600. Figures are tabular; numeric columns and their headings are right aligned.
 - Spacing 4, 8, 12, 16. The present distances off this scale go with the package that rebuilds their
   part.
-- Corners: 4 controls, 6 switches and entries of the rail, 0 rows, 8 surfaces and overlays. Lists still
-  have cards with a corner of 8 **(B, D)**.
+- Corners: 4 controls, 6 switches and entries of the rail, 0 rows, 8 surfaces and overlays. The results still
+  are cards with a corner of 8 **(D)**.
 - Rules 1 px. Controls at least 28 high. In a toolbar 8 within a group and 16 between groups **(D)**.
-- Rows at least 32 in a table **(data)**, 56 for a result **(D)**, 64 for a paper **(B)**; they grow with
+- Rows at least 32 in a table **(data)**, 56 for a result **(D)**, 64 for a paper; they grow with
   their text.
 - Shadow on overlays only. No motion but a fade of 120 ms, the turning arrows of a check or read
   that runs, and the Maps' own. With reduced motion there is no fade and the arrows stand still; the word
   says what runs.
-- The ends of a pane: 12 in the list, its head included **(B)**; 16 in the content, its overlays included
+- The ends of a pane: 12 in the list, its head included; 16 in the content, its overlays included
   **(D)**.
 
 ## 3. One translucent ground
@@ -70,11 +70,10 @@ opaque colours until a look on a real one shows that its material works.
 - **Rules.** One parts the title bar from the window over the whole width, and the lines between
   the panes end at it. One, the splitter, parts list and content. The rule under the head of the list
   and the one under a toolbar of one line are one line at one height, 48 below the title bar and
-  more with enlarged type (51 until D). Rules also stand between rail and list **(C)**, between the
-  entries of the list **(B)** and before the inspector **(data)**.
+  more with enlarged type. Rules also stand between rail and list **(C)**, between the
+  entries of the list and before the inspector **(data)**.
 - **Rows.** A list and a table have the same rows: a rule below each, the selected one tinted over its
-  whole width with a stripe at its leading edge (user) **(B, D)**. Until then the selected card has the
-  tint and the stripe.
+  whole width, up to the line between list and content, with a stripe at its leading edge (user); the results have them with **(D)**.
 - **Tint of the content:** `rgba(18,18,21,.34)` dark, `rgba(255,255,255,.5)` light. It is set so that the
   contrast of rule 4 holds on light, dark and colourful wallpapers.
 
@@ -129,17 +128,17 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
 - **States, the same everywhere:** pointer 8 % (none on a selected row, whose text would fall below 4.5:1),
   pressed 14 % with plain text, on a selected control over its tint, disabled at reduced strength, keyboard focus a teal ring of 2 px with a
   gap of 2 px, so that it shows on the teal and the amber button too, the same on a selected entry. The splitter has the ring inside
-  its 8 px.
+  its 8 px, and a row that reaches the edges of its list inside the row. A label of a button breaks between words only.
 - An interrupted read marks Refresh amber; the relation keeps its colour in the captions of the combined
   Map.
-- Selectors with a frame for filters; the action of a list's head has the same frame, with sign and word
-  **(B, D)**. Quiet buttons for the rest, without a frame until the pointer is on them **(D)**.
-- Every action in a toolbar, a list's head or a card has sign and word **(B, D)**. Exceptions: Mark as Read or
+- Selectors with a frame for filters; the action of a list's head has the same frame, with sign and
+  word. Quiet buttons for the rest, without a frame until the pointer is on them **(D)**.
+- Every action in a toolbar, a list's head or a card has sign and word; toolbar and cards follow **(D)**. Exceptions: Mark as Read or
   Unread has the word alone; centre and full view over a Map, and Check All in a narrow head, have the
   sign alone, with a name for a screen reader and a tooltip; the card of a work follows rule 6.
-- Check All at work keeps its place and frame, with turning arrows and its word in teal **(B)**.
-- A segmented switch for a choice among few that is always in sight: displays, relations, the lists of
-  papers **(B, D)**. Its selected entry has weight 600, a count in it 400. Never for actions.
+- Check All at work keeps its place and frame, with turning arrows and its word in teal.
+- A segmented switch for a choice among few that is always in sight: the lists of
+  papers, and with **(D)** displays and relations. Its selected entry has weight 600, a count in it 400. Never for actions.
 
 ## 6. What lies over other content
 
@@ -164,7 +163,7 @@ is there from the first version of the new window (user). Until the data part ex
 its place, greyed, can be reached with the keys and opens nothing; on pointing, on focus and to a screen
 reader it says that it comes in a later version. No second word stands in the 64 px.
 
-## 8. List (B)
+## 8. List
 
 - Two parts and nothing else (user): **All**, every monitored paper, and **Unread**, those with unread
   citations. With Check All they stand in every view. An ordinary window opens on All, the entry for
@@ -174,7 +173,8 @@ reader it says that it comes in a later version. No second word stands in the 64
   unread marks, caches and what is open stay.
 - A work that is not monitored opens as today from Zotero's menu, a result or the Map, and stays open without a history. When the open work has no
   visible row, the footer of the list shows its title and the reason, until it has one or another work is
-  opened. Choosing All leaves the open work; a row opens its paper in the present view.
+  opened: not monitored, not among the unread, or its citations are not confirmed, as after a change of
+  its DOI. A part counts the rows that it can show. Choosing All leaves the open work; a row opens its paper in the present view.
 - The entries of Zotero's menu that open a paper need exactly one that can be opened, when the menu shows and
   when the command runs. With several chosen they are disabled and say Select one paper. The commands that
   work on several papers stay.
@@ -188,7 +188,10 @@ reader it says that it comes in a later version. No second word stands in the 64
   320 px floor, the measured fit and the preferred ratio stay; dragging, Home and Left stop at the floor,
   and End, Right and the double click that resets keep their work. A stored fold is ignored. The splitter changes
   the width, and full view of the Map gives it the whole window.
-  Where the head is too narrow, Check All keeps its sign alone, with name and tooltip.
+  Where the head is too narrow, Check All keeps its sign alone, with name and tooltip; where that has no
+  room either, with enlarged type and long numbers, it goes to a second line and the head of the list grows.
+- The number's ground is opaque, so that it is as legible in the open row and under the pointer. The footer of
+  the list, like every footer, lies over the end of the list, which keeps as much room free below its last row as the footer is high.
 - No search and no grouping.
 
 ## 9. Content
@@ -256,9 +259,9 @@ it scrolls, and the sorted column shows its direction. In a chart lines lie unde
 the ground, and the chosen one has two rings of 2 px, 2 apart. The card at a point has the form of the card of a work. The words of a count
 say what they count, the dataset or what is shown. An inspector of 256 px (224 to 336) for a chart only.
 
-## 11. Narrow windows (B, D)
+## 11. Narrow windows (D)
 
-The list goes down to its floor of 320 first, then the content below its 620 to 480 with its toolbar on more
+The list goes down to its floor of 320 first, as it does since B, then the content below its 620 to 480 with its toolbar on more
 lines; below that the window scrolls sideways. The inspector of a chart comes over the trailing edge where the
 content would fall below 620.
 
@@ -276,7 +279,7 @@ result, which code colours until D, are outside the check.
 
 ## 13. Signs
 
-Signs come from two sets and are not drawn by hand **(B to E)**: Zotero's own where it has one (Citations,
+Signs come from two sets and are not drawn by hand, in the head of the list first and elsewhere with **(C to E)**: Zotero's own where it has one (Citations,
 Settings, refresh, folder, add, open, export, pause), so that they match the program around them, and Fluent UI
 System Icons (MIT; the notice goes with the first copied file) for the rest (Data and Table, the four sync states,
 List, Map as connected points, Chart, centre, full view, Save Version, Check, PDF). The plugin's rings stand for the layout Orbits and the position of a work only. 20 px in the

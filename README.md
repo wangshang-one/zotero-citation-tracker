@@ -71,24 +71,23 @@ Maintainers should follow the complete
 
 ### Browse references
 
-Select one or more regular items, then choose **Zotero Citation Tracker > Open in
+Select one regular item, then choose **Zotero Citation Tracker > Open in
 Reference List** from the item context menu. It opens the one **Citation
-Tracker** window on the paper's **Reference List**; every selected paper
-joins the left list's Recent history and the first is shown. Only the shown
+Tracker** window on the paper's **Reference List**. With several items
+selected the entries that open a paper are disabled and say **Select one paper**. Only the shown
 paper starts an OpenAlex read. Ordinary clicks switch papers within the
 window; a row's context menu offers **Open in New Window**.
 
-The left list is the same in every view: **Recent** lists the papers you
-viewed in the Center (monitored or not, local or an OpenAlex work opened from
-a card), newest first, kept across windows and restarts under the shared
-limits (50 papers, 90 days); **Monitoring** lists every monitored paper and
-**Unread** those with unread citations, both newest publication first
-(papers without a date last, then by title; the order never changes while
-the window is open); both, and **Check All**, show under the Citations
-views only. Switching to Monitoring or Unread keeps the selected paper and
+The left list is the same in every view and always there. It has two parts: **All** lists
+every monitored paper and **Unread** those with unread citations, both newest publication
+first (papers without a date last, then by title; the order never changes while the window is
+open). **Check All** stands beside them. A paper with unread citations shows their number in
+green at the end of its first line. Switching to All or Unread keeps the open paper and
 scrolls its row to the top of the list, so the papers around it are a
-wheel-turn away; if the selected paper is not monitored the list shows in
-full and the left footer briefly says so. The right pane's fixed button row starts
+wheel-turn away. A work without a row there stays open, and the footer of the list names it
+and says why: it is not monitored, not among the unread, or its citations are not
+confirmed, as after a change of its DOI. Such a monitored paper is not in the
+list and not in its numbers. The right pane's fixed button row starts
 with the **View** dropdown, then a **Filter** dropdown that follows the view,
 the paper's **Show in Collection / Library** action and a read button
 (**Refresh References**). References are listed newest first by
@@ -125,7 +124,7 @@ Re-enabling it does not automatically resume an old request.
 
 In the Reference List, a card's **More…** menu has four entries about that work:
 **View This Work's Citations** and **View This Work's References** open the
-work in this window on the named list (the work joins the Recent list; a
+work in this window on the named list (a
 work with a copy in your library opens as that local paper), and **Open This
 Work's Citation Map** / **Open This Work's Reference Map** switch to the
 named graph view for it.
@@ -141,9 +140,7 @@ that leads the right pane's button row offers **Citation List**,
 **Citation Map**, **Reference List**, **Reference Map** and **Citation & Reference
 Map**, which shows both relations [in one Map](#one-map-with-references-and-citing-works). The view is
 global — switching it keeps the selected paper, selecting a paper keeps the
-view — and both panes follow it: under the Citations views the left pane's
-header row offers Recent, Monitoring, Unread and Check All, under the
-References views and the Citation & Reference Map Recent alone.
+view — and the left list is the same in all of them.
 Right-click one regular paper and choose **Zotero Citation Tracker > Open in
 Citation Map** or **Open in Reference Map** to open the Center on that
 graph directly; either entry needs a valid DOI (a missing or invalid DOI
@@ -169,7 +166,7 @@ years) and **Level** (1-3) menus, the paper's **Show in
 Collection / Library** action and **Refresh Map**. Below the row the
 graph is drawn in a framed region that fills the pane (the paper's block is
 not repeated here; its top is level with the left list's first row) and
-follows the left pane's collapse and the window's size without moving the
+follows the divider and the window's size without moving the
 graph. Returning after resizing another view preserves that Map's centre and
 zoom. The region's top-right corner holds three menus, the layout (**Orbits** or
 **Clusters**, see below), **Lines** (how the lines
@@ -290,7 +287,7 @@ that it is not there or, without a DOI or during a check of the library, **Unres
 has three buttons, **Star**, **Planet** and **Moon**. The symbol of each shows the centre and two
 orbits with its own place in orange; the button of the work's present position is
 marked, and a click on another one moves the work there. **Star** draws the Map around
-the work, which joins the Recent list, and the former Map keeps its state; **Planet**
+the work, and the former Map keeps its state; **Planet**
 opens the works around it, and **Moon** closes them again. The tooltip of a button says what it does. On the
 star itself the other two are greyed, because a Map needs its star: make another work the star first.
 A planet reads only the current Map direction and shares a read that Level already
@@ -316,8 +313,7 @@ already chosen, so that what many of them share stays visible. Every
 accepted fact is kept; a drawing failure keeps
 **Retry** in the footer without fetching. Closing
 the window releases every graph. There is no separate Map window, no
-collection map, no Graph/List toggle and no Back history any more: the left
-list and Recent are the history.
+collection map, no Graph/List toggle and no history of what you opened.
 
 #### One Map with references and citing works
 
@@ -372,19 +368,14 @@ left. A right click only closes it, and it goes by itself after a few seconds.
 Use **Open Zotero Citation Tracker** for the monitoring overview.
 **Open in Citation List** opens the selected paper's Citation List without
 refreshing it (recorded results for a monitored paper, a read-only list
-otherwise); several selected papers join the Recent list and the first
-opens. The overview and independent paper windows can
+otherwise). The overview and independent paper windows can
 coexist; reopening a paper activates its entry window and selects that paper.
 Ordinary sidebar clicks switch papers in the current window, preserving the
 sidebar filter. Use the sidebar context menu's **Open in New Window** to open
 an independent window without changing the source window's selection.
 
-The sidebar offers **Recent**, **Monitoring** and **Unread**. Recent lists the
-papers you viewed in the Center, newest first; the history is kept on this
-computer only, holds at most 50 papers and forgets anything not viewed for 90
-days (the `recentPapersLimit` and `recentPapersDays` preferences; a limit of
-0 switches the history off). An ordinary window opens on Recent when the history has
-entries, otherwise on Monitoring. **View n Unread Citations** from a Zotero item
+The list on the left offers **All** and **Unread**. An ordinary window opens on All.
+**View n Unread Citations** from a Zotero item
 opens both the left Unread list and the right Unread Citations filter. The right pane's button row holds the
 **View** dropdown (Citation List, Reference List, Citation Map,
 Reference Map, Citation & Reference Map), the **Filter** dropdown
@@ -426,15 +417,10 @@ import outcome, a hidden-paper notice — appears in the footer of the pane it
 concerns (a card's message names the work and offers **Show**), at most three
 at a time. Windows retain independent filters and reading positions. Resize
 the divider to adjust the panes; double-click it to restore the default
-split. The default split keeps the left toolbar visible, including when the
-selected sidebar filter has no papers. Manual resizing can
-make that pane narrower than the toolbar, clipping the filter buttons,
-without a fixed minimum expanded width. Near the left edge, dragging previews
-folding the sidebar into its narrow toggle strip; release to fold or drag
-back right to cancel the preview. The strip's divider can be dragged right
-to expand it again. Escape cancels a drag. The expanded ratio is remembered;
-folding is local to the current window. Double-click also expands a folded
-sidebar and restores the default.
+split. The default split shows the whole head of the list. The list is never narrower than
+320 pixels and cannot be folded away; where its head has too little room, **Check All** shows
+its sign alone, on a second line if it must. The arrow keys move the divider, Home and End take it to its limits, and
+Escape cancels a drag. The ratio of the two panes is remembered.
 
 ### Import citing works
 

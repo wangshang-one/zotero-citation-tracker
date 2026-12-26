@@ -52,7 +52,7 @@ export async function steadyLibrary() {
   const instance = pluginInstance()!;
   globals.addon = instance;
   globals.ztoolkit = instance.data.ztoolkit;
-  const preferences = ["checkMode", "centerRecentPapers"].map((name) => {
+  const preferences = ["checkMode"].map((name) => {
     const key = `${config.prefsPrefix}.${name}`;
     const old = Services.prefs.prefHasUserValue(key)
       ? Zotero.Prefs.get(key, true)
@@ -63,7 +63,6 @@ export async function steadyLibrary() {
         : Zotero.Prefs.set(key, old, true);
   });
   Zotero.Prefs.set(`${config.prefsPrefix}.checkMode`, "manual", true);
-  Zotero.Prefs.set(`${config.prefsPrefix}.centerRecentPapers`, "", true);
 
   const main = Zotero.getMainWindow();
   const pane = main.ZoteroPane;

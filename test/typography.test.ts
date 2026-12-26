@@ -46,7 +46,7 @@ const near = (value: number, expected: number, delta = 0.1) =>
 describe("Native typography", function () {
   this.timeout(15000);
 
-  it("keeps scripted title lines stable and reserves two sidebar title lines", async function () {
+  it("keeps a line of a title at its height with scripts in it, and a title of the list at two lines", async function () {
     const previous = Zotero.Prefs.get("fontSize")!;
     const window = await openDocument("citationCenter");
     const doc = window.document;
@@ -56,7 +56,11 @@ describe("Native typography", function () {
       "http://www.w3.org/1999/xhtml",
       "div",
     ) as HTMLDivElement;
-    fixture.style.cssText = "width:300px;display:block;flex:none";
+    // Scripts change the width of a text, so where a line breaks depends on the
+    // font of the system: the height of a line is asked of texts that cannot
+    // break, and the breaks of one that has more lines in every font.
+    fixture.style.cssText =
+      "width:300px;display:block;flex:none;white-space:nowrap";
     host.append(fixture);
     try {
       for (const scale of ["1.00", "1.50"]) {
@@ -77,6 +81,12 @@ describe("Native typography", function () {
           fixture.append(title);
           renderTitle(title, "WO4 and Er3+ laser");
           const plain = title.getBoundingClientRect().height;
+          assert.closeTo(
+            plain,
+            parseFloat(window.getComputedStyle(title)!.lineHeight),
+            0.1,
+            role + scale,
+          );
           for (const text of [
             "WO<sub>4</sub> and Er laser",
             "WO and Er<sup>3+</sup> laser",
@@ -90,10 +100,12 @@ describe("Native typography", function () {
               role + scale,
             );
           }
+          (title as HTMLElement).style.whiteSpace = "normal";
           renderTitle(title, "Long scientific title ".repeat(12));
+          const { height } = title.getBoundingClientRect();
           if (role === "cc-paper-title")
-            assert.closeTo(title.getBoundingClientRect().height, plain, 0.1);
-          else assert.isAbove(title.getBoundingClientRect().height, plain);
+            assert.closeTo(height, 2 * plain, 0.1, role + scale);
+          else assert.isAbove(height, 2 * plain);
           title.remove();
         }
         const card = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
@@ -401,7 +413,6 @@ describe("Native typography", function () {
 
       const row = element("button", "cc-paper-row", shell);
       row.setAttribute("data-citation-center-read-state", "read");
-      row.style.opacity = "0.68";
       const location = element("span", "cc-paper-loc", row);
       assert.equal(window.getComputedStyle(location)!.opacity, "1");
       const size = (node: Element) =>

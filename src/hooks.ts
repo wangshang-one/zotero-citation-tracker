@@ -77,7 +77,7 @@ import {
 } from "./modules/mainWindowUi";
 import { RuntimeLifecycle } from "./modules/runtimeLifecycle";
 import { RelationshipService } from "./modules/relationshipService";
-import { openCenterPapers } from "./modules/referenceCenter";
+import { openCenterPaper } from "./modules/referenceCenter";
 import { relationshipDoi } from "./modules/relationshipData";
 import { clearOpenAlexRequestAdmission } from "./modules/openalex";
 import {
@@ -131,6 +131,7 @@ import {
   CENTER_VIEW_CHOICES,
   centerViewMenuLabel,
   centerViewNeedsDoi,
+  type CenterViewChoice,
 } from "./modules/citationCenterView";
 
 const ITEM_MENU_ID = "zotero-citation-tracker-item-menu";
@@ -202,14 +203,17 @@ const UNREAD_MENU_ENTRIES = {
   separator: { command: () => () => undefined },
   count: {
     label: (count) => getString("menu-view-new-citations", { args: { count } }),
-    command: (item) => () =>
-      void runAsyncUiAction(() =>
-        showCitationCenter({
-          focusedItem: item,
-          unread: true,
-          view: "citations",
-        }),
-      ),
+    command: (item) =>
+      item.deleted
+        ? undefined
+        : () =>
+            void runAsyncUiAction(() =>
+              showCitationCenter({
+                focusedItem: item,
+                unread: true,
+                view: "citations",
+              }),
+            ),
   },
   latest: {
     cards: true,
@@ -386,7 +390,8 @@ function drawUnreadMenuEntry(entry: UnreadMenuEntry, read = true): void {
 /**
  * Runs what the entry shows. Zotero can leave the command listener of an
  * earlier opening on the element for a moment, so one activation can arrive
- * twice; and it arrives after the menu has closed.
+ * twice; and it arrives after the menu has closed. The one chosen paper may be
+ * another by then, or in the bin: then nothing runs.
  */
 function runUnreadMenuCommand(
   event: Event,
@@ -395,7 +400,14 @@ function runUnreadMenuCommand(
   if (handledMenuCommands.has(event)) return;
   handledMenuCommands.add(event);
   const entry = unreadMenuEntries.get(context.menuElem);
-  if (entry?.revision === trackerStoreRevision()) entry.command?.();
+  const item = entry?.opening.item;
+  if (
+    item &&
+    !item.deleted &&
+    item === selectedPaper() &&
+    entry.revision === trackerStoreRevision()
+  )
+    entry.command?.();
 }
 
 /** The Open Citation Tracker entry, the same in the item and the collection
@@ -420,6 +432,15 @@ function selectedPapers(): Zotero.Item[] {
 function selectedPaper(): Zotero.Item | undefined {
   const items = selectedPapers();
   return items.length === 1 ? items[0] : undefined;
+}
+
+/** The one chosen paper that a window can open on this view. */
+function openablePaper(choice: CenterViewChoice): Zotero.Item | undefined {
+  const item = selectedPaper();
+  if (!item || item.deleted) return undefined;
+  return !centerViewNeedsDoi(choice) || localPaperMapDoi(item)
+    ? item
+    : undefined;
 }
 
 function hasPaperMonitoringMenuAction(items: Zotero.Item[]): boolean {
@@ -665,9 +686,9 @@ export function registerMenus(): void {
             // Opening: the four views in the order the Center's own View
             // dropdown offers them, from one list (user decision
             // 2026-09-24, after the two menus and the dropdown had drifted
-            // into different orders). Every selected paper joins the
-            // Recent list; the first opens. A graph needs the paper's own
-            // DOI; a list does not.
+            // into different orders). They open one paper; with several
+            // chosen they say so. A graph needs the paper's own DOI; a list
+            // does not.
             ...CENTER_VIEW_CHOICES.map((choice) => ({
               menuType: "menuitem" as const,
               onShowing: (
@@ -675,22 +696,25 @@ export function registerMenus(): void {
                 context: _ZoteroTypes.MenuManager.MenuContext,
               ) => {
                 setMenuLabel(context, centerViewMenuLabel(choice));
-                if (!centerViewNeedsDoi(choice)) return;
-                const item = selectedPaper();
-                context.setVisible(Boolean(item));
-                const enabled = Boolean(localPaperMapDoi(item));
+                const enabled = Boolean(openablePaper(choice));
                 context.setEnabled(enabled);
-                if (enabled) context.menuElem.removeAttribute("tooltiptext");
-                else
-                  context.menuElem.setAttribute(
-                    "tooltiptext",
-                    getString("map-requires-doi"),
-                  );
+                const reason = enabled
+                  ? ""
+                  : selectedPapers().length > 1
+                    ? getString("menu-select-one-paper")
+                    : centerViewNeedsDoi(choice)
+                      ? getString("map-requires-doi")
+                      : "";
+                if (reason)
+                  context.menuElem.setAttribute("tooltiptext", reason);
+                else context.menuElem.removeAttribute("tooltiptext");
               },
+              // The choice of papers may be another one by now.
               onCommand: () =>
-                void runAsyncUiAction(async () =>
-                  openCenterPapers(selectedPapers(), choice),
-                ),
+                void runAsyncUiAction(async () => {
+                  const item = openablePaper(choice);
+                  if (item) openCenterPaper(item, choice);
+                }),
             })),
             {
               menuType: "separator",

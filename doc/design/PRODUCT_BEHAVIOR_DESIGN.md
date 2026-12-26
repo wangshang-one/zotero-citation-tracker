@@ -142,12 +142,8 @@ relationship service. Late local-index/session callbacks cannot update closed vi
 
 The [window-local model](../../src/modules/referenceCenterModel.ts) retains
 lightweight handles for the papers whose references the window has opened.
-The Center's left list is the one merged viewing history in
-[recentPapers.ts](../../src/modules/recentPapers.ts) (the `centerRecentPapers`
-preference: every paper selected in any Center window, local or remote, newest
-first, bounded by `recentPapersLimit` and `recentPapersDays`; the two
-pre-merge history preferences are read once and merged into it on first use);
-every selection records itself. Each selected target owns its membership filter; the
+The window keeps no history of the works that were opened (user decision
+2026-12-26). Each selected target owns its membership filter; the
 reference list is fixed newest-first by publication date with unresolved
 placeholders last, and the 2026-09-22 user decision removed the navigator and
 reference search boxes and the sort selector from this window. The window
@@ -401,9 +397,10 @@ split by responsibility while preserving their existing public behavior.
 
 The paper context menu (user decision 2026-09-23) has four groups: opening
 (**Open in Citation List**, **Open in Reference List** — the one Center on
-the named view, every selected paper joining the Recent list and the first
-opening, a read-only list for a paper without recorded results — then **Open
-in Citation Map** and **Open in Reference Map**, enabled by a valid DOI);
+the named view, a read-only list for a paper without recorded results — then **Open
+in Citation Map** and **Open in Reference Map**, enabled by a valid DOI; all four need exactly one
+selected paper, when the menu shows and when the command runs, and say Select one paper
+with several);
 unread (**View n Unread Citations** and the most recent unread citation's links,
 only while unread citations exist); the immediate check/refresh and
 source-aware monitoring actions; and the global **Open Citation

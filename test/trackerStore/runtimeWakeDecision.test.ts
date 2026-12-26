@@ -1281,7 +1281,7 @@ describe("T4 scheduler", function () {
               () =>
                 citationSeeds.length > 0 &&
                 !button()?.disabled &&
-                button()?.textContent ===
+                button()?.getAttribute("aria-label") ===
                   getString("citation-center-refresh-all"),
               "the actual Check All completed after its authentication failure",
             );

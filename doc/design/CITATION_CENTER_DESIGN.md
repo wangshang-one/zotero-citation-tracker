@@ -11,47 +11,43 @@ How the window looks (scale, ground, colours, states, menus, title bar) is owned
 Citation review uses one window, **Zotero Citation Tracker** (the 2026-09-23
 merge of the former Citations Center and References Center, recorded in
 [the merge record](../archive/CENTER_MERGE_PLAN.md)). Its independently scrolling left
-pane lists papers under Recent, Monitoring and Unread (user decision
-2026-09-23: "All" was ambiguous, and Unread returns after the Map merge had
-withdrawn it): Monitoring and Unread
-show OpenAlex-verified monitored papers, Unread those with unread citations
+pane lists papers in two parts, All and Unread (user decision 2026-12-26; the
+look and the rules of the list are in
+[the design of the main window](MAIN_WINDOW_DESIGN.md#8-list)). All
+shows the OpenAlex-verified monitored papers, Unread those with unread citations
 (the main-window View n Unread Citations entry opens its paper window with both
 the left Unread list and right Unread Citations filter selected), both
 ordered by publication date, newest first (user decision 2026-09-23: the
 former unread-count-then-last-checked order, frozen per window session so
-rows would not jump, gave a long Monitoring list no readable order; Zotero's
+rows would not jump, gave a long list no readable order; Zotero's
 multipart date head is the key, undated papers sort last, ties by title,
 and unread state and check times no longer move rows, so no per-window
-order snapshot exists); Recent
-is the machine-local viewing
-history of [recentPapers.ts](../../src/modules/recentPapers.ts) — every paper
-selected in any Center window, monitored or not, a local item or a remote
-OpenAlex work opened from a card, newest first, at most `recentPapersLimit`
-entries and none older than `recentPapersDays`, order stable within a
-session; an ordinary window without an explicit filter opens on Recent when the history
-has entries and on Monitored otherwise. The list shows each paper's Zotero
-library and one deepest complete collection path (a remote work says it is
-not in the library) and marks an unmonitored paper under Recent as kept for
-reading. Switching to Monitoring or Unread never reorders: the selected
+order snapshot exists). There is no viewing history: an ordinary window opens on
+All, and the five preferences of the former list Recent are cleared once by
+[runtimePreferenceCleanup.ts](../../src/modules/runtimePreferenceCleanup.ts). The
+list shows each paper's Zotero library and one deepest complete collection path.
+Switching between the parts never reorders: the selected
 paper's row is scrolled to the top of the list (`scrollIntoView` at
-`start`, so its neighbours stay reachable), and a selected paper the list
-does not hold — an unmonitored local item or a remote work — is not added
-to it (user decision 2026-09-23, replacing the earlier retained row): the
-switch goes through, the list shows in full and the left footer announces
-that the paper is not monitored; the right pane keeps showing it.
+`start`, so its neighbours stay reachable), and a selected paper the part
+does not hold is not added to it (user decision 2026-09-23): the
+switch goes through, the right pane keeps showing the paper, and the footer of the
+list names it with the reason (not monitored, not among the unread, or monitored without
+confirmed citations) until it has a row or another work is opened. The numbers of All and
+Unread, the rows and that reason follow one criterion: a paper belongs to the list when it
+is monitored and OpenAlex has confirmed its present DOI. After a change of the DOI the
+footer says so. While it is not known which papers are monitored, or
+what is unread, the footer gives no reason that rests on it.
 
 The window's view is global ([merge record](../archive/MAP_MERGE_PLAN.md)): a
 **View** dropdown leads the right pane's button row (the user moved it
 there from the left pane's header row on 2026-09-23, once the merge was
-done: the view belongs with the pane it switches, and it stays reachable
-while the left pane is collapsed) with **Citation List**, **Citation
+done: the view belongs with the pane it switches) with **Citation List**, **Citation
 Map**, **Reference List** and **Reference Map**; switching the view keeps
 the paper, selecting
 a paper keeps the view, and an entry naming a view (`showCitationCenter({
 view })`, a paper entry point, an open request to a live window) sets it.
-The left pane's header row follows the view: Recent, Monitoring, Unread and
-Check All under the Citations views, Recent alone under the References
-views. The right pane has a
+The head of the list, All, Unread and Check All, is the same in every
+view. The right pane has a
 fixed button row above one surface per view: after View, a **Filter**
 dropdown whose choices follow the
 view (All Citations, Unread Citations, In Library, Not in Library with
@@ -194,8 +190,8 @@ filter chosen again — applies the new state
 chosen under Unread, its row is selected before the outgoing read row closes
 from bottom to top over 300 ms, without a separate fade. A single clipping
 wrapper shrinks around the full-size card, so its text and padding do not
-relayout during the fold. Rows below rise in normal layout while rows above
-stay still. Scroll anchoring is suspended for this fold. A rerender retains
+relayout while it closes. Rows below rise in normal layout while rows above
+stay still. Scroll anchoring is suspended meanwhile. A rerender retains
 the wrapper until the transition finishes or the view changes. The departing
 row cannot receive input, and reduced-motion settings skip the transition. A filter
 choice removes the retained row directly. Rebuilding the current paper's
@@ -235,42 +231,30 @@ attribute `data-unread-availability` says the state at once.
 A successful
 complete citation check intersects unread IDs with the returned citation set,
 while preserving seen-ID history; cache restoration alone never clears alerts.
-The sidebar deliberately has no numeric
-unread badge: unread state drives filtering, visual emphasis, and
-accessible labels only, never ordering (2026-09-23). Do not restore a sidebar count badge without an explicit
-product change. Sidebar rendering reuses a row while its title and location are
+A paper with unread citations has their number at the end of its first line
+(user decision 2026-12-26, which replaces the one of 2026-09-23 against a number
+here); unread state never decides the order. Sidebar rendering reuses a row while its title and location are
 unchanged; selection, monitoring and the unread count update it in place, and
 its listeners dispatch with the current paper object. Only changed
 rows are rebuilt and only reordered rows move. Its divider is resizable with a machine-local
 remembered user split ratio; before the user resizes it, the sidebar uses a bounded
 responsive width, and double-clicking the divider restores that adaptive
-default. The filter group does not grow into spare header space, so widening
-the pane cannot raise its measured minimum or prevent shrinking/resetting it.
-The adaptive default fits the header row's natural width — the filters,
-Check All and the collapse toggle with the row's gap and padding, measured
-in the live document, with a 320px default floor. This fits the
-buttons on default opening and double-click reset (2026-09-27 user
-clarification of the 2026-09-23 header-fit decision). Empty Recent and Unread
-lists also fit their updated headers while using that default. Manual dragging and
-keyboard resizing have no fixed minimum expanded sidebar width; the
-620px right-pane minimum remains. Filter buttons clip at the end;
-header/count updates, window resizing, view changes and collapse/restore
-do not enlarge a remembered user split to fit the header. While a drag is
+default. The adaptive default fits the natural width of the head of the list, both
+parts and Check All with its word, measured in the live document, with a floor of 320px.
+The floor holds for every way to change the width: dragging, the arrow keys, Home,
+a stored ratio and a small window. Where the head has less room than it needs, Check All
+shows its sign alone; its name and tooltip stay. The 620px right-pane minimum
+remains. Count updates, window resizing and view changes
+do not enlarge a remembered user split to fit the head. While a drag is
 active, automatic relayout cannot reset its live width. The pointer's initial
 offset within the divider is retained, and move bursts update layout once per
-animation frame; release flushes the last pending move and saves once. At
-60px or narrower the drag previews a 36px folded strip with its expand toggle;
-the preview clears at 84px or wider. Only the existing divider line is
-highlighted during dragging or hovering. Keyboard focus has a separate
+animation frame; release flushes the last pending move and saves once. Only the
+existing divider line is highlighted during dragging or hovering. Keyboard focus has a separate
 `:focus-visible` outline; retained pointer focus cannot latch the line's colour.
-No second sidebar-edge
-highlight or width animation is added. Release commits the preview,
-while Escape or pointer cancellation restores the pre-drag layout. Folding
-keeps the pre-drag expanded ratio and only the current window's folded state;
-the strip retains its 8px draggable divider, which expands it by dragging
-right. The toggle restores the remembered expanded ratio, and double-click
-expands and resets to the header-fitting default. Home folds, End expands
-to the right-pane limit, and arrows adjust or fold near the same threshold.
+No second sidebar-edge highlight or width animation is added. Escape or pointer
+cancellation restores the width before the drag. The list cannot be folded away
+(user decision 2026-12-26), and a fold that an older version stored is ignored. Home goes to
+the floor, End to the right-pane limit, and a double click to the adaptive default.
 Lost pointer capture
 or a move without the primary button ends and remembers the last valid
 width/state. Capture failure
@@ -470,33 +454,25 @@ Remaining platform/display acceptance belongs to the
 ### Pane geometry
 
 The Center preserves a user-selected split ratio during window resizing.
-Both panes share a 14px base inset (`--cc-pane-inset`) for controls and
-content. Headers, pane footers, list scrollers and the Map reserve symmetric native thin
-scrollbar gutters, keeping the collapse toggle aligned with paper rows and
-preventing inset changes when lists overflow or views change. The folded
-header has no gutter. The Map takes the whole pane below the toolbar, without an
+The inset of a pane (`--cc-pane-inset`) is 12px in the list, its head and footer included, and 14px
+in the right pane. The toolbar, the footers and the lists of the right pane reserve symmetric native thin
+scrollbar gutters, which prevents inset changes when lists overflow or views change. The rows of
+the list reach its edges. The Map takes the whole pane below the toolbar, without an
 inset, a frame or a ground of its own. The
-adaptive opening/reset fit includes the header gutters without constraining
-manual dragging. Both view scrollers use the sidebar list's 10px top inset,
-so the first sidebar row and the paper block start on
-one line (user review 2026-09-23). The paper block and every card in both
+heads of both panes are 48px high and their rules one line. The paper block and every card in both
 views share one vertical rhythm: text lines 4px apart, a control row 8px
-below the line above it, the block and cards 8px apart (`--cc-card-gap`, also
-shared by sidebar paper rows); the block shows
-Monitoring since and Last checked on their own lines. All three list scrollers
+below the line above it, the block and cards 8px apart (`--cc-card-gap`); the block shows
+Monitoring since and Last checked on their own lines. Both scrollers of the right pane
 use 14px bottom padding, with no trailing margin on the final card; intermediate
 cards remain 8px apart. Sidebar titles retain rich visual formatting and their
 two-line limit; hovering the title reveals the full plain title, and accessible
 row labels use plain titles while retaining location and unread information.
-Sidebar and result cards share transparent idle surfaces, 1px subtle borders
-and 8px corners. The buttons of the window clear Zotero's native background images
+Results are cards with a transparent idle surface, a 1px subtle border
+and 8px corners; the papers of the list are rows with a rule below each. The buttons of the window clear Zotero's native background images
 so that the teal tint and stripe of a selection and the pointer cues are visible. Sidebar text density,
 selection/read semantics and keyboard behavior remain distinct from result actions.
-Manual splits have
-no fixed left floor and retain the 620px detail minimum; their layout minimum
-is 628px including the divider, or 664px with the 36px folded strip. The
-adaptive default uses at least 320px left and may raise its layout minimum
-to fit the left header.
+The list keeps at least 320px and the detail 620px, so the layout minimum is
+948px including the divider.
 Since 2026-09-23 no feature window imposes a native minimum size
 (so Windows snap layouts can tile them on any screen; the earlier root CSS
 minimum that constrained the native window is removed): a window narrower
@@ -506,15 +482,12 @@ stores one ratio for every Center window. Temporary clamping never overwrites
 the preferred ratio. The former 520px
 sidebar cap is removed for user splits; double-click restores the adaptive
 default and clears both ratio and legacy pixel preferences. Old pixel widths
-migrate once using the loaded layout width excluding the divider. Each
-window's left column collapses to a toggle strip for that window's session
-(the sidebar column becomes 36px and retains an 8px divider;
-the split ratio remains the only remembered layout preference, beside the
-viewing-history preference which is content, not layout), and toolbar
+migrate once using the loaded layout width excluding the divider. The split
+ratio is the only remembered layout preference. Toolbar
 rows in every window do not wrap: their buttons keep single-line labels and
 a row that no longer fits is clipped at its end rather than reflowed (user
 decision; list rows and card actions still wrap). Native
-window tests verify the shrink/scroll and collapse behaviour directly;
+window tests verify the shrink/scroll behaviour and the floor directly;
 occluded test windows receive
 explicit resize events to exercise ratio restoration and reset behavior.
 
@@ -554,25 +527,19 @@ HTML buttons use Zotero's --color-button base where available, retaining the
 previous translucent-gray fallback. The pointer mixes 8% and pressing 14% of black
 or white into that base. The read button (Refresh) is the one filled teal button.
 
-Unselected read sidebar rows retain their .68 dimming, but their location text
-is no longer dimmed a second time. Selected location text inherits the selected
-foreground at full opacity. Forced colors removes sidebar dimming. The focus ring
-is 2px teal with a gap of 2px; clipped rows leave room for it.
+A row of the list is never dimmed: its weight and its number say what is unread. The focus ring
+is 2px teal with a gap of 2px; in a row of the list, which reaches the edges, it stands inside.
 The existing no-wrap/clipping policy and group spacing are unchanged at the
 user's request to exclude overflow work; optional wider grouping would consume
 more scarce toolbar space and is not implemented.
 
 The toolbar height follows Zotero font scaling, not a fixed screen-pixel height.
-The compact sidebar collapse toggle remains smaller by design and centered in
-the shared row. Selected/primary/disabled states remain distinct.
+Selected/primary/disabled states remain distinct.
 
-Sidebar selection reveal uses native scrollIntoView. The paper list defines
-scroll-padding-block matching its 10px/14px content padding so automatic
-start/nearest alignment preserves the visible inset.
+Sidebar selection reveal uses native scrollIntoView.
 
 Passive sidebar redraws do not request selection scrolling. Explicit opening/
-navigation requests reveal at the top; filter changes reveal at start or nearest
-for Recent. Empty results consume the request. Secondary action buttons use
+navigation requests and a choice of a part reveal at the top. Empty results consume the request. Secondary action buttons use
 normal weight/full opacity; opacity reduction is reserved for disabled actions
 (the separate read-card dimming remains unchanged).
 

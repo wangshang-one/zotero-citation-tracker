@@ -210,8 +210,8 @@ arrow resources (outward/inward). These expand content inside the window,
 not the operating-system window. The paper block is not shown in the Map views (user
 decision 2026-09-23, after a day with it: it repeated the list and took the
 graph's room), so the region's top is level with the left pane's first row;
-the left list names the current paper. A `ResizeObserver` on the region keeps the world point at
-its centre and the scale when the left pane collapses, the divider moves or
+the left list or its footer names the current paper. A `ResizeObserver` on the region keeps the world point at
+its centre and the scale when the divider moves or
 the window resizes, so the graph neither jumps nor re-fits on its own.
 Node dragging updates its transform and incident edge paths in place. Selection
 and popup-card gestures reuse the SVG while the graph snapshot, library index,
@@ -817,8 +817,8 @@ badge):
   Zotero's own set before its name: the folder, and the open link for the browser.
 - **Position**, not for a local-only work unless it is the star: three buttons, Star,
   Planet and Moon, like those of Open (user decision 2026-12-26). Exactly one is marked, the present
-  position, and does nothing; a click on another one takes that position. Star records the
-  work in the Recent history and makes it the centre while the view stays; Planet opens
+  position, and does nothing; a click on another one takes that position. Star opens the
+  work and makes it the centre while the view stays; Planet opens
   its neighbourhood; Moon takes the role of a planet back. A Map needs its star, so on the
   star itself the other two are dimmed with `aria-disabled`, not `disabled`: they do nothing
   but can be reached. What a button does, or why it cannot be taken, is its tooltip,
@@ -854,7 +854,7 @@ operation in progress is the footer's progress row and clears at completion.
 There is no Map window,
 mode dropdown, Graph / List choice, More Information panel, Back history,
 Use as Center, collection scope or Locate / Return handoff between windows;
-the left list and Recent are the history, and a card's Map entries switch
+no history of what was opened is kept, and a card's Map entries switch
 the view.
 
 The current renderer is a provisional locally bundled SVG implementation, using

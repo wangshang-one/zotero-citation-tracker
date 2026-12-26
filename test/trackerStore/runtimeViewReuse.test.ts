@@ -118,8 +118,6 @@ describe("tracker store view reuse", function () {
     globals.ztoolkit = instance.data.ztoolkit;
     const preferences = [
       "checkMode",
-      "recentPapersLimit",
-      "centerRecentPapers",
       "autoCheckIntervalHours",
       "autoCheckRecoveryState",
       "autoCheckPause",
@@ -130,8 +128,6 @@ describe("tracker store view reuse", function () {
         : undefined,
     );
     Zotero.Prefs.set(pref("checkMode"), "manual", true);
-    Zotero.Prefs.set(pref("recentPapersLimit"), 20, true);
-    Zotero.Prefs.set(pref("centerRecentPapers"), "[]", true);
     const request = Zotero.HTTP.request;
     Zotero.HTTP.request = (async () => {
       throw new Error("Unexpected network request in view reuse tests");
@@ -194,7 +190,7 @@ describe("tracker store view reuse", function () {
     const list = doc.createElementNS(html, "div");
     list.id = "citation-center-paper-list";
     container.append(list);
-    for (const filter of ["recent", "all", "unread"]) {
+    for (const filter of ["all", "unread"]) {
       const button = doc.createElementNS(html, "button");
       button.id = "citation-center-filter-" + filter;
       container.append(button);
@@ -218,13 +214,12 @@ describe("tracker store view reuse", function () {
         closed: false,
         papers: () => papers,
         selectedKey: () => papers[1].key,
-        recentKeys: () => [],
+        openWork: () => ({ paper: papers[1] }),
         monitoredCount: () => papers.length,
-        currentView: () => "citations",
         select() {},
         openInNewWindow() {},
         openDestination() {},
-        announce() {},
+        nameOpenWork() {},
         refreshActionsChanged() {},
         ensureFits() {},
         unreadAvailability: () => availability,
@@ -464,7 +459,7 @@ describe("tracker store view reuse", function () {
     );
   });
 
-  it("updates the focused unmonitored paper's title in the already open Recent list", async function () {
+  it("updates the title of an unmonitored open paper in the footer of the list", async function () {
     const focused = await paper("Original unmonitored title");
     await running(await emptyFixture());
     initializeCollectionMonitoringObserver();
@@ -474,28 +469,131 @@ describe("tracker store view reuse", function () {
     const win = await openCenter(focused, (options) =>
       showCitationCenter({
         ...options,
-        sidebarFilter: "recent",
         view: "citations-map",
       }),
     );
     const showsTitle = (title: string) =>
-      paperRow(win, focused)?.querySelector(titleSelector)?.textContent ===
-      `${title} — ${getString("citation-center-retained-paper")}`;
+      !paperRow(win, focused) &&
+      win.document
+        .querySelector('[data-pane-status="open-work"]')
+        ?.textContent?.includes(title) === true;
     await whenUnreadViewSettled(win, "center-sidebar");
     await until(
       () => showsTitle("Original unmonitored title"),
-      "Recent shows the focused paper",
+      "the footer names the open paper",
     );
     focused.setField("title", "Updated unmonitored title");
     await focused.saveTx();
     await whenUnreadViewSettled(win, "center-sidebar");
     await until(
       () => showsTitle("Updated unmonitored title"),
-      "Recent shows the saved title in the same window",
+      "the footer shows the saved title in the same window",
     );
     assert.isFalse(win.closed);
     assert.isFalse(isPaperEffectivelyMonitored(focused));
   });
+
+  for (const way of ["the window opened on", "picked in the list"] as const)
+    it(`counts the papers it lists, and says why one without confirmed citations has no row: ${way}`, async function () {
+      const open = await paper("Paper whose DOI changes");
+      const other = await paper("Another monitored paper");
+      const f = await emptyFixture();
+      const runtime = await running(f);
+      await runtime.write({
+        papers: [open, other].map((item) => ({
+          path: path(item),
+          monitored: true,
+        })),
+      });
+      for (const [works, at] of [
+        [[], day(2)],
+        [["W31"], day(3)],
+      ] as const) {
+        await runtime.recordCheck(
+          check(f.files, path(open), [...works], { seed: "W9001", at }),
+        );
+        await runtime.recordCheck(
+          check(f.files, path(other), [], { seed: "W9002", at }),
+        );
+      }
+      await recordCitationCoverageSuccess(open, "W9001");
+      await recordCitationCoverageSuccess(other, "W9002");
+      initializeCollectionMonitoringObserver();
+      startMonitoringProjection();
+      initializeLocalCitationLibraryIndex();
+      const picked = way === "picked in the list";
+      const win = await openCenter(picked ? other : open, showCitationCenter);
+      if (picked) {
+        await until(() => !!paperRow(win, open), "the paper has a row");
+        (paperRow(win, open) as HTMLElement).click();
+        await until(
+          () =>
+            win.document.documentElement?.getAttribute(
+              "data-citation-selected-key",
+            ) === identity(open),
+          "the picked paper is open",
+        );
+      }
+      /** What each part counts and lists, and what the footer says there. */
+      const parts = () =>
+        (["all", "unread"] as const).map((part) => {
+          const button = win.document.getElementById(
+            `citation-center-filter-${part}`,
+          ) as HTMLButtonElement;
+          button.click();
+          return [
+            Number(/\d+$/.exec(button.textContent!)?.[0]),
+            sidebarList(win).querySelectorAll(rowSelector).length,
+            win.document.querySelector(
+              '[data-pane-status="open-work"] > * > :last-child',
+            )?.textContent ?? "",
+          ];
+        });
+      const shows = async (
+        what: string,
+        all: number,
+        unread: number,
+        reasons: [string, string],
+      ) => {
+        const expected = [
+          [all, all, reasons[0]],
+          [unread, unread, reasons[1]],
+        ];
+        await whenUnreadViewSettled(win, "center-sidebar");
+        await until(
+          () => JSON.stringify(parts()) === JSON.stringify(expected),
+          "",
+        ).catch(() => assert.deepEqual(parts(), expected, what));
+      };
+      const said = (reason: string): [string, string] => [reason, reason];
+      await shows("both have a row", 2, 1, ["", ""]);
+      open.setField("DOI", "10.1000/reuse-changed");
+      await open.saveTx();
+      const changed = getString("citation-center-open-doi-changed");
+      await shows("another DOI", 1, 0, said(changed));
+      // Nothing unread is not the reason then.
+      await runtime.mark({ paper: path(open), work: "W31", read: true });
+      await shows("another DOI, all read", 1, 0, said(changed));
+      await recordCitationCoverageUnavailable(open, "openalex-not-found");
+      await shows(
+        "the lookup of the DOI found nothing",
+        1,
+        0,
+        said(getString("citation-center-open-not-confirmed")),
+      );
+      await recordCitationCoverageSuccess(open, "W9001");
+      await shows("confirmed again", 2, 0, [
+        "",
+        getString("citation-center-open-not-unread"),
+      ]);
+      open.deleted = true;
+      await open.saveTx();
+      const gone = said(getString("citation-center-open-not-monitored"));
+      await shows("in the bin", 1, 0, gone);
+      await open.eraseTx();
+      items.splice(items.indexOf(open), 1);
+      await shows("erased", 1, 0, gone);
+    });
 
   it("indexes newly published statuses and empties the index when a summary read fails", async function () {
     const item = await paper("Indexed paper");
@@ -631,7 +729,7 @@ describe("tracker store view reuse", function () {
           item: unread,
           kind: "unread",
           count: "1",
-          text: getString("tracking-tooltip-unread", { args: { unread: 1 } }),
+          text: "1 unread citation",
         },
         {
           item: checking,

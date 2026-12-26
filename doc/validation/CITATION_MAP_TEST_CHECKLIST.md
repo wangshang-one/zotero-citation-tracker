@@ -67,7 +67,7 @@ extraction changes no implementation or recorded validation outcome.
 
 - [ ] Choose **Citation & Reference Map** in View: the references stand on the left and the
       citing works on the right, in **Orbits** and in **Clusters**, each under its heading with
-      its number. The left pane offers Recent alone. The two other Maps are as before.
+      its number. The list on the left is the same as in the other views. The two other Maps are as before.
 - [ ] The first works of both sides appear before either list is complete. Pause, go to
       another view and return, then Continue: both lists go on where they stopped.
 - [ ] Go offline while one list is read: its heading and the footer name the side that failed, the works of

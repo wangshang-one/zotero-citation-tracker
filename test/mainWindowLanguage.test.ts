@@ -518,6 +518,7 @@ describe("Language of the main window", function () {
     const { document } = window;
     const host = document.getElementById("citation-center-host")!;
     const card = stand(host, "div", { class: "cc-card" });
+    const row = paperRow(window, {});
     const probe = (style: string) => stand(card, "span", { style });
     const zotero = parseFloat(
       css(probe("font-size: var(--zotero-font-size, 1rem)")).fontSize,
@@ -541,7 +542,24 @@ describe("Language of the main window", function () {
       ],
       ["a selector", document.querySelector("[data-center-filter]")!, 13, 18],
       ["an action of a card", stand(card, "button"), 13, 18],
-      ["a paper", paperRow(window, {}), 13, 18],
+      [
+        "the title of a paper",
+        stand(row, "div", { class: "cc-paper-title" }),
+        14,
+        20,
+      ],
+      [
+        "the number of a paper",
+        stand(row, "span", { class: "cc-paper-unread" }),
+        12,
+        16,
+      ],
+      [
+        "the place of a paper",
+        stand(row, "div", { class: "cc-paper-loc" }),
+        12,
+        16,
+      ],
       ["the title of a result", stand(card, "h3"), 14, 20],
       ["the heading of a pane", probe(heading), 16, 22],
       [
@@ -563,6 +581,9 @@ describe("Language of the main window", function () {
     }
     const action = card.querySelector("button")!;
     action.textContent = "Open";
+    // A label breaks between words only, however little room there is.
+    card.style.flex = "none";
+    card.style.width = "0";
     if (zotero === 13)
       assert.closeTo(action.getBoundingClientRect().height, 28, 0.1);
   });
@@ -682,6 +703,22 @@ describe("Language of the main window", function () {
               ask(`stripe, ${place}${state}`, on, value("--ct-stripe"), 3);
               ask(`focus, ${place}${state}`, on, value("--ct-focus"), 3);
             }
+            const between = over(plain, value("--ct-switch"));
+            for (const [state, on, name] of [
+              ["", between, "--ct-text-secondary"],
+              [
+                "pointed",
+                over(between, value("--ct-pointer")),
+                "--ct-text-secondary",
+              ],
+              ["pressed", over(between, value("--ct-pressed")), "--ct-text"],
+              [
+                "chosen",
+                over(between, value("--ct-switch-chosen")),
+                "--ct-on-switch-chosen",
+              ],
+            ] as const)
+              ask(`part ${state}, ${place}`, on, value(name), 4.5);
             ask(
               `pressed, ${place}`,
               over(plain, value("--ct-pressed")),
@@ -691,25 +728,13 @@ describe("Language of the main window", function () {
             if (where.includes("content"))
               ask(`years, ${place}`, plain, value("--map-year"), 4.5);
           }
-        // A read paper is dimmed as a whole, its place and its ring included.
-        const read = paperRow(window, {
-          "data-citation-center-read-state": "read",
-          style: "opacity: .68; transition: none",
-        });
-        stand(read, "span", { class: "cc-paper-loc" });
-        const dimmed = (color: string): Rgba => {
-          const [r, g, b, a] = rgba(color);
-          return [r, g, b, a * Number(css(read).opacity)];
-        };
-        const [words, ring] = [
-          dimmed(css(read.firstElementChild!).color),
-          under(read, [":focus-visible"], () => dimmed(css(read).outlineColor)),
-        ];
-        for (const where of ["opaque list", "list"])
-          for (const [n, on] of grounds[where]!.entries()) {
-            ask(`read paper, ${where} ${n}`, on, words, 4.5);
-            ask(`ring of a read paper, ${where} ${n}`, on, ring, 3);
-          }
+        assert.equal(value("--ct-green-ground")[3], 1);
+        ask(
+          "number of a paper",
+          value("--ct-green-ground"),
+          value("--ct-green"),
+          4.5,
+        );
         // The badges as they are today: those that code colours, and those
         // that the style files colour.
         const card = stand(
@@ -774,7 +799,10 @@ describe("Language of the main window", function () {
       const plain = document.querySelector(
         '.cc-sidebar-filters [aria-pressed="false"]',
       )!;
-      refresh.disabled = false;
+      const checkAll = document.querySelector<HTMLButtonElement>(
+        "#citation-center-refresh-all",
+      )!;
+      refresh.disabled = checkAll.disabled = false;
       // Zotero paints its buttons on Windows with an image above the colour.
       const fill = (element: Element) => {
         assert.equal(css(element).backgroundImage, "none");
@@ -799,12 +827,14 @@ describe("Language of the main window", function () {
       refresh.setAttribute("data-attention", "true");
       is(refresh, "--ct-attention");
       is(refresh, "--ct-attention-pointer", [":hover"]);
-      is(plain, "--ct-control");
-      is(plain, "--ct-control-pointer", [":hover"]);
-      is(plain, "--ct-control-pressed", [":hover", ":active"]);
-      is(chosen, "--ct-selection");
-      is(chosen, "--ct-selection", [":hover"]);
-      is(chosen, "--ct-selection-pressed", [":hover", ":active"]);
+      is(checkAll, "--ct-control");
+      is(checkAll, "--ct-control-pointer", [":hover"]);
+      is(checkAll, "--ct-control-pressed", [":hover", ":active"]);
+      assert.equal(rgba(fill(plain))[3], 0, "on the ground of the switch");
+      is(plain, "--ct-pointer", [":hover"]);
+      is(plain, "--ct-pressed", [":hover", ":active"]);
+      for (const states of [[], [":hover"], [":hover", ":active"]])
+        is(chosen, "--ct-switch-chosen", states);
       const [open, other] = ["true", "false"].map((current) =>
         paperRow(window, { "aria-current": current }),
       );
@@ -818,9 +848,9 @@ describe("Language of the main window", function () {
         rgba(role(window, "--ct-selection")),
       );
       const clip = document
-        .querySelector(".cc-sidebar-filters")!
+        .querySelector(".cc-sidebar-header")!
         .getBoundingClientRect();
-      for (const element of [refresh, plain, chosen])
+      for (const element of [refresh, checkAll, plain, chosen])
         under(element, [":focus-visible"], () => {
           const { outlineStyle, outlineWidth, outlineOffset, outlineColor } =
             css(element);

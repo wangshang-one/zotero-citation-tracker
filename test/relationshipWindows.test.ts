@@ -11,13 +11,16 @@ import { getString } from "../src/utils/locale";
 import { clearPref, getPref, setPref } from "../src/utils/prefs";
 import {
   disposeCitationCenter,
+  openCitationCenterReferences,
   showCitationCenter,
 } from "../src/modules/resultsDialog";
-import { recordRecentPaper } from "../src/modules/recentPapers";
 import { getCitationStateItemIndex } from "../src/modules/citationState";
 import { notifyCitationUiChanged } from "../src/modules/citationUiInvalidation";
 import { CenterMapView } from "../src/modules/centerMapView";
-import { CENTER_VIEW_CHOICES } from "../src/modules/citationCenterView";
+import {
+  CENTER_VIEW_CHOICES,
+  type CenterViewChoice,
+} from "../src/modules/citationCenterView";
 import type { WindowDropdown } from "../src/modules/windowDropdown";
 import {
   citationImportOperations,
@@ -175,22 +178,26 @@ describe("Citations & References Center native window integration", function () 
       "#citation-center-references-footer .cc-pane-footer",
     );
 
-  // Each fixture starts without a Reference viewing history and with the
-  // shared split ratio untouched; both are restored after the suite.
-  let savedPrefs = { history: "", ratio: "" };
+  /** The open work as the footer of the list names it, else null. */
+  const openWork = (window: Window) =>
+    window.document.querySelector(
+      '#citation-center-sidebar-footer [data-pane-status="open-work"]',
+    )?.textContent ?? null;
+
+  // Each fixture starts with the shared split ratio untouched; it is restored
+  // after the suite.
+  let savedPrefs = { ratio: "" };
   const mapScopePreference = "extensions.zotero.citationtracker.mapScope";
   let savedMapScope: string | undefined;
 
   before(function () {
     initializeLocalCitationLibraryIndex();
     savedPrefs = {
-      history: getPref("centerRecentPapers"),
       ratio: getPref("citationCenterSidebarRatio"),
     };
   });
 
   after(function () {
-    setPref("centerRecentPapers", savedPrefs.history);
     setPref("citationCenterSidebarRatio", savedPrefs.ratio);
   });
 
@@ -199,7 +206,6 @@ describe("Citations & References Center native window integration", function () 
       ? Services.prefs.getStringPref(mapScopePreference)
       : undefined;
     Services.prefs.clearUserPref(mapScopePreference);
-    setPref("centerRecentPapers", "");
     clearPref("citationCenterSidebarRatio");
     fixtureCollections = [];
     fixtureItems = [];
@@ -599,12 +605,7 @@ describe("Citations & References Center native window integration", function () 
     );
   });
 
-  it("lists a remote paper from the References history and reads its citations read-only", async function () {
-    recordRecentPaper("centerRecentPapers", {
-      key: "remote:id:W9",
-      title: "Remote W9",
-      remote: { id: "W9", doi: "" },
-    });
+  it("names a remote work in the footer of the list and reads its citations read-only", async function () {
     read = async (query) =>
       query.kind === "work"
         ? work(query.target.value)
@@ -615,22 +616,9 @@ describe("Citations & References Center native window integration", function () 
             }
           : { results: query.ids.map((id) => work(id)) };
     const stateBefore = JSON.stringify([...getCitationStateItemIndex()]);
-    await showCitationCenter();
-    await until(
-      () =>
-        Boolean(
-          centers()[0]?.document.querySelector(
-            '[data-citation-center-paper-key="remote:id:W9"]',
-          ),
-        ),
-      "remote history entry under Recent",
-    );
+    openWorkView({ id: "W9", title: "Remote W9" }, "citations");
+    await until(() => centers().length === 1, "the window");
     const center = centers()[0];
-    const row = center.document.querySelector<HTMLButtonElement>(
-      '[data-citation-center-paper-key="remote:id:W9"]',
-    )!;
-    assert.equal(row.dataset.citationCenterMonitored, "false");
-    row.click();
     await until(
       () =>
         Boolean(
@@ -688,48 +676,30 @@ describe("Citations & References Center native window integration", function () 
       stateBefore,
       "a read-only view records no citation state",
     );
-    // Monitoring does not hold the unmonitored selected paper: the switch
-    // goes through, the list shows in full and the left footer says why
-    // (user decision 2026-09-23).
-    (
-      center.document.getElementById(
-        "citation-center-filter-all",
-      ) as HTMLButtonElement
-    ).click();
-    assert.isNull(
-      center.document.querySelector(
-        '[data-citation-center-paper-key="remote:id:W9"]',
-      ),
-      "the remote paper leaves the Monitoring list",
-    );
-    assert.equal(
-      center.document.documentElement?.getAttribute(
-        "data-citation-selected-key",
-      ),
-      "remote:id:W9",
-      "the selection stays",
-    );
-    assert.exists(
-      [
-        ...center.document.querySelectorAll<HTMLElement>(
-          '[data-feedback-scope="sidebar"] .cc-pane-message',
+    // A work that is not monitored has a row in neither part; the footer names
+    // it and says why, and choosing a part leaves it open.
+    for (const part of ["unread", "all"]) {
+      center.document
+        .querySelector<HTMLButtonElement>(`#citation-center-filter-${part}`)!
+        .click();
+      assert.isNull(
+        center.document.querySelector(
+          '[data-citation-center-paper-key="remote:id:W9"]',
         ),
-      ].find((row) =>
-        row.textContent?.includes(getString("citation-center-not-monitored")),
-      ),
-      "the left footer says the paper is not monitored",
-    );
-    (
-      center.document.getElementById(
-        "citation-center-filter-recent",
-      ) as HTMLButtonElement
-    ).click();
-    assert.exists(
-      center.document.querySelector(
-        '[data-citation-center-paper-key="remote:id:W9"]',
-      ),
-      "Recent lists it again",
-    );
+      );
+      assert.equal(
+        center.document.documentElement?.getAttribute(
+          "data-citation-selected-key",
+        ),
+        "remote:id:W9",
+        "the selection stays",
+      );
+      assert.include(openWork(center), "Remote W9");
+      assert.include(
+        openWork(center),
+        getString("citation-center-open-not-monitored"),
+      );
+    }
     // The Citations Map is a view of this window: the remote paper's
     // citing works draw in the right pane, the button row shows Fit View and
     // Refresh Map.
@@ -792,13 +762,8 @@ describe("Citations & References Center native window integration", function () 
       () =>
         center.document.documentElement?.getAttribute(
           "data-citation-selected-key",
-        ) === "remote:id:W3" &&
-        Boolean(
-          center.document.querySelector(
-            '[data-citation-center-paper-key="remote:id:W3"]',
-          ),
-        ),
-      "W3 joins the list on its own Citations View",
+        ) === "remote:id:W3" && Boolean(openWork(center)?.includes("W3")),
+      "W3 opens on its own Citations View, and the footer names it",
     );
     assert.equal(
       (center.document.querySelector("[data-center-view]") as CenterDropdown)
@@ -815,11 +780,6 @@ describe("Citations & References Center native window integration", function () 
     a.setField("publicationTitle", "Fixture Journal");
     await a.saveTx();
     const b = await article(parent, "Center B", "10.1000/center-b");
-    recordRecentPaper("centerRecentPapers", {
-      key: `${b.libraryID}:${b.key}`,
-      title: "Center B",
-      local: { libraryID: b.libraryID, itemKey: b.key },
-    });
     read = async (query) =>
       query.kind === "work"
         ? work("W1", ["W2", "W3"])
@@ -875,42 +835,17 @@ describe("Citations & References Center native window integration", function () 
       "the paper block shows the item's date and venue",
     );
     assert.include(blockText, "DOI: 10.1000/center-a");
-    // Both panes' first rows start on one line.
-    assert.closeTo(
-      doc
-        .querySelector("#citation-center-references .cc-detail-info")!
-        .getBoundingClientRect().top,
-      doc
-        .querySelector("#citation-center-paper-list .cc-paper-row")!
-        .getBoundingClientRect().top,
-      1,
-      "the paper block and the first sidebar row share one top",
-    );
-    // The header row fits at the default width (user review 2026-09-23):
-    // the toggle is inside the pane and no filter is clipped.
-    const sidebarRect = doc
-      .querySelector(".cc-sidebar")!
-      .getBoundingClientRect();
-    const toggleRect = doc
-      .getElementById("citation-center-sidebar-toggle")!
-      .getBoundingClientRect();
-    assert.isAtMost(
-      toggleRect.right,
-      sidebarRect.right + 0.5,
-      "the toggle sits inside the pane",
-    );
-    const filterRow = doc.querySelector<HTMLElement>(".cc-sidebar-filters")!;
-    assert.isAtMost(
-      filterRow.scrollWidth,
-      filterRow.clientWidth + 1,
-      "no filter is clipped",
-    );
-    // B (a viewed, unmonitored paper under Recent) opens on the current
-    // view; switching it to Citations is remembered for B alone.
-    const rowB = doc.querySelector<HTMLButtonElement>(
-      `[data-citation-center-paper-key="${b.libraryID}:${b.key}"]`,
-    )!;
-    rowB.click();
+    // B, not monitored either, opens in this window on the References View;
+    // switching it to Citations is remembered for the window.
+    const open = (item: Zotero.Item) =>
+      openCitationCenterReferences({
+        item,
+        view: view.value as CenterViewChoice,
+        windowKey:
+          doc.documentElement?.getAttribute("data-citation-window-key") ??
+          undefined,
+      });
+    await open(b);
     await until(
       () =>
         Boolean(
@@ -967,16 +902,22 @@ describe("Citations & References Center native window integration", function () 
       doc.querySelector("[data-center-filter]"),
       "the menu of the shown works follows View",
     );
-    assert.strictEqual(
-      doc.querySelector(".cc-sidebar-header")!.firstElementChild,
-      doc.querySelector(".cc-sidebar-filters"),
-      "the left header row starts with its list filters",
+    assert.deepEqual(
+      [...doc.querySelectorAll(".cc-sidebar-header button")].map(
+        (button) => button.id,
+      ),
+      [
+        "citation-center-filter-all",
+        "citation-center-filter-unread",
+        "citation-center-refresh-all",
+      ],
     );
-    doc
-      .querySelector<HTMLButtonElement>(
-        `[data-citation-center-paper-key="${a.libraryID}:${a.key}"]`,
-      )!
-      .click();
+    /** The two parts and Check All stand in every view. */
+    const wholeHead = (id: CenterViewChoice) => {
+      for (const button of doc.querySelectorAll(".cc-sidebar-header button"))
+        assert.isAbove(button.getBoundingClientRect().width, 0, id);
+    };
+    await open(a);
     await until(
       () =>
         doc.documentElement?.getAttribute("data-citation-selected-key") ===
@@ -985,8 +926,7 @@ describe("Citations & References Center native window integration", function () 
         !hiddenOf(doc, "citation-center-detail"),
       "A opens on the current Citations List",
     );
-    // The left pane follows the view: Monitored and Refresh All leave under
-    // the References views.
+    wholeHead("citations");
     view.value = "references";
     change(center, view, "command");
     await until(
@@ -995,29 +935,9 @@ describe("Citations & References Center native window integration", function () 
         !hiddenOf(doc, "citation-center-references"),
       "References List",
     );
-    assert.isTrue(hiddenOf(doc, "citation-center-filter-all"));
-    assert.isTrue(hiddenOf(doc, "citation-center-filter-unread"));
-    assert.isTrue(hiddenOf(doc, "citation-center-refresh-all"));
-    view.value = "citations";
-    change(center, view, "command");
-    await until(
-      () => !hiddenOf(doc, "citation-center-filter-all"),
-      "Monitored returns",
-    );
-    assert.isFalse(hiddenOf(doc, "citation-center-refresh-all"));
-    assert.isFalse(hiddenOf(doc, "citation-center-filter-unread"));
-    assert.strictEqual(
-      doc.getElementById("citation-center-filter-all")!.nextElementSibling,
-      doc.getElementById("citation-center-filter-unread"),
-      "Unread follows Monitoring",
-    );
-    assert.strictEqual(
-      doc.getElementById("citation-center-filter-unread")!.nextElementSibling,
-      doc.getElementById("citation-center-refresh-all"),
-      "Check All follows Unread",
-    );
+    wholeHead("references");
     // The References Map is a view of this window: A's references draw in
-    // the right pane; the left pane becomes the core paper's card and the
+    // the right pane; the left pane stays, and the
     // node card, whose Star adds the work to the list and
     // selects it while the view stays (user decision 2026-09-23).
     view.value = "references-map";
@@ -1053,7 +973,7 @@ describe("Citations & References Center native window integration", function () 
     // from the toolbar's rule to the pane's edges, with a popup card for a
     // clicked node.
     assert.isFalse(hiddenOf(doc, "citation-center-paper-list"));
-    assert.isFalse(hiddenOf(doc, "citation-center-filter-recent"));
+    wholeHead("references-map");
     assert.isNull(doc.getElementById("citation-center-map-sidebar"));
     const drawn = doc
       .querySelector("#citation-center-map .map-surface")!
@@ -1216,10 +1136,7 @@ describe("Citations & References Center native window integration", function () 
     await until(
       () =>
         doc.documentElement?.getAttribute("data-citation-selected-key") ===
-          "remote:id:W2" &&
-        Boolean(
-          doc.querySelector('[data-citation-center-paper-key="remote:id:W2"]'),
-        ),
+          "remote:id:W2" && Boolean(openWork(center)?.includes("W2")),
       "W2 becomes the current paper",
     );
     assert.equal(view.value, "references-map", "the view stays");
@@ -1761,6 +1678,17 @@ describe("Citations & References Center native window integration", function () 
         "map-layout-rings": ["Orbits", "轨道"],
         "map-layout-free": ["Clusters", "星团"],
         "result-filter-all-citations": ["All Citations", "全部引用"],
+        // The list of papers and the commands that open one.
+        "center-filter-all": ["All", "全部"],
+        "result-filter-new": ["Unread", "未读"],
+        "citation-center-refresh-all": ["Check All", "全部检查"],
+        "citation-center-checking": ["Checking", "检查中"],
+        "citation-center-open-not-monitored": ["Not monitored", "未监控"],
+        "citation-center-open-not-unread": [
+          "Not among the unread",
+          "不在未读中",
+        ],
+        "menu-select-one-paper": ["Select one paper", "请选择一篇文献"],
         "reference-center-filter-all-references": [
           "All References",
           "全部参考文献",
@@ -4740,15 +4668,10 @@ describe("Citations & References Center native window integration", function () 
         assert.equal(view.value, "both-map");
         assert.notInclude(CENTER_VIEW_CHOICES, "both-map");
         assert.lengthOf(CENTER_VIEW_CHOICES, 4);
-        for (const id of ["all", "unread"])
-          assert.isTrue(
-            (
-              win.document.getElementById(
-                `citation-center-filter-${id}`,
-              ) as HTMLElement
-            ).hidden,
-            "the sidebar shows Recent alone",
-          );
+        for (const button of win.document.querySelectorAll(
+          ".cc-sidebar-header button",
+        ))
+          assert.isAbove(button.getBoundingClientRect().width, 0);
         assert.sameMembers(nodes(win), ["W1", "W2", "W3", "W4", "W5", "W6"]);
         // Three Maps of one paper, each with its own reading; a return reads
         // nothing.
@@ -6998,71 +6921,6 @@ describe("Citations & References Center native window integration", function () 
     assert.isTrue(owner.main.hidden);
   });
 
-  it("keeps the References viewing history across Center windows, newest on top", async function () {
-    openWorkView({ id: "W1", title: "Fixture W1" }, "references");
-    await until(
-      () =>
-        centers().length === 1 &&
-        Boolean(
-          centers()[0].document.querySelector(
-            '[data-citation-center-paper-key="remote:id:W1"]',
-          ),
-        ),
-      "first window",
-    );
-    assert.include(
-      String(getPref("centerRecentPapers")),
-      "remote:id:W1",
-      "opening records the paper",
-    );
-    disposeCitationCenter();
-    await until(() => centers().length === 0, "first window closed");
-    openWorkView({ id: "W2", title: "Fixture W2" }, "references");
-    await until(
-      () =>
-        centers().length === 1 &&
-        centers()[0].document.querySelectorAll(
-          "[data-citation-center-paper-key]",
-        ).length === 2,
-      "history restored beside the new paper",
-    );
-    const center = centers()[0];
-    const rows = [
-      ...center.document.querySelectorAll<HTMLButtonElement>(
-        "[data-citation-center-paper-key]",
-      ),
-    ];
-    assert.deepEqual(
-      rows.map((row) => row.dataset.citationCenterPaperKey),
-      ["remote:id:W2", "remote:id:W1"],
-    );
-    assert.equal(rows[0].getAttribute("aria-current"), "true");
-    // The selection marks and the read-state de-emphasis the window writes
-    // onto each row, pinned before they move into a sidebar of their own
-    // (doc/plans/CENTER_DECOMPOSITION_PLAN.md, step 4). The opacity rule is stated
-    // twice — `citationCenterSidebarPaperOpacity` and this loop — and only
-    // the helper had a test.
-    assert.equal(rows[0].dataset.citationCenterSelected, "true");
-    assert.equal(rows[0].style.opacity, "1", "the selected row is not dimmed");
-    assert.equal(rows[1].getAttribute("aria-current"), "false");
-    assert.equal(
-      rows[1].style.opacity,
-      // The rule writes ".68"; the style property reads it back as "0.68".
-      rows[1].dataset.citationCenterReadState === "unread" ? "1" : "0.68",
-      "an unselected row is dimmed unless it has unread citations",
-    );
-    const recent = center.document.getElementById(
-      "citation-center-filter-recent",
-    )!;
-    assert.equal(recent.getAttribute("aria-pressed"), "true");
-    assert.equal(
-      recent.textContent,
-      getString("result-filter-count", {
-        args: { label: getString("result-filter-recent"), count: 2 },
-      }),
-    );
-  });
-
   it("keeps a References List filter across a switch to the References Map and back", async function () {
     // This test owns its reads rather than inheriting the previous one's.
     // W3 carries a citation count so the graph has a scale to show; W2
@@ -7211,16 +7069,15 @@ describe("Citations & References Center native window integration", function () 
       card(id)?.querySelector<HTMLButtonElement>(
         `[data-card-action="${name}"]`,
       ) ?? null;
-    const row = (id: string) =>
-      document.querySelector<HTMLElement>(
-        `[data-citation-center-paper-key="remote:id:${id}"]`,
-      );
+    const open = (id: string) =>
+      openWorkView({ id, title: `Fixture ${id}` }, "references");
+    const isOpen = (id: string) =>
+      document.documentElement?.getAttribute("data-citation-selected-key") ===
+      `remote:id:${id}`;
     await until(() => Boolean(card("W2")), "the references of W9");
-    openWorkView({ id: "W1", title: "Fixture W1" }, "references");
+    open("W1");
     await until(
-      () =>
-        row("W1")?.getAttribute("aria-current") === "true" &&
-        Boolean(action("W2", "add") && card("W3")),
+      () => isOpen("W1") && Boolean(action("W2", "add") && card("W3")),
       "the references of W1",
     );
     const old = action("W2", "openalex")!;
@@ -7233,19 +7090,12 @@ describe("Citations & References Center native window integration", function () 
     assert.strictEqual(document.activeElement, action("W2", "openalex"));
 
     // The other paper lists the same work: the focus does not go there.
-    row("W9")!.click();
-    await until(
-      () =>
-        row("W9")!.getAttribute("aria-current") === "true" &&
-        Boolean(card("W2")),
-      "W9 again",
-    );
+    open("W9");
+    await until(() => isOpen("W9") && Boolean(card("W2")), "W9 again");
     assert.isNull(document.activeElement!.closest("[data-card-action]"));
-    row("W1")!.click();
+    open("W1");
     await until(
-      () =>
-        row("W1")!.getAttribute("aria-current") === "true" &&
-        document.activeElement === action("W2", "openalex"),
+      () => isOpen("W1") && document.activeElement === action("W2", "openalex"),
       "the focus is back with W1",
     );
   });

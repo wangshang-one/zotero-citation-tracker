@@ -1,12 +1,9 @@
 import { clearPref, getPref, setPref } from "../utils/prefs";
-import { getString } from "../utils/locale";
 import { observeNativeTypography } from "./nativeTypography";
 import {
-  CITATION_CENTER_COLLAPSED_SIDEBAR_WIDTH,
-  CITATION_CENTER_COLLAPSE_PREVIEW_WIDTH,
-  CITATION_CENTER_EXPAND_PREVIEW_WIDTH,
+  CITATION_CENTER_MIN_WIDTH,
   CITATION_CENTER_DETAIL_MIN_WIDTH,
-  CITATION_CENTER_SIDEBAR_DEFAULT_MIN_WIDTH,
+  CITATION_CENTER_SIDEBAR_MIN_WIDTH,
   CITATION_CENTER_SPLITTER_WIDTH,
   citationCenterRatioFromSidebarWidth,
   citationCenterSidebarWidthFromRatio,
@@ -19,7 +16,7 @@ import {
 export interface CenterLayoutHost {
   readonly window: Window;
   readonly document: Document;
-  /** While the Map fills the window the columns collapse to it alone. */
+  /** While the Map fills the window the columns give way to it. */
   isMapFullscreen(): boolean;
   /** A per-paper window never writes the shared layout preference. */
   readonly persistPreference: boolean;
@@ -29,10 +26,7 @@ interface SidebarDrag {
   pointerId: number;
   startX: number;
   startWidth: number;
-  expandedWidth: number;
   ratio: number | undefined;
-  collapsed: boolean;
-  preview: boolean;
   pendingWidth?: number;
   moved: boolean;
 }
@@ -74,13 +68,15 @@ export class CenterLayout {
   private readonly splitterLine: HTMLElement | null;
   private sidebarWidth: number;
   private preferredRatio: number | undefined;
-  private collapsed = false;
+  /** What the head of the list needs to show every word, measured last. */
+  private headWidth = 0;
   private drag?: SidebarDrag;
   private dragFrame?: number;
   private previousUserSelect = "";
   private splitterHovered = false;
   private disposed = false;
   private resizeObserver?: ResizeObserver;
+  private footObserver?: ResizeObserver;
   private readonly stopTypography: () => void;
 
   private constructor(
@@ -117,6 +113,20 @@ export class CenterLayout {
         if (!this.disposed) this.relayout();
       });
       this.resizeObserver.observe(layout);
+      // The footer of the list lies over its end; the stylesheet keeps as much
+      // room free below the last row.
+      const foot = layout.querySelector<HTMLElement>(
+        "#citation-center-sidebar-footer",
+      );
+      if (foot) {
+        this.footObserver = new Observer(() =>
+          layout.style.setProperty(
+            "--cc-list-foot",
+            `${foot.getBoundingClientRect().height}px`,
+          ),
+        );
+        this.footObserver.observe(foot);
+      }
     }
     // Convert the old pixel preference once, using the loaded content
     // width rather than the outer window width (which includes its frame).
@@ -140,73 +150,35 @@ export class CenterLayout {
     // No window minimum (2026-09-23): a window narrower than the layout
     // scrolls sideways, owned by the stylesheet's #citation-center-host
     // overflow-x rule.
-    // Reveal default controls before measuring them after a collapsed state.
-    this.presentSidebar(this.collapsed);
-    const minimum =
-      this.preferredRatio === undefined ? this.sidebarMinimum() : 0;
+    this.headWidth = this.measureHead();
     this.applySidebarWidth(
       this.preferredRatio === undefined
-        ? defaultCitationCenterSidebarWidth(this.layout.clientWidth, minimum)
+        ? defaultCitationCenterSidebarWidth(
+            this.layout.clientWidth,
+            this.headWidth,
+          )
         : citationCenterSidebarWidthFromRatio(
             this.preferredRatio,
             this.layout.clientWidth,
           ),
-      false,
-      minimum,
     );
   };
 
   /**
-   * Widens the left pane to its header row when a render made the row longer
-   * than the pane (counts, a view's filters returning).
+   * Fits the pane to its head again when a render changed a count there: the
+   * adaptive width grows with it, a width of the user stays and the head
+   * shows what has room.
    */
   ensureSidebarFits(): void {
-    if (
-      this.disposed ||
-      this.collapsed ||
-      this.host.isMapFullscreen() ||
-      this.drag !== undefined ||
-      this.preferredRatio !== undefined
-    )
-      return;
-    // Fit the header only while using the adaptive default. A user split,
-    // including one being dragged, may deliberately clip the filter row.
-    const minimum = this.sidebarMinimum();
-    if (this.sidebarWidth < minimum)
-      this.applySidebarWidth(this.sidebarWidth, false, minimum);
-  }
-
-  /**
-   * Collapses the sidebar to its toggle strip, or restores it. The state is
-   * this window's session only (user decision 2026-09-23); the split ratio
-   * stays the one remembered layout preference.
-   */
-  toggleSidebar(): void {
-    if (this.disposed) return;
-    this.endResize(false);
-    this.collapsed = !this.collapsed;
-    this.relayout();
-  }
-
-  private presentSidebar(collapsed: boolean): void {
-    this.layout.setAttribute("data-sidebar-collapsed", String(collapsed));
-    this.layout.setAttribute(
-      "data-sidebar-collapse-preview",
-      String(Boolean(this.drag?.preview)),
+    if (this.disposed || this.host.isMapFullscreen() || this.drag) return;
+    const headWidth = this.measureHead();
+    if (headWidth === this.headWidth) return;
+    this.headWidth = headWidth;
+    this.applySidebarWidth(
+      this.preferredRatio === undefined
+        ? Math.max(this.sidebarWidth, headWidth)
+        : this.sidebarWidth,
     );
-    const toggle = this.host.document.getElementById(
-      "citation-center-sidebar-toggle",
-    ) as HTMLButtonElement | null;
-    if (toggle) {
-      toggle.textContent = collapsed ? "»" : "«";
-      toggle.setAttribute("aria-expanded", String(!collapsed));
-      toggle.setAttribute(
-        "aria-label",
-        getString(
-          collapsed ? "window-expand-sidebar" : "window-collapse-sidebar",
-        ),
-      );
-    }
   }
 
   dispose(): void {
@@ -215,6 +187,7 @@ export class CenterLayout {
     this.stopTypography();
     this.endResize(false);
     this.resizeObserver?.disconnect();
+    this.footObserver?.disconnect();
     this.splitter.removeEventListener("pointerdown", this.pointerDown);
     this.splitter.removeEventListener("pointermove", this.pointerMove);
     this.splitter.removeEventListener("pointerup", this.finishResize);
@@ -232,75 +205,46 @@ export class CenterLayout {
     return maximumCitationCenterSidebarWidth(this.layout.clientWidth);
   }
 
-  /**
-   * The adaptive default fits the header's natural width. User splits may
-   * clip it, so fitting the default never imposes a dragging floor.
-   */
-  private sidebarMinimum(): number {
+  /** The natural width of the head with every word in it. It is not measured
+   * while the divider moves, where each reading would force a layout. */
+  private measureHead(): number {
     const header =
       this.host.document.querySelector<HTMLElement>(".cc-sidebar-header");
-    const filters = header?.querySelector<HTMLElement>(".cc-sidebar-filters");
-    const toggle = this.host.document.getElementById(
-      "citation-center-sidebar-toggle",
-    ) as HTMLElement | null;
-    if (!header || !filters || !toggle || this.collapsed)
-      return CITATION_CENTER_SIDEBAR_DEFAULT_MIN_WIDTH;
+    if (!header || this.host.isMapFullscreen()) return this.headWidth;
+    const narrow = header.hasAttribute("data-narrow");
+    header.removeAttribute("data-narrow");
     const style = this.host.window.getComputedStyle(header)!;
-    const own = this.host.window.getComputedStyle(filters)!;
-    const natural =
-      filters.scrollWidth +
-      // The room of the focus rings overlaps the header's own spacing.
-      (parseFloat(own.marginLeft) || 0) +
-      (parseFloat(own.marginRight) || 0) +
-      toggle.offsetWidth +
-      (parseFloat(style.columnGap) || 0) +
-      (parseFloat(style.paddingLeft) || 0) +
-      (parseFloat(style.paddingRight) || 0) +
-      // Fixed controls reserve the same native gutters as the paper list.
-      // Include both gutters in the opening/reset fit, never a manual floor.
-      (header.offsetWidth - header.clientWidth);
-    return Math.max(
-      CITATION_CENTER_SIDEBAR_DEFAULT_MIN_WIDTH,
-      Math.ceil(natural),
+    const parts = [...header.children];
+    const natural = parts.reduce(
+      (width, part) => width + part.getBoundingClientRect().width,
+      (parseFloat(style.columnGap) || 0) * (parts.length - 1) +
+        (parseFloat(style.paddingLeft) || 0) +
+        (parseFloat(style.paddingRight) || 0),
     );
+    header.toggleAttribute("data-narrow", narrow);
+    return Math.ceil(natural);
   }
 
-  private applySidebarWidth(width: number, persist = false, minimum = 0): void {
+  private applySidebarWidth(width: number, persist = false): void {
     const fullscreen = this.host.isMapFullscreen();
     // Finish geometry reads before writing the grid. Reading the header
     // again after each write forces layout during every divider movement.
     const layoutWidth = this.layout.clientWidth;
-    this.sidebarWidth = clampCitationCenterSidebarWidth(
-      width,
-      layoutWidth,
-      minimum,
-    );
-    const collapsed = this.drag ? this.drag.preview : this.collapsed;
-    this.presentSidebar(collapsed);
-    // A collapsed sidebar keeps its remembered width for re-expansion but
-    // lays out as the toggle strip; the layout minimum shrinks with it so
-    // the host's horizontal scroll starts later.
+    this.sidebarWidth = clampCitationCenterSidebarWidth(width, layoutWidth);
     this.layout.style.gridTemplateColumns = fullscreen
       ? "0px 0px minmax(0, 1fr)"
-      : collapsed
-        ? `${CITATION_CENTER_COLLAPSED_SIDEBAR_WIDTH}px ${CITATION_CENTER_SPLITTER_WIDTH}px minmax(0, 1fr)`
-        : `${this.sidebarWidth}px ${CITATION_CENTER_SPLITTER_WIDTH}px minmax(0, 1fr)`;
+      : `${this.sidebarWidth}px ${CITATION_CENTER_SPLITTER_WIDTH}px minmax(0, 1fr)`;
     this.layout.style.minWidth = `${
-      (fullscreen
-        ? 0
-        : collapsed
-          ? CITATION_CENTER_COLLAPSED_SIDEBAR_WIDTH +
-            CITATION_CENTER_SPLITTER_WIDTH
-          : minimum + CITATION_CENTER_SPLITTER_WIDTH) +
-      CITATION_CENTER_DETAIL_MIN_WIDTH
+      fullscreen ? CITATION_CENTER_DETAIL_MIN_WIDTH : CITATION_CENTER_MIN_WIDTH
     }px`;
-    this.splitter.setAttribute("aria-valuemin", "0");
+    this.host.document
+      .querySelector(".cc-sidebar-header")
+      ?.toggleAttribute("data-narrow", this.sidebarWidth < this.headWidth);
     this.splitter.setAttribute(
-      "aria-valuenow",
-      String(
-        collapsed ? CITATION_CENTER_COLLAPSED_SIDEBAR_WIDTH : this.sidebarWidth,
-      ),
+      "aria-valuemin",
+      String(CITATION_CENTER_SIDEBAR_MIN_WIDTH),
     );
+    this.splitter.setAttribute("aria-valuenow", String(this.sidebarWidth));
     this.splitter.setAttribute(
       "aria-valuemax",
       String(maximumCitationCenterSidebarWidth(layoutWidth)),
@@ -339,13 +283,8 @@ export class CenterLayout {
     this.drag = {
       pointerId: event.pointerId,
       startX: event.clientX,
-      startWidth: this.collapsed
-        ? CITATION_CENTER_COLLAPSED_SIDEBAR_WIDTH
-        : this.sidebarWidth,
-      expandedWidth: this.sidebarWidth,
+      startWidth: this.sidebarWidth,
       ratio: this.preferredRatio,
-      collapsed: this.collapsed,
-      preview: this.collapsed,
       moved: false,
     };
     this.previousUserSelect = this.layout.style.userSelect;
@@ -393,15 +332,13 @@ export class CenterLayout {
     } catch (error) {
       Zotero.logError(error as Error);
     }
-    if (persist && drag.moved && !drag.preview) {
-      this.collapsed = false;
+    if (persist && drag.moved) {
+      this.headWidth = this.measureHead();
       this.applySidebarWidth(this.sidebarWidth, true);
     } else {
-      this.sidebarWidth = drag.expandedWidth;
+      this.sidebarWidth = drag.startWidth;
       this.preferredRatio = drag.ratio;
-      this.collapsed = persist && drag.moved ? drag.preview : drag.collapsed;
       if (!this.disposed) this.relayout();
-      else this.presentSidebar(this.collapsed);
     }
   }
 
@@ -410,9 +347,6 @@ export class CenterLayout {
     if (!drag || drag.pendingWidth === undefined) return;
     const width = drag.pendingWidth;
     drag.pendingWidth = undefined;
-    drag.preview = drag.preview
-      ? width < CITATION_CENTER_EXPAND_PREVIEW_WIDTH
-      : width <= CITATION_CENTER_COLLAPSE_PREVIEW_WIDTH;
     this.applySidebarWidth(width);
   }
 
@@ -423,41 +357,23 @@ export class CenterLayout {
     event.stopPropagation();
   };
 
-  private keyboardResize(width: number): void {
-    if (width <= CITATION_CENTER_COLLAPSE_PREVIEW_WIDTH) {
-      this.collapsed = true;
-      this.relayout();
-    } else {
-      this.collapsed = false;
-      this.applySidebarWidth(width, true);
-    }
-  }
-
   private readonly keyDown = (event: KeyboardEvent): void => {
     if (this.drag) return;
-    if (this.collapsed && event.key === "ArrowLeft") {
-      event.preventDefault();
-      return;
-    }
-    if (this.collapsed && event.key === "ArrowRight") {
-      this.toggleSidebar();
-      event.preventDefault();
-      return;
-    }
     const step = event.shiftKey ? 48 : 16;
     if (event.key === "ArrowLeft")
-      this.keyboardResize(this.sidebarWidth - step);
+      this.applySidebarWidth(this.sidebarWidth - step, true);
     else if (event.key === "ArrowRight")
-      this.keyboardResize(this.sidebarWidth + step);
-    else if (event.key === "Home") this.keyboardResize(0);
-    else if (event.key === "End") this.keyboardResize(this.maximumWidth());
+      this.applySidebarWidth(this.sidebarWidth + step, true);
+    else if (event.key === "Home")
+      this.applySidebarWidth(CITATION_CENTER_SIDEBAR_MIN_WIDTH, true);
+    else if (event.key === "End")
+      this.applySidebarWidth(this.maximumWidth(), true);
     else return;
     event.preventDefault();
   };
 
   private readonly resetWidth = (): void => {
     this.endResize(false);
-    this.collapsed = false;
     this.preferredRatio = undefined;
     try {
       if (this.host.persistPreference) {

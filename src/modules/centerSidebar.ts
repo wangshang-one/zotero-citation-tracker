@@ -1,9 +1,5 @@
 import { getString } from "../utils/locale";
 import {
-  citationCenterSidebarPaperOpacity,
-  type CenterViewChoice,
-} from "./citationCenterView";
-import {
   filterCitationCenterCandidates,
   type CitationCenterSidebarFilter,
 } from "./citationCenterModel";
@@ -19,7 +15,6 @@ import {
   removeNativePopupMenu,
   type NativePopupMenuEntry,
 } from "./nativePopupMenu";
-import type { PaneFooterNotice } from "./paneFooter";
 import { RICH_TITLE_ATTRIBUTE, renderTitlesIn, titleText } from "./richTitle";
 import {
   trackerRuntimeEpoch,
@@ -53,6 +48,8 @@ export interface SidebarPaper {
  * row of its own when they change. */
 interface SidebarRow<P> {
   paper?: P;
+  /** Whether the unread state was known when the row was painted. */
+  known?: boolean;
   readonly signature: string;
 }
 
@@ -64,22 +61,21 @@ export interface CenterSidebarHost<P extends SidebarPaper> {
   papers(): P[];
   /** The window's selected paper. */
   selectedKey(): string;
-  /** The papers viewed recently, newest first. */
-  recentKeys(): readonly string[];
-  /** How many papers are monitored, for the Monitoring count. */
-  /** Undefined while the monitored set is not known. */
+  /** The open work, also when no part of the list can hold it: a monitored one
+   * is then without confirmed citations, for this reason. */
+  openWork(): { paper: P; unconfirmed?: "doi-changed" | "other" } | undefined;
+  /** How many papers are monitored, those without confirmed citations
+   * included; undefined while that is not known. */
   monitoredCount(): number | undefined;
-  /** The window's view, which a new window opens on. */
-  currentView(): CenterViewChoice;
   /** A row was chosen. */
   select(paper: P): void;
   /** A row's More… asked for its own window. */
   openInNewWindow(paper: P, filter: CitationCenterSidebarFilter): void;
   /** Show an item where Zotero keeps it. */
   openDestination(destination: ZoteroNavigationDestination): void;
-  /** The list's own notices, under the papers. */
-  announce(key: string, notice: PaneFooterNotice | null): void;
-  /** Refresh All follows what the list holds. */
+  /** What the footer of the list says of an open work without a row. */
+  nameOpenWork(content: readonly Node[] | null): void;
+  /** Check All follows what the list holds. */
   refreshActionsChanged(): void;
   /** A longer header row may need a wider pane. */
   ensureFits(): void;
@@ -89,20 +85,21 @@ export interface CenterSidebarHost<P extends SidebarPaper> {
 }
 
 /**
- * The Citation Tracker window's left pane: the three filters, the list of
- * papers, the marks on each row and the menu a row opens.
+ * The Citation Tracker window's left pane: its two parts, the papers with their
+ * number of unread citations, the menu a row opens, and the footer that names
+ * an open work without a row.
  *
  * Extracted from `openCitationCenterDialog` as step 4 of
  * doc/plans/CENTER_DECOMPOSITION_PLAN.md. The filter, the row a scroll should
  * reveal and the paper Unread keeps after its count reaches zero are this
- * pane's own state; the papers themselves, the viewing history and the
- * selection stay the window's, which is why they arrive through the host.
+ * pane's own state; the papers themselves and the selection stay the window's,
+ * which is why they arrive through the host.
  */
 export class CenterSidebar<P extends SidebarPaper> {
   private filterChoice: CitationCenterSidebarFilter;
   /**
    * Where the next render scrolls the selected row: "start" after a switch
-   * to Monitoring or Unread (the row comes to the top of the list by
+   * to another part (the row comes to the top of the list by
    * scrolling, never by reordering, so its neighbours stay reachable), else
    * the nearest edge.
    */
@@ -123,6 +120,8 @@ export class CenterSidebar<P extends SidebarPaper> {
   private disposed = false;
   /** Each render's number; a batched render stops once a later one began. */
   private renderToken = 0;
+  /** What the footer says of the open work, so that it is said once. */
+  private namedWork = "";
   /** Reused rows dispatch with the current paper, never an earlier snapshot. */
   private readonly rows = new WeakMap<Element, SidebarRow<P>>();
 
@@ -137,27 +136,14 @@ export class CenterSidebar<P extends SidebarPaper> {
     return this.filterChoice;
   }
 
-  /**
-   * The user chose a filter. The switch is never blocked: a selected paper
-   * the list cannot hold (not monitored) gets a brief notice under the full
-   * list (user decision 2026-09-23).
-   */
+  /** The user chose a part: other rows, the same open work. */
   chooseFilter(filter: CitationCenterSidebarFilter): void {
     if (this.disposed || this.host.closed) return;
     this.clearDeparture();
     this.filterChoice = filter;
     this.retainedUnreadKey = "";
-    this.reveal = filter === "recent" ? "nearest" : "start";
+    this.reveal = "start";
     this.render();
-    const selected = this.host
-      .papers()
-      .find((paper) => paper.key === this.host.selectedKey());
-    this.host.announce(
-      "not-monitored",
-      filter !== "recent" && selected?.monitored === false
-        ? { text: getString("citation-center-not-monitored"), role: "status" }
-        : null,
-    );
   }
 
   /** A request opened the window on a filter of its own. */
@@ -189,33 +175,8 @@ export class CenterSidebar<P extends SidebarPaper> {
     this.departingUnreadKey = key;
   }
 
-  /**
-   * The References views and the Map of both relations have no monitoring of
-   * their own, so the pane shows the viewing history alone while one of them
-   * is open.
-   */
-  applyView(next: CenterViewChoice): void {
-    if (this.disposed || this.host.closed) return;
-    const references =
-      next === "references" || next === "references-map" || next === "both-map";
-    for (const id of [
-      "citation-center-filter-all",
-      "citation-center-filter-unread",
-      "citation-center-refresh-all",
-    ]) {
-      const element = this.host.document.getElementById(
-        id,
-      ) as HTMLElement | null;
-      if (element) element.hidden = references;
-    }
-    if (references && this.filterChoice !== "recent") {
-      this.clearDeparture();
-      this.filterChoice = "recent";
-      this.render();
-    }
-  }
-
-  /** The selection marks and the read-state de-emphasis, without a redraw. */
+  /** The selection marks and the name of an open work without a row, without
+   * a redraw. */
   updateSelection(): void {
     if (this.disposed || this.host.closed) return;
     const list = this.host.document.getElementById(
@@ -227,19 +188,66 @@ export class CenterSidebar<P extends SidebarPaper> {
     for (const row of list.querySelectorAll<HTMLElement>(
       "[data-citation-center-paper-key]",
     )) {
-      const selected =
-        row.getAttribute("data-citation-center-paper-key") === selectedKey;
-      const unread =
-        row.getAttribute("data-citation-center-read-state") === "unread";
-      row.setAttribute("aria-current", selected ? "true" : "false");
-      row.setAttribute(
-        "data-citation-center-selected",
-        selected ? "true" : "false",
+      // Its look is a stylesheet contract on aria-current.
+      const selected = String(
+        row.getAttribute("data-citation-center-paper-key") === selectedKey,
       );
-      // Selection colors are a stylesheet contract on aria-current; the
-      // read-state de-emphasis stays controller-owned.
-      row.style.opacity = selected || unread ? "1" : ".68";
+      row.setAttribute("aria-current", selected);
+      row.setAttribute("data-citation-center-selected", selected);
     }
+    this.nameOpenWork(list);
+  }
+
+  /** Whenever the open work has no row, the footer of the list shows its title
+   * and why. It is written only when it says something else, because a screen
+   * reader hears each writing. */
+  private nameOpenWork(list: Element): void {
+    const open = this.host.openWork();
+    const work = open?.paper;
+    const listed =
+      !work ||
+      [...list.querySelectorAll("[data-citation-center-paper-key]")].some(
+        (row) =>
+          row.getAttribute("data-citation-center-paper-key") === work.key,
+      );
+    // A reason that is not known is not said.
+    const reason = listed
+      ? ""
+      : work.monitored === false
+        ? getString("citation-center-open-not-monitored")
+        : work.monitored !== true || !this.unreadKnown()
+          ? ""
+          : open?.unconfirmed
+            ? getString(
+                open.unconfirmed === "doi-changed"
+                  ? "citation-center-open-doi-changed"
+                  : "citation-center-open-not-confirmed",
+              )
+            : this.filterChoice === "unread" && !work.unreadCount
+              ? getString("citation-center-open-not-unread")
+              : "";
+    const named = listed ? "" : JSON.stringify([work.title, reason]);
+    if (named === this.namedWork) return;
+    this.namedWork = named;
+    if (listed) {
+      this.host.nameOpenWork(null);
+      return;
+    }
+    const { document } = this.host;
+    const content = htmlElement(document, "span");
+    content.className = "cc-open-work";
+    const title = htmlElement(document, "span");
+    title.className = "cc-open-work-title";
+    title.setAttribute(RICH_TITLE_ATTRIBUTE, work.title);
+    title.title = titleText(work.title);
+    content.append(title);
+    renderTitlesIn(content);
+    if (reason) content.append(htmlElement(document, "span", reason));
+    this.host.nameOpenWork([content]);
+  }
+
+  private unreadKnown(): boolean {
+    return this.host.unreadAvailability?.() !== "unavailable";
   }
 
   /**
@@ -291,13 +299,7 @@ export class CenterSidebar<P extends SidebarPaper> {
       Boolean(list?.querySelector("[data-citation-center-paper-key]"));
     if (!keepsRows) this.endObsoleteDeparture();
     const selectedKey = this.host.selectedKey();
-    const recentKeys = this.host.recentKeys();
     const papers = this.host.papers();
-    // The notice of `chooseFilter` ends with the knowledge it rests on.
-    if (
-      papers.find((paper) => paper.key === selectedKey)?.monitored === "unknown"
-    )
-      this.host.announce("not-monitored", null);
     if (
       this.departingUnreadKey &&
       !papers.some(
@@ -308,11 +310,9 @@ export class CenterSidebar<P extends SidebarPaper> {
       )
     )
       this.clearDeparture();
-    const identity = (paper: P) => paper.key;
     const visiblePapers = filterCitationCenterCandidates(
       papers,
       this.filterChoice,
-      { keys: recentKeys, keyOf: identity },
       (paper) =>
         (paper.key === selectedKey && paper.key === this.retainedUnreadKey) ||
         paper.key === this.departingUnreadKey,
@@ -326,62 +326,50 @@ export class CenterSidebar<P extends SidebarPaper> {
       )
     )
       this.retainedUnreadKey = selectedKey;
-    const recentButton = document.getElementById(
-      "citation-center-filter-recent",
-    ) as HTMLButtonElement | null;
     const allButton = document.getElementById(
       "citation-center-filter-all",
     ) as HTMLButtonElement | null;
     const unreadButton = document.getElementById(
       "citation-center-filter-unread",
     ) as HTMLButtonElement | null;
-    if (!list || !recentButton || !allButton || !unreadButton) return;
+    if (!list || !allButton || !unreadButton) return;
     const rows = this.rowContainer(list);
-    recentButton.textContent = getString("result-filter-count", {
-      args: {
-        label: getString("result-filter-recent"),
-        count: papers.filter((paper) => recentKeys.includes(identity(paper)))
-          .length,
-      },
-    });
     const monitoredCount = this.host.monitoredCount();
-    allButton.textContent =
-      monitoredCount === undefined
-        ? getString("center-filter-monitored")
-        : getString("result-filter-count", {
-            args: {
-              label: getString("center-filter-monitored"),
-              count: monitoredCount,
-            },
-          });
-    unreadButton.textContent = getString("result-filter-count", {
-      args: {
-        label: getString("result-filter-new"),
-        count: papers.filter(
-          (paper) => paper.monitored === true && paper.unreadCount > 0,
-        ).length,
-      },
-    });
-    for (const [button, active] of [
-      [recentButton, this.filterChoice === "recent"],
-      [allButton, this.filterChoice === "monitored"],
-      [unreadButton, this.filterChoice === "unread"],
-    ] as const) {
-      // The pressed appearance is a stylesheet contract on aria-pressed.
-      button.setAttribute("aria-pressed", String(active));
-    }
+    // Each part counts the papers that it lists, by the same filter.
+    const all = filterCitationCenterCandidates(papers, "monitored").length;
+    this.paintPart(
+      allButton,
+      getString("center-filter-all"),
+      monitoredCount === undefined ? undefined : all,
+    );
+    this.paintPart(
+      unreadButton,
+      getString("result-filter-new"),
+      filterCitationCenterCandidates(papers, "unread").length,
+    );
+    // The look of the chosen part is a stylesheet contract on aria-pressed.
+    allButton.setAttribute(
+      "aria-pressed",
+      String(this.filterChoice === "monitored"),
+    );
+    unreadButton.setAttribute(
+      "aria-pressed",
+      String(this.filterChoice === "unread"),
+    );
     this.host.refreshActionsChanged();
     this.renderToken++;
     if (keepsRows) {
       this.paintUnreadAvailability(list, unreadButton);
+      this.nameOpenWork(list);
       return;
     }
     if (!visiblePapers.length) {
       this.reveal = undefined;
       rows.replaceChildren();
-      // While the monitored set is not known only the history can be said to
-      // be empty; the list's marker says why it shows no paper.
-      if (monitoredCount === undefined && this.filterChoice !== "recent") {
+      this.nameOpenWork(list);
+      // While the monitored set is not known the list's marker says why it
+      // shows no paper.
+      if (monitoredCount === undefined) {
         this.paintUnreadAvailability(list, unreadButton);
         this.host.ensureFits();
         return;
@@ -393,13 +381,11 @@ export class CenterSidebar<P extends SidebarPaper> {
           classList: ["cc-dim"],
           properties: {
             textContent: getString(
-              !papers.length && monitoredCount !== undefined
+              !monitoredCount
                 ? "citation-center-empty"
-                : this.filterChoice === "recent"
-                  ? "citation-center-no-recent-papers"
-                  : this.filterChoice === "unread"
-                    ? "citation-center-no-unread-papers"
-                    : "citation-center-empty",
+                : !all
+                  ? "citation-center-open-not-confirmed"
+                  : "citation-center-no-unread-papers",
             ),
           },
         },
@@ -508,34 +494,26 @@ export class CenterSidebar<P extends SidebarPaper> {
             {
               tag: "span",
               namespace: "html",
-              classList: ["cc-paper-content"],
-              children: [
-                {
-                  tag: "span",
-                  namespace: "html",
-                  classList: ["cc-paper-title"],
-                  attributes: { "data-citation-center-paper-title": "true" },
-                },
-                {
-                  tag: "span",
-                  namespace: "html",
-                  classList: ["cc-paper-loc"],
-                  properties: {
-                    textContent: locationText,
-                    title: libraryLocationTooltip,
-                  },
-                },
-              ],
+              classList: ["cc-paper-title"],
+              attributes: { "data-citation-center-paper-title": "true" },
+            },
+            // The name of the row says it to a screen reader.
+            {
+              tag: "span",
+              namespace: "html",
+              classList: ["cc-paper-unread"],
+              attributes: { "aria-hidden": "true" },
+            },
+            {
+              tag: "span",
+              namespace: "html",
+              classList: ["cc-paper-loc"],
+              properties: {
+                textContent: locationText,
+                title: libraryLocationTooltip,
+              },
             },
           ],
-          // Selection colors are a stylesheet contract on aria-current; the
-          // read-state de-emphasis stays controller-owned.
-          styles: {
-            opacity: citationCenterSidebarPaperOpacity(
-              paper.unreadCount,
-              selected,
-            ),
-          },
           listeners: [
             {
               type: "click",
@@ -624,37 +602,61 @@ export class CenterSidebar<P extends SidebarPaper> {
     );
   }
 
+  /** The name of a part and its number, which alone changes. */
+  private paintPart(
+    button: HTMLButtonElement,
+    label: string,
+    count: number | undefined,
+  ): void {
+    const text = count === undefined ? label : `${label} ${count}`;
+    if (button.textContent === text) return;
+    const { document } = this.host;
+    const name = htmlElement(document, "span", label);
+    name.className = "cc-part";
+    // Room for the wider weight, so that a choice moves nothing beside it.
+    name.setAttribute("data-label", label);
+    button.replaceChildren(name);
+    if (count === undefined) return;
+    const number = htmlElement(document, "span", String(count));
+    number.className = "cc-part-count";
+    button.append(" ", number);
+  }
+
   /** Shows the paper on its row, with what rests on whether it is monitored
-   * and on its unread count: the title with its tooltip, the label and the
-   * attributes. The row stays the same one: a new one would first be laid out
-   * with a guessed height, which moves the rows below it. */
+   * and on its unread count: the title with its tooltip, the number, the label
+   * and the attributes. The row stays the same one: a new one would first be
+   * laid out with a guessed height, which moves the rows below it. */
   private paintPaper(row: Element, shown: SidebarRow<P>, paper: P): void {
     const before = shown.paper;
-    shown.paper = paper;
+    const known = this.unreadKnown();
     if (
       before?.monitored === paper.monitored &&
-      before.unreadCount === paper.unreadCount
-    )
+      before.unreadCount === paper.unreadCount &&
+      shown.known === known
+    ) {
+      shown.paper = paper;
       return;
-    const title =
-      paper.monitored === false
-        ? `${paper.title} — ${getString("citation-center-retained-paper")}`
-        : paper.title;
+    }
+    shown.paper = paper;
+    shown.known = known;
     const heading = row.querySelector<HTMLElement>(
       "[data-citation-center-paper-title]",
     )!;
     // A title that stays the same is not rendered again: a long list becomes
     // unknown in one step.
-    if (heading.getAttribute(RICH_TITLE_ATTRIBUTE) !== title) {
-      heading.setAttribute(RICH_TITLE_ATTRIBUTE, title);
-      heading.title = titleText(title);
+    if (heading.getAttribute(RICH_TITLE_ATTRIBUTE) !== paper.title) {
+      heading.setAttribute(RICH_TITLE_ATTRIBUTE, paper.title);
+      heading.title = titleText(paper.title);
       renderTitlesIn(row);
     }
+    const number = row.querySelector<HTMLElement>(".cc-paper-unread")!;
+    const count = paper.unreadCount ? String(paper.unreadCount) : "";
+    if (number.textContent !== count) number.textContent = count;
     const label = [
       heading.title,
       row.querySelector(".cc-paper-loc")?.textContent ?? "",
     ];
-    if (paper.unreadCount)
+    if (count && known)
       label.push(
         getString("result-unread", { args: { count: paper.unreadCount } }),
       );
@@ -674,26 +676,27 @@ export class CenterSidebar<P extends SidebarPaper> {
   }
 
   /** The rows that stay while it is not known which papers are monitored say
-   * nothing of it (design S1); the next render of a known set says it again. */
-  private withdrawMembership(list: Element): void {
-    if (this.host.monitoredCount() !== undefined) return;
+   * nothing of it (design S1), and without a known unread state they say no
+   * number; the next render of a known state says both again. */
+  private withdrawUnknown(list: Element): void {
+    const unknown = this.host.monitoredCount() === undefined;
+    if (!unknown && this.unreadKnown()) return;
     for (const row of list.querySelectorAll(
       "[data-citation-center-paper-key]",
     )) {
       const shown = this.rows.get(row);
-      // A remote work is in no library: that it is not monitored is known.
-      if (shown?.paper?.item)
+      if (shown?.paper)
         this.paintPaper(row, shown, {
           ...shown.paper,
-          monitored: "unknown",
+          monitored: unknown ? "unknown" : shown.paper.monitored,
         });
     }
   }
 
   /**
    * Under the tracker store switch (design R1): without a current read of
-   * the summaries the rows lose their read-state emphasis, and the Unread
-   * filter its count and is off; while the summaries are updating the rows and
+   * the summaries the rows lose their number and weight, and the Unread part
+   * its count and is off; while the summaries are updating the rows and
    * the filter keep their values and work. Either way one marker, in its own
    * place above the rows, says so.
    */
@@ -701,7 +704,7 @@ export class CenterSidebar<P extends SidebarPaper> {
     list: Element,
     unreadButton: HTMLButtonElement,
   ): void {
-    this.withdrawMembership(list);
+    this.withdrawUnknown(list);
     const availability = this.host.unreadAvailability?.();
     if (!availability) return;
     markUnreadAvailability(
@@ -723,11 +726,6 @@ export class CenterSidebar<P extends SidebarPaper> {
       unreadButton.textContent = getString("map-unread-unavailable", {
         args: { label: getString("result-filter-new") },
       }).trim();
-      for (const row of list.querySelectorAll<HTMLElement>(
-        "[data-citation-center-paper-key]",
-      ))
-        if (row.getAttribute("data-citation-center-selected") !== "true")
-          row.style.opacity = "";
     }
   }
 
@@ -758,9 +756,7 @@ export class CenterSidebar<P extends SidebarPaper> {
       "div",
     ) as HTMLElement;
     wrapper.className = "cc-paper-departure";
-    const margin =
-      Number.parseFloat(window.getComputedStyle(row)?.marginBottom || "0") || 0;
-    wrapper.style.height = `${row.getBoundingClientRect().height + margin}px`;
+    wrapper.style.height = `${row.getBoundingClientRect().height}px`;
     row.before(wrapper);
     wrapper.append(row);
     this.departingWrapper = wrapper;
@@ -846,20 +842,8 @@ export class CenterSidebar<P extends SidebarPaper> {
     event.preventDefault();
     event.stopPropagation();
     const { document } = this.host;
-    // A remote work has no local location; a new window is its only context
-    // action.
-    const item = paper.item;
-    if (!item) {
-      openNativePopupMenuAtScreen(document, event, [
-        {
-          label: getString("citation-action-open-new-window"),
-          command: this.command(() =>
-            this.host.openInNewWindow(paper, this.filterChoice),
-          ),
-        },
-      ]);
-      return;
-    }
+    const { item } = paper;
+    if (!item) return;
     const destinations = zoteroNavigationDestinationsForItems(
       [item],
       item.libraryID,

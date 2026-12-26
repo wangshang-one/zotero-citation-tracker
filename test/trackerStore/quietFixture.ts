@@ -1,5 +1,4 @@
 import { assert } from "chai";
-import { config } from "../../package.json";
 // Enter the Center/Map module cycle through the Center, as the app does.
 import {
   disposeCitationCenter,
@@ -69,7 +68,6 @@ export async function quietCenter() {
   globals.addon = instance;
   globals.ztoolkit = instance.data.ztoolkit;
   const library = fakeLibrary();
-  library.prefs.set(config.prefsPrefix + ".recentPapersLimit", 0);
   library.items.splice(0);
   for (let paper = 0; paper < PAPERS; paper++) {
     const key = keyOf(paper);
@@ -202,7 +200,7 @@ export async function quietCenter() {
   const rows = () => [
     ...list().querySelectorAll<HTMLElement>("[data-citation-center-paper-key]"),
   ];
-  const filterButton = (filter: "recent" | "all" | "unread") =>
+  const filterButton = (filter: "all" | "unread") =>
     document.getElementById(
       "citation-center-filter-" + filter,
     ) as HTMLButtonElement;

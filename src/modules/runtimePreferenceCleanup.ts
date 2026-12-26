@@ -3,7 +3,7 @@ import { parseSyncRecoveryState } from "./syncRecovery";
 import { createSyncDeviceId } from "./syncIdentity";
 
 const DEVICE_IDENTITY_VERSION = 1;
-const RUNTIME_CLEANUP_VERSION = 4;
+const RUNTIME_CLEANUP_VERSION = 5;
 
 const obsoletePreferenceKeys = [
   "enable",
@@ -29,6 +29,16 @@ const obsoletePreferenceKeys = [
   "citationPaperWindowMaximized",
 ] as const;
 
+/** The viewing history, which nothing uses since the list has two parts
+ * (doc/design/MAIN_WINDOW_DESIGN.md, rule 8). */
+const viewingHistoryKeys = [
+  "centerRecentPapers",
+  "citationCenterRecentPapers",
+  "referenceCenterRecentPapers",
+  "recentPapersLimit",
+  "recentPapersDays",
+] as const;
+
 /**
  * Remove preferences from the superseded toggle-based runtimes and normalize
  * the two final, mutually exclusive mode preferences.
@@ -36,13 +46,15 @@ const obsoletePreferenceKeys = [
 export function cleanupObsoleteRuntimePreferences(): void {
   const previousCleanupVersion = getPref("runtimeCleanupVersion");
   if (previousCleanupVersion < RUNTIME_CLEANUP_VERSION) {
-    for (const key of obsoletePreferenceKeys) clearPref(key);
+    if (previousCleanupVersion < 4)
+      for (const key of obsoletePreferenceKeys) clearPref(key);
     if (previousCleanupVersion < 3) {
       // Coverage resolution is now the only authority for source
       // availability. Drop preview-era diagnostics whose `not-found` outcome
       // could otherwise disagree with the canonical DOI-bound record.
       clearPref("citationCheckDiagnostics");
     }
+    for (const key of viewingHistoryKeys) clearPref(key);
     setPref("runtimeCleanupVersion", RUNTIME_CLEANUP_VERSION);
   }
 

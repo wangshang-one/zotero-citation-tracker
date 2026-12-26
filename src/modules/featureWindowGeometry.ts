@@ -10,9 +10,8 @@ import { citationCenterWindowDimension } from "./citationCenterModel";
  * No window imposes a minimum size of its own (user decision 2026-09-23, so
  * Windows snap layouts can tile the windows on any screen): the operating
  * system's own floor is the only one. Each window copes with narrowness in
- * its layout instead — the Centers keep their pane minima and scroll
- * sideways, the Map's floating cards shrink with the canvas, and every
- * window's left column collapses. */
+ * its layout instead: the list and the content keep their least widths and
+ * scroll sideways, and the Map's floating cards shrink with the canvas. */
 export function sharedWindowGeometry(): { width: number; height: number } {
   const screen = Zotero.getMainWindow().screen;
   return {

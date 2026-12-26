@@ -1,6 +1,5 @@
 import { assert } from "chai";
 import * as access from "../../src/modules/trackerStoreAccess";
-import { config } from "../../package.json";
 import { getLocaleID, getString } from "../../src/utils/locale";
 import {
   showCitationCenter,
@@ -257,7 +256,6 @@ describe("real tracker-store user actions", function () {
     assert.exists(instance, "installed scaffold plugin");
     globals.addon = instance;
     globals.ztoolkit = instance!.data.ztoolkit;
-    library.prefs.set(config.prefsPrefix + ".recentPapersLimit", 0);
     initializeLocalCitationLibraryIndex();
   });
 
@@ -880,7 +878,8 @@ describe("real tracker-store user actions", function () {
           "citation-center-refresh-all",
         ) as HTMLButtonElement;
         const idle = () =>
-          button.textContent === getString("citation-center-refresh-all");
+          button.getAttribute("aria-label") ===
+          getString("citation-center-refresh-all");
         const shown = (seed: string) => {
           const { kind, label } = citationStatusData(papers.get(seed)!.item);
           return (kind + " " + label).trim();
@@ -899,8 +898,35 @@ describe("real tracker-store user actions", function () {
             ),
           ].map((message) => message.textContent!.replace(/×$/, ""));
         await until(() => !button.disabled, "Check All is offered");
+        /** The word that is seen, and what turns beside it. */
+        const looks = () => [
+          [...button.querySelectorAll("[data-word]")]
+            .filter((word) => visible(win, word))
+            .map((word) => word.textContent)
+            .join(),
+          win.getComputedStyle(button.querySelector(".cc-sign")!)!
+            .animationName,
+        ];
+        const checkAll = getString("citation-center-refresh-all");
+        assert.deepEqual(looks(), [checkAll, "none"]);
         button.click();
         await until(() => asked.length === 1, "the first paper is asked for");
+        const checking = getString("citation-center-checking");
+        const reducedMotion = "ui.prefersReducedMotion";
+        try {
+          for (const [reduced, turns] of [
+            [0, "cc-turn"],
+            [1, "none"],
+          ] as const) {
+            Services.prefs.setIntPref(reducedMotion, reduced);
+            await until(
+              () => looks().join() === [checking, turns].join(),
+              `the word and what turns, reduced motion ${reduced}`,
+            );
+          }
+        } finally {
+          Services.prefs.clearUserPref(reducedMotion);
+        }
         const [first] = asked;
         const second = first === "W9001" ? "W9002" : "W9001";
         assert.deepEqual(
@@ -1020,7 +1046,8 @@ describe("real tracker-store user actions", function () {
             () =>
               requests >= 2 &&
               Boolean(cardWithTitle(win, journal.title)) &&
-              refresh.textContent === getString("citation-center-refresh-all"),
+              refresh.getAttribute("aria-label") ===
+                getString("citation-center-refresh-all"),
             "first batch completes",
           );
           assert.equal(
@@ -1059,7 +1086,8 @@ describe("real tracker-store user actions", function () {
           await until(
             () =>
               requests >= 4 &&
-              refresh.textContent === getString("citation-center-refresh-all"),
+              refresh.getAttribute("aria-label") ===
+                getString("citation-center-refresh-all"),
             "second batch completes",
           );
           if (mapDuringSecondBatch) {

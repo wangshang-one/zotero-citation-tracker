@@ -1,4 +1,11 @@
 import { assert } from "chai";
+// Enter the Center/Map module cycle through the Center, as the app does.
+import { disposeCitationCenter } from "../../src/modules/resultsDialog";
+import { CENTER_VIEW_CHOICES } from "../../src/modules/citationCenterView";
+import {
+  disposeLocalCitationLibraryIndex,
+  initializeLocalCitationLibraryIndex,
+} from "../../src/modules/citationLibrary";
 import { config } from "../../package.json";
 import { registerPrefsScripts } from "../../src/modules/preferenceScript";
 import { applyDeveloperSyncImport } from "../../src/modules/syncDeveloperImport";
@@ -29,9 +36,11 @@ import {
   running,
   assertFresh,
   initialState,
+  until,
 } from "./fixtures";
 import { ZoteroOpenAlexCredentialStore } from "../../src/modules/openAlexCredentialStore";
 import { pluginInstance } from "../pluginInstance";
+import { getString } from "../../src/utils/locale";
 import {
   startAutomaticStateSync,
   stopAutomaticStateSync,
@@ -110,6 +119,167 @@ describe("store-mode commands", function () {
       await assertFresh(f, runtime);
     } finally {
       Zotero.Collections.getByLibraryAndKey = lookup;
+    }
+  });
+
+  it("a menu entry that opens a paper needs exactly one, when the menu shows and when the command runs", async function () {
+    await running(await fixture());
+    initializeLocalCitationLibraryIndex();
+    const [one, other] = library.items;
+    const opened: Window[] = [];
+    const observer = {
+      observe(subject: unknown, topic: string) {
+        if (topic === "domwindowopened") opened.push(subject as Window);
+      },
+    };
+    Services.ww.registerNotification(observer);
+    const menu = await registerFixtureItemMenu();
+    const shown = () =>
+      menu
+        .openActions(CENTER_VIEW_CHOICES)
+        .map(({ visible, enabled, element }) => [
+          visible,
+          enabled,
+          element.getAttribute("tooltiptext"),
+        ]);
+    try {
+      menu.select(one!, other!);
+      const reason = getString("menu-select-one-paper");
+      assert.deepEqual(shown(), Array(4).fill([true, false, reason]));
+      const monitor = menu.paperAction("monitor");
+      const stop = menu.paperAction("stop");
+      assert.isTrue(
+        (monitor.visible && monitor.enabled) || (stop.visible && stop.enabled),
+        "a command for several papers stays",
+      );
+      menu.select(one!);
+      assert.deepEqual(shown(), Array(4).fill([true, true, null]));
+      // Shown for one paper, and chosen when there are two.
+      const entries = menu.openActions(CENTER_VIEW_CHOICES);
+      menu.select(one!, other!);
+      for (const entry of entries) entry.command();
+      await Zotero.Promise.delay(300);
+      assert.isEmpty(opened, "nothing opens");
+      menu.select(other!);
+      menu.openActions(["references"])[0]!.command();
+      await until(
+        () =>
+          opened.some(
+            (window) =>
+              window.document.documentElement?.getAttribute(
+                "data-citation-window-key",
+              ) === `paper:1:${other!.key}`,
+          ),
+        "the one chosen paper opens",
+      );
+      assert.lengthOf(opened, 1);
+    } finally {
+      menu.dispose();
+      Services.ww.unregisterNotification(observer);
+      disposeCitationCenter();
+      disposeLocalCitationLibraryIndex();
+    }
+  });
+
+  it("the commands that open a paper look at the choice again when they run", async function () {
+    await running(await fixture());
+    initializeLocalCitationLibraryIndex();
+    const [one, other] = library.items as [Zotero.Item, Zotero.Item];
+    const note = {
+      isRegularItem: () => false,
+      deleted: false,
+    } as unknown as Zotero.Item;
+    const bare = {
+      ...other,
+      key: "CCCC3333",
+      id: 103,
+      getField: () => "",
+    } as unknown as Zotero.Item;
+    const bin = (item: Zotero.Item, deleted: boolean) =>
+      ((item as { deleted: boolean }).deleted = deleted);
+    const lists = [true, true];
+    const maps = [true, true];
+    const none = [false, false];
+    const enabled = () => {
+      const [list, references, ...graphs] = menu.openActions([
+        "citations",
+        "references",
+        "citations-map",
+        "references-map",
+      ]);
+      return [[list!, references!], graphs].map((entries) =>
+        entries.map((entry) => entry.enabled),
+      );
+    };
+    const opened: Window[] = [];
+    const observer = {
+      observe(subject: unknown, topic: string) {
+        if (topic === "domwindowopened") opened.push(subject as Window);
+      },
+    };
+    Services.ww.registerNotification(observer);
+    const menu = await registerFixtureItemMenu();
+    try {
+      for (const [what, choice, expected] of [
+        ["one", [one], [lists, maps]],
+        ["one with its note", [one, note], [lists, maps]],
+        ["a note alone", [note], [none, none]],
+        ["nothing", [], [none, none]],
+        ["several", [one, other], [none, none]],
+        ["one without a DOI", [bare], [lists, none]],
+      ] as const) {
+        menu.select(...choice);
+        assert.deepEqual(enabled(), expected as unknown as boolean[][], what);
+      }
+      bin(one, true);
+      menu.select(one);
+      assert.deepEqual(enabled(), [none, none], "in the bin");
+      const binned = menu.open();
+      assert.isFalse(binned.count.enabled, "in the bin, its unread citations");
+      bin(one, false);
+
+      // Shown for one paper; what is chosen when the command runs is another.
+      const views = menu.openActions(CENTER_VIEW_CHOICES);
+      const unread = menu.open().count;
+      assert.isTrue(unread.enabled);
+      const commands = [...views, unread];
+      for (const [what, change] of [
+        ["several", () => menu.select(one, other)],
+        ["nothing", () => menu.select()],
+        ["a note", () => menu.select(note)],
+        ["in the bin meanwhile", () => (menu.select(one), bin(one, true))],
+      ] as const) {
+        change();
+        for (const command of commands) command.command();
+        await Zotero.Promise.delay(100);
+        assert.equal(opened.length, 0, what);
+        bin(one, false);
+      }
+      menu.select(other);
+      unread.command();
+      await Zotero.Promise.delay(100);
+      assert.equal(
+        opened.length,
+        0,
+        "not the unread citations of the paper before",
+      );
+      menu.select(one);
+      unread.command();
+      await until(
+        () =>
+          opened.some(
+            (window) =>
+              window.document.documentElement?.getAttribute(
+                "data-citation-window-key",
+              ) === `paper:1:${one.key}`,
+          ),
+        "the chosen paper opens on its unread citations",
+      );
+    } finally {
+      menu.dispose();
+      Services.ww.unregisterNotification(observer);
+      disposeCitationCenter();
+      disposeLocalCitationLibraryIndex();
     }
   });
 

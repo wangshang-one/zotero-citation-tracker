@@ -16,12 +16,6 @@ import { CenterRequestQueue } from "./centerRequestQueue";
 import { CenterCleanup } from "./centerCleanup";
 import { sharedWindowGeometry } from "./featureWindowGeometry";
 import {
-  readRecentPapers,
-  recordRecentPaper,
-  type RecentPaperRecord,
-} from "./recentPapers";
-import { buildCenterEntries } from "./centerEntries";
-import {
   relationshipDoi,
   relationshipWorkId,
   type RelationshipIdentity,
@@ -154,6 +148,7 @@ import {
   CitationCoverageUnavailableError,
   citationCoverageUnavailableMessage,
   immediateCoverageReason,
+  citationCoverageDoiChanged,
   isCitationCoverageAvailable,
 } from "./citationCoverageState";
 import {
@@ -186,7 +181,6 @@ import {
 interface CitationCenterOpenRequest {
   initialData?: CitationPaperResults;
   focusedItem?: Zotero.Item;
-  sidebarFilter: CitationCenterSidebarFilter;
   refreshFocused: boolean;
   intent: "activate" | "unread" | "refresh";
   /** The window's view to show; unset keeps the current one. */
@@ -216,7 +210,7 @@ export const centerSidebarUnreadView = registerUnreadView({
     { id: "paper-unread", kind: "count", inputs: ["summaries"] },
     { id: "unread-filter", kind: "count", inputs: ["summaries"] },
   ],
-  filters: ["recent", "monitored", "unread"],
+  filters: ["monitored", "unread"],
 });
 /** The selected paper's cards under the tracker store switch. */
 export const centerDetailUnreadView = registerUnreadView({
@@ -420,53 +414,6 @@ function centerListedPapers(
   );
 }
 
-function centerPapers(
-  listed: readonly CitationCenterPaper[],
-  citationState: CitationStateItemIndex,
-  history: readonly RecentPaperRecord[],
-): CitationCenterPaper[] {
-  const selected = [...listed];
-  // Viewed papers that are not monitored — unmonitored local items and remote
-  // works from the References history — join the list so Recent can show
-  // them; they never enter Monitored or Unread.
-  const known = new Set(selected.map((paper) => paper.key));
-  for (const entry of buildCenterEntries([], history)) {
-    if (known.has(entry.key)) continue;
-    if (entry.local) {
-      let item: Zotero.Item | false;
-      try {
-        item = Zotero.Items.getByLibraryAndKey(
-          entry.local.libraryID,
-          entry.local.itemKey,
-        );
-      } catch {
-        // Its library is not loaded yet; the list is built again after it.
-        continue;
-      }
-      if (!item || item.deleted) continue;
-      const status = citationState.get(entry.key)?.status;
-      selected.push({
-        key: entry.key,
-        title: item.getDisplayTitle(),
-        item,
-        monitored: trackerPaperMonitored(item),
-        unreadCount: status?.unreadCount || 0,
-        lastCheckedAt: status?.lastCheckedAt || "",
-      });
-    } else if (entry.remote) {
-      selected.push({
-        key: entry.key,
-        title: entry.title,
-        remote: entry.remote,
-        monitored: false,
-        unreadCount: 0,
-        lastCheckedAt: "",
-      });
-    }
-  }
-  return selected;
-}
-
 /** A card's work in the shape the cards render: the store's facts, with the
  * display cache filling what the facts lack. The cache never decides unread
  * or listed. */
@@ -660,7 +607,6 @@ async function cachedPaperResults(
 interface CenterBridge {
   chooseSidebarFilter(filter: CitationCenterSidebarFilter): void;
   refreshAll(): void;
-  toggleSidebar(): void;
   dispatch(request: CitationCenterOpenRequest): void;
 }
 
@@ -700,19 +646,13 @@ async function openCitationCenterDialog(
   unread = false,
 ): Promise<void> {
   // An unread entry opens the left Unread list alongside the right Unread
-  // Citations filter, including when it names a paper. Ordinary entries open
-  // on Recent when viewing history exists, else Monitoring.
+  // Citations filter, including when it names a paper; every other one opens
+  // on All.
   const initialSidebarFilter: CitationCenterSidebarFilter =
-    requestedSidebarFilter ??
-    (unread
-      ? "unread"
-      : readRecentPapers("centerRecentPapers").length
-        ? "recent"
-        : "monitored");
+    requestedSidebarFilter ?? (unread ? "unread" : "monitored");
   const openRequest: CitationCenterOpenRequest = {
     initialData,
     focusedItem,
-    sidebarFilter: initialSidebarFilter,
     refreshFocused,
     view: view ?? (unread ? "citations" : undefined),
     focusedRemote,
@@ -746,7 +686,6 @@ async function openCitationCenterDialog(
     ? "focused-paper"
     : "all-monitored";
   let citationState = getCitationStateItemIndex();
-  let recentHistory = readRecentPapers("centerRecentPapers");
   let retainedPaper: CitationCenterPaper | undefined;
   let selectedUnavailable = false;
   // Every step of the window (a click, a change notice) asks for the paper
@@ -806,7 +745,7 @@ async function openCitationCenterDialog(
     return listed.papers;
   };
   const currentCenterPapers = () => {
-    const papers = centerPapers(listedPapers(), citationState, recentHistory);
+    const papers = [...listedPapers()];
     // Keep only the current reading target; this never enables monitoring.
     if (retainedPaper && !papers.some((p) => p.key === selectedKey)) {
       if (!retainedPaper.item) papers.push(retainedPaper);
@@ -934,35 +873,6 @@ async function openCitationCenterDialog(
     cacheDetail(paperIdentity(focusedItem), initialData);
   }
   let selectedKey = focusedItem ? paperIdentity(focusedItem) : "";
-  // Session-stable Recent order: the stored history decides the order when
-  // the window opens; papers viewed during the session join the front
-  // without reshuffling the rest, and true recency applies next time.
-  let recentKeys = recentHistory.map((record) => record.key);
-  const rememberViewed = (paper: CitationCenterPaper) => {
-    const key = paper.key;
-    try {
-      recentHistory = recordRecentPaper("centerRecentPapers", {
-        key,
-        title: paper.title,
-        local: paper.item
-          ? { libraryID: paper.item.libraryID, itemKey: paper.item.key }
-          : undefined,
-        remote: paper.remote,
-      });
-    } catch (error) {
-      Zotero.logError(error as Error);
-    }
-    if (!recentKeys.includes(key)) recentKeys = [key, ...recentKeys];
-  };
-  /** Papers other windows or entry points recorded since this window read
-   * the history join the front of the session's Recent order. */
-  const syncRecentHistory = () => {
-    recentHistory = readRecentPapers("centerRecentPapers");
-    const unknown = recentHistory
-      .map((record) => record.key)
-      .filter((key) => !recentKeys.includes(key));
-    if (unknown.length) recentKeys = [...unknown, ...recentKeys];
-  };
   let selectionVersion = 0;
   let navigationRevision = 0;
   let requestedResultFilter:
@@ -1024,7 +934,6 @@ async function openCitationCenterDialog(
         ready()?.chooseSidebarFilter(filter);
       },
       refreshAll: () => ready()?.refreshAll(),
-      toggleSidebar: () => ready()?.toggleSidebar(),
     }),
   );
   const session: ActiveCitationCenter = {
@@ -1101,9 +1010,25 @@ async function openCitationCenterDialog(
           },
           papers: () => currentCenterPapers(),
           selectedKey: () => selectedKey,
-          recentKeys: () => recentKeys,
+          openWork: () => {
+            const paper = currentCenterPapers().find(
+              ({ key }) => key === selectedKey,
+            );
+            if (paper) return { paper };
+            if (retainedPaper?.key !== selectedKey) return undefined;
+            // Not one of the papers that the list can hold: monitored without
+            // confirmed citations, in the bin, or gone.
+            const { item } = retainedPaper;
+            const monitored = item ? trackerPaperMonitored(item) : false;
+            return {
+              paper: { ...retainedPaper, monitored },
+              unconfirmed:
+                item && monitored === true && citationCoverageDoiChanged(item)
+                  ? "doi-changed"
+                  : "other",
+            };
+          },
           monitoredCount: () => getEffectiveMonitoredItems()?.length,
-          currentView: () => currentView,
           select: (paper) => {
             navigationRevision++;
             void selectPaper(paper).catch((error) =>
@@ -1113,25 +1038,16 @@ async function openCitationCenterDialog(
           openInNewWindow: (paper, filter) => {
             const failed = (error: unknown) =>
               reportCitationWindowError(sidebarFeedback(), error);
-            if (paper.item)
-              void showCitationCenter({
-                focusedItem: paper.item,
-                sidebarFilter: filter,
-                newWindow: true,
-                view: currentView,
-              }).catch(failed);
-            else
-              void openCitationCenterReferences({
-                remote: {
-                  id: paper.remote?.id,
-                  doi: paper.remote?.doi,
-                  title: paper.title,
-                },
-                independent: true,
-              }).catch(failed);
+            void showCitationCenter({
+              focusedItem: paper.item,
+              sidebarFilter: filter,
+              newWindow: true,
+              view: currentView,
+            }).catch(failed);
           },
           openDestination: (destination) => openDestination(destination),
-          announce: (key, notice) => sidebarFooter.announce(key, notice),
+          nameOpenWork: (content) =>
+            sidebarFooter.setStatus("open-work", content),
           refreshActionsChanged: () => updateRefreshActionState(),
           ensureFits: () => centerLayout?.ensureSidebarFits(),
           unreadAvailability: () =>
@@ -1817,7 +1733,6 @@ async function openCitationCenterDialog(
         referencesFooterHost.hidden = next !== "references";
         toolbar.setView(next);
         if (viewDropdown.value !== next) viewDropdown.value = next;
-        sidebar.applyView(next);
         document.documentElement?.setAttribute(
           "data-citation-center-view",
           next,
@@ -2111,11 +2026,15 @@ async function openCitationCenterDialog(
               !hasMonitoredPapers ||
               Boolean(trackerMonitoringSnapshot().pending) ||
               (trackerStoreEnabled() && !trackerStoreWritable());
-          batchButton.textContent = getString(
-            activeBatchController
-              ? "action-cancel"
+          const checking = Boolean(activeBatchController);
+          batchButton.toggleAttribute("data-checking", checking);
+          const label = getString(
+            checking
+              ? "citation-center-checking-cancel"
               : "citation-center-refresh-all",
           );
+          batchButton.setAttribute("aria-label", label);
+          batchButton.title = label;
         }
         applyToolbarState();
       };
@@ -2913,7 +2832,6 @@ async function openCitationCenterDialog(
         selectedKey = paperKey;
         selectedUnavailable = false;
         retainedPaper = paper;
-        rememberViewed(paper);
         document.documentElement?.setAttribute(
           "data-citation-selected-key",
           paperKey,
@@ -3857,7 +3775,6 @@ async function openCitationCenterDialog(
       const applyOpenRequest = async (request: CitationCenterOpenRequest) => {
         if (dialogClosed || activeCitationCenters.get(registryKey) !== session)
           return;
-        syncRecentHistory();
         const remotePaper = requestedReferencePaper(request);
         if (remotePaper && remotePaper.key === selectedKey) {
           if (request.view && request.view !== currentView)
@@ -4015,7 +3932,6 @@ async function openCitationCenterDialog(
       bridge = {
         chooseSidebarFilter: (filter) => sidebar.chooseFilter(filter),
         refreshAll: () => void refreshAllPapers(),
-        toggleSidebar: () => centerLayout?.toggleSidebar(),
         dispatch: (request) => dispatchOpenRequest(request),
       };
       for (const request of pendingOpenRequests.splice(0))
@@ -4160,7 +4076,6 @@ export async function openCitationCenterReferences(
     const request: CitationCenterOpenRequest = {
       focusedItem: target.item,
       focusedRemote,
-      sidebarFilter: "recent",
       refreshFocused: false,
       intent: "activate",
       view: target.view ?? "references",

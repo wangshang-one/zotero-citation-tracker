@@ -45,6 +45,7 @@ import { libraryTitleFor, titleText, RICH_TITLE_ATTRIBUTE } from "./richTitle";
 import { openNativePopupMenuAtAnchor } from "./nativePopupMenu";
 import {
   CITATION_CENTER_MIN_WIDTH,
+  CITATION_CENTER_SIDEBAR_MIN_WIDTH,
   CITATION_CENTER_SPLITTER_WIDTH,
   type CitationCenterSidebarFilter,
 } from "./citationCenterModel";
@@ -83,13 +84,6 @@ export function citationCenterButton(
     properties: { textContent: text, disabled: options.disabled || false },
     listeners: [{ type: "click", listener: onClick }],
   };
-}
-
-export function citationCenterSidebarPaperOpacity(
-  unreadCount: number,
-  selected: boolean,
-): string {
-  return selected || unreadCount > 0 ? "1" : ".68";
 }
 
 /**
@@ -866,30 +860,25 @@ export function buildCitationCenterDetailToolbar(
 interface CitationCenterShellActions {
   setSidebarFilter(filter: CitationCenterSidebarFilter): void;
   refreshAll(): void;
-  toggleSidebar(): void;
 }
 
 export interface CitationCenterShellLabels {
-  recent: string;
-  monitored: string;
+  parts: string;
+  all: string;
   unread: string;
   refreshAll: string;
+  checking: string;
   resizeSidebar: string;
-  cancel: string;
-  collapseSidebar: string;
-  expandSidebar: string;
 }
 
 function defaultShellLabels(): CitationCenterShellLabels {
   return {
-    recent: getString("result-filter-recent"),
-    monitored: getString("center-filter-monitored"),
+    parts: getString("center-list-parts"),
+    all: getString("center-filter-all"),
     unread: getString("result-filter-new"),
     refreshAll: getString("citation-center-refresh-all"),
+    checking: getString("citation-center-checking"),
     resizeSidebar: getString("citation-center-resize-sidebar"),
-    cancel: getString("action-cancel"),
-    collapseSidebar: getString("window-collapse-sidebar"),
-    expandSidebar: getString("window-expand-sidebar"),
   };
 }
 
@@ -930,53 +919,58 @@ export function citationCenterShell(
               {
                 tag: "div",
                 namespace: "html",
-                classList: ["cc-sidebar-filters"],
+                classList: ["cc-switch", "cc-sidebar-filters"],
+                attributes: { role: "group", "aria-label": labels.parts },
                 children: [
-                  // Recent (viewing history) first, per the 2026-09-23 decision.
                   citationCenterButton(
-                    labels.recent,
-                    () => actions.setSidebarFilter("recent"),
-                    { id: "citation-center-filter-recent" },
-                  ),
-                  citationCenterButton(
-                    labels.monitored,
+                    labels.all,
                     () => actions.setSidebarFilter("monitored"),
                     { id: "citation-center-filter-all" },
                   ),
-                  // Unread: monitored papers with unread citations (user
-                  // decision 2026-09-23, restoring the pre-merge filter).
                   citationCenterButton(
                     labels.unread,
                     () => actions.setSidebarFilter("unread"),
                     { id: "citation-center-filter-unread" },
                   ),
-                  citationCenterButton(
-                    labels.refreshAll,
-                    () => actions.refreshAll(),
-                    {
-                      id: "citation-center-refresh-all",
-                      quiet: true,
-                    },
-                  ),
                 ],
               },
-              // The sidebar collapses to this toggle strip (2026-09-23). It
-              // sits at the right end of the header row, where Reference
-              // Center's navigator toggle also sits (user review); the
-              // controller flips the label and the layout columns.
+              // A sign and a word; a narrow head shows the sign alone, and
+              // the frame has room for both words, so that it does not change
+              // while a check runs.
               {
                 tag: "button",
                 namespace: "html",
-                classList: ["cc-pane-toggle"],
                 attributes: {
                   type: "button",
-                  id: "citation-center-sidebar-toggle",
-                  "aria-expanded": "true",
-                  "aria-label": labels.collapseSidebar,
+                  id: "citation-center-refresh-all",
+                  "aria-label": labels.refreshAll,
+                  title: labels.refreshAll,
                 },
-                properties: { textContent: "«" },
+                children: [
+                  {
+                    tag: "span",
+                    namespace: "html",
+                    classList: ["cc-sign"],
+                    attributes: { "data-sign": "refresh" },
+                  },
+                  {
+                    tag: "span",
+                    namespace: "html",
+                    classList: ["cc-words"],
+                    children: [labels.refreshAll, labels.checking].map(
+                      (word, index) => ({
+                        tag: "span",
+                        namespace: "html",
+                        attributes: {
+                          "data-word": index ? "checking" : "check",
+                        },
+                        properties: { textContent: word },
+                      }),
+                    ),
+                  },
+                ],
                 listeners: [
-                  { type: "click", listener: () => actions.toggleSidebar() },
+                  { type: "click", listener: () => actions.refreshAll() },
                 ],
               },
             ],
@@ -1004,7 +998,7 @@ export function citationCenterShell(
           tabindex: "0",
           "aria-orientation": "vertical",
           "aria-label": labels.resizeSidebar,
-          "aria-valuemin": "0",
+          "aria-valuemin": String(CITATION_CENTER_SIDEBAR_MIN_WIDTH),
           "aria-valuemax": String(sidebarWidth),
           "aria-valuenow": String(sidebarWidth),
         },

@@ -80,7 +80,6 @@ describe("F2 production refresh delivery", function () {
       globals.ztoolkit = toolkit;
       globals.rootURI ??= "chrome://citationtracker/";
       library.prefs.set(config.prefsPrefix + ".checkMode", "manual");
-      library.prefs.set(config.prefsPrefix + ".recentPapersLimit", 0);
       const [aItem, bItem] = library.items;
       const missing = fakeItem({ ...a, key: "LATE1234", doi: "10.1000/retry" });
       Object.defineProperty(missing, "id", { value: 103 });
