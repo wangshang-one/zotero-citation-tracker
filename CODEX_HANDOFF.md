@@ -13,11 +13,12 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
   accepted pictures `v21-*.png`). It is built in five packages, A to E (`shell\packages.md`), each a working window with a commit
   of its own: a Claude Opus (high) writes tests and code, Codex Sol (high, fresh) checks both, and Codex Sol confirms the
   whole after E. **Nothing is published before the user has seen pictures of the real window and agreed.**
-- **In:** package A (named values, ground, title bar, menus; `4733c0e`) and B (the list; `4687c66`), both 2026-12-27; whole
-  parallel suite on B 2829 passed, 2 pending by design. CI failed on A for two tests that break lines with the font of Linux;
-  B repairs that, its run is to be looked at.
-- **Now package C**, the rail: a fresh Claude Opus (high) writes it in the working tree by `shell\brief-c.md` of the records;
-  report and pictures go to `shell\c\`. Then the check by Codex Sol, fixes, the whole suite, commit, push, and D.
+- **In:** package A (named values, ground, title bar, menus; `4733c0e`), B (the list; `4687c66`) and C (the rail; `7778f73`), all
+  2026-12-27; whole parallel suite on C 2848 passed, 2 pending by design. The run of CI on C is to be looked at: B still failed
+  there in `runtimeQuietMark`, which C repairs.
+- **Now package D**, toolbar and content: a fresh Claude Opus (high) writes it in the working tree by `shell\brief-d.md` of the
+  records; report and pictures go to `shell\d\`. Then the check by Codex Sol, fixes, the whole suite, commit, push, and E
+  (`shell\brief-e.md`). At the end of E also `test:sync`, `test:server` and `test:old-tables`, not run for A to C.
 - **After it:** the snapshot path of v2 goes from the code (critical; first add to
   `check-production-bundle.mjs` that `local-state-worker.js` is in the XPI), `doi-corrected`, `zotero-11`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
@@ -75,8 +76,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-27 01:00): Claude usable (week 65 %, Fable 74 %, reset 2027-01-01 14:00);
-Codex usable (Pro account; 7d 46 %, reset 2027-01-02 07:50; no credits).
+Families (2026-12-27 04:37): Claude usable (week 66 %, Fable 74 %, reset 2027-01-01 14:00);
+Codex usable (Pro account; 7d 62 %, reset 2027-01-02 07:50; no credits).
 
 ## Waits for the user
 
