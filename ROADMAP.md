@@ -94,12 +94,26 @@ changed on evidence.
   chosen in a dropdown that stands first in the corner, each with a symbol; they are
   called Orbits (轨道) and Clusters (星团).
   [Multi-hop design](doc/plans/CITATION_MAP_PLAN.md#multi-hop-year-map-redesign).
-- **`map-views`** (2026-12-22). Citations Map and References Map stay two views with the
-  same logic and the same style. Since 2026-09-23 the Map is a view of the one Citation
+- **`map-views`** (2026-12-22, changed 2026-12-26). Citations Map and References Map stay views of
+  their own with the same logic and the same style. A third one shows both lists at once, Level 1
+  only, with the references and the citing works told apart by colour, on the arrows and on the
+  light; the models settle the details. Since 2026-09-23 the Map is a view of the one Citation
   Tracker window, without a window of its own and without Maps of collections.
 
 **The interface**
 
+- **`map-positions`** (2026-12-26). A work in the Map is its star, a planet or a moon, and can be moved
+  freely between the three, but there is always one star. Three buttons with symbols set the
+  position: a centre and two orbits with the own place in orange. The Map has at most three levels.
+  The years on the rings can be shown or hidden.
+- **`main-window`** (2026-12-26). The window is designed anew, in one design language, for the
+  citations and later the data of papers. A rail at the left has the two parts; the data stand there
+  greyed until they come. Table and chart are two displays of one dataset, as list and Map are of the
+  citations. The ground is translucent. Nothing of Zotero's own is changed. The list at the left has
+  All, every monitored paper, and Unread, in every view; it does not fold, shows the number of unread
+  citations of a paper, and the history Recent goes. The open work has no block of its own; its
+  details come in a card on demand. In the lists each state has a dot, told apart by colour; the card
+  of a work has none. The plugin is to run on a MacBook later.
 - **`palette`** (2026-11-10). The colours of the indicators stay as they are; the user
   accepted them in their environment, the green of unselected rows included. The centre
   of a collection mark is solid in every state, and a selected or forced-colour dot may
@@ -149,6 +163,8 @@ The packages inside stage 2 and the places of all other items are the lead's.
   reaches the other computer at once, and the first full check pass ended without an error
   on 2026-12-26 (about 9 minutes). The store is on in every build for users, and 0.22.0 is
   published and accepted (2026-12-26, [changelog](CHANGELOG.md)); 0.23.0 followed the same day.
+  The order from here is the user's (2026-12-26): 0.24.0 is published with what is finished
+  since 0.23.0; the main window (`shell`) is built next; then the data of papers. The clean-up below, `doi-corrected` and `zotero-11` follow the main window.
 - **Remaining, in this order:**
   1. **Stage 3, the clean-up:** the hosted v2 tables are gone (2026-12-26, by the user, with the
      [script](doc/design/OLD_TABLES_REMOVAL_DESIGN.md); the old decisions stay in one small table).
@@ -217,11 +233,22 @@ The packages inside stage 2 and the places of all other items are the lead's.
 
 ### `one-centre`
 
-- **Purpose.** The Map has one Main Core and any number of Sub-cores, in place of a chain of First,
-  Second and Third Core, and at most three levels. User decision of 2026-12-26: a Sub-core can be a
-  work of any layer ("子核心无论在第几层引用都可以被认为是子核心啊"); "Level最高到3层就足够了吧"; with
-  many layers reading and drawing are a problem.
-- **Order.** With the next version, because the card shows the roles and is to change only once.
+- **Purpose.** The Map has one star, any number of planets in any layer, and moons (`map-positions`),
+  in place of a chain of First, Second and Third Core. Built, with the three buttons, the menu Years
+  and three repairs of Continue and Refresh.
+- **Order.** With 0.24.0. The user accepted the pictures (2026-12-26); the look is refined after the
+  main window.
+- **Ends when** it is published and the user has accepted it.
+- **Function:** support.
+
+### `both-ways`
+
+- **Purpose.** One Map shows the references and the citing works of a paper (`map-views`). Built
+  ([design](doc/design/CITATION_MAP_DESIGN.md)); the user saw real pictures.
+- **Known.** When Pause or Cancel goes in the footer of the Reference List, of Check All or of a
+  paper's refresh, the keyboard's focus is still lost there; `shell` redraws these rows.
+- **Order.** With 0.24.0. The user accepted the pictures (2026-12-26); the look is refined after the
+  main window.
 - **Ends when** it is published and the user has accepted it.
 - **Function:** support.
 
@@ -234,6 +261,15 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Limits.** The old list and its marks are not dropped without a word.
 - **Order.** After `storage-sync`, because the store's form for two lists of one paper comes from there.
 - **Ends when** such a paper gets the list of its new work, or the user is told what to do.
+- **Function:** support.
+
+### `shell`
+
+- **Purpose.** The main window of `main-window` above.
+- **State.** Designed with pictures (records: `shell\design.md`, `user-decisions.md`); nothing is built.
+  The design comes into this repository with the first commit that builds on it.
+- **Order.** Next, as soon as 0.24.0 is published, before every other item (the user, 2026-12-26).
+- **Ends when** it is published and the user has accepted it.
 - **Function:** support.
 
 ### `map-acceptance`
@@ -319,7 +355,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
   saved logins only asynchronously and `findLogins` throws, so the OpenAlex key
   (`openAlexCredentialStore.ts`) and the saved sign-in (`supabaseCredentialStore.ts`) need
   another way that works on both versions. An attribute such as `hidden` counts by being
-  there, `hidden="false"` included. Then raise `strict_max_version` to `11.*`, not higher.
+  there, `hidden="false"` included; the same holds for `disabled` and `checked`. The icon of a menu
+  entry is an `<html:img>` (`--menuitem-icon`), `CheckboxStateChange` is gone, the built-in objects are
+  frozen, and `loadSubScript` has another form. Zotero 11 stands on Firefox 153, Zotero 10 on 140. Then raise `strict_max_version` to `11.*`, not higher.
 - **Order.** After the switch of `storage-sync`; the user stays on Zotero 10 until then
   (2026-12-25).
 - **Ends when** both versions pass in CI and the user works with Zotero 11.
@@ -420,7 +458,8 @@ Each needs a decision of the user, a device or an occasion first.
 - **The migration to `RuntimeSession`:** dropped on 2026-11-10, because a review of the
   source found no need for it. It is not taken up again from old records.
 - **macOS:** nothing has been checked there, neither the look, the migration of the old
-  state nor the new store. There is no Mac here.
+  state nor the new store. There is no Mac here; the user has a MacBook and wants the plugin on it
+  later, so a first look there will need the user.
 - **The present synchronization (v2) on two real devices:** its present form has not been
   validated there ([checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md),
   [matrix](doc/validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md)). The later stages of its

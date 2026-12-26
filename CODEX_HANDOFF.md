@@ -7,38 +7,26 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-`storage-sync`, stage 3 ([roadmap](ROADMAP.md#storage-sync)): the clean-up after the switch. Risk:
-critical (loss of the only copy of a decision). Records: `stage3\` and `import-leave-out\`.
+First the publication of 0.24.0, then [`shell`](ROADMAP.md#shell), the new main window. Risk of both: normal.
 
-- **0.23.0 is published** (2026-12-26, tag `v0.23.0`, the user accepted the pictures): what stood out
-  in the first hours with 0.22.0. The files that GitHub offers equal the local build; the
-  clean installation and the update from 0.22.0 passed (`after-0220\release\acceptance-0230.md`).
-- **The script that removes the old server tables** is done and tested
-  ([design](doc/design/OLD_TABLES_REMOVAL_DESIGN.md)): read and unread are kept in one small table and
-  not compared. Design and work are confirmed by Codex Sol and reviewed by Codex Astra; every
-  finding is closed (`stage3\findings-removal.md`).
-- **The trial on a copy of the real tables is good** (2026-12-26 11:41, the user ran
-  `stage3\rehearsal\rehearse.ps1`, `report-real-20261226-113847.txt`): the copy equals the project, the
-  removal goes through on it, no decision is missing or changed, and the backup brings the old
-  tables back. The backup is `public.dump` in
-  `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it.
-- **The old tables are gone** (2026-12-26, the user ran the script in the project's SQL editor; the
-  numbers are those of the trial). The old decisions are in `citation_tracker_old_decisions`, which
-  stays. The user still looks whether a mark reaches the other computer.
-- **The import that leaves out what it cannot take over is done** (`d7b3e8a`, design version 21,
-  reviewed by Codex Astra, confirmed by Codex Sol).
-- **Committed here, not pushed:** that import, `notice-click`, `card-actions`, `steady-marks` and
-  `quiet-mark`, each checked by Codex Sol.
-- **In work for the same version:** the look of the Map's card after the user's remarks on the
-  pictures of 2026-12-26, and round corners of the notice: staged in this tree, tests passed, checked by
-  Codex Sol, findings worked in (`card-actions\sol-check-look.md`). And
-  [`one-centre`](ROADMAP.md#one-centre): design version 2 confirmed (`one-centre\design.md`); an Opus
-  agent writes tests and code in the clone `zct-core` of the lead's scratch folder, on top of
-  the staged state, and leaves `work.diff` and `report-build.md` in `one-centre\`.
-- **Next step:** bring `work.diff` here, pictures for the user on the desktop, a fresh check by Codex
-  Sol of everything since `d7b3e8a`, all tests, commit, push. The user accepts the pictures of the card
-  and of the notice, then the version is published. Then the snapshot path of v2 goes from the code
-  (first add to `check-production-bundle.mjs` that `local-state-worker.js` is in the XPI).
+- **0.24.0** holds the import that leaves out what it cannot take over (critical, reviewed by Codex
+  Astra), `notice-click`, `card-actions`, `steady-marks`, `quiet-mark`, `one-centre` with the menu Years,
+  and `both-ways`. All of it is committed and checked, and the user accepted the pictures and agreed to the
+  publication (2026-12-26). Left are the release commit, the check of its text by the other family, the tag and the
+  acceptance of the published files, by the [release checklist](doc/RELEASE_CHECKLIST.md); the forms are in
+  `after-0220\release\` of the records.
+- **`shell`:** the design is final for the code: version 17, confirmed by Codex Sol (`shell\design.md` of the
+  records; the user's words in `user-decisions.md`, the last pictures `v20-*.png`, made by
+  `mock-20.py`). The user accepted the look; nothing is built.
+- **Next step of `shell`:** cut the design into packages that each leave a working window (section "Before code" of
+  the design names what has to be tried first), name writer and checker of the tests and of the code, and
+  put the design into `doc/design/` with the first commit that builds on it. It replaces parts of
+  `CITATION_CENTER_DESIGN.md`: Recent, the fold, the note against a number in the list.
+- **After it:** the snapshot path of v2 goes from the code (critical; first add to
+  `check-production-bundle.mjs` that `local-state-worker.js` is in the XPI), `doi-corrected`, `zotero-11`.
+- **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
+  `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it. The old
+  decisions are in the table `citation_tracker_old_decisions`, which stays.
 - What was checked while Codex had no quota is not checked again (the user, 2026-12-25:
   "不要复核之前的，往后推进").
 
@@ -91,12 +79,12 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-26 18:20): Claude usable (week 61 %, Fable 74 %, reset 2027-01-01 14:00);
-Codex usable (Pro account; 7d 17 %, reset 2027-01-02 07:50; no credits).
+Families (2026-12-26 23:05): Claude usable (week 64 %, Fable 74 %, reset 2027-01-01 14:00);
+Codex usable (Pro account; 7d 38 %, reset 2027-01-02 07:50; no credits).
 
 ## Waits for the user
 
-The pictures of the card and of the notice (above). Each other point is described in its item of the
+Nothing holds up the present work. Each open point is described in its item of the
 roadmap: the rest of the look of the Map (`map-acceptance`),
 the look at the rest in Zotero (`desktop-acceptance`), and the upgrade to Zotero 11
 (`zotero-11`; stable since 2026-12-22, but the plugin refuses it until that item is done).
