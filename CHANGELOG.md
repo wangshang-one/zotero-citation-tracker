@@ -21,6 +21,11 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
     A work that is not monitored opens as before. While the open work has no row in the list, the foot
     of the list names it and says why: not monitored, not among the unread, or its citations are not
     confirmed, as after a change of its DOI.
+  - **A rail stands at the left edge:** Citations, the open part; Data, which is greyed and comes in a
+    later version; and at its foot whether this computer is synchronized, at work, needs you (also
+    for papers in conflict) or is not synchronized, and the settings. A press on the state opens the sync settings. Full
+    view of the Map hides the rail.
+  - The list no longer slides in the first moments after a jump to a paper.
   - **The list can no longer be folded away** and is at least 320 pixels wide. Where its head is
     narrow, Check All shows its sign alone, and with large type and long numbers it goes to a
     second line.
@@ -43,6 +48,12 @@ changed DOI, a lookup without a result and a deletion; of the narrowest width by
 stored width and a small window; of the head with long numbers; of the room below the last row; of the
 sizes with a wider font. Pictures of the real window with both parts, the foot for each reason, the
 narrowest list and the Map.
+The rail (2026-12-27, the same surroundings, no server): tests of each state of the synchronization with its
+sign and word, changing in an open window, with papers in conflict, a sign-out after a server that did not
+answer, a retry, and a state that cannot be read; of what a press opens; of Data by pointer, keys and name; of
+full view, the widths, enlarged type, both languages and forced colours; of contrast, the focus ring and Tab in
+both tones; of the first painted frame after a jump in the list. Pictures of the real window with
+each state, the list and the Map.
 Not covered: the switches of Windows themselves, a contrast theme of Windows, Windows 10, a remote session, a
 scaled screen, macOS and Linux.
 

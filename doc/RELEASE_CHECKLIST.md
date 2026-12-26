@@ -78,7 +78,8 @@ no way to tell whether three releases were pulled.
    before tagging rather than relying on silent truncation.
 4. Run `npm run lint:check` and `npm run build` locally.
 5. Compare the packages in the built scripts (the `// node_modules/` lines) and
-   their versions with `addon/THIRD_PARTY_LICENSES.txt`. Inspect the built XPI manifest and generated update manifest. Both
+   their versions with `addon/THIRD_PARTY_LICENSES.txt`; the build itself refuses a copied sign
+   without a line there. Inspect the built XPI manifest and generated update manifest. Both
    reference `update.json`. There is no second feed. Run
    `npm run check:records -- --release`; stage the release records together
    with the version changes and use `release: prepare <version>` as the subject.

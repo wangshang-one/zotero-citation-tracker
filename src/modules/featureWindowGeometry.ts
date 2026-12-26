@@ -1,4 +1,7 @@
-import { citationCenterWindowDimension } from "./citationCenterModel";
+import {
+  CITATION_CENTER_RAIL_WIDTH,
+  citationCenterWindowDimension,
+} from "./citationCenterModel";
 
 /** All three feature windows open centered at this shared computed size, per
  * the 2026-09-22 decisions: one consistent default, no size or position
@@ -15,7 +18,11 @@ import { citationCenterWindowDimension } from "./citationCenterModel";
 export function sharedWindowGeometry(): { width: number; height: number } {
   const screen = Zotero.getMainWindow().screen;
   return {
-    width: citationCenterWindowDimension(screen.availWidth, 980, 0.9),
+    width: citationCenterWindowDimension(
+      screen.availWidth,
+      980 + CITATION_CENTER_RAIL_WIDTH,
+      0.9,
+    ),
     height: citationCenterWindowDimension(screen.availHeight, 720, 0.88),
   };
 }

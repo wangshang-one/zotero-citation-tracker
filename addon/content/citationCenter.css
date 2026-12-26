@@ -29,6 +29,161 @@
   min-width: 0;
 }
 
+/* The rail: the parts of the program, the state of the synchronization and the
+ * settings. 64px; with larger type it is as wide as its longest label. */
+#citation-center-host > .cc-rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-1);
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 64px;
+  padding: 6px var(--ct-space-1);
+  border-inline-end: 1px solid var(--ct-line);
+  /* A very low window scrolls it. */
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+#citation-center-host:has(> #citation-center-layout[data-map-fullscreen="true"])
+  > .cc-rail {
+  display: none;
+}
+.cc-rail-foot {
+  display: grid;
+  gap: var(--ct-space-1);
+  margin-top: auto;
+}
+.cc-rail-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  padding: var(--ct-space-1) 0;
+  border-color: transparent;
+  border-radius: var(--ct-corner-switch);
+  background-color: transparent;
+  color: var(--ct-text-secondary);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
+  white-space: nowrap;
+}
+.cc-rail-entry:hover:not(:disabled) {
+  background-color: var(--ct-pointer);
+}
+.cc-rail-entry:active:not(:disabled) {
+  background-color: var(--ct-pressed);
+  color: var(--ct-text);
+}
+.cc-rail-entry[aria-current="page"],
+.cc-rail-entry[aria-current="page"]:is(:hover, :active) {
+  background-color: var(--ct-selection);
+  color: var(--ct-on-selection-open);
+  font-weight: 600;
+  cursor: default;
+}
+.cc-rail-entry[aria-disabled="true"],
+.cc-rail-entry[aria-disabled="true"]:is(:hover, :active) {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--ct-disabled-text);
+  cursor: default;
+}
+.cc-rail-sign {
+  --cc-rail-sign: none;
+  position: relative;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  -moz-context-properties: fill;
+  fill: currentColor;
+  background: var(--cc-rail-sign) center / 20px no-repeat;
+}
+#citation-center-rail-citations > .cc-rail-sign {
+  --cc-rail-sign: url("chrome://zotero/skin/20/universal/cite.svg");
+}
+#citation-center-rail-data > .cc-rail-sign {
+  --cc-rail-sign: url("chrome://citationtracker/content/icons/data.svg");
+}
+#citation-center-rail-settings > .cc-rail-sign {
+  --cc-rail-sign: url("chrome://zotero/skin/20/universal/cog.svg");
+}
+[data-sync="synced"] > .cc-rail-sign {
+  --cc-rail-sign: url("chrome://citationtracker/content/icons/sync-synced.svg");
+}
+[data-sync="syncing"] > .cc-rail-sign {
+  --cc-rail-sign: url("chrome://citationtracker/content/icons/sync-syncing.svg");
+}
+[data-sync="attention"] > .cc-rail-sign {
+  --cc-rail-sign: url("chrome://citationtracker/content/icons/sync-attention.svg");
+}
+:is([data-sync="unsynced"], [data-sync="off"]) > .cc-rail-sign {
+  --cc-rail-sign: url("chrome://citationtracker/content/icons/sync-off.svg");
+}
+.cc-rail-entry[data-sync="attention"]:not(:active) {
+  color: var(--ct-amber);
+}
+/* At work the badge with the arrows turns and the cloud stands: the one file is
+ * drawn twice, once without the badge and once the badge alone. */
+[data-sync="syncing"] > .cc-rail-sign {
+  background: none;
+}
+[data-sync="syncing"] > .cc-rail-sign::before,
+[data-sync="syncing"] > .cc-rail-sign::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--cc-rail-sign) center / 20px no-repeat;
+}
+[data-sync="syncing"] > .cc-rail-sign::before {
+  clip-path: path(
+    evenodd,
+    "M0 0H20V20H0ZM18.5 13.5A5 5 0 1 1 8.5 13.5A5 5 0 1 1 18.5 13.5Z"
+  );
+}
+[data-sync="syncing"] > .cc-rail-sign::after {
+  clip-path: circle(5px at 13.5px 13.5px);
+  transform-origin: 13.5px 13.5px;
+  animation: cc-turn 1.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-sync="syncing"] > .cc-rail-sign::after {
+    animation: none;
+  }
+}
+.cc-rail-entry > .cc-words {
+  justify-items: center;
+}
+#citation-center-rail-sync:not([data-sync="synced"]) [data-word="synced"],
+#citation-center-rail-sync:not([data-sync="syncing"]) [data-word="syncing"],
+#citation-center-rail-sync:not([data-sync="attention"]) [data-word="attention"],
+#citation-center-rail-sync:not([data-sync="unsynced"]) [data-word="unsynced"],
+#citation-center-rail-sync:not([data-sync="off"]) [data-word="off"] {
+  visibility: hidden;
+}
+/* Below its entry and over the list; the scrolling rail does not cut what is
+ * fixed. A tooltip of the system does not come for the keys. */
+.cc-rail-hint {
+  position: fixed;
+  z-index: 10;
+  visibility: hidden;
+  margin-top: var(--ct-space-1);
+  padding: var(--ct-space-1) var(--ct-space-2);
+  border: 1px solid var(--ct-frame);
+  border-radius: var(--ct-corner-control);
+  background: var(--ct-overlay);
+  backdrop-filter: var(--ct-frost);
+  box-shadow: var(--ct-overlay-shadow);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.cc-rail-entry:is(:hover, :focus-visible) + .cc-rail-hint {
+  visibility: visible;
+}
+
 /* Shell */
 #citation-center-layout {
   display: grid;
@@ -454,9 +609,15 @@
   color: inherit;
   font-size: var(--ct-type-control);
   line-height: var(--ct-line-control);
-  /* A list of thousands of papers lays out only the rows in view. */
+  /* A list of thousands of papers lays out only the rows in view. The others
+   * count as high as a title of two lines and a place, at each size of type.
+   * centerSidebar.ts lays out what a jump brings into view before it is painted. */
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 58px;
+  contain-intrinsic-block-size: auto
+    calc(
+      2 * var(--ct-type-title) * var(--ct-line-title) + 2px +
+        var(--ct-type-detail) * var(--ct-line-detail)
+    );
 }
 /* The rows reach the edges of the list, so the ring stands inside. */
 #citation-center-host .cc-paper-row:focus-visible {

@@ -33,6 +33,8 @@ import {
 
 /** Rows painted between two yields of a batched publication. */
 const SIDEBAR_PUBLICATION_BATCH = 50;
+/** The least height of a row (citationCenter.css). */
+const ROW_LEAST = 64;
 
 /** What the sidebar needs of a paper to list it. */
 export interface SidebarPaper {
@@ -124,6 +126,12 @@ export class CenterSidebar<P extends SidebarPaper> {
   private namedWork = "";
   /** Reused rows dispatch with the current paper, never an earlier snapshot. */
   private readonly rows = new WeakMap<Element, SidebarRow<P>>();
+  /** The box that scrolls the rows, and those of its rows that are laid out
+   * without waiting for the style sheet's content-visibility. */
+  private scroller?: Element;
+  private laidOut = new Set<HTMLElement>();
+  /** The most figures that the number of each part has had. */
+  private readonly countRoom = new WeakMap<Element, number>();
 
   constructor(
     private readonly host: CenterSidebarHost<P>,
@@ -286,6 +294,47 @@ export class CenterSidebar<P extends SidebarPaper> {
     return rows;
   }
 
+  /**
+   * A row out of view counts as high as the style sheet guesses, and
+   * content-visibility gives it its real height only some frames after it came
+   * into view: what the reader has jumped to would slide meanwhile. The scroll
+   * event comes before the frame is painted, so the rows in view, and as many
+   * again below them, are laid out here. The first row in view stays where it is:
+   * what the row above it grows or shrinks by is scrolled away.
+   */
+  private readonly layOutInView = () => {
+    const { scroller } = this;
+    if (this.disposed || this.host.closed || !scroller) return;
+    const rows = scroller.children;
+    const { top } = scroller.getBoundingClientRect();
+    let first = 0;
+    for (let end = rows.length; first < end;) {
+      const middle = (first + end) >> 1;
+      // Of the row before the edge a fraction of a pixel may be in view.
+      if (rows[middle].getBoundingClientRect().bottom > top + 1) end = middle;
+      else first = middle + 1;
+    }
+    const stays = rows[first];
+    const place = stays?.getBoundingClientRect().top;
+    const last = Math.min(
+      rows.length,
+      first + Math.ceil((2 * scroller.clientHeight) / ROW_LEAST) + 1,
+    );
+    const near = new Set<HTMLElement>();
+    // The row that only touches the edge counts as in view for the browser.
+    for (let index = Math.max(0, first - 1); index < last; index++)
+      if (rows[index].matches(".cc-paper-row"))
+        near.add(rows[index] as HTMLElement);
+    for (const row of this.laidOut)
+      if (!near.has(row)) row.style.removeProperty("content-visibility");
+    for (const row of near)
+      if (!this.laidOut.has(row))
+        row.style.setProperty("content-visibility", "visible");
+    this.laidOut = near;
+    const moved = stays ? stays.getBoundingClientRect().top - place : 0;
+    if (moved) scroller.scrollBy(0, moved);
+  };
+
   render(): void {
     if (this.disposed || this.host.closed) return;
     const { document } = this.host;
@@ -334,6 +383,10 @@ export class CenterSidebar<P extends SidebarPaper> {
     ) as HTMLButtonElement | null;
     if (!list || !allButton || !unreadButton) return;
     const rows = this.rowContainer(list);
+    if (rows !== this.scroller) {
+      this.scroller = rows;
+      rows.addEventListener("scroll", this.layOutInView);
+    }
     const monitoredCount = this.host.monitoredCount();
     // Each part counts the papers that it lists, by the same filter.
     const all = filterCitationCenterCandidates(papers, "monitored").length;
@@ -357,6 +410,8 @@ export class CenterSidebar<P extends SidebarPaper> {
       String(this.filterChoice === "unread"),
     );
     this.host.refreshActionsChanged();
+    // Now, not after the rows, which a long list paints in many frames.
+    this.host.ensureFits();
     this.renderToken++;
     if (keepsRows) {
       this.paintUnreadAvailability(list, unreadButton);
@@ -371,7 +426,6 @@ export class CenterSidebar<P extends SidebarPaper> {
       // shows no paper.
       if (monitoredCount === undefined) {
         this.paintUnreadAvailability(list, unreadButton);
-        this.host.ensureFits();
         return;
       }
       ztoolkit.UI.appendElement(
@@ -392,7 +446,6 @@ export class CenterSidebar<P extends SidebarPaper> {
         rows,
       );
       this.paintUnreadAvailability(list, unreadButton);
-      this.host.ensureFits();
       return;
     }
     const previous = new Map(
@@ -412,6 +465,7 @@ export class CenterSidebar<P extends SidebarPaper> {
     for (const [key, row] of previous)
       if (!listedKeys.has(key)) outgoing.add(row);
     let cursor = rows.firstElementChild;
+    let moved = false;
     const place = (row: Element) => {
       const placed =
         row === this.departingRow ? (this.departingWrapper ?? row) : row;
@@ -420,7 +474,10 @@ export class CenterSidebar<P extends SidebarPaper> {
       // all rows after it.
       while (cursor && cursor !== placed && outgoing.has(cursor))
         cursor = cursor.nextElementSibling;
-      if (placed !== cursor) rows.insertBefore(placed, cursor);
+      if (placed !== cursor) {
+        rows.insertBefore(placed, cursor);
+        moved = true;
+      }
       cursor = placed.nextElementSibling;
       retained.add(placed);
     };
@@ -539,7 +596,10 @@ export class CenterSidebar<P extends SidebarPaper> {
     };
     const finish = () => {
       for (const row of [...rows.children])
-        if (!retained.has(row)) row.remove();
+        if (!retained.has(row)) {
+          row.remove();
+          moved = true;
+        }
       this.updateSelection();
       // Full-title tooltips are assigned with each row, independent of
       // clipping or pane width. Reused rows need no per-title geometry reads
@@ -550,10 +610,11 @@ export class CenterSidebar<P extends SidebarPaper> {
         list
           .querySelector('[data-citation-center-selected="true"]')
           ?.scrollIntoView({ block: this.reveal });
+      // A redraw that moves no row leaves the scroll position alone.
+      if (this.reveal || moved) this.layOutInView();
       this.reveal = undefined;
       this.startDeparture(list);
       this.paintUnreadAvailability(list, unreadButton);
-      this.host.ensureFits();
     };
     // Under the tracker store switch a long list is painted in batches that
     // yield; each batch stops once the summaries it shows are behind
@@ -586,6 +647,7 @@ export class CenterSidebar<P extends SidebarPaper> {
           // Lays out this batch's rows now; the window would otherwise lay
           // out all batches in one step, which is what the batches avoid.
           void rows.scrollHeight;
+          if (!start && moved) this.layOutInView();
           if (remaining <= 0) finish();
         });
         if (!painted || remaining <= 0) return;
@@ -619,6 +681,14 @@ export class CenterSidebar<P extends SidebarPaper> {
     if (count === undefined) return;
     const number = htmlElement(document, "span", String(count));
     number.className = "cc-part-count";
+    // It keeps the room of the longest number shown here: a mark that makes it
+    // shorter would else take a line from a full head and move every row.
+    const room = Math.max(
+      number.textContent!.length,
+      this.countRoom.get(button) ?? 0,
+    );
+    this.countRoom.set(button, room);
+    number.style.minWidth = `${room}ch`;
     button.append(" ", number);
   }
 

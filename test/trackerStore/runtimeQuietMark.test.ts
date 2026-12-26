@@ -1008,7 +1008,6 @@ describe("marking a work read or unread disturbs nothing else", function () {
     own.scrollIntoView({ block: "center" });
     own.focus();
     await frame();
-    await frame();
     const top = scroller.scrollTop;
     assert.isAbove(top, 0, "the list is scrolled");
     const place = own.getBoundingClientRect().top;
@@ -1048,6 +1047,116 @@ describe("marking a work read or unread disturbs nothing else", function () {
       assert.closeTo(own.getBoundingClientRect().top, place, 0.5);
       assert.strictEqual(win.document.activeElement, own);
     }
+  });
+
+  // Faults: rows that take their real height only after they were painted with a guess,
+  // so that what the reader has jumped to slides.
+  for (const [what, size, width] of [
+    ["titles of one line", "1.00", ""],
+    ["titles of two lines", "1.00", "90px"],
+    ["larger type", "1.50", ""],
+    ["larger type and two lines", "1.50", "90px"],
+  ] as const)
+    it(`a jump in the list shows each row where it stays, from the first painted frame: ${what}`, async function () {
+      const { win, row, list, filterButton, settled, frame, library } = center;
+      const PREF = "extensions.zotero.fontSize";
+      const type = () =>
+        parseFloat(
+          win.getComputedStyle(row(0)!.querySelector(".cc-paper-title")!)!
+            .fontSize,
+        );
+      const usual = type();
+      const top = (one: Element) => one.getBoundingClientRect().top;
+      // Zotero reads it through the preferences of the tests.
+      library.prefs.set("fontSize", size);
+      Services.prefs.setStringPref(PREF, size);
+      const style = win.document.createElementNS(
+        "http://www.w3.org/1999/xhtml",
+        "style",
+      );
+      if (width) style.textContent = `.cc-paper-title { max-width: ${width}; }`;
+      win.document.getElementById("citation-center-host")!.append(style);
+      try {
+        filterButton("all").click();
+        await settled();
+        for (let n = 0; n < 12; n++) await frame();
+        assert.closeTo(type(), usual * Number(size), 0.1, "the size of type");
+        const scroller = list().querySelector(".cc-paper-rows")!;
+        for (const [paper, block] of [
+          [120, "center"],
+          [280, "end"],
+          [200, "start"],
+          [40, "center"],
+        ] as const) {
+          const own = row(paper)!;
+          own.scrollIntoView({ block });
+          // The callbacks of a frame run right before it is painted.
+          await frame();
+          const at = { place: top(own), scroll: scroller.scrollTop };
+          const box = scroller.getBoundingClientRect();
+          assert.isAtLeast(at.place, box.top - 0.5, `${paper} is in view`);
+          assert.isBelow(at.place, box.bottom, `${paper} is in view`);
+          const places = [];
+          for (let n = 0; n < 12; n++) {
+            await frame();
+            places.push(top(own));
+          }
+          for (const place of places)
+            assert.closeTo(place, at.place, 0.5, `${paper}: ${places}`);
+        }
+      } finally {
+        style.remove();
+        Services.prefs.clearUserPref(PREF);
+      }
+    });
+
+  // Faults: a head that gives a line back when a number gets shorter, which moves every
+  // row at a mark; one that is measured only after the last batch of the rows.
+  it("a mark that makes the number of unread papers shorter leaves a head of two lines and the rows where they are", async function () {
+    const { win, row, filterButton, settled, frame } = center;
+    const { document } = win;
+    filterButton("all").click();
+    await settled();
+    const head = document.querySelector<HTMLElement>(".cc-sidebar-header")!;
+    const height = () => head.getBoundingClientRect().height;
+    const splitter = document.getElementById("citation-center-splitter")!;
+    // Where the head breaks depends on the font of the system, so it is searched.
+    const line = height();
+    for (let space = 12; height() === line && space < 200; space += 2) {
+      head.style.paddingInlineEnd = `${space}px`;
+      win.dispatchEvent(new win.Event("resize"));
+      splitter.dispatchEvent(
+        new win.KeyboardEvent("keydown", { key: "Home", bubbles: true }),
+      );
+    }
+    assert.isAbove(height(), line, "the head has just needed a second line");
+    const full = height();
+    const place = () => row(3)!.getBoundingClientRect().top;
+    const before = place();
+    const unread = filterButton("unread");
+    assert.include(unread.textContent, String(UNREAD_PAPERS));
+    const marked = UNREAD_PAPERS - 99;
+    const seen = new Set<number>();
+    const observer = new win.MutationObserver(() => seen.add(height()));
+    observer.observe(document.getElementById("citation-center-layout")!, {
+      childList: true,
+      subtree: true,
+    });
+    await center.page(
+      Array.from({ length: marked * UNREAD_WORKS }, (_, index) =>
+        workOf(
+          UNREAD_PAPERS - 1 - Math.floor(index / UNREAD_WORKS),
+          index % UNREAD_WORKS,
+        ),
+      ),
+      true,
+    );
+    await settled();
+    await until(() => /\b99$/.test(unread.textContent!), "two figures");
+    await frame();
+    observer.disconnect();
+    assert.deepEqual([...seen], [full], "the head at each change of the page");
+    assert.closeTo(place(), before, 0.5);
   });
 
   it("an open paper without unread works has no row under Unread: the footer names it until it has a row or another opens", async function () {

@@ -472,7 +472,8 @@ and 8px corners; the papers of the list are rows with a rule below each. The but
 so that the teal tint and stripe of a selection and the pointer cues are visible. Sidebar text density,
 selection/read semantics and keyboard behavior remain distinct from result actions.
 The list keeps at least 320px and the detail 620px, so the layout minimum is
-948px including the divider.
+948px including the divider. The rail stands beside the layout and takes its 64px, more with
+enlarged type, from the window and never from these two; the least width of a new window grows by it.
 Since 2026-09-23 no feature window imposes a native minimum size
 (so Windows snap layouts can tile them on any screen; the earlier root CSS
 minimum that constrained the native window is removed): a window narrower

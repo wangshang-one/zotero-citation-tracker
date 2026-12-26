@@ -125,6 +125,7 @@ import {
   startSyncOperationRuntime,
   stopSyncOperationRuntime,
 } from "./modules/syncOperation";
+import { SYNC_SETTINGS } from "./modules/settingsPane";
 import { paperCitationMenuState } from "./modules/citationPaperMenuModel";
 import { releaseAllWindowMaterial } from "./modules/windowMaterial";
 import {
@@ -1100,7 +1101,7 @@ async function offerToSynchronize(): Promise<void> {
       () => runtime.account(),
       () =>
         void Zotero.Utilities.Internal.openPreferences(preferencePaneID ?? "", {
-          scrollTo: "#citationtracker-sync-title",
+          scrollTo: SYNC_SETTINGS,
         }),
     ),
   );

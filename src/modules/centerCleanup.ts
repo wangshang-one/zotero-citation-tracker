@@ -1,6 +1,7 @@
 /** Teardown remains reachable even before the window's ready bridge exists. */
 const subscriptionOrder = ["ui", "projection", "status"] as const;
 const ownerOrder = [
+  "rail",
   "layout",
   "sidebar",
   "referenceIndexSubscription",

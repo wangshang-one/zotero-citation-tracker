@@ -46,7 +46,7 @@ names them (`test`, `test:selected` and four opt-in suites); that code goes with
 [the plan](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#stage-3-cleanup). Because Zotero installs
 a published version by itself, scripts/check-production-bundle.mjs refuses a packed XPI that
 lacks the store or the setup SQL, has another SQL than
-supabase/sync/citation_tracker_sync.sql, or holds test-only code. It runs in `build` and
+supabase/sync/citation_tracker_sync.sql, has a copied sign that the notices do not name, or holds test-only code. It runs in `build` and
 `export:local`, and the release publishes what its own `npm run build` has packed; with a
 file name it checks that XPI. After a change of it run
 node test/trackerStore/productionBundle.mjs .scaffold/build/citation-tracker.xpi. For an old

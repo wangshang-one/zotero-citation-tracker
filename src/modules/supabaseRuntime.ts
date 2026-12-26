@@ -18,6 +18,8 @@ interface HostedSyncRuntime {
 let runtime: HostedSyncRuntime | undefined;
 let sessionEpoch = 0;
 let transitioning = false;
+/** The user has signed out, or a sign-in in place of the session did not succeed. */
+let signedOut = false;
 let sessionMutationQueue: Promise<void> = Promise.resolve();
 
 function invalidateSession(): number {
@@ -181,6 +183,13 @@ export function hostedSyncUser(): { id: string; email: string } | null {
     : null;
 }
 
+/** Nobody is signed in and no saved session is left: only a sign-in helps. A session
+ * that waits for its server is not meant, nor one that was not looked for yet. */
+export function hostedSyncSignedOut(): boolean {
+  const session = runtime?.session;
+  return !session?.isSignedIn && (signedOut || session?.isSignedOut === true);
+}
+
 export async function configureAndSignInHostedSync(
   projectUrl: string,
   publishableKey: string,
@@ -196,6 +205,7 @@ export async function configureAndSignInHostedSync(
       new ZoteroSupabaseRefreshTokenStore(),
     );
     const previous = runtime;
+    signedOut = true;
     runtime = undefined;
     restorePromise = undefined;
     await previous?.session.signOut();
@@ -214,6 +224,7 @@ export async function configureAndSignInHostedSync(
       client,
       session,
     };
+    signedOut = false;
     restorePromise = undefined;
   });
 }
@@ -246,6 +257,7 @@ export async function restoreHostedSyncSession(): Promise<boolean> {
 export async function signOutHostedSync(): Promise<void> {
   return changeSession(async () => {
     const current = runtime;
+    signedOut = true;
     runtime = undefined;
     restorePromise = undefined;
     await current?.session.signOut();

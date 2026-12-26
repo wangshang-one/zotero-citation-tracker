@@ -374,7 +374,10 @@ Ordinary sidebar clicks switch papers in the current window, preserving the
 sidebar filter. Use the sidebar context menu's **Open in New Window** to open
 an independent window without changing the source window's selection.
 
-The list on the left offers **All** and **Unread**. An ordinary window opens on All.
+The rail at the left edge shows the open part of the program, **Citations**; **Data** is
+greyed until a later version brings it. At its foot stand the state of the
+synchronization, whose button opens the sync settings, and **Settings**.
+The list beside it offers **All** and **Unread**. An ordinary window opens on All.
 **View n Unread Citations** from a Zotero item
 opens both the left Unread list and the right Unread Citations filter. The right pane's button row holds the
 **View** dropdown (Citation List, Reference List, Citation Map,
@@ -584,5 +587,5 @@ follow-up work. Validation belongs to [Unreleased](CHANGELOG.md#unreleased).
 
 AGPL-3.0-or-later. Built with the
 [Zotero Plugin Template](https://github.com/windingwind/zotero-plugin-template).
-The licences of the packages inside the add-on are in
+The licences of the packages and of the icons inside the add-on are in
 [THIRD_PARTY_LICENSES.txt](addon/THIRD_PARTY_LICENSES.txt), which the XPI carries.

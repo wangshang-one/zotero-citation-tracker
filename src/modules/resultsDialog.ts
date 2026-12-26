@@ -10,6 +10,7 @@ import { CenterMapView } from "./centerMapView";
 import { mapLines, mapLinesValue } from "./citationGraphFlow";
 import { mapLayoutChoice } from "./citationGraphLayout";
 import { mapYearsChoice } from "./mapPane";
+import { CenterRail } from "./centerRail";
 import { CenterSidebar } from "./centerSidebar";
 import { CenterReferenceView } from "./centerReferenceView";
 import { CenterRequestQueue } from "./centerRequestQueue";
@@ -66,6 +67,7 @@ import {
   trackerStoreEnabled,
   trackerStoreSuspended,
   trackerStoreWritable,
+  watchTrackerSync,
 } from "./trackerStoreAccess";
 import type { PaperMonitored } from "./effectiveMonitoring";
 import { getString } from "../utils/locale";
@@ -107,6 +109,7 @@ import {
   trackerPaperMonitored,
 } from "./trackerStoreAccess";
 import {
+  CITATION_CENTER_RAIL_WIDTH,
   citationCenterSidebarRatio,
   citationCenterSidebarWidthFromRatio,
   citationCenterBatchProgress,
@@ -918,7 +921,7 @@ async function openCitationCenterDialog(
   const preferredSidebarRatio = citationCenterSidebarRatio(
     getPref("citationCenterSidebarRatio"),
   );
-  const initialLayoutWidth = defaultWidth;
+  const initialLayoutWidth = defaultWidth - CITATION_CENTER_RAIL_WIDTH;
   const sidebarWidth =
     preferredSidebarRatio === undefined
       ? defaultCitationCenterSidebarWidth(initialLayoutWidth)
@@ -976,6 +979,15 @@ async function openCitationCenterDialog(
       }
       const document = window.document;
       followReader(document);
+      const rail = new CenterRail(document);
+      document.getElementById("citation-center-host")!.prepend(rail.element);
+      // The rail that cannot listen claims nothing; the window opens all the same.
+      try {
+        const end = watchTrackerSync((state) => rail.showSync(state));
+        if (end) cleanup.register("rail", end);
+      } catch (error) {
+        Zotero.logError(error as Error);
+      }
       // The window's own functions. Each is assigned once below, and until
       // then reports a call rather than absorbing it. They are declared
       // together so the order of assignment stays visible while the regions

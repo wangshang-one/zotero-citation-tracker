@@ -61,6 +61,8 @@
   --ct-on-attention: var(--ct-on-amber);
   --ct-on-selection: var(--ct-text);
   --ct-on-selection-secondary: var(--ct-text-secondary);
+  /* The open part in the rail. */
+  --ct-on-selection-open: var(--ct-teal);
   --ct-control: var(--color-button, rgba(127, 127, 127, 0.14));
   /* A segmented switch and its chosen entry, which lies on top of it. */
   --ct-switch: color-mix(in srgb, var(--ct-ink) 6%, transparent);
@@ -260,6 +262,7 @@
     --ct-selection-pressed: Highlight;
     --ct-on-selection: HighlightText;
     --ct-on-selection-secondary: HighlightText;
+    --ct-on-selection-open: HighlightText;
     --ct-control: ButtonFace;
     --ct-control-pointer: ButtonFace;
     --ct-control-pressed: ButtonFace;

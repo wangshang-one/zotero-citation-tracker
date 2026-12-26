@@ -1,7 +1,8 @@
 // Checks what users install. Zotero's own update brings a published version to every
 // computer with the plugin, without a question, so no XPI may leave a build that
 // - lacks the tracker store (src/utils/trackerStoreSwitch.ts),
-// - lacks the setup of the server that its settings give to the user, or has another, or
+// - lacks the setup of the server that its settings give to the user, or has another,
+// - has a sign of others without its notice, or
 // - holds test-only code of the old preferences.
 // With arguments it checks these XPI files, without any those that the build has just
 // packed: a build empties its folder first, and the release publishes from there what
@@ -29,6 +30,9 @@ const store = [
   "trackerSyncAccount",
   "trackerSyncDeclined",
 ];
+/** The signs drawn for this plugin; every other one needs a line in the notices. */
+const ownSigns = ["map-free.svg", "map-rings.svg"];
+const notices = "THIRD_PARTY_LICENSES.txt";
 const main = "content/scripts/citationtracker.js";
 const setup = "content/citation_tracker_sync.sql";
 const setupSource = join(
@@ -47,6 +51,12 @@ function problems(file) {
   if (!packed) found.push(`${setup} is missing`);
   else if (!packed.equals(readFileSync(setupSource)))
     found.push(`${setup} differs from supabase/sync/citation_tracker_sync.sql`);
+  const notice = xpi.readAsText(notices);
+  for (const { entryName } of xpi.getEntries()) {
+    const sign = /^content\/icons\/(.+\.svg)$/.exec(entryName)?.[1];
+    if (sign && !ownSigns.includes(sign) && !notice.includes(`  ${sign} `))
+      found.push(`${notices} does not name ${entryName}`);
+  }
   for (const entry of xpi.getEntries())
     if (entry.entryName.endsWith(".js"))
       for (const text of testOnly)
@@ -70,5 +80,5 @@ if (found.length)
   throw new Error(`Not a build for users:\n${found.join("\n")}`);
 
 process.stdout.write(
-  `The tracker store and the setup of the server are in ${files.join(", ")}.\n`,
+  `The tracker store, the setup of the server and the notices of the signs are in ${files.join(", ")}.\n`,
 );

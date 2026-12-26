@@ -411,7 +411,7 @@ describe("Citation Center native resize", function () {
       const document = window.document;
       const control = document.getElementById("citation-center-filter-all")!;
       const sidebar = document.querySelector(".cc-sidebar")!;
-      const width = sidebar.getBoundingClientRect().width;
+      const layout = document.getElementById("citation-center-layout")!;
       (control as HTMLElement).focus();
       const active = document.activeElement;
       const size = parseFloat(window.getComputedStyle(control)!.fontSize);
@@ -428,7 +428,12 @@ describe("Citation Center native resize", function () {
         size * 1.5,
         0.1,
       );
-      assert.closeTo(sidebar.getBoundingClientRect().width, width, 1);
+      // The rail grows with its labels; the split is a share of the rest.
+      assert.closeTo(
+        sidebar.getBoundingClientRect().width,
+        citationCenterSidebarWidthFromRatio(0.4, layout.clientWidth),
+        1,
+      );
       assert.equal(getPref("citationCenterSidebarRatio"), "0.4");
     } finally {
       window.close();
@@ -2245,7 +2250,7 @@ describe("Citation Center native resize", function () {
         await frame(paper);
         assert.approximately(
           paper.innerWidth,
-          citationCenterWindowDimension(paper.screen.availWidth, 980, 0.9),
+          citationCenterWindowDimension(paper.screen.availWidth, 1044, 0.9),
           4,
         );
         assert.approximately(

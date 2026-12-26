@@ -1,0 +1,104 @@
+import type { FluentMessageId } from "../../typings/i10n";
+import { getString } from "../utils/locale";
+import { openSettings, SYNC_SETTINGS } from "./settingsPane";
+import { htmlElement } from "./windowDom";
+
+/** What the rail says of the synchronization, one word each. `unsynced` is also
+ * what stands while nothing is known: it promises nothing. */
+export const RAIL_SYNC_STATES = [
+  "synced",
+  "syncing",
+  "attention",
+  "unsynced",
+  "off",
+] as const;
+export type RailSyncState = (typeof RAIL_SYNC_STATES)[number];
+
+const syncText = (state: RailSyncState) =>
+  `center-rail-sync-${state}` as FluentMessageId;
+
+/**
+ * The rail at the leading edge of the window (doc/design/MAIN_WINDOW_DESIGN.md,
+ * rule 7): the parts of the program at its top, the state of the
+ * synchronization and the settings at its foot.
+ */
+export class CenterRail {
+  readonly element: HTMLElement;
+  private readonly sync: HTMLButtonElement;
+
+  constructor(private readonly document: Document) {
+    this.element = this.html("nav", "cc-rail");
+    this.element.id = "citation-center-rail";
+    this.element.setAttribute("aria-label", getString("center-rail-label"));
+
+    const citations = this.entry("citations", [
+      getString("center-rail-citations"),
+    ]);
+    citations.setAttribute("aria-current", "page");
+
+    // Not `disabled`: the keys reach it and a screen reader reads its hint.
+    const data = this.entry("data", [getString("center-rail-data")]);
+    data.setAttribute("aria-disabled", "true");
+    const hint = this.html("div", "cc-rail-hint");
+    hint.id = "citation-center-rail-data-hint";
+    hint.setAttribute("role", "tooltip");
+    hint.textContent = getString("center-rail-data-later");
+    data.setAttribute("aria-describedby", hint.id);
+    const later = this.html("div");
+    later.append(data, hint);
+
+    // Every word has the one place, so that no state changes the width.
+    this.sync = this.entry(
+      "sync",
+      RAIL_SYNC_STATES.map((state) => getString(syncText(state))),
+    );
+    const words = this.sync.querySelectorAll(".cc-words > *");
+    for (const [index, state] of RAIL_SYNC_STATES.entries())
+      words[index]!.setAttribute("data-word", state);
+    this.sync.addEventListener("click", () => openSettings(SYNC_SETTINGS));
+
+    const settings = this.entry("settings", [
+      getString("center-rail-settings"),
+    ]);
+    settings.addEventListener("click", () => openSettings());
+
+    const foot = this.html("div", "cc-rail-foot");
+    foot.append(this.sync, settings);
+    this.element.append(citations, later, foot);
+    this.showSync("unsynced");
+  }
+
+  showSync(state: RailSyncState): void {
+    if (this.sync.getAttribute("data-sync") === state) return;
+    this.sync.setAttribute("data-sync", state);
+    this.sync.setAttribute(
+      "aria-label",
+      getString("center-rail-sync-label", {
+        args: { state: getString(syncText(state)) },
+      }),
+    );
+    this.sync.title = getString(syncText(state), "title");
+  }
+
+  private entry(name: string, words: string[]): HTMLButtonElement {
+    const button = htmlElement(this.document, "button");
+    button.type = "button";
+    button.id = `citation-center-rail-${name}`;
+    button.className = "cc-rail-entry";
+    const sign = this.html("span", "cc-rail-sign");
+    const label = this.html("span", "cc-words");
+    for (const word of words) {
+      const text = this.html("span");
+      text.textContent = word;
+      label.append(text);
+    }
+    button.append(sign, label);
+    return button;
+  }
+
+  private html(tag: "nav" | "div" | "span", className?: string): HTMLElement {
+    const element = htmlElement(this.document, tag);
+    if (className) element.className = className;
+    return element;
+  }
+}

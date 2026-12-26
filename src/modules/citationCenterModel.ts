@@ -29,6 +29,9 @@ export function activateReusableCitationCenterWindow<T>(
   return true;
 }
 
+/** The rail beside the list; with enlarged type it is as wide as its longest
+ * label (citationCenter.css). */
+export const CITATION_CENTER_RAIL_WIDTH = 64;
 /** The floor of the list, whichever way its width is set. */
 export const CITATION_CENTER_SIDEBAR_MIN_WIDTH = 320;
 export const CITATION_CENTER_SPLITTER_WIDTH = 8;

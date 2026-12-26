@@ -31,6 +31,7 @@ export class SupabaseSessionManager {
   private email: string | null = null;
   private session: SupabaseSyncSession | null = null;
   private refreshPromise: Promise<SupabaseSyncSession> | null = null;
+  private noneSaved = false;
   private operationVersion = 0;
   private credentialQueue: Promise<void> = Promise.resolve();
 
@@ -55,6 +56,12 @@ export class SupabaseSessionManager {
 
   get isSignedIn(): boolean {
     return this.session !== null;
+  }
+
+  /** Nobody is signed in and it is known that no saved session is left, unlike one
+   * that could not be restored because the server did not answer. */
+  get isSignedOut(): boolean {
+    return !this.isSignedIn && this.noneSaved;
   }
 
   async signIn(email: string, password: string): Promise<void> {
@@ -89,6 +96,7 @@ export class SupabaseSessionManager {
       normalizedEmail,
     );
     this.assertCurrentOperation(operationVersion);
+    this.noneSaved = !refreshToken;
     if (!refreshToken) {
       this.email = null;
       this.session = null;
@@ -134,6 +142,7 @@ export class SupabaseSessionManager {
   async signOut(): Promise<void> {
     const email = this.email;
     ++this.operationVersion;
+    this.noneSaved = true;
     this.email = null;
     this.session = null;
     this.refreshPromise = null;
@@ -205,6 +214,7 @@ export class SupabaseSessionManager {
       return;
     }
     ++this.operationVersion;
+    this.noneSaved = true;
     this.email = null;
     this.session = null;
     await this.queueCredentialChange(() =>

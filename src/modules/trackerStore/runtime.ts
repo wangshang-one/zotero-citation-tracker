@@ -39,6 +39,7 @@ import { localChanges } from "./localTrackerStore";
 import { openTrackerStore } from "./openTrackerStore";
 import { readDeviceId } from "./deviceMarker";
 import { askUser } from "./question";
+import { watchRailSyncState } from "./railSyncState";
 import type { TrackerSync } from "./scheduleContract";
 import type { ImportAnswer, ImportQuestion } from "./settingsContract";
 import { defaultStoreEnvironment } from "./storeEnvironment";
@@ -57,6 +58,7 @@ import { publicationTicket, publishIf } from "../../utils/publication";
 import {
   setActiveTrackerRuntime,
   setTrackerGatewayIdle,
+  setTrackerSyncWatch,
   trackerStoreRevision,
   trackerWriteSettled,
   trackerWriteSubmitted,
@@ -857,6 +859,7 @@ async function start(
     } catch (error) {
       Zotero.logError(error as Error);
     }
+  setTrackerSyncWatch((show) => watchRailSyncState(trackerSync()?.sync, show));
   return { kind: "running", runtime };
 }
 
@@ -986,6 +989,7 @@ export function stopTrackerRuntime(): Promise<void> {
       if (current.runtime) {
         setActiveTrackerRuntime(undefined);
         setTrackerGatewayIdle(undefined);
+        setTrackerSyncWatch(undefined);
       }
     }
   })();

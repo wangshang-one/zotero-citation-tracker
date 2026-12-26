@@ -1188,6 +1188,11 @@ describe("Citations & References Center native window integration", function () 
     const shown = (element: Element) =>
       center.getComputedStyle(element)!.display !== "none";
     assert.isFalse(shown(sidebar), "the left pane hides");
+    const rail = doc.getElementById("citation-center-rail")!;
+    assert.isFalse(shown(rail), "the rail hides");
+    const map = doc.getElementById("citation-center-map")!;
+    assert.closeTo(map.getBoundingClientRect().left, 0, 0.5);
+    assert.closeTo(map.getBoundingClientRect().right, center.innerWidth, 0.5);
     assert.isFalse(
       shown(doc.getElementById("citation-center-detail-toolbar")!),
       "the button row hides",
@@ -1198,6 +1203,12 @@ describe("Citations & References Center native window integration", function () 
     );
     assert.equal(layout.getAttribute("data-map-fullscreen"), "false");
     assert.isTrue(shown(sidebar), "the left pane returns");
+    assert.isTrue(shown(rail), "the rail returns");
+    assert.closeTo(
+      rail.getBoundingClientRect().right,
+      sidebar.getBoundingClientRect().left,
+      0.5,
+    );
     assert.equal(fullscreen.getAttribute("aria-pressed"), "false");
     // Open in Citations Center names its view: the paper window is reused
     // and switches to the Citations List.

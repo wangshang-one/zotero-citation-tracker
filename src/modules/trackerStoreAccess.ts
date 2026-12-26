@@ -40,6 +40,7 @@ import {
   type LocalCitationLibraryIndex,
 } from "./citationLibrary";
 import { CenterLibraryIndex } from "./centerLibraryIndex";
+import type { RailSyncState } from "./centerRail";
 import { getString } from "../utils/locale";
 import {
   publicationTicket,
@@ -685,6 +686,20 @@ export function setTrackerGatewayIdle(
 ): void {
   gatewayBusy = busy;
 }
+
+type SyncWatch = (show: (state: RailSyncState) => void) => () => void;
+let syncWatch: SyncWatch | undefined;
+
+/** The runtime registers how to follow the state of its synchronization. */
+export function setTrackerSyncWatch(watch?: SyncWatch): void {
+  syncWatch = watch;
+}
+
+/** Tells the state now and after each change until the answered function is called;
+ * without a running store it tells nothing and answers nothing. */
+export const watchTrackerSync = (
+  show: (state: RailSyncState) => void,
+): (() => void) | undefined => syncWatch?.(show);
 
 /** Records work of a view in a window (or of a window-less view). */
 export function trackUnreadViewWork<T>(
