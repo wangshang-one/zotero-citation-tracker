@@ -797,6 +797,14 @@ export function trackerLibraryIndex(): TrackerRead<TrackerLibraryIndex> {
   return libraryIndex.read;
 }
 
+/** What the index in use rests on, for the tests that compare it with a scan. */
+export function trackerLibraryIndexBasis(): Partial<
+  Pick<IndexParts, "entries" | "states">
+> {
+  const { entries, states } = libraryIndex;
+  return { entries, states };
+}
+
 /** Builds the index once if it was never built. */
 export function ensureTrackerLibraryIndex(): void {
   if (!libraryIndex.generation) refreshLibraryIndex();
@@ -851,11 +859,18 @@ export function rebuildTrackerLibraryIndex(): Promise<void> {
   return work;
 }
 
+function indexedLibrary({ libraryType }: { libraryType: string }): boolean {
+  return libraryType === "user" || libraryType === "group";
+}
+
 /** What the index holds for an item: its path, DOI and collections, or
  * nothing when it does not belong in the index. */
 function indexEntry(item: Zotero.Item | false): string {
   if (!item || item.deleted || !item.isRegularItem() || !item.isTopLevelItem())
     return "";
+  // A feed has a path of its own, but a scan passes it over.
+  const library = Zotero.Libraries.get(item.libraryID);
+  if (library && !indexedLibrary(library)) return "";
   const path = trackerItemPath(item.libraryID, item.key);
   return path
     ? JSON.stringify([
@@ -870,35 +885,251 @@ function indexDiffers(
   entries: ReadonlyMap<number, string>,
   itemIDs: Iterable<number>,
 ): boolean {
-  for (const itemID of itemIDs) {
-    let item: Zotero.Item | false;
-    try {
-      item = Zotero.Items.get(itemID);
-    } catch {
-      // The items of its library are not loaded: the index has none of them.
-      item = false;
-    }
-    try {
-      if (indexEntry(item) !== (entries.get(itemID) ?? "")) return true;
-    } catch {
-      return true;
-    }
+  try {
+    for (const itemID of itemIDs)
+      if (indexEntry(Zotero.Items.get(itemID)) !== (entries.get(itemID) ?? ""))
+        return true;
+    return false;
+  } catch {
+    // An item that cannot be looked up is not known to be absent.
+    return true;
   }
-  return false;
 }
 
 function indexedItemsNoticed(itemIDs: readonly number[]): void {
-  const { read, entries, noticed } = libraryIndex;
+  const { read, noticed } = libraryIndex;
   if (read.kind === "pending") for (const id of itemIDs) noticed.add(id);
-  else if (!entries || indexDiffers(entries, itemIDs)) refreshLibraryIndex();
+  else if (!updateLibraryIndex(itemIDs)) refreshLibraryIndex();
+}
+
+/**
+ * Brings these items up to date in the built index, before any view hears of
+ * them. The generation of the index stays, because what the views have read
+ * of the store does not rest on it: the DOIs whose lists of local items are
+ * other objects than before are the ones that changed. False when something
+ * could not be read, so that only a scan can tell.
+ */
+function updateLibraryIndex(itemIDs: readonly number[]): boolean {
+  const { read, entries, states } = libraryIndex;
+  if (read.kind !== "value" || !entries || !states) return false;
+  try {
+    const draft = new IndexDraft({ index: read.value, entries, states });
+    let changed = false;
+    for (const itemID of itemIDs)
+      if (draft.take(itemID, Zotero.Items.get(itemID))) changed = true;
+    if (!changed) return true;
+    const { parts } = draft;
+    libraryIndex.read = { kind: "value", value: parts.index };
+    libraryIndex.entries = parts.entries;
+    libraryIndex.states = parts.states;
+    availabilityChanged();
+    return true;
+  } catch (error) {
+    Zotero.logError(error as Error);
+    return false;
+  }
 }
 
 /** What the index rests on for a collection in it (design S6). */
 interface IndexedCollection {
   deleted: boolean;
   parentID: number | undefined;
-  /** The location, for a collection of papers with a DOI. */
-  location?: { path: string | undefined };
+  /** The location, for a collection of papers with a DOI, and how many. */
+  location?: { path: string | undefined; papers: number };
+}
+
+interface IndexParts {
+  index: TrackerLibraryIndex;
+  entries: ReadonlyMap<number, string>;
+  states: ReadonlyMap<number, IndexedCollection>;
+}
+
+/**
+ * An index being made, by a scan from nothing or from the index in use with
+ * the items that changed. What it started from is not altered: a map, a set or
+ * a list is copied before its first change, and shared as long as it has none.
+ */
+class IndexDraft {
+  private readonly own = new WeakSet<object>();
+  private readonly libraries = Zotero.Libraries.getAll();
+
+  constructor(
+    readonly parts: IndexParts = {
+      index: { collections: new Map(), dois: new Map() },
+      entries: new Map(),
+      states: new Map(),
+    },
+  ) {
+    this.parts = { ...parts, index: { ...parts.index } };
+  }
+
+  /** Puts in what the index holds for an item now, in place of what it held;
+   * false when both are the same. */
+  take(itemID: number, item: Zotero.Item | false): boolean {
+    const { parts } = this;
+    const before = parts.entries.get(itemID) ?? "";
+    const now = indexEntry(item);
+    if (now === before) return false;
+    const [oldPath, oldDoi, old] = entryParts(before);
+    const [path, doi, collectionIDs] = entryParts(now);
+    // Where the item was, by the ancestry it was put in with.
+    const left = new Set(old.flatMap((id) => this.ancestors(id)));
+    const joined = new Set(collectionIDs.flatMap((id) => this.ancestors(id)));
+    if (oldDoi) this.leaveDoi(itemID, oldDoi, old);
+    for (const id of joined)
+      if (!left.has(id) || path !== oldPath) this.join(id, path);
+    if (item && doi) this.joinDoi(item, doi);
+    for (const id of left)
+      if (!joined.has(id) || path !== oldPath) this.leave(id, oldPath);
+    parts.entries = this.owned(parts.entries, copyMap);
+    if (now) (parts.entries as Map<number, string>).set(itemID, now);
+    else (parts.entries as Map<number, string>).delete(itemID);
+    return true;
+  }
+
+  /** The value itself when this draft made it, otherwise a copy of it. */
+  private owned<T extends object>(value: T, copy: (value: T) => T): T {
+    if (this.own.has(value)) return value;
+    const made = copy(value);
+    this.own.add(made);
+    return made;
+  }
+
+  private get states(): Map<number, IndexedCollection> {
+    this.parts.states = this.owned(this.parts.states, copyMap);
+    return this.parts.states as Map<number, IndexedCollection>;
+  }
+
+  private stateOf(id: number): IndexedCollection {
+    let state = this.parts.states.get(id);
+    if (!state) this.states.set(id, (state = collectionState(id)));
+    return state;
+  }
+
+  /** The collection and those above it. */
+  private ancestors(id: number): number[] {
+    const result: number[] = [];
+    let current: number | undefined = id;
+    while (current && !result.includes(current)) {
+      result.push(current);
+      current = this.stateOf(current).parentID;
+    }
+    return result;
+  }
+
+  private join(id: number, path: ObjectPath): void {
+    const collections = this.collections();
+    const paths = this.owned(collections.get(id) ?? NO_PATHS, copySet);
+    collections.set(id, paths.add(path));
+  }
+
+  /** The state of a collection goes with the last paper in or below it. */
+  private leave(id: number, path: ObjectPath): void {
+    const collections = this.collections();
+    const paths = this.owned(collections.get(id) ?? NO_PATHS, copySet);
+    paths.delete(path);
+    if (paths.size) {
+      collections.set(id, paths);
+      return;
+    }
+    collections.delete(id);
+    this.states.delete(id);
+  }
+
+  private collections(): TrackerLibraryIndex["collections"] {
+    const { index } = this.parts;
+    return (index.collections = this.owned(index.collections, copyMap));
+  }
+
+  private dois(): LocalCitationLibraryIndex {
+    const { index } = this.parts;
+    return (index.dois = this.owned(index.dois, copyMap));
+  }
+
+  private joinDoi(item: Zotero.Item, doi: string): void {
+    const collectionIDs = item.getCollections();
+    const position = this.position(item.libraryID);
+    const dois = this.dois();
+    const matches = this.owned(dois.get(doi) ?? [], copyList);
+    const match = {
+      itemID: item.id,
+      itemKey: item.key,
+      doi,
+      collectionIDs,
+      collectionPaths: collectionIDs.flatMap((id) => {
+        const path = this.located(id);
+        return path ? [path] : [];
+      }),
+      libraryID: item.libraryID,
+      libraryName: this.libraries[position]?.name ?? "",
+    };
+    // The order of a scan: that of the libraries, then that of the keys, in
+    // which Zotero gives the items of one.
+    const behind = matches.findIndex(({ libraryID, itemKey }) =>
+      libraryID === item.libraryID
+        ? itemKey > item.key
+        : this.position(libraryID) > position,
+    );
+    matches.splice(behind < 0 ? matches.length : behind, 0, match);
+    dois.set(doi, matches);
+  }
+
+  /** The location of a collection that one more paper with a DOI is in. */
+  private located(id: number): string | undefined {
+    const state = this.stateOf(id);
+    const { path, papers } = state.location ?? {
+      path: resolveZoteroCollectionLocation(id)?.path,
+      papers: 0,
+    };
+    this.states.set(id, { ...state, location: { path, papers: papers + 1 } });
+    return path;
+  }
+
+  private leaveDoi(
+    itemID: number,
+    doi: string,
+    collectionIDs: readonly number[],
+  ): void {
+    const dois = this.dois();
+    const matches = (dois.get(doi) ?? []).filter(
+      (match) => match.itemID !== itemID,
+    );
+    if (matches.length) dois.set(doi, matches);
+    else dois.delete(doi);
+    for (const id of collectionIDs) {
+      const { location, ...state } = this.stateOf(id);
+      if (location && location.papers > 1)
+        this.states.set(id, {
+          ...state,
+          location: { ...location, papers: location.papers - 1 },
+        });
+      else this.states.set(id, state);
+    }
+  }
+
+  private position(libraryID: number): number {
+    return this.libraries.findIndex(
+      (library) => library.libraryID === libraryID,
+    );
+  }
+}
+
+const NO_PATHS = new Set<ObjectPath>();
+const copySet = (paths: Set<ObjectPath>) => new Set(paths);
+const copyList = <T>(list: readonly T[]) => [...list];
+const copyMap = <K, V>(map: ReadonlyMap<K, V>) => new Map(map);
+
+/** The parts of what `indexEntry` gives for an item. */
+function entryParts(
+  entry: string,
+): [path: ObjectPath, doi: string, collectionIDs: number[]] {
+  if (!entry) return ["", "", []];
+  const [path, doi, ...collectionIDs] = JSON.parse(entry) as [
+    string,
+    string,
+    ...number[],
+  ];
+  return [path, doi, collectionIDs];
 }
 
 function collectionState(id: number): IndexedCollection {
@@ -970,37 +1201,12 @@ export async function settledTrackerCitationIndex(): Promise<LocalCitationLibrar
 }
 
 /** One scan of the libraries; undefined once a later build overtook it. */
-async function scanLibraries(ticket: PublicationTicket): Promise<
-  | {
-      index: TrackerLibraryIndex;
-      entries: Map<number, string>;
-      states: Map<number, IndexedCollection>;
-    }
-  | undefined
-> {
-  const entries = new Map<number, string>();
-  const states = new Map<number, IndexedCollection>();
-  const stateOf = (id: number): IndexedCollection => {
-    let state = states.get(id);
-    if (!state) states.set(id, (state = collectionState(id)));
-    return state;
-  };
-  const index: TrackerLibraryIndex = {
-    collections: new Map(),
-    dois: new Map(),
-  };
-  const ancestors = (id: number): number[] => {
-    const result: number[] = [];
-    let current: number | undefined = id;
-    while (current && !result.includes(current)) {
-      result.push(current);
-      current = stateOf(current).parentID;
-    }
-    return result;
-  };
+async function scanLibraries(
+  ticket: PublicationTicket,
+): Promise<IndexParts | undefined> {
+  const draft = new IndexDraft();
   for (const library of Zotero.Libraries.getAll()) {
-    if (library.libraryType !== "user" && library.libraryType !== "group")
-      continue;
+    if (!indexedLibrary(library)) continue;
     // A group being created: its own notice builds the index again.
     if (!libraryPath(library.libraryID)) continue;
     try {
@@ -1021,42 +1227,12 @@ async function scanLibraries(ticket: PublicationTicket): Promise<
       const items = (await Zotero.Items.getAsync(
         ids.slice(offset, offset + 500),
       )) as Zotero.Item[];
-      for (const item of items) {
-        const entry = indexEntry(item);
-        const path = entry && trackerItemPath(item.libraryID, item.key);
-        if (!path) continue;
-        entries.set(item.id, entry);
-        const collectionIDs = item.getCollections();
-        for (const collection of collectionIDs)
-          for (const id of ancestors(collection)) {
-            let set = index.collections.get(id);
-            if (!set) index.collections.set(id, (set = new Set()));
-            set.add(path);
-          }
-        const doi = normalizeCitationDoi(String(item.getField("DOI") || ""));
-        if (!doi) continue;
-        const matches = index.dois.get(doi) ?? [];
-        matches.push({
-          itemID: item.id,
-          itemKey: item.key,
-          doi,
-          collectionIDs,
-          collectionPaths: collectionIDs.flatMap((id) => {
-            const { path } = (stateOf(id).location ??= {
-              path: resolveZoteroCollectionLocation(id)?.path,
-            });
-            return path ? [path] : [];
-          }),
-          libraryID: library.libraryID,
-          libraryName: library.name,
-        });
-        index.dois.set(doi, matches);
-      }
+      for (const item of items) draft.take(item.id, item);
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       if (!ticketCurrent(ticket)) return undefined;
     }
   }
-  return { index, entries, states };
+  return draft.parts;
 }
 
 /** Whether a paper counts as monitored for the views: directly, from the
@@ -1129,9 +1305,17 @@ export function createCenterLibraryIndex(
   const [host] = options;
   let seen = libraryIndex.read;
   const stop = subscribeTrackerAvailability(() => {
-    if (host.closed || libraryIndex.read === seen) return;
-    seen = libraryIndex.read;
-    if (seen.kind === "pending") host.beginning();
+    const { read } = libraryIndex;
+    if (host.closed || read === seen) return;
+    const before = seen;
+    seen = read;
+    if (read.kind === "value" && before.kind === "value") {
+      // An update in place: nothing is pending, but what the lists of local
+      // items say may be another thing.
+      if (read.value.dois === before.value.dois) return;
+      host.beginning();
+    }
+    if (read.kind === "pending") host.beginning();
     else host.settled();
   });
   return {

@@ -22,6 +22,10 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   citation in them with the new tables, and changes nothing when something is missing there. The
   read and unread decisions of the old tables stay in one small table for the owner of the
   project. The [guide](doc/guides/SUPABASE_SYNC_SETUP.md) says how to run it.
+- **The marks of the collections stay when a paper changes.** Adding, editing, filing or deleting
+  a paper no longer turns every mark in the left pane into the slashed circle for a moment; only the
+  numbers that change are drawn again. An open list and the Map in the Citations Center keep
+  their marks and actions, too.
 
 Validation: The click on the notice (2026-12-26, Zotero 10.0.11 on Windows, without a visible
 window): tests with made-up papers for one and three papers, deleted ones, windows that are open
@@ -42,6 +46,14 @@ and the new synchronization before and after. On 2026-12-26 it also ran on a cop
 project, restored on a computer: nothing was missing in the new tables, no kept decision was
 lost or changed, and the copy brought the old tables back. All tests of the store and the
 default suite passed. The user then ran it in Supabase's SQL editor, with the same numbers.
+
+Validation of the marks of the collections: in Zotero's own collection tree, without a window
+on the screen, each change of the rows was looked at while items were added, edited, filed, put
+into the bin, restored and deleted with Zotero's commands: no row showed the slashed circle, and
+the library index was the one that a scan gives. With a made-up library of 3,000 papers the new
+numbers stood 23 to 35 ms after Zotero's notice, before 152 to 308 ms with the slashed circle
+meanwhile. Not covered: collections that are moved, renamed or deleted still show the slashed
+circle while the libraries are read.
 
 ## 0.23.0 - 2026-12-26
 

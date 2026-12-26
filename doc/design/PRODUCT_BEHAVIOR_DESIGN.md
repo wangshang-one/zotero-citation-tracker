@@ -332,6 +332,15 @@ the store's summaries, a collection over the papers that the library index puts 
 a library over the set of monitored papers, each once and also those in no collection.
 The row of a library does not wait for the library index, so a group whose data does
 not load takes no number from My Library.
+A change of single items (new, edited, filed, in the bin or deleted) is taken into the
+library index at once, with the result that a scan of the libraries would give, so no
+mark is withdrawn for it: the rows are drawn once with the new numbers. An open
+Citation Tracker list changes only at the works whose local copies changed, and the Map
+keeps its highlights. When the unread works of a paper that has just come into the Map
+cannot be read, only that work is named as unavailable, in the footer and in its hover
+text, and the total of unread works has no number. A scan, with the circle with the slash in the collection tree
+while it runs, is left for collections that are moved, renamed or deleted, for groups
+that come or go, and for an item that cannot be read.
 Changes of the marks themselves cause no redraw.
 
 ## Citation Tracker

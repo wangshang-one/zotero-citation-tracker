@@ -325,7 +325,7 @@ export function bindCitationResultList<T>(
       ].map((card) => [card.dataset.citationResultEntryId!, card]),
     );
     const retained = new Set<Element>();
-    let cursor = container.firstElementChild;
+    let cursor: Element | null = container.firstElementChild;
     const place = (card: Element) => {
       if (card !== cursor) container.insertBefore(card, cursor);
       cursor = card.nextElementSibling;
@@ -352,6 +352,18 @@ export function bindCitationResultList<T>(
       // that built it can only carry data.
       renderTitlesIn(card as Element);
       signatures.set(card as Element, signature);
+      // The old card goes in the same step, not at the end of the paint: no
+      // moment between two batches shows both.
+      if (old) {
+        const focused = [...old.querySelectorAll("button")].indexOf(
+          document.activeElement as HTMLButtonElement,
+        );
+        if (cursor === old) cursor = card as Element;
+        old.replaceWith(card as Element);
+        const buttons = (card as Element).querySelectorAll("button");
+        if (focused >= 0 && document.hasFocus())
+          buttons[focused]?.focus({ preventScroll: true });
+      }
       place(card as Element);
     };
     if (!batch || snapshot.visible.length <= batch.size) {

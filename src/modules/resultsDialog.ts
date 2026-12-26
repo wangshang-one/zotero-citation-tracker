@@ -82,6 +82,7 @@ import {
   classifyCitingWorkInLibraries,
   classifyCitingWorksInLibraries,
   type CitationLibraryStatus,
+  type LocalCitationLibraryIndex,
 } from "./citationLibrary";
 import {
   currentReferenceItem,
@@ -99,6 +100,7 @@ import {
   citationResultFilterLabel,
   CitationResultListModel,
   type CitationResultFilter,
+  type CitationResultListEntry,
 } from "./citationResultList";
 import {
   createCenterLibraryIndex,
@@ -1185,6 +1187,7 @@ async function openCitationCenterDialog(
         work: OpenAlexCitingWork;
         libraryStatus: CitationLibraryStatus;
       };
+      type DetailEntry = CitationResultListEntry<DetailValue>;
       let detailView:
         | {
             key: string;
@@ -1193,8 +1196,76 @@ async function openCitationCenterDialog(
             render: (options?: { resetReadingPosition?: boolean }) => void;
             /** The model its entries were last built for (`detailModel`). */
             built: string;
+            /** Its entries, and the index of local items that classified
+             * them. */
+            entries: DetailEntry[];
+            index: LocalCitationLibraryIndex;
           }
         | undefined;
+      /** The entries with those classified anew whose DOI has another list of
+       * local items than in `from`; the same array when there is none. */
+      const reclassified = (
+        entries: DetailEntry[],
+        data: CitationPaperResults,
+        from: LocalCitationLibraryIndex,
+        now: LocalCitationLibraryIndex,
+      ): DetailEntry[] => {
+        const moved = ({ value }: DetailEntry) => {
+          const { normalizedDoi } = value.libraryStatus;
+          return from.get(normalizedDoi) !== now.get(normalizedDoi);
+        };
+        if (from === now || !entries.some(moved)) return entries;
+        return entries.map((entry) => {
+          if (!moved(entry)) return entry;
+          const libraryStatus = classifyCitingWorkInLibraries(
+            entry.value.work,
+            data.libraryID,
+            now,
+          );
+          return {
+            ...entry,
+            value: { ...entry.value, libraryStatus },
+            libraryStatus: libraryStatus.kind,
+          };
+        });
+      };
+      /** A change of single items, which the index of local items took in
+       * without a scan: the shown list stays as it is, but for the works whose
+       * local items changed. After a scan the list is read again instead. */
+      const reclassifyDetail = () => {
+        const data = detailCache.get(selectedKey);
+        const now = trackerReadState(trackerLibraryIndex()).value?.dois;
+        if (
+          !detailView ||
+          detailView.key !== selectedKey ||
+          !data ||
+          !now ||
+          (!data.readOnly &&
+            unreadAvailability(detailStamp, selectedKey) === "unavailable")
+        )
+          return;
+        const { entries, index } = detailView;
+        detailView.index = now;
+        detailView.entries = reclassified(entries, data, index, now);
+        if (detailView.entries === entries) return;
+        detailView.model.replaceEntries(detailView.entries);
+        detailView.render();
+      };
+      /** What the block above a list and its reading position belong to. */
+      const detailSignature = (
+        key: string,
+        data: CitationPaperResults,
+        block: CitationCenterPaperBlock,
+      ) =>
+        JSON.stringify([
+          key,
+          data.seedOpenAlexId,
+          data.seedTitle,
+          data.doi,
+          data.citationCheck.initializedAt,
+          data.citationCheck.lastCheckedAt,
+          block,
+        ]);
       let renderVersion = 0;
       // Under the store switch the list's actions come back only once the
       // repaint of the current model has completed (design R1, R2, G-1): the
@@ -3096,21 +3167,17 @@ async function openCitationCenterDialog(
             return;
           entries = built;
         }
+        // Items may have changed while the slices above yielded.
+        const index =
+          trackerReadState(trackerLibraryIndex()).value?.dois ?? libraryIndex;
+        entries = reclassified(entries, data, libraryIndex, index);
         saveReading();
         const saved = reading.get(key);
         const block = paperBlockFor(
           currentCenterPapers().find((paper) => paper.key === key),
           data,
         );
-        const signature = JSON.stringify([
-          key,
-          data.seedOpenAlexId,
-          data.seedTitle,
-          data.doi,
-          data.citationCheck.initializedAt,
-          data.citationCheck.lastCheckedAt,
-          block,
-        ]);
+        const signature = detailSignature(key, data, block);
         const reuse =
           detailView?.key === key &&
           detailView.signature === signature &&
@@ -3129,6 +3196,8 @@ async function openCitationCenterDialog(
           if (filterOverride) detailView.model.setFilter(filterOverride);
           detailView.model.replaceEntries(entries);
           detailView.built = built;
+          detailView.entries = entries;
+          detailView.index = index;
           detailView.render();
         } else {
           const resultList = new CitationResultListModel(
@@ -3145,6 +3214,8 @@ async function openCitationCenterDialog(
             model: resultList,
             render: (() => {}) as NonNullable<typeof detailView>["render"],
             built,
+            entries,
+            index,
           };
           view.render = bindCitationResultList(
             document,
@@ -3532,6 +3603,21 @@ async function openCitationCenterDialog(
         cacheDetail(paper.key, data);
         await renderDetail(data, selection);
       };
+      /** Whether the shown list of the store is current and all it says of its
+       * paper is so, too. The index of local items has then already told it
+       * of changed items (`reclassifyDetail`): nothing is painted again. */
+      const storeDetailStands = (data: CitationPaperResults) =>
+        Boolean(data.storeCards) &&
+        !data.readOnly &&
+        detailView?.key === selectedKey &&
+        paintedModel === detailModel() &&
+        unreadAvailability(detailStamp, selectedKey) === "current" &&
+        detailView.signature ===
+          detailSignature(
+            selectedKey,
+            data,
+            paperBlockFor(selectedPaper(), data),
+          );
       const reloadSelectedDetail = () => {
         if (activeLoadController) return;
         const paper = selectedPaper();
@@ -3645,7 +3731,12 @@ async function openCitationCenterDialog(
           ) {
             if (unresolvedLoadFailure === selectedKey) return;
             const data = detailCache.get(selectedKey);
-            if (data) return renderDetail(data, selectionVersion);
+            if (!data) return;
+            if (change.kind === "library-items" && storeDetailStands(data)) {
+              updateRefreshActionState();
+              return;
+            }
+            return renderDetail(data, selectionVersion);
           }
         },
         (error) => {
@@ -3674,6 +3765,7 @@ async function openCitationCenterDialog(
               refreshStorePaperBlock();
             // A write makes the shown list behind at once: it is marked
             // before anything is read again (design R2).
+            reclassifyDetail();
             paintDetailAvailability();
             // A suspension: the selected paper may already be gone from the
             // paper list, so it is not looked up there.

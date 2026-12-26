@@ -1,6 +1,7 @@
 import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
+import { citationResultFilterLabel } from "./citationResultList";
 import { htmlElement } from "./windowDom";
 import type { PaperMapSession, PaperMapState } from "./paperMapSession";
 import type { MapExploration, MapLevel, MapYearRange } from "./mapExploration";
@@ -162,6 +163,12 @@ const CORE_PARTS = [
 /** The card names this many places of a work; the chooser has all of them. */
 const CARD_PLACES = 3;
 
+/** Whether a work has unread citations could not be read. */
+const unreadUnavailable = () =>
+  getString("map-unread-unavailable", {
+    args: { label: citationResultFilterLabel("new") },
+  });
+
 /** What the pane needs from the Citations & References Center window that
  * hosts it as a Map view (doc/archive/MAP_MERGE_PLAN.md). */
 export interface MapPaneHost {
@@ -234,6 +241,7 @@ interface MapView {
     settling: boolean;
     monitored: Set<string>;
     unread: Set<string>;
+    unknown: Set<string>;
     scope: GraphProjection;
     visible: GraphProjection;
     displayScope: GraphProjection;
@@ -489,8 +497,15 @@ export class MapPane {
     { stamp: UnreadReadStamp; unread: Set<string> }
   >();
   private storeReads = 0;
-  /** The Center library index the cards above were read under. */
-  private storeCardsIndex?: LocalCitationLibraryIndex;
+  /** The graph whose unread works were once all read, and the papers in it
+   * that have been read. A paper that comes later takes no mark from the
+   * others: while it is first read the graph is updating, and after that
+   * failed only the state of its own work is unknown. */
+  private completeMarks?: {
+    scope: GraphProjection;
+    read: Set<string>;
+    failed: Set<string>;
+  };
   private readonly storeRetryTimers = new Set<number>();
   private unsubscribeStore?: () => void;
   private unreadMarker?: HTMLElement;
@@ -1188,7 +1203,11 @@ export class MapPane {
     /** Of the values shown, some are kept from before a write, until their
      * read replaces them. */
     updating: boolean;
+    /** Works whose own unread citations could not be read, while those of all
+     * others are known. */
+    unknown: Set<string>;
   } {
+    const unknown = new Set<string>();
     const monitored = new Set<string>();
     const unreadByMonitored = new Map<string, Set<string>>();
     if (!scope)
@@ -1198,6 +1217,7 @@ export class MapPane {
         ready: true,
         failed: false,
         updating: false,
+        unknown,
       };
     const store = trackerStoreEnabled();
     // Without a ready projection the map cannot tell monitored papers, so
@@ -1214,26 +1234,25 @@ export class MapPane {
         ready: false,
         failed: trackerStoreSuspended(),
         updating: false,
+        unknown,
       };
-    if (store) {
-      // Which nodes are local papers comes from the Center's library index.
-      // While its scan runs or after it failed, that membership is not
-      // known, so no unread state can be confirmed; a new index takes fresh
-      // card reads (design R1).
-      if (this.host.index !== this.storeCardsIndex) {
-        this.storeCardsIndex = this.host.index;
-        this.storeCards.clear();
-        this.retainedCards.clear();
-      }
-      if (!this.host.index)
-        return {
-          monitored,
-          unread: new Set(),
-          ready: false,
-          failed: false,
-          updating: false,
-        };
-    }
+    // Which nodes are local papers comes from the Center's library index.
+    // While its scan runs or after it failed, that membership is not known,
+    // so no unread state can be confirmed. The stamps of the card reads
+    // carry its generation: they are taken anew after a scan (design R1),
+    // not after a change of single items.
+    if (store && !this.host.index)
+      return {
+        monitored,
+        unread: new Set(),
+        ready: false,
+        failed: false,
+        updating: false,
+        unknown,
+      };
+    const complete =
+      this.completeMarks?.scope === scope ? this.completeMarks : undefined;
+    const paths = new Set<string>();
     let ready = true;
     let failed = false;
     let updating = projection === "updating";
@@ -1247,12 +1266,23 @@ export class MapPane {
       const unread = new Set<string>();
       for (const item of items) {
         if (store) {
+          const path = trackerItemPath(item.libraryID, item.key) ?? "";
+          paths.add(path);
           const works = this.storeUnread(item);
-          if (works === "failed") failed = true;
           if (typeof works === "string") {
+            if (complete && !complete.read.has(path)) {
+              // It stays unknown while the failed read is taken again.
+              if (works === "failed") complete.failed.add(path);
+              if (complete.failed.has(path)) unknown.add(node.id);
+              else updating = true;
+              continue;
+            }
+            if (works === "failed") failed = true;
             ready = false;
             continue;
           }
+          complete?.read.add(path);
+          complete?.failed.delete(path);
           if (works.updating) updating = true;
           for (const id of works.unread) unread.add(id);
           continue;
@@ -1265,6 +1295,19 @@ export class MapPane {
       }
       if (unread.size) unreadByMonitored.set(node.id, unread);
     }
+    if (store) {
+      // What was read of papers that have left the graph goes with them.
+      for (const known of [
+        this.storeCards,
+        this.retainedCards,
+        complete?.read,
+        complete?.failed,
+      ])
+        for (const path of known?.keys() ?? [])
+          if (!paths.has(path)) known!.delete(path);
+      if (!complete && ready && !updating)
+        this.completeMarks = { scope, read: paths, failed: new Set() };
+    }
     return {
       monitored,
       // Only a complete set of current reads may highlight, or the values a
@@ -1275,6 +1318,7 @@ export class MapPane {
       ready,
       failed,
       updating: ready && updating,
+      unknown,
     };
   }
 
@@ -1545,7 +1589,8 @@ export class MapPane {
       drawing.explorationKey === explorationKey &&
       (!drawing.limited || drawing.overviewFocus === view.selected) &&
       sameMarks(drawing.monitored, states.monitored) &&
-      sameMarks(drawing.unread, states.unread),
+      sameMarks(drawing.unread, states.unread) &&
+      sameMarks(drawing.unknown, states.unknown),
     );
     const allowed =
       state.graph && scope && exploration?.visibleIds(state.graph, scope);
@@ -1593,7 +1638,9 @@ export class MapPane {
                   ? // Without an unread state the choice cannot narrow the
                     // graph: its nodes stay, under the unavailable marker
                     // (design R1).
-                    !states.ready || states.unread.has(node.id)
+                    !states.ready ||
+                    states.unread.has(node.id) ||
+                    states.unknown.has(node.id)
                   : this.membership(node) === filter),
           )
         : undefined;
@@ -1681,6 +1728,16 @@ export class MapPane {
             ? getString("map-scope-none")
             : null,
     );
+    const unknownLabel = unreadUnavailable();
+    this.footer.setStatus(
+      "map-unread-unknown",
+      states.unknown.size
+        ? `${unknownLabel}: ${(scope?.nodes ?? [])
+            .filter((node) => states.unknown.has(node.id))
+            .map((node) => this.nodeTitle(node))
+            .join("; ")}`
+        : null,
+    );
     const levelProgress = exploration?.progress(state, scope);
     this.host.toolbar({
       filter,
@@ -1700,8 +1757,9 @@ export class MapPane {
       yearHiddenCount:
         displayScope?.nodes.filter((node) => node.id !== root && !inYear(node))
           .length ?? 0,
-      unreadReady: states.ready && !states.updating,
-      unreadFailed: !states.ready && states.failed,
+      // One paper that could not be read leaves the total unknown.
+      unreadReady: states.ready && !states.updating && !states.unknown.size,
+      unreadFailed: states.ready ? states.unknown.size > 0 : states.failed,
       unreadUpdating: states.updating,
     });
     this.paintUnreadAvailability(
@@ -1734,6 +1792,13 @@ export class MapPane {
       const rank = root && id === root ? 1 : promoted >= 0 ? promoted + 2 : 0;
       return rank ? getString("map-core-rank", { args: { rank } }) : "";
     };
+    const unreadLabel = (id: string): string =>
+      [
+        states.unread.has(id) ? getString("result-new-citation-label") : "",
+        states.unknown.has(id) ? unknownLabel : "",
+      ]
+        .filter(Boolean)
+        .join("; ");
     const tooltip = (id: string): string => {
       const node = byId.get(id);
       const work = node?.metadata;
@@ -1752,7 +1817,7 @@ export class MapPane {
           : "",
         node ? (labels.get(id) ?? "") : "",
         states.monitored.has(id) ? getString("map-node-monitored") : "",
-        states.unread.has(id) ? getString("result-new-citation-label") : "",
+        unreadLabel(id),
         coreName(id),
       ];
       return lines.filter(Boolean).join("\n");
@@ -1802,9 +1867,7 @@ export class MapPane {
                   states.monitored.has(id)
                     ? getString("map-node-monitored")
                     : "",
-                  states.unread.has(id)
-                    ? getString("result-new-citation-label")
-                    : "",
+                  unreadLabel(id),
                   coreName(id),
                 ]
                   .filter(Boolean)
@@ -1820,6 +1883,7 @@ export class MapPane {
             settling,
             monitored: states.monitored,
             unread: states.unread,
+            unknown: states.unknown,
             scope,
             visible,
             displayScope,
@@ -2164,6 +2228,12 @@ export class MapPane {
       const mark = this.element("span", getString(string));
       mark.className = "cc-badge";
       mark.dataset.mapState = kind;
+      status.append(mark);
+    }
+    if (nodeStates.unknown.has(selected.id)) {
+      const mark = this.element("span", unreadUnavailable());
+      mark.className = "cc-badge";
+      mark.dataset.mapState = "unknown";
       status.append(mark);
     }
     card.append(status);
