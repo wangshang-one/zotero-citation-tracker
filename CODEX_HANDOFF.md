@@ -7,22 +7,29 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-`after-0.22.0` ([roadmap](ROADMAP.md#after-0220)): what the user saw in the first hours with the
-new version. Risk: normal (looks and texts). Records: `after-0220\` (design, briefs, pictures).
+`storage-sync`, stage 3 ([roadmap](ROADMAP.md#storage-sync)): the clean-up after the switch. Risk:
+critical (loss of the only copy of a decision). Records: `stage3\` and `import-leave-out\`.
 
-- **0.22.0 is published** (2026-12-26, tag `v0.22.0`) and accepted: a clean installation and
-  Zotero's own update from 0.21.0 work (`stage2-sync\switch\report-acceptance.md`). The user's two
-  computers have the same version from a package built by hand, are linked, and have the checks
-  on automatic. The old tables in the project stay; the user has been told.
-- **Built, checked and pushed** (2026-12-26): all points of the item. Codex Sol checked tests and
-  code in two rounds; its findings are fixed, or closed in the commit body.
-- **Next step:** the user looks at the pictures (`after-0220\pictures\` of the records); after
-  their yes the version is prepared and published. A Map of 200 works drops more frames while it
-  is moved, since the light goes on: the user is told and says whether that is right.
-- **Beside it, stage 3** ([roadmap](ROADMAP.md#storage-sync)): the design is agreed with Codex Sol
-  (`stage3\design.md` of the records, version 5). The tests of the two SQL files, the look at the
-  old tables and their removal, are being written in a clone; the user runs both files. Nothing is
-  removed before the look shows that everything is taken over.
+- **0.23.0 is published** (2026-12-26, tag `v0.23.0`, the user accepted the pictures): what stood out
+  in the first hours with 0.22.0. The files that GitHub offers equal the local build; the
+  clean installation and the update from 0.22.0 passed (`after-0220\release\acceptance-0230.md`).
+- **The script that removes the old server tables** is done and tested
+  ([design](doc/design/OLD_TABLES_REMOVAL_DESIGN.md)): read and unread are kept in one small table and
+  not compared. Design and work are confirmed by Codex Sol and reviewed by Codex Astra; every
+  finding is closed (`stage3\findings-removal.md`).
+- **The trial on a copy of the real tables is good** (2026-12-26 11:41, the user ran
+  `stage3\rehearsal\rehearse.ps1`, `report-real-20261226-113847.txt`): the copy equals the project, the
+  removal goes through on it, no decision is missing or changed, and the backup brings the old
+  tables back. The backup is `public.dump` in
+  `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it.
+- **Next step:** the user runs the script in the project's SQL editor
+  ([guide](doc/guides/SUPABASE_SYNC_SETUP.md)), after both computers show that they are connected without
+  an error and no computer has 0.21.0 or older any more. Then the result goes on the item.
+- **Beside it:** the import that leaves out what it cannot take over (`import-leave-out\design-15.md`,
+  confirmed by Sol): its tests are being brought to that version in a second clone; then their
+  review, the code, the upgrade test from the real 0.21.0 with it.
+- **Beside it too:** `card-actions` ([roadmap](ROADMAP.md#card-actions)): the user has chosen the
+  picture (`card-actions\mock-A3-*.png`, `user-decisions.md`); the design is being written.
 - What was checked while Codex had no quota is not checked again (the user, 2026-12-25:
   "不要复核之前的，往后推进").
 
@@ -42,7 +49,7 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 ## State of the tree and of the delivery
 
 - The repository starts with one commit of 2026-12-24.
-- The repository is public; 0.21.0 (2026-12-24) and 0.22.0 (2026-12-26) are published
+- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26) are published
   ([changelog](CHANGELOG.md)). Zotero's own update brings a published version to every computer.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.
@@ -60,7 +67,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
   front. `measure-scale.ps1` is still in
   `stage1-local-store\package3\rule6\`.
 - PostgreSQL 17 on this computer, for `CITATION_TRACKER_PG_BIN`:
-  `%LOCALAPPDATA%\agent-tools\postgresql-17\pgsql\bin`. PostgREST 16.8 for 2b:
+  `%LOCALAPPDATA%\agent-tools\postgresql-17.12\pgsql\bin` (the version of the project; 17.10 is
+  beside it in `postgresql-17\`). PostgREST 16.8 for 2b:
   `%LOCALAPPDATA%\agent-tools\postgrest-16.8\bin\postgrest.exe`. It starts only with the
   `bin` folder of PostgreSQL on PATH, and not from Git Bash (`tools.md`).
 
@@ -74,8 +82,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-26 03:15): Claude usable (week 27 %, Fable 32 %, reset 2027-01-01 14:00);
-Codex usable (Plus account; 5h 26 % at 02:30, reset 06:45; 7d 55 %, reset 2026-12-27 08:01; no credits).
+Families (2026-12-26 11:49): Claude usable (week 49 %, Fable 62 %, reset 2027-01-01 14:00);
+Codex usable (Pro account since 2026-12-26; 7d 3 % at 11:49, reset 2027-01-02 07:50; no credits).
 
 ## Waits for the user
 

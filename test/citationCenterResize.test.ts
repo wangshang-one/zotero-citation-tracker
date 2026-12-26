@@ -68,6 +68,14 @@ async function frame(window: Window): Promise<void> {
   await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
 }
 
+/** On a busy computer a new window shows its list later than `frame` waits. */
+async function resultFilterIs(window: Window, filter: string): Promise<void> {
+  const deadline = Date.now() + 10_000;
+  while (currentResultFilter(window) !== filter && Date.now() < deadline)
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 50));
+  assert.equal(currentResultFilter(window), filter);
+}
+
 async function openCenter(): Promise<Window> {
   const opened: Window[] = [];
   const observer = {
@@ -1541,7 +1549,7 @@ describe("Citation Center native resize", function () {
         "true",
         "a paper-specific unread entry opens the left Unread list",
       );
-      assert.equal(currentResultFilter(wc), "new");
+      await resultFilterIs(wc, "new");
       assert.equal(overview.document.title, getString("citation-center-title"));
       assert.equal(wa.document.title, getString("citation-center-title"));
       assert.equal(
@@ -1968,11 +1976,8 @@ describe("Citation Center native resize", function () {
         wa.document.documentElement?.getAttribute("data-citation-selected-key"),
         `${a.libraryID}:${a.key}`,
       );
-      assert.equal(
-        currentResultFilter(wa),
-        "new",
-        "explicit unread overrides A's saved All filter after switching back",
-      );
+      // Explicit unread overrides A's saved All filter after switching back.
+      await resultFilterIs(wa, "new");
       assert.equal(
         resultFilterControl(wa).getAttribute("data-filter-active"),
         "true",

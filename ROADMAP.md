@@ -148,14 +148,22 @@ The packages inside stage 2 and the places of all other items are the lead's.
   built by hand. The old state was taken over without a question (291 papers), a read mark
   reaches the other computer at once, and the first full check pass ended without an error
   on 2026-12-26 (about 9 minutes). The store is on in every build for users, and 0.22.0 is
-  published and accepted (2026-12-26, [changelog](CHANGELOG.md)).
+  published and accepted (2026-12-26, [changelog](CHANGELOG.md)); 0.23.0 followed the same day.
 - **Remaining, in this order:**
-  1. **Stage 3, the clean-up,** after `after-0.22.0`: the snapshot path of v2 goes. The old
-     local generations and the hosted tables go only when the user confirms it, after the hosted snapshots have
-     been taken in once more
-     ([the steps](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#the-steps-before-publishing)).
-     Before that the old version is shut out on the server. The way with an empty profile,
-     which the guide describes too, has not been run by anybody: it is rehearsed first.
+  1. **Stage 3, the clean-up:** the user runs one script in the project, which removes the hosted
+     v2 tables only when all they hold is in the new ones, and keeps the old decisions in one
+     small table ([design](doc/design/OLD_TABLES_REMOVAL_DESIGN.md)). Then the snapshot path of
+     v2 goes from the code, after a test that updates from the real 0.21.0 without the old
+     tables. The old local files stay. The way with an empty profile, which the guide describes,
+     has not been run by anybody.
+  2. **An import that one record stops** (found on 2026-12-26 with files of the real 0.21.0),
+     before the old code goes: a group that was left, a history without its item, two histories
+     of one paper, or a DOI corrected while signed out makes the import refuse everything. The
+     files stay, but the user can only wait or start without all that this computer alone has.
+     Designed and agreed with Codex Sol (`import-leave-out\design-15.md` of the records): it takes
+     over the rest, lists exactly what it left out and tells the user once. Nor does it go on in
+     silence when 0.21.0 was stopped while it took over an even older setting. The upgrade test
+     goes in together with it.
 - **Before it is called validated,** go through the scenarios of the
   [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) and the
   [lifecycle matrix](doc/validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md) and mark each
@@ -174,17 +182,25 @@ The packages inside stage 2 and the places of all other items are the lead's.
   with it on two computers.
 - **Function:** core.
 
-### `after-0.22.0`
+### `notice-click`
 
-- **Purpose.** What the user saw in the first hours with the new version (2026-12-26) is put
-  right, in a version of its own.
-- **Remaining.** The user looks at the pictures, then the version is prepared and published. Built
-  are: the list during a check, the notice of new citations, the light of the Map while it is
-  moved, MCP Access, the tooltips of Mark as Read, and the mark of the libraries
-  ([changelog](CHANGELOG.md#unreleased)).
-- **To be told to the user:** with 200 works about one frame in six is late while the Map is moved,
-  before one in sixteen. If that disturbs, the finished drawing could be shifted as one layer.
-- **Ends when** the user has accepted the pictures and the version is published.
+- **Purpose.** A click on the notice of new citations opens the Citation Tracker window with the
+  new citations; today it only closes the notice. The user liked the idea (2026-12-26), which
+  comes from the notices with a link in Better Notes.
+- **Limits.** The notice still takes no focus when it appears, and can be closed without
+  opening anything.
+- **Order.** With the next version, beside "An import that one record stops".
+- **Ends when** it is published and the user has clicked one.
+- **Function:** edge.
+
+### `card-actions`
+
+- **Purpose.** The buttons of the card of a work in the Map say what they do and which state they
+  have. The user, 2026-12-26, on 0.23.0: the layout and design of these buttons are unclear, no
+  difference of state can be seen (records: `card-actions\`).
+- **Limits.** The user sees pictures before it is built.
+- **Order.** With the next version, beside `notice-click`.
+- **Ends when** it is published and the user has accepted it.
 - **Function:** support.
 
 ### `map-acceptance`
@@ -196,7 +212,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **To be judged.** The look and the speed of the light. Whether the comet stays the
   default, the lead's choice until then.
   The breathing of unread works. The free layout beside the year rings.
-- **Known.** With 200 works a few overlap in the free layout.
+- **Known.** With 200 works a few overlap in the free layout. With 200 works about one frame in six
+  is late while the canvas is moved, since the light goes on (before one in sixteen; the user knows).
+  If that disturbs, the finished drawing could be shifted as one layer.
 - **Not covered by a test:** a real library, a screen reader, forced colours by eye.
 - **Records:** `%LOCALAPPDATA%\agent-records\zotero-citation-tracker\map-flow\`
   (`design4-flow.md` to `design9-layout-menu.md`, `user-decisions.md`; pictures `controls-*.png`).

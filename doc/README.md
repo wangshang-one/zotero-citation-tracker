@@ -84,6 +84,7 @@ and release gates remain in their owning rule documents, linked from guides.
 | [CROSS_DEVICE_SYNC_DESIGN.md](design/CROSS_DEVICE_SYNC_DESIGN.md)                         | Authenticated Supabase canonical-v2 per-device snapshots, up to 0.21.0.                                                  |
 | [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The v2 schema contract, up to 0.21.0; the import reads this state.                                                       |
 | [SYNC_STORAGE_GROWTH_POLICY.md](design/SYNC_STORAGE_GROWTH_POLICY.md)                     | What the v2 runtime is allowed to keep and for how long.                                                                 |
+| [OLD_TABLES_REMOVAL_DESIGN.md](design/OLD_TABLES_REMOVAL_DESIGN.md)                       | How the script compares the old server tables with the new ones before it removes them.                                  |
 
 ## Test checklists and audits
 

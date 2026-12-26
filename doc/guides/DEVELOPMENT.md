@@ -33,6 +33,7 @@ A local Zotero executable is needed for native tests, not for documentation chec
 | npm run test:local-state-worker -- --exit-on-finish  | Opt-in worker build/native probe                                      |
 | npm run test:status-centering -- --exit-on-finish    | Retained routing; historical numeric-ring suite intentionally skipped |
 | npm run test:server                                  | Synchronization server on a throwaway PostgreSQL 17, without Zotero   |
+| npm run test:old-tables                              | SQL that removes the old tables, on the same kind of cluster          |
 | npm run test:sync                                    | Synchronization client in Zotero against the server on PostgreSQL 17  |
 | npm run measure:hosted                               | Synchronization on a real Supabase scratch project, by the user       |
 | node scripts/test-startup-shutdown.mjs               | Isolated production-hook lifecycle regression                         |
@@ -109,7 +110,7 @@ npm run test:selected -- legacyConversion legacyImport. CI runs the default suit
 npm test in the job test, and test/trackerStore/ with npm run test:parallel -- store in
 the job store, which keeps the logs of a failed run as the artifact store-test-logs. The
 release runs both before it builds and publishes.
-CI does not run npm run test:server and test:sync.
+CI does not run npm run test:server, test:old-tables and test:sync.
 
 npm run test:server applies supabase/sync/citation_tracker_sync.sql to a new local
 cluster in the system temp folder and removes it afterwards. Set
@@ -118,6 +119,12 @@ command fails. Part of a case's name after -- runs only the matching cases.
 npm run measure:server reports times and sizes with 640,000 relationships on the
 same kind of cluster and sets no limits. Neither reaches a hosted project.
 
+npm run test:old-tables tries supabase/sync/old-tables-remove.sql on the same kind of
+cluster, in databases with the tables of the old synchronization beside the new one, in
+about 2 minutes. The old functions make the old rows, the import and the push of the
+client the new ones. It needs only CITATION_TRACKER_PG_BIN and takes part of a case's
+name after -- too; harness runs only the cases that hold without the file.
+
 npm run test:sync runs test/trackerSync/ like test:parallel, in at most 12 Zoteros
 without a window, against that SQL file behind PostgREST on 127.0.0.1, in about 3
 minutes. It needs CITATION_TRACKER_PG_BIN, CITATION_TRACKER_POSTGREST (the PostgREST
@@ -125,7 +132,8 @@ program) and ZOTERO_PLUGIN_ZOTERO_BIN_PATH. No other run takes these files. Afte
 names of files for some of them; --seed <number> converge for one sequence of random
 changes, as a failure prints it; size for the measurement with 640,000 relationships,
 which runs only by its name, takes about 40 minutes and writes size.txt beside its
-log. probe, too, runs only by its name: it is the measurement of the next section on a
+log. Without a name of a file it runs test:old-tables first, and a failure there fails the
+run. probe, too, runs only by its name: it is the measurement of the next section on a
 server with the time limits of Supabase, with a made-up sign-in service and Realtime.
 SYNC_TEST_RELATIONSHIPS=640000 gives it the size of the real run; its report is
 probe-report.json beside its log.

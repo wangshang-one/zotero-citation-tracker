@@ -6,6 +6,20 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **A script removes the old synchronization tables** from your Supabase project
+  (`supabase/sync/old-tables-remove.sql`). It first compares what is monitored and every known
+  citation in them with the new tables, and changes nothing when something is missing there. The
+  read and unread decisions of the old tables stay in one small table for the owner of the
+  project. The [guide](doc/guides/SUPABASE_SYNC_SETUP.md) says how to run it.
+
+Validation: 77 tests of the script on PostgreSQL 17.12 with the roles and rights of a Supabase
+project, among them 400 papers with 100,000 citations, refusals for everything that is missing,
+and the new synchronization before and after. On 2026-12-26 it also ran on a copy of the user's
+project, restored on a computer: nothing was missing in the new tables, no kept decision was
+lost or changed, and the copy brought the old tables back. All tests of the store and the
+default suite passed. Not covered: the run in Supabase's own SQL editor; when it fails there,
+nothing is changed.
+
 ## 0.23.0 - 2026-12-26
 
 What stood out in the first hours with 0.22.0 is put right. It needs Zotero 10; Zotero 11 refuses it
@@ -46,6 +60,15 @@ and the light while a Map of 200 works is dragged. On a Map of 200 works about o
 while the canvas is moved, before one in sixteen; with 60 works none is. Not covered: macOS and
 Linux for the notice, and the Chinese texts on the screen. The user has accepted the pictures of the
 list, the notice and the moving light.
+
+Acceptance after publishing (2026-12-26): in Zotero 10.0.11 on Windows, with new profiles,
+made-up papers and a stand-in for OpenAlex, the published 0.23.0 was installed cleanly and worked after a
+restart, without an error of the plugin in the log. A Zotero with the published 0.22.0 found it through
+**Check for Updates** and installed it without a restart: 6 monitored papers, the monitored
+collection, 68 citation relationships and all read marks were the same as before, and My Library
+had its mark again. During checks of six papers only the paper being checked had the turning
+arrow, and its number stood when its own check was done. The notice, the Map's light, real
+OpenAlex, synchronization and other systems were not checked here.
 
 ## 0.22.0 - 2026-12-26
 

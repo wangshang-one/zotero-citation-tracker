@@ -718,16 +718,13 @@ state cannot be taken. The user does this, on every computer that can be reached
 
 The last package of the old version is kept until the hosted v2 tables go. A computer that
 was away can have changed its snapshot after the last round, and neither the number of
-snapshots nor their list shows that. So immediately before the tables go, everything in them
-is taken in once more, whether or not something seems to be missing. This is done in an empty
-Zotero profile with an empty data directory of its own and automatic plugin updates off: the
-old version signs in and synchronizes there once, then the profile gets the new version,
-imports and links. The tables go only when all of this has ended without an error and the
-settings name no paper with two OpenAlex works; otherwise report it first. Before this last
-taking in, the old version is shut out of the v2 tables on the server (reading stays), so that
-no computer that cannot be reached sends something between the reading and the removal (Codex
-Sol, 2026-12-26). How that is done, and the text for other users, belongs to stage 3; until
-then the guide says that the tables stay.
+snapshots nor their list shows that. So the script that removes the tables first compares every
+record in them with the new tables, under a lock and in the same transaction, and removes
+nothing when something is missing
+([design](../design/OLD_TABLES_REMOVAL_DESIGN.md), 2026-12-26). Then what is missing is
+decided again or taken in through an empty Zotero profile, as the
+[guide](../guides/SUPABASE_SYNC_SETUP.md#take-in-what-only-the-old-tables-hold) says, and
+the script is run again.
 
 ## Stages and completion criteria
 
@@ -835,8 +832,8 @@ time can lack one, and the opening does not see it), and convergence within seco
 
 ### Stage 3: cleanup
 
-Removal of the v2 snapshot path and, on the user's confirmation, the old local
-generations and hosted tables.
+Removal of the v2 snapshot path and, by the user, of the hosted v2 tables. The old local
+generations stay: they are small and a second copy.
 
 ## Open questions
 

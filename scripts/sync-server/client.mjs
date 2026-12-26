@@ -9,18 +9,19 @@ import { quoted, waitsBehind } from "./cluster.mjs";
 
 export const root = fileURLToPath(new URL("../../", import.meta.url));
 
-const { outputFiles } = await build({
-  stdin: {
-    contents: `export { canonicalJson, mergeRecords } from "./src/modules/trackerStore/mergeRecords";
-export { validateBatch } from "./src/modules/trackerStore/validation";
-export { KINDS, placeholder, summarize } from "./scripts/sync-server/summarize";`,
-    resolveDir: root,
-    loader: "ts",
-  },
-  bundle: true,
-  format: "esm",
-  write: false,
-});
+/** What these lines export from the repository's own TypeScript. */
+export async function fromSource(contents) {
+  const { outputFiles } = await build({
+    stdin: { contents, resolveDir: root, loader: "ts" },
+    bundle: true,
+    format: "esm",
+    write: false,
+  });
+  return import(
+    `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`
+  );
+}
+
 export const {
   canonicalJson,
   KINDS,
@@ -28,9 +29,10 @@ export const {
   placeholder,
   summarize,
   validateBatch,
-} = await import(
-  `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`
-);
+} =
+  await fromSource(`export { canonicalJson, mergeRecords } from "./src/modules/trackerStore/mergeRecords";
+export { validateBatch } from "./src/modules/trackerStore/validation";
+export { KINDS, placeholder, summarize } from "./scripts/sync-server/summarize";`);
 
 /** The rows of a batch as sorted lines of canonical JSON, placeholders left out. */
 export const lines = (batch) =>

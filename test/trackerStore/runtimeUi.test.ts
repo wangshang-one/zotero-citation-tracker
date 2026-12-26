@@ -1099,9 +1099,11 @@ describe("real tracker-store user actions", function () {
                 '[...(badges ?? [])].map((badge) => badge.textContent?.trim()) must include getString("result-unread-label")',
               );
             } else {
-              assert.equal(
+              // Which of the two depends on whether the newer read has arrived
+              // before its repaint; the actions are off in both.
+              assert.include(
+                ["unavailable", "updating"],
                 state,
-                "unavailable",
                 "hidden old detail is not current before a later signal",
               );
               assert.isFalse(

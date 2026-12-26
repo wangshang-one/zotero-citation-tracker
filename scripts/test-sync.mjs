@@ -7,6 +7,8 @@
 // ZOTERO_PLUGIN_ZOTERO_BIN_PATH that of Zotero. `size` and `probe` run only by their
 // names; SYNC_TEST_RELATIONSHIPS gives both another amount of rows.
 // `--seed` repeats one run of the random changes in `converge`.
+// Without names it first runs the tests of `npm run test:old-tables`, without Zotero.
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
@@ -32,6 +34,14 @@ if (!existsSync(process.env.CITATION_TRACKER_POSTGREST ?? ""))
   fail("Set CITATION_TRACKER_POSTGREST to PostgREST's executable.");
 if (values.seed) process.env.SYNC_TEST_SEED = values.seed;
 
+const tables = positionals.length
+  ? 0
+  : spawnSync(
+      process.execPath,
+      [join(import.meta.dirname, "test-old-tables.mjs")],
+      { stdio: "inherit", windowsHide: true },
+    ).status;
+
 await runTests({
   command: "test:sync",
   jobs: jobsFrom(values.jobs, MOST),
@@ -47,3 +57,5 @@ await runTests({
     return chosenGroups({ default: [], store: [], sync }, positionals);
   },
 });
+// It sets the exit code to that of its own tests.
+if (tables !== 0) process.exitCode = 1;

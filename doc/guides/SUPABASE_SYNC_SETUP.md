@@ -70,7 +70,8 @@ Zotero.
 The new version keeps its data in a store of its own and synchronizes through new tables.
 It takes over what the old version has saved on the computer, but it does not read the old
 tables, and it does not go on synchronizing by itself: each computer has to be linked
-once. The old files and tables stay as they are.
+once. The old files and tables stay as they are; the tables can
+[be removed](#remove-the-old-tables) at the end.
 The setup of the old version is in
 [its own guide](https://github.com/wangshang-one/zotero-citation-tracker/blob/v0.21.0/doc/guides/SUPABASE_SYNC_SETUP.md).
 
@@ -137,12 +138,9 @@ taken over again.
 
 ### Take in what only the old tables hold
 
-**Do not delete the old tables.** The new version does not use them, but a computer that you
-cannot reach can still send something there, which would be lost with them. A later version
-will say how they can go.
-
-Go through this when something is missing that a computer had which is away, retired or lost.
-It does no harm, except that some works can change between read and unread. It can be repeated.
+Go through this when something is missing that a computer had which is away, retired or lost,
+or when [the removal of the old tables](#remove-the-old-tables) says so. It does no harm,
+except that some works can change between read and unread. It can be repeated.
 
 First update and link every computer that you still have. Then use an empty Zotero on any
 computer:
@@ -164,10 +162,86 @@ computer:
    **Cloud Data** counts, active and retired together.
 3. Install the new version, open the settings and click **Start Synchronizing**. Wait until
    they say **Up to date**. No papers appear, because the library is empty.
-4. If all of this ended without an error, and the settings name no paper under another
-   OpenAlex work, everything that the old tables held is in the account. Quit Zotero and delete
-   the two folders. Otherwise
+4. If this ended with an error, or the settings name a paper under another OpenAlex work,
    [report it](https://github.com/wangshang-one/zotero-citation-tracker/issues).
+5. Quit Zotero, but keep the two folders until
+   [the removal of the old tables](#remove-the-old-tables) has gone through, or for as long as
+   you keep those tables: only its comparison shows whether everything has arrived.
+
+A work that an old computer had marked as read can still show as unread afterwards. Nothing is
+missing then, and nothing has to be done: the program cannot tell which of several old marks was
+the last. Do not mark works again only for this. A mark is a new decision, and it counts for the
+work and its versions in every paper, also where you had left it unread on purpose.
+
+### Remove the old tables
+
+The new version does not use the tables of the old one. They only take space, so this step is
+optional. It cannot be taken back.
+
+First update and link every computer that you still have, and let each say **Up to date**. An
+old computer that goes on uploading can make the script stop again and again. If a computer is
+away, retired or lost that may have had marks of its own,
+[take them in](#take-in-what-only-the-old-tables-hold) first: afterwards the program cannot.
+
+In the project open **SQL Editor**, paste the whole text of
+[the script](../../supabase/sync/old-tables-remove.sql) into a new query and run it. It compares
+what is monitored, and every citation, with the new tables and removes the old tables and
+their functions only when nothing is missing. Read and unread it does not compare: it keeps
+them. The table at the end shows what was compared and removed. The editor may warn before
+the run that the query removes tables: that is what it is for.
+
+What the old computers had marked and monitored stays in one small table of the project,
+`citation_tracker_old_decisions`. The program does not use it. In a rare case a work can show
+as read although an old computer had marked it as unread later, or the other way round; then
+this query in the SQL Editor shows what each of them had decided. Put the key of the paper or
+collection in Zotero in place of `ABCD2345`:
+
+```sql
+select coalesce(d.path, e.key) as path,
+  case when d.path is not null then e.key end as work,
+  coalesce(e.value -> 'monitored', e.value -> 'value') as decision,
+  e.value #> '{stamp,sequence}' as counter,
+  e.value #>> '{stamp,deviceId}' as decided_by,
+  d.device_name, d.written_at, d.named_at, d.user_id
+from public.citation_tracker_old_decisions d
+cross join jsonb_each(d.decisions) e
+where coalesce(d.path, e.key) like '%/ABCD2345'
+order by d.user_id, path, work nulls first, counter desc nulls last,
+  decided_by desc;
+```
+
+`true` means read, or monitored. Lines with the same `user_id` belong to one account of the
+project, and among them the first line of a work under one `path` is the latest decision. When
+the next line has the same `counter` and `decided_by` but the other `decision`, the old version
+kept two answers and did not know which is right. `device_name` is the computer that uploaded
+it, which can have got it from another one (`decided_by`). `work` is the id of the citing work
+at OpenAlex. If you want to change what Zotero shows, mark that work there; the mark counts for
+it and its versions in every paper.
+
+To see uploads that no stored snapshot names, which a computer did not finish or which a later
+upload has replaced, put
+`where d.named_at is null and d.path is not null` in place of the line with the key.
+
+Do not remove this table. It is small, and it can hold the only copy of a decision; nothing in
+Zotero shows you that there is one.
+
+**If it ends with "Nothing was removed",** nothing has changed. Each line says what is missing,
+how often, and the keys of the papers or collections in Zotero:
+
+| The line says                                            | What to do                                                                                                 |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| monitoring                                               | Turn the monitoring of the paper or collection off and on again, and leave it as you want it.              |
+| known citations                                          | Check the paper again. If the line stays, [take the old data in](#take-in-what-only-the-old-tables-hold).  |
+| OpenAlex work                                            | [Take the old data in](#take-in-what-only-the-old-tables-hold).                                            |
+| known citations of an upload that was given up           | Check the paper again. If the line stays, the old tables stay.                                             |
+| missing chunks, incomplete manifests, unreadable records | The old tables stay. You can [report it](https://github.com/wangshang-one/zotero-citation-tracker/issues). |
+
+Wait for **Up to date** and run the script again.
+
+**If it ends with another error,** nothing has changed either. With "deadlock detected" run it
+again. An error that names an object which depends on the tables means something that you or
+another program added to the project. One that names a role means that this role could delete
+the kept decisions: take away its right to write every table, or leave the old tables.
 
 ## If something is wrong
 
