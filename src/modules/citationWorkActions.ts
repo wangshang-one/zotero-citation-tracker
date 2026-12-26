@@ -60,7 +60,7 @@ function button(
     tag: "button",
     namespace: "html",
     // Base metrics come from sharedWindow.css; cc-primary carries the
-    // main-action Highlight emphasis shared with Reference Center cards.
+    // emphasis of the main action shared with Reference Center cards.
     ...(primary ? { classList: ["cc-primary"] } : {}),
     attributes: {
       type: "button",

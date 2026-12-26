@@ -1,30 +1,7 @@
-/* Ratios preserve the default hierarchy while following native UI size. */
-:where(#citation-center-host) {
-  --ct-control-background: var(--color-button, rgba(127, 127, 127, 0.14));
-  --ct-control-hover: color-mix(
-    in srgb,
-    var(--ct-control-background),
-    CanvasText 8%
-  );
-  --ct-control-active: color-mix(
-    in srgb,
-    var(--ct-control-background),
-    CanvasText 14%
-  );
-  --ct-font-10: calc(var(--zotero-font-size, 1rem) * 0.76923077);
-  --ct-font-11: calc(var(--zotero-font-size, 1rem) * 0.84615385);
-  --ct-font-12: calc(var(--zotero-font-size, 1rem) * 0.92307692);
-  --ct-font-13: calc(var(--zotero-font-size, 1rem) * 1);
-  --ct-font-14: calc(var(--zotero-font-size, 1rem) * 1.07692308);
-  --ct-font-16: calc(var(--zotero-font-size, 1rem) * 1.23076923);
-  --ct-font-17: calc(var(--zotero-font-size, 1rem) * 1.30769231);
-  --ct-font-20: calc(var(--zotero-font-size, 1rem) * 1.53846154);
-}
-
-/* The one place the shared visual constants live (Stage D of
- * doc/CITATION_CENTER_MIGRATION_PLAN.md). Loaded by citationCenter.xhtml
- before each window's own sheet;
- * window-specific layout stays in those sheets. Element rules are scoped to
+/* The controls, cards and footers of the plugin's window, drawn with the named
+ * values of windowValues.css. Loaded by citationCenter.xhtml before the
+ * window's own sheet;
+ * window-specific layout stays in that sheet. Element rules are scoped to
  * the three HTML host roots through :where(), which adds no specificity, so
  * native XUL widgets and Zotero custom elements in the same chrome documents
  * keep their own theming while cc-* classes still override these bases.
@@ -42,80 +19,71 @@
   min-height: 28px;
   flex-shrink: 0;
   margin: 0;
-  padding: 5px 10px;
-  border: 1px solid rgba(127, 127, 127, 0.28);
-  border-radius: 6px;
-  background-color: var(--ct-control-background);
+  padding: 4px 10px;
+  border: 1px solid var(--ct-frame);
+  border-radius: var(--ct-corner-control);
+  background-color: var(--ct-control);
   font: inherit;
   color: inherit;
-  font-size: var(--ct-font-13);
-  line-height: 1.2;
+  font-size: var(--ct-type-control);
+  line-height: var(--ct-line-control);
   white-space: normal;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
-/* Hover/active never repaint a control whose Highlight fill states selection;
- * those fills are the aria-pressed/aria-current contracts below. */
+/* The states are the same everywhere: a step of the ink under the pointer and
+ * a stronger one while pressed. A chosen control keeps its fill under the
+ * pointer, where its text would become too weak. */
 :where(#citation-center-host)
-  button:hover:not(:disabled):not([aria-pressed="true"]):not(
-    [aria-current="true"]
-  ):not(.cc-primary):not([data-citation-read-action]):not(
-    [data-attention="true"]
+  button:hover:not(:disabled):where(
+    :not([aria-pressed="true"], [aria-current="true"])
   ) {
-  background-color: var(--ct-control-hover);
+  background-color: var(--ct-control-pointer);
 }
 :where(#citation-center-host)
-  button:active:not(:disabled):not([aria-pressed="true"]):not(
-    [aria-current="true"]
-  ):not(.cc-primary):not([data-citation-read-action]):not(
-    [data-attention="true"]
+  button:active:not(:disabled):where(
+    :not([aria-pressed="true"], [aria-current="true"])
   ) {
-  background-color: var(--ct-control-active);
+  background-color: var(--ct-control-pressed);
 }
 :where(#citation-center-host) button:disabled {
   cursor: default;
-  opacity: 0.6;
-}
-/* Citing-card read actions use the same state colours as their badges. */
-:where(#citation-center-host) button[data-citation-read-action="read"] {
-  background-color: #287e4f;
-  border-color: #287e4f;
-  color: white;
-}
-:where(#citation-center-host) button[data-citation-read-action="unread"] {
-  background-color: #666;
-  border-color: #666;
-  color: white;
-}
-:where(#citation-center-host)
-  button[data-citation-read-action="read"]:hover:not(:disabled) {
-  background-color: #2b8051;
-}
-:where(#citation-center-host)
-  button[data-citation-read-action="unread"]:hover:not(:disabled) {
-  background-color: #707070;
-}
-:where(#citation-center-host)
-  button[data-citation-read-action]:active:not(:disabled) {
-  filter: brightness(0.88);
+  opacity: var(--ct-disabled);
 }
 :where(#citation-center-host) button[aria-pressed="true"] {
-  background-color: Highlight;
-  border-color: Highlight;
-  color: HighlightText;
+  background-color: var(--ct-selection);
+  border-color: var(--ct-teal);
+  color: var(--ct-on-selection);
 }
-/* Native Windows buttons paint gradient images above background-color; a
- * button with a fill of its own shows that fill. */
 :where(#citation-center-host)
-  button:is(
-    [aria-pressed="true"],
-    [data-citation-read-action],
-    [data-attention="true"]
-  ) {
+  button[aria-pressed="true"]:active:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--ct-selection-pressed);
+}
+/* The one filled button of the window: the next step in the data. */
+:where(#citation-center-host) button[data-center-refresh] {
+  background-color: var(--ct-main);
+  border-color: var(--ct-main);
+  color: var(--ct-on-main);
+}
+:where(#citation-center-host) button[data-center-refresh]:hover:not(:disabled) {
+  background-color: var(--ct-main-pointer);
+}
+:where(#citation-center-host)
+  button[data-center-refresh]:active:not(:disabled) {
+  background-color: var(--ct-main-pressed);
+}
+/* On Windows Zotero paints its buttons with images above background-color and
+ * rings them with a shadow; both would cover the states here. */
+#citation-center-host button {
   background-image: none;
 }
-:where(#citation-center-host) :focus-visible {
-  outline: 2px solid AccentColor;
+#citation-center-host button:focus-visible {
+  box-shadow: none;
+}
+/* The gap shows the ring on a filled button too. The host counts here: Zotero
+ * has a ring of its own for buttons. */
+#citation-center-host :focus-visible {
+  outline: 2px solid var(--ct-focus);
   outline-offset: 2px;
 }
 :where(#citation-center-host) [hidden] {
@@ -130,24 +98,24 @@
 .cc-pane-toggle {
   min-height: 24px;
   padding: 2px 7px;
-  font-size: var(--ct-font-12);
-  line-height: 1;
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
 }
-/* A card's or row's one main action: an accent border and weight, not the
- * Highlight fill, which is reserved for selection and pressed filters (user
- * decision 2026-09-24: three meanings had shared one look). */
-.cc-primary {
-  border-color: AccentColor;
+/* A card's or row's one main action: a teal border and weight, not a fill,
+ * which is reserved for selection and the main button (user decision
+ * 2026-09-24: three meanings had shared one look). */
+:where(#citation-center-host) button.cc-primary {
+  border-color: var(--ct-teal);
   font-weight: 600;
-}
-:where(#citation-center-host) .cc-primary:hover:not(:disabled) {
-  background-color: var(--ct-control-hover);
 }
 /* Toolbar rows never wrap (user decision 2026-09-23): buttons keep one-line
  * labels and a row that no longer fits is clipped at its end, leading items
  * first. List rows and card actions are not toolbars and still wrap. */
 .cc-sidebar-filters {
   overflow: hidden;
+  /* Room for the focus ring inside the clipped box. */
+  padding: var(--ct-space-1);
+  margin: -4px;
 }
 .cc-sidebar-filters button {
   white-space: nowrap;
@@ -155,10 +123,10 @@
 .cc-load-more {
   display: none;
   min-height: 30px;
-  padding: 5px 12px;
+  padding: 4px 12px;
   margin: 6px 0 12px;
-  border-radius: 6px;
-  font-size: var(--ct-font-13);
+  border-radius: var(--ct-corner-control);
+  font-size: var(--ct-type-control);
 }
 
 /* Result cards. One vertical rhythm for every card and the paper block in
@@ -180,22 +148,22 @@
 }
 .cc-card {
   padding: 12px 14px;
-  border: 1px solid rgba(127, 127, 127, 0.28);
-  border-radius: 8px;
+  border: 1px solid var(--ct-frame);
+  border-radius: var(--ct-corner-surface);
   margin-bottom: var(--cc-card-gap, 8px);
 }
 .cc-card h3 {
-  font-size: var(--ct-font-14);
+  font-size: var(--ct-type-title);
   font-weight: 600;
-  margin: 0 0 4px;
-  line-height: 1.35;
+  margin: 0 0 var(--ct-space-1);
+  line-height: var(--ct-line-title);
   overflow-wrap: anywhere;
 }
 .cc-card-meta {
-  opacity: 0.72;
-  font-size: var(--ct-font-12);
-  line-height: 1.35;
-  margin: 0 0 4px;
+  color: var(--ct-text-secondary);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
+  margin: 0 0 var(--ct-space-1);
 }
 .cc-card-doi {
   overflow-wrap: anywhere;
@@ -207,7 +175,7 @@
   gap: 6px;
   min-width: 0;
   min-height: 18px;
-  margin: 0 0 8px;
+  margin: 0 0 var(--ct-space-2);
   overflow: hidden;
 }
 .cc-card-actions {
@@ -224,46 +192,43 @@
   flex: 0 0 auto;
   padding: 2px 7px;
   margin: 0;
-  border-radius: 999px;
-  color: white;
-  font-size: var(--ct-font-10);
-  font-weight: 700;
+  border-radius: var(--ct-corner-badge);
+  color: var(--ct-badge-text);
+  font-size: var(--ct-type-detail);
+  font-weight: 600;
 }
 .cc-badge[data-reference-membership] {
-  background: #727272;
+  background: var(--ct-badge-neutral);
 }
 .cc-badge[data-reference-membership="local"] {
-  background: #287e4f;
+  background: var(--ct-badge-local);
 }
 .cc-badge[data-reference-membership="unknown"] {
-  background: #9a6b16;
+  background: var(--ct-badge-unknown);
 }
 /* The Map node card's state badges, in the citation cards' colours. */
 .cc-badge[data-map-state="monitored"] {
-  background: #5577aa;
+  background: var(--ct-badge-monitored);
 }
 .cc-badge[data-map-state="unread"] {
-  background: #0d8082;
+  background: var(--ct-badge-unread);
 }
 /* A control whose run stopped short or failed (a paused, partial or failed
- * reference read, a stale source, a failed Map read) carries the Unresolved
- * badge's colour: the lasting reminder lives on the control, the footer only
- * announces the change (user decision 2026-09-23). */
+ * reference read, a stale source, a failed Map read) is amber: the lasting
+ * reminder lives on the control, the footer only announces the change (user
+ * decision 2026-09-23). */
 :where(#citation-center-host) button[data-attention="true"] {
-  background-color: #9a6b16;
-  border-color: #9a6b16;
-  color: white;
+  background-color: var(--ct-attention);
+  border-color: var(--ct-attention-frame);
+  color: var(--ct-on-attention);
 }
-/* Keep the persistent attention signal while providing pointer feedback. */
 :where(#citation-center-host)
   button[data-attention="true"]:hover:not(:disabled) {
-  background-color: #9a6b16;
-  filter: brightness(1.08);
+  background-color: var(--ct-attention-pointer);
 }
 :where(#citation-center-host)
   button[data-attention="true"]:active:not(:disabled) {
-  background-color: #9a6b16;
-  filter: brightness(0.88);
+  background-color: var(--ct-attention-pressed);
 }
 
 /* Location paths beside badges */
@@ -274,13 +239,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.75;
-  font-size: var(--ct-font-11);
-  line-height: 1.35;
+  color: var(--ct-text-secondary);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
 }
 .cc-location[data-location-layout="block"] {
   display: block;
-  margin: 0 0 8px;
+  margin: 0 0 var(--ct-space-2);
 }
 .cc-location[data-location-layout="row"] {
   display: block;
@@ -292,12 +257,12 @@
 
 /* Empty and de-emphasized states */
 .cc-empty {
-  opacity: 0.72;
-  padding: 12px 0;
+  color: var(--ct-text-secondary);
+  padding: var(--ct-space-3) 0;
 }
 .cc-dim {
-  opacity: 0.72;
-  font-size: var(--ct-font-13);
+  color: var(--ct-text-secondary);
+  font-size: var(--ct-type-control);
 }
 
 /* A detail pane's plain message: the paper's title, one line of text and an
@@ -307,15 +272,15 @@
  * the difference; the shell owns them here instead. */
 .cc-detail-message {
   max-width: 640px;
-  padding: 12px;
+  padding: var(--ct-space-3);
 }
 .cc-detail-message h2 {
-  font-size: var(--ct-font-17);
-  line-height: 1.35;
-  margin: 0 0 12px;
+  font-size: var(--ct-type-work);
+  line-height: var(--ct-line-work);
+  margin: 0 0 var(--ct-space-3);
 }
 .cc-detail-message p {
-  margin: 0 0 12px;
+  margin: 0 0 var(--ct-space-3);
 }
 .cc-detail-message > :last-child {
   margin-bottom: 0;
@@ -337,7 +302,7 @@
   align-items: center;
   gap: 6px 12px;
   padding: 8px var(--cc-pane-inset, 14px) 10px;
-  border-top: 1px solid rgba(127, 127, 127, 0.2);
+  border-top: 1px solid var(--ct-line);
 }
 .cc-pane-progress progress {
   grid-column: 1 / -1;
@@ -350,8 +315,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--ct-font-11);
-  opacity: 0.82;
+  font-size: var(--ct-type-detail);
+  color: var(--ct-text-secondary);
 }
 
 /* Both Center panes share one base inset for controls, cards and footers;
@@ -371,29 +336,10 @@
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: thin;
-  border-top: 1px solid rgba(127, 127, 127, 0.2);
+  border-top: 1px solid var(--ct-line);
   /* An overlay over the pane's content (2026-09-24). */
-  background: var(--material-background, Canvas);
-}
-/* Trial glass material: tint only the backdrop so controls stay sharp.
- * Use Zotero's actual theme colour, including a manually selected theme.
- * Older engines retain the opaque background above. No blur animation. */
-@supports (backdrop-filter: blur(16px)) and
-  (background: color-mix(in srgb, Canvas 75%, transparent)) {
-  .cc-pane-footer {
-    background: color-mix(
-      in srgb,
-      var(--material-background, Canvas) 75%,
-      transparent
-    );
-    backdrop-filter: blur(16px) saturate(150%);
-  }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .cc-pane-footer {
-    background: var(--material-background, Canvas);
-    backdrop-filter: none;
-  }
+  background: var(--ct-overlay);
+  backdrop-filter: var(--ct-frost);
 }
 .cc-pane-footer .cc-pane-progress {
   border-top: none;
@@ -406,8 +352,8 @@
 .cc-pane-status {
   margin: 0;
   padding: 6px var(--cc-pane-inset, 14px);
-  font-size: var(--ct-font-12);
-  opacity: 0.82;
+  font-size: var(--ct-type-detail);
+  color: var(--ct-text-secondary);
   overflow-wrap: anywhere;
 }
 .cc-pane-message {
@@ -417,12 +363,31 @@
   gap: 6px 10px;
   margin: 6px var(--cc-pane-inset, 14px);
   padding: 8px 10px;
-  border: 1px solid GrayText;
-  border-radius: 6px;
-  font-size: var(--ct-font-12);
+  border: 1px solid var(--ct-frame);
+  border-radius: var(--ct-corner-control);
+  font-size: var(--ct-type-detail);
   overflow-wrap: anywhere;
 }
 .cc-pane-message > span:first-child {
   flex: 1 1 200px;
   min-width: 0;
+}
+
+/* Without fills and tints the frame, the outline and the colour of the text
+ * carry what the colours say elsewhere. */
+@media (forced-colors) {
+  :where(#citation-center-host) button:hover:not(:disabled) {
+    border-color: var(--ct-frame-pointed);
+  }
+  :where(#citation-center-host) button:disabled {
+    opacity: 1;
+    border-color: var(--ct-disabled-text);
+    color: var(--ct-disabled-text);
+  }
+  .cc-badge {
+    /* The colour of a kind is written inline. */
+    background: var(--ct-content) !important;
+    outline: 1px solid var(--ct-text);
+    outline-offset: -1px;
+  }
 }

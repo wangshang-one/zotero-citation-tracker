@@ -991,11 +991,6 @@ function expectedMapArtwork(
   const nodes = [...seeds, ...works];
   const edges = works.length * seeds.length + (seeds.length === 2 ? 1 : 0);
   const required = [
-    centerGraphic(
-      10,
-      "rgba(127, 127, 127, 0.38)",
-      (centerTheme ??= fixtureCenterTheme()).mapBackground,
-    ),
     "map-ring",
     ...Array.from({ length: edges }, () => "map-edge"),
     ...Array.from({ length: edges }, () => "map-edge-hit"),
@@ -1008,6 +1003,8 @@ function expectedMapArtwork(
     // Between the three groups of the Lines menu.
     "menuseparator",
     "menuseparator",
+    // The mark of each chosen entry: the layout, the years, the three groups.
+    ...Array.from({ length: Zotero.isWin ? 5 : 0 }, () => chosenEntryMark),
     "path:M12 5 A7 7 0 1 1 11.99 5",
     "path:M12 12 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0",
     "img:chrome://zotero/skin/20/universal/maximize.svg",
@@ -1084,13 +1081,14 @@ function fixtureLocation(): string {
 const centerFrameColor = "rgba(127, 127, 127, 0.28)";
 const unreadPaintColor = "rgb(40, 126, 79)";
 const readBadgeColor = "rgb(114, 114, 114)";
-const markUnreadColor = "rgb(102, 102, 102)";
+const chosenEntryMark =
+  '::before:graphic:background-image=url("chrome://global/skin/icons/menu-check.svg");radius=0px';
 const nativeLabelContent = "::before:-moz-label-content";
 
-// The independent fixture specifies the plugin frames below. A plain HTML
-// probe in Zotero's main chrome document resolves only platform theme values:
-// system colors, the host materials and the platform's button image layers.
-// It never mounts a Citation Tracker view or uses its selectors.
+// The independent fixture specifies the plugin frames below: the values of
+// doc/design/MAIN_WINDOW_DESIGN.md. A plain HTML probe in Zotero's main chrome
+// document resolves only the platform's own button colour. It never mounts a
+// Citation Tracker view or uses its selectors.
 let centerTheme: ReturnType<typeof fixtureCenterTheme> | undefined;
 function fixtureCenterTheme() {
   const win = Zotero.getMainWindow();
@@ -1101,39 +1099,17 @@ function fixtureCenterTheme() {
   ) as HTMLButtonElement;
   probe.type = "button";
   probe.style.cssText =
-    "position:fixed;left:-1000px;appearance:none;color:AccentColor;" +
-    "border-color:Highlight;background-color:var(--color-button,rgba(127,127,127,.14))";
+    "position:fixed;left:-1000px;appearance:none;" +
+    "background-color:var(--color-button,rgba(127,127,127,.14))";
   doc.documentElement!.append(probe);
   try {
-    const style = computed(win, probe);
-    const { color: accent, borderTopColor: highlight, backgroundColor } = style;
-    const enabledImage = style.backgroundImage;
-    probe.disabled = true;
-    const disabledImage = computed(win, probe).backgroundImage;
-    probe.setAttribute("aria-pressed", "true");
-    probe.style.colorScheme = "light dark";
-    probe.style.color = "HighlightText";
-    probe.style.borderColor = "Highlight";
-    probe.style.backgroundColor = "Highlight";
-    const pressedStyle = computed(win, probe);
-    const disabledPressedFrame = centerGraphic(
-      6,
-      pressedStyle.borderTopColor,
-      pressedStyle.backgroundColor,
-    );
-    probe.style.backgroundColor = win.matchMedia("(forced-colors: active)")
-      ?.matches
-      ? "Canvas"
-      : "var(--material-background, Canvas)";
-    const mapBackground = computed(win, probe).backgroundColor;
+    const dark = win.matchMedia("(prefers-color-scheme: dark)")!.matches;
+    const teal = dark ? "rgb(76, 196, 181)" : "rgb(0, 107, 98)";
     return {
-      accent,
-      highlight,
-      backgroundColor,
-      enabledImage,
-      disabledImage,
-      disabledPressedFrame,
-      mapBackground,
+      teal,
+      selection: dark ? "rgba(76, 196, 181, 0.13)" : "rgba(10, 122, 112, 0.1)",
+      stripe: teal + " 3px 0px 0px 0px inset",
+      backgroundColor: computed(win, probe).backgroundColor,
     };
   } finally {
     probe.remove();
@@ -1144,7 +1120,7 @@ function centerGraphic(
   radius: number,
   borderColor?: string,
   background?: string,
-  image?: string,
+  shadow?: string,
 ): string {
   const border = borderColor && "1px solid " + borderColor;
   return (
@@ -1153,31 +1129,19 @@ function centerGraphic(
       ...(border
         ? ["border=" + [border, border, border, border].join("/")]
         : []),
-      ...(image && image !== "none" ? ["background-image=" + image] : []),
       ...(background ? ["background=" + background] : []),
+      ...(shadow ? ["shadow=" + shadow] : []),
       "radius=" + radius + "px",
     ].join(";")
   );
 }
 
-function centerButtonPaint(
-  kind: "ordinary" | "primary" | "pressed" | "read" | "unread",
-  enabled = true,
-): string {
+function centerButtonPaint(kind: "ordinary" | "primary" | "pressed"): string {
   const theme = (centerTheme ??= fixtureCenterTheme());
-  const emphasis =
-    kind === "pressed"
-      ? theme.highlight
-      : kind === "read"
-        ? unreadPaintColor
-        : kind === "unread"
-          ? markUnreadColor
-          : undefined;
   return centerGraphic(
-    6,
-    emphasis ?? (kind === "primary" ? theme.accent : centerFrameColor),
-    emphasis ?? theme.backgroundColor,
-    emphasis ? undefined : enabled ? theme.enabledImage : theme.disabledImage,
+    4,
+    kind === "ordinary" ? centerFrameColor : theme.teal,
+    kind === "pressed" ? theme.selection : theme.backgroundColor,
   );
 }
 
@@ -1203,20 +1167,14 @@ function observeNativeUnreadLabel(
   window: Window,
 ) {
   const paint = observePaint(element, window);
+  // The mark says that the option is chosen, nothing about what is unread.
+  if (paint.content[0] === chosenEntryMark) paint.content.shift();
   if (
     samePaint(paint.content, nativeUnreadQualification("unavailable")) ||
     samePaint(paint.content, nativeUnreadQualification("updating"))
   )
     paint.qualifications.push(paint.content.splice(0));
   return paint;
-}
-
-function disabledSidebarFilterFrame(field: ObservedField): string {
-  const theme = (centerTheme ??= fixtureCenterTheme());
-  return Array.isArray(field.value) &&
-    field.value[0] === centerButtonPaint("pressed")
-    ? theme.disabledPressedFrame
-    : centerButtonPaint("ordinary", false);
 }
 
 function expectedCardPaint(
@@ -1267,10 +1225,7 @@ function expectedCardPaint(
       : []),
     centerButtonPaint("ordinary"),
     "OpenAlex",
-    ...controls.flatMap(([label]) => [
-      centerButtonPaint(unread ? "read" : "unread"),
-      label,
-    ]),
+    ...controls.flatMap(([label]) => [centerButtonPaint("ordinary"), label]),
   ];
   return { work, versions: [...versions].sort(), marks, controls, paint };
 }
@@ -1434,8 +1389,9 @@ async function expectedCurrent(
           paths[0] === selected
             ? centerGraphic(
                 8,
-                (centerTheme ??= fixtureCenterTheme()).highlight,
-                centerTheme.highlight,
+                centerFrameColor,
+                (centerTheme ??= fixtureCenterTheme()).selection,
+                centerTheme.stripe,
               )
             : centerGraphic(8, centerFrameColor),
           paths[0] === PAPER_A ? a.title : b.title,
@@ -1509,7 +1465,8 @@ async function expectedCurrent(
             centerGraphic(
               8,
               undefined,
-              (centerTheme ??= fixtureCenterTheme()).highlight,
+              (centerTheme ??= fixtureCenterTheme()).selection,
+              centerTheme.stripe,
             ),
             paper.title,
             paper.title + " · " + paper.title,
@@ -1644,7 +1601,7 @@ function expectedUnavailable(
       field.id.endsWith("-latest")
         ? []
         : field.id === "sidebar-unread-filter"
-          ? [disabledSidebarFilterFrame(field)]
+          ? [(field.value as string[])[0]!]
           : row.id === "center-sidebar" && field.value === "selected"
             ? "selected"
             : undefined,
@@ -1666,38 +1623,24 @@ function expectedUnavailable(
       : {}),
   };
 }
+/** A disabled button keeps its paint; its strength alone is reduced. */
 function expectedDisabledActions(field: ObservedField): ObservedField {
-  const disableMarkPaint = (tokens: readonly string[]) =>
-    tokens.map((token) =>
-      token === centerButtonPaint("read")
-        ? centerButtonPaint("read", false)
-        : token === centerButtonPaint("unread")
-          ? centerButtonPaint("unread", false)
-          : token,
-    );
   return {
     ...field,
     actionsEnabled: false,
-    ...(field.sharedText?.length
-      ? { sharedText: disableMarkPaint(field.sharedText) }
-      : {}),
-    value:
-      field.id === "sidebar-unread-filter" && Array.isArray(field.value)
-        ? [disabledSidebarFilterFrame(field), ...field.value.slice(1)]
-        : Array.isArray(field.value)
-          ? (field.value.map((value) =>
-              typeof value === "object" && "controls" in value
-                ? {
-                    ...value,
-                    paint: disableMarkPaint((value as CardState).paint),
-                    controls: (value as CardState).controls.map(([label]) => [
-                      label,
-                      false,
-                    ]),
-                  }
-                : value,
-            ) as VisualValue)
-          : field.value,
+    value: Array.isArray(field.value)
+      ? (field.value.map((value) =>
+          typeof value === "object" && "controls" in value
+            ? {
+                ...value,
+                controls: (value as CardState).controls.map(([label]) => [
+                  label,
+                  false,
+                ]),
+              }
+            : value,
+        ) as VisualValue)
+      : field.value,
   };
 }
 /** The views whose values stay as they are, without a mark, while the store writes:

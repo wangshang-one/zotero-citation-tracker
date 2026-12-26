@@ -193,9 +193,9 @@ Since 2026-09-23 the graph is drawn by the Citation Tracker's
 two Map views ([merge record](../archive/MAP_MERGE_PLAN.md)). The
 [Map pane](../../src/modules/mapPane.ts) renders one session — the selected
 paper in the view's direction — into the right pane below the fixed button
-row ([region plan](../archive/MAP_REGION_PLAN.md), stage 1, 2026-09-23): a framed
-region — the cards' border and radius, at least 240px tall, filling the
-pane inside its inset — that holds the canvas and a corner
+row ([region plan](../archive/MAP_REGION_PLAN.md), stage 1, 2026-09-23): a region
+without a frame or a ground of its own ([rule 3](MAIN_WINDOW_DESIGN.md#3-one-translucent-ground)),
+at least 240px tall, filling the pane from the button row to its edges, that holds the canvas and a corner
 cluster: the layout dropdown and the menus **Lines** and **Years** (all below), then two icon
 buttons, the camera and window actions (user decision
 2026-09-24, folding Center on Paper into one action): Fit to View — a ring with a dot; the whole graph,
@@ -373,8 +373,8 @@ own colour still carries the scale; a shaded sphere is slightly harder to
 compare by colour than a flat disc, which is the price of the metaphor and
 is paid back by the size channel saying the same thing.
 
-The Map frame follows the actual Zotero chrome-window theme through native
-surface/text tokens and `prefers-color-scheme`. Zotero's manual theme overrides
+The Map follows the actual Zotero chrome-window theme through the named values
+of the window and `prefers-color-scheme`. Zotero's manual theme overrides
 automatic system selection. Map-local CSS variables also feed SVG gradient
 stops and arrowheads; switching themes changes presentation in place without
 an observer, redraw, data request or popup rebuild. It preserves camera,

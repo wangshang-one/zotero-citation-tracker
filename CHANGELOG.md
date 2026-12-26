@@ -6,6 +6,22 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **The Citation Tracker has a new look.** On Windows 11 the window lies on the translucent material
+  of the system, in the light and the dark theme; elsewhere, and when Windows reduces transparency or
+  uses a contrast theme, its colours are opaque. Teal marks what is selected and what a button does,
+  the Map has no box around it any more, and the menus of the window fit to it. The title bar shows the
+  icon of the plugin and its name in every view, and the taskbar has a button for the window. The layout
+  and the functions are as before, and the other windows of Zotero do not change.
+
+Validation: The new look (2026-12-27, Zotero 10.0.11 on Windows 11, made-up papers, isolated
+profile): tests of the ground and its change to opaque colours while the window is open, of the two
+preferences (two windows, switching off, values of the user, nothing in the profile), of Zotero's
+main window and its menus, of contrast on light, dark and colourful wallpapers by calculation, of
+forced colours, menus, title and icon, and the tests of the window around them. Pictures of the real
+window with the list and the Map, dark and light, in English and Chinese, opaque and with open menus.
+Not covered: the switches of Windows themselves, a contrast theme of Windows, Windows 10, a remote session, a
+scaled screen, macOS and Linux.
+
 ## 0.24.0 - 2026-12-27
 
 A new Map shows the references and the citing works of a paper together, Citation Map and Reference Map

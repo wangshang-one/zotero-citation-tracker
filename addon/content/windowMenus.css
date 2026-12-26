@@ -1,0 +1,79 @@
+/* The menus of the plugin's own windows on Windows: the native element with
+ * the named values of windowValues.css, set through the toolkit's properties.
+ * Only our documents load this file, so Zotero's menus stay as they are. On
+ * macOS and Linux, and in forced colours, the menus keep the system's look. */
+@namespace url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");
+
+@media (-moz-platform: windows) and (not (forced-colors)) {
+  menupopup {
+    /* Zotero's frosted menus are drawn by the system; with that drawing none of
+     * these values would show. */
+    appearance: none;
+    --panel-background: var(--ct-overlay-solid);
+    --panel-color: var(--ct-text);
+    --panel-border-color: var(--ct-line);
+    --panel-border-radius: var(--ct-corner-surface);
+    --panel-padding: 4px;
+    --panel-shadow-margin: 14px;
+    --panel-shadow: var(--ct-menu-shadow);
+    --panel-separator-color: var(--ct-line);
+    --menuitem-border-radius: var(--ct-corner-control);
+    --menuitem-padding: 0 16px 0 8px;
+  }
+  :is(menupopup, menulist > menupopup) {
+    font-family: inherit;
+    font-size: var(--ct-type-control);
+    line-height: var(--ct-line-control);
+  }
+  menupopup > :is(menu, menuitem, menucaption) {
+    box-sizing: border-box;
+    min-height: max(28px, calc(var(--ct-type-control) * 2.15384615));
+  }
+  /* Zotero indents the entries of a selector on Windows for its own mark. */
+  menupopup > :is(menu, menuitem),
+  menulist > menupopup > menuitem[selected="true"] {
+    padding-inline-start: 8px !important;
+  }
+  menupopup > menucaption {
+    color: var(--ct-text-secondary);
+    font-size: var(--ct-type-detail);
+    font-weight: 600;
+  }
+  menupopup > menuseparator {
+    padding: 4px 8px;
+  }
+  menupopup > :is(menu, menuitem)[disabled="true"] {
+    color: var(--ct-disabled-text);
+  }
+  menupopup > :is(menu, menuitem)[_moz-menuactive] {
+    background-color: var(--ct-pointer);
+  }
+  menupopup > :is(menu, menuitem)[_moz-menuactive]:not([disabled="true"]) {
+    color: var(--ct-text);
+  }
+  /* A menu of choices keeps a column for the mark of the chosen one. */
+  :is(menulist > menupopup, menupopup:has(> [type="radio"], > [checked]))
+    > :is(menu, menuitem)::before {
+    content: "";
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin-inline-end: 8px;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+  menupopup > menuitem[checked="true"],
+  menulist > menupopup > menuitem[selected="true"] {
+    color: var(--ct-teal) !important;
+    font-weight: 600;
+  }
+  menupopup > menuitem[checked="true"]::before,
+  menulist > menupopup > menuitem[selected="true"]::before {
+    background: url("chrome://global/skin/icons/menu-check.svg") center / 16px
+      no-repeat;
+  }
+  /* The toolkit and Zotero draw their marks where an entry has its symbol. */
+  menupopup > menuitem:not([image]) > .menu-icon {
+    display: none !important;
+  }
+}

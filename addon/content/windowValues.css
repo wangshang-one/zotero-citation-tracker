@@ -1,0 +1,285 @@
+/* The named values of the main window: the only place in its style files with
+ * raw colours, sizes of type and corners. `scripts/check-window-styles.mjs`
+ * refuses them elsewhere. The rules behind them:
+ * doc/design/MAIN_WINDOW_DESIGN.md. */
+
+/* Type follows the size that Zotero gives a registered root. A calculation
+ * takes that size where it stands, so the roles stand on each such root. */
+:root,
+#citation-center-host,
+#citation-center-popupset {
+  --ct-type-detail: calc(var(--zotero-font-size, 1rem) * 0.92307692);
+  --ct-type-control: calc(var(--zotero-font-size, 1rem) * 1);
+  --ct-type-title: calc(var(--zotero-font-size, 1rem) * 1.07692308);
+  --ct-type-heading: calc(var(--zotero-font-size, 1rem) * 1.23076923);
+  --ct-type-work: calc(var(--zotero-font-size, 1rem) * 1.38461538);
+  /* The headline numbers of a work's card. */
+  --ct-type-figure: calc(var(--zotero-font-size, 1rem) * 1.53846154);
+}
+
+:root {
+  /* 12/16, 13/18, 14/20, 16/22, 18/24 */
+  --ct-line-detail: 1.33333333;
+  --ct-line-control: 1.38461538;
+  --ct-line-title: 1.42857143;
+  --ct-line-heading: 1.375;
+  --ct-line-work: 1.33333333;
+
+  --ct-space-1: 4px;
+  --ct-space-2: 8px;
+  --ct-space-3: 12px;
+  --ct-space-4: 16px;
+
+  --ct-corner-control: 4px;
+  --ct-corner-switch: 6px;
+  --ct-corner-row: 0;
+  --ct-corner-surface: 8px;
+  /* The badges of the results, until their rows come. */
+  --ct-corner-badge: 999px;
+
+  /* Colours of meaning. */
+  --ct-text: var(--fill-primary, rgba(0, 0, 0, 0.85));
+  --ct-text-secondary: color-mix(in srgb, var(--ct-text) 78%, transparent);
+  --ct-teal: #006b62;
+  --ct-on-teal: #ffffff;
+  --ct-green: #176b38;
+  --ct-blue: #2560b8;
+  --ct-amber: #854d00;
+  --ct-on-amber: #ffffff;
+  --ct-red: #b42318;
+  --ct-line: rgba(0, 0, 0, 0.13);
+
+  /* What a role is painted with; forced colours tell these apart. */
+  --ct-focus: var(--ct-teal);
+  --ct-stripe: var(--ct-teal);
+  --ct-main: var(--ct-teal);
+  --ct-on-main: var(--ct-on-teal);
+  --ct-attention: var(--ct-amber);
+  --ct-on-attention: var(--ct-on-amber);
+  --ct-on-selection: var(--ct-text);
+  --ct-on-selection-secondary: var(--ct-text-secondary);
+  --ct-control: var(--color-button, rgba(127, 127, 127, 0.14));
+  --ct-frame: rgba(127, 127, 127, 0.28);
+  --ct-frame-pointed: var(--ct-frame);
+  --ct-attention-frame: var(--ct-attention);
+  --ct-disabled-text: color-mix(in srgb, var(--ct-text) 50%, transparent);
+
+  /* States: the same step on whatever lies below. */
+  --ct-ink: #000000;
+  --ct-selection: rgba(10, 122, 112, 0.1);
+  --ct-pointer: color-mix(in srgb, var(--ct-ink) 8%, transparent);
+  --ct-pressed: color-mix(in srgb, var(--ct-ink) 14%, transparent);
+  --ct-selection-pressed: color-mix(
+    in srgb,
+    var(--ct-selection),
+    var(--ct-ink) 14%
+  );
+  --ct-control-pointer: color-mix(in srgb, var(--ct-control), var(--ct-ink) 8%);
+  --ct-control-pressed: color-mix(
+    in srgb,
+    var(--ct-control),
+    var(--ct-ink) 14%
+  );
+  --ct-main-pointer: color-mix(in srgb, var(--ct-main), var(--ct-ink) 8%);
+  --ct-main-pressed: color-mix(in srgb, var(--ct-main), var(--ct-ink) 14%);
+  --ct-attention-pointer: color-mix(
+    in srgb,
+    var(--ct-attention),
+    var(--ct-ink) 8%
+  );
+  --ct-attention-pressed: color-mix(
+    in srgb,
+    var(--ct-attention),
+    var(--ct-ink) 14%
+  );
+  --ct-disabled: 0.42;
+
+  /* The opaque set. It stands where the material of the system is missing and
+   * on every other system, so it is what holds without a further condition. */
+  --ct-ground: var(--material-sidepane, #f2f2f2);
+  --ct-content: var(--material-background, #ffffff);
+  --ct-halo: var(--ct-content);
+  --ct-overlay: var(--ct-overlay-solid);
+  --ct-frost: none;
+
+  /* What the translucent set below takes instead. */
+  --ct-content-tint: rgba(255, 255, 255, 0.5);
+  --ct-halo-tint: #ffffff;
+  --ct-overlay-solid: #ffffff;
+  --ct-overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+  --ct-menu-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+
+  /* The badges of the results, until their rows come. */
+  --ct-badge-text: #ffffff;
+  --ct-badge-neutral: #727272;
+  --ct-badge-local: #287e4f;
+  --ct-badge-unknown: #9a6b16;
+  --ct-badge-monitored: #5577aa;
+  --ct-badge-unread: #0d8082;
+
+  /* The Map: its own colours, on the ground of the content. */
+  --map-canvas: var(--ct-halo);
+  --map-text: var(--ct-text);
+  --map-year: #535e6b;
+  --map-guide: rgba(91, 100, 114, 0.18);
+  --map-edge: #5b6472;
+  --map-edge-up: #b7600c;
+  --map-edge-down: #2563b8;
+  /* The resting arrowheads, in the hue of the light they stand for: at the
+   * faint opacity of a line they keep the contrast of a plain head, and
+   * neither can be taken for a selection's blue. */
+  --map-arrow-aurora: #067a6a;
+  --map-arrow-ice: #0086b8;
+  --map-related-opacity: 0.85;
+  --map-air: #6486a3;
+  --map-air-local: 0.55;
+  --map-air-active: 0.78;
+  --map-alert: #d18a15;
+  --map-alert-shoulder: #f0dbab;
+  --map-unknown: #747d89;
+  --map-contour: #626b78;
+  --map-selection: #374151;
+  --map-core: #176b91;
+  --map-position: #d06f00;
+  --map-position-ground: rgba(208, 111, 0, 0.12);
+  --map-position-pressed: color-mix(
+    in srgb,
+    var(--map-position-ground),
+    var(--ct-ink) 14%
+  );
+  --map-on-position: var(--ct-text);
+  --map-selection-inner: #ffffff;
+  --map-deep-body: 1;
+  --map-dim-body: 1;
+  --map-deep-wash: 0.22;
+  --map-dim-wash: 0.68;
+  --map-dim-edge: 0.12;
+  --map-popup-scrim: rgba(0, 0, 0, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ct-text: var(--fill-primary, rgba(255, 255, 255, 0.85));
+    --ct-text-secondary: color-mix(in srgb, var(--ct-text) 80%, transparent);
+    --ct-teal: #4cc4b5;
+    --ct-on-teal: #0c211e;
+    --ct-green: #5fc987;
+    --ct-blue: #7fb2ff;
+    --ct-amber: #eeb04e;
+    --ct-on-amber: #2a1c04;
+    --ct-red: #ff9a91;
+    --ct-line: rgba(255, 255, 255, 0.11);
+    --ct-ink: #ffffff;
+    --ct-selection: rgba(76, 196, 181, 0.13);
+    --ct-ground: var(--material-sidepane, #28282b);
+    --ct-content: var(--material-background, #1e1e1e);
+    --ct-content-tint: rgba(18, 18, 21, 0.34);
+    --ct-halo-tint: #1c1c20;
+    --ct-overlay-solid: #2c2c30;
+    --ct-overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    --ct-menu-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+
+    --map-year: #b1b6bf;
+    --map-guide: rgba(150, 155, 165, 0.24);
+    --map-edge: #9aa0a6;
+    --map-edge-up: #e0891a;
+    --map-edge-down: #2f81f7;
+    --map-arrow-aurora: #6ff0c8;
+    --map-arrow-ice: #8fd3ff;
+    --map-related-opacity: 0.75;
+    --map-air: #ffffff;
+    --map-air-local: 0.3;
+    --map-air-active: 0.9;
+    --map-alert: #ffd24a;
+    --map-alert-shoulder: #000000;
+    --map-unknown: #606775;
+    --map-contour: #a5acb8;
+    --map-selection: #f2f2f5;
+    --map-core: #7ad5f0;
+    --map-position: #ffa733;
+    --map-position-ground: rgba(255, 167, 51, 0.18);
+    --map-selection-inner: #202124;
+    --map-deep-body: 0.78;
+    --map-dim-body: 0.22;
+    --map-deep-wash: 0;
+    --map-dim-wash: 0;
+    --map-dim-edge: 0.22;
+    --map-popup-scrim: rgba(0, 0, 0, 0.3);
+  }
+}
+
+/* The window lies on the material of the system. The attribute is set only
+ * while the plugin holds the preferences for it (windowMaterial.ts). */
+@media (-moz-windows-mica) and (not (prefers-reduced-transparency)) and (not (forced-colors)) {
+  :root[windowsmica="true"] {
+    --ct-ground: transparent;
+    --ct-content: var(--ct-content-tint);
+    --ct-halo: var(--ct-halo-tint);
+    --ct-overlay: color-mix(in srgb, var(--ct-overlay-solid) 97%, transparent);
+    --ct-frost: blur(16px) saturate(150%);
+  }
+}
+
+/* Gecko does not recolour a window of a plugin, so the system's colours are
+ * set by name. */
+@media (forced-colors) {
+  :root {
+    --ct-text: CanvasText;
+    --ct-text-secondary: CanvasText;
+    --ct-teal: LinkText;
+    --ct-green: CanvasText;
+    --ct-blue: CanvasText;
+    --ct-amber: CanvasText;
+    --ct-red: CanvasText;
+    --ct-line: CanvasText;
+    --ct-ink: CanvasText;
+    --ct-focus: CanvasText;
+    /* The fill alone: beside the ground a stripe of its text reads as a gap. */
+    --ct-stripe: transparent;
+    --ct-main: Highlight;
+    --ct-on-main: HighlightText;
+    --ct-main-pointer: Highlight;
+    --ct-main-pressed: Highlight;
+    --ct-attention: Canvas;
+    --ct-on-attention: CanvasText;
+    --ct-attention-frame: CanvasText;
+    --ct-disabled-text: GrayText;
+    --ct-attention-pointer: Canvas;
+    --ct-attention-pressed: Canvas;
+    --ct-selection: Highlight;
+    --ct-selection-pressed: Highlight;
+    --ct-on-selection: HighlightText;
+    --ct-on-selection-secondary: HighlightText;
+    --ct-control: ButtonFace;
+    --ct-control-pointer: ButtonFace;
+    --ct-control-pressed: ButtonFace;
+    --ct-frame: ButtonBorder;
+    --ct-frame-pointed: Highlight;
+    --ct-pointer: Canvas;
+    --ct-pressed: Canvas;
+    --ct-ground: Canvas;
+    --ct-content: Canvas;
+    --ct-overlay-solid: Canvas;
+    --ct-overlay-shadow: none;
+    --ct-badge-text: CanvasText;
+
+    --map-year: CanvasText;
+    --map-guide: GrayText;
+    --map-edge: CanvasText;
+    --map-edge-up: Highlight;
+    --map-edge-down: CanvasText;
+    --map-arrow-aurora: CanvasText;
+    --map-arrow-ice: CanvasText;
+    --map-selection: Highlight;
+    --map-core: Highlight;
+    --map-position: Highlight;
+    --map-position-ground: Highlight;
+    --map-position-pressed: Highlight;
+    --map-on-position: HighlightText;
+    --map-selection-inner: Canvas;
+    --map-contour: CanvasText;
+    --map-air: CanvasText;
+    --map-alert: Highlight;
+    --map-dim-edge: 1;
+  }
+}

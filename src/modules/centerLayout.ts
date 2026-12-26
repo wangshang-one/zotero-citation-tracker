@@ -246,8 +246,12 @@ export class CenterLayout {
     if (!header || !filters || !toggle || this.collapsed)
       return CITATION_CENTER_SIDEBAR_DEFAULT_MIN_WIDTH;
     const style = this.host.window.getComputedStyle(header)!;
+    const own = this.host.window.getComputedStyle(filters)!;
     const natural =
       filters.scrollWidth +
+      // The room of the focus rings overlaps the header's own spacing.
+      (parseFloat(own.marginLeft) || 0) +
+      (parseFloat(own.marginRight) || 0) +
       toggle.offsetWidth +
       (parseFloat(style.columnGap) || 0) +
       (parseFloat(style.paddingLeft) || 0) +

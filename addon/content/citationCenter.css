@@ -3,6 +3,11 @@
  * values the controller writes at runtime stay inline (sidebar grid columns,
  * layout minimum width, progress display toggles, read-state opacity and
  * badge kind colors). Text roles follow the native UI scale. */
+/* The one ground of the whole window; the parts of the window have none of
+ * their own, but for the denser tint of the content. */
+:root {
+  background: var(--ct-ground) !important;
+}
 #citation-center-host {
   display: flex;
   flex: 1;
@@ -13,8 +18,11 @@
    * instead of the native window growing off-screen. */
   overflow-x: auto;
   overflow-y: hidden;
-  color: var(--fill-primary, CanvasText);
-  background: var(--material-background, Canvas);
+  box-sizing: border-box;
+  /* The rule that parts the title bar from the window. */
+  border-top: 1px solid var(--ct-line);
+  color: var(--ct-text);
+  accent-color: var(--ct-teal);
   color-scheme: light dark;
 }
 #citation-center-host > * {
@@ -35,7 +43,7 @@
   overflow: hidden;
   box-sizing: border-box;
   font-family: inherit;
-  font-size: var(--ct-font-16);
+  font-size: var(--ct-type-heading);
 }
 #citation-center-projection-status {
   grid-column: 1 / -1;
@@ -65,10 +73,10 @@
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--ct-space-2);
   padding: 12px var(--cc-pane-inset) 10px;
   overflow: hidden;
-  border-bottom: 1px solid rgba(127, 127, 127, 0.2);
+  border-bottom: 1px solid var(--ct-line);
 }
 .cc-sidebar-header > .cc-pane-toggle {
   flex: 0 0 auto;
@@ -144,7 +152,7 @@
   overflow: visible;
   text-align: center;
   white-space: nowrap;
-  font-size: var(--ct-font-11);
+  font-size: var(--ct-type-detail);
   line-height: 10px;
 }
 /* "Updating…" is mostly over in a moment. Its line shows only when it lasts a
@@ -166,7 +174,18 @@
   position: relative;
   cursor: col-resize;
   touch-action: none;
-  outline-offset: -2px;
+  /* The tint of the content begins at the line; the rules under the two heads
+   * meet across the 8px. */
+  background:
+    linear-gradient(var(--ct-line), var(--ct-line)) right
+      calc(var(--ct-toolbar-height) - 1px) / 100% 1px no-repeat,
+    linear-gradient(to right, transparent 50%, var(--ct-content) 50%);
+}
+#citation-center-layout[data-sidebar-collapsed="true"]
+  #citation-center-splitter {
+  background-size:
+    50% 1px,
+    auto;
 }
 #citation-center-splitter-line {
   /* One visible boundary for idle, hover and fold-preview states; the full
@@ -178,17 +197,17 @@
   left: 50%;
   width: 1px;
   transform: translateX(-50%);
-  background-color: rgba(127, 127, 127, 0.38);
+  background-color: var(--ct-line);
   pointer-events: none;
 }
 #citation-center-splitter-line[data-emphasized="true"] {
   width: 2px;
-  background-color: Highlight;
+  background-color: var(--ct-focus);
 }
 /* Pointer focus can remain after resizing. Keep keyboard focus visible without
  * treating persistent DOM focus as a permanently active divider line. */
 #citation-center-splitter:focus-visible {
-  outline: 1px dotted Highlight;
+  outline-offset: -2px;
 }
 .cc-detail-pane {
   grid-column: 3;
@@ -203,6 +222,7 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  background: var(--ct-content);
 }
 /* The right pane's fixed button row: the same height and treatment as the
  * sidebar header, clipped rather than wrapped when it no longer fits. */
@@ -214,7 +234,7 @@
   min-width: 0;
   overflow: hidden;
   padding: 12px var(--cc-pane-inset, 14px) 10px;
-  border-bottom: 1px solid rgba(127, 127, 127, 0.2);
+  border-bottom: 1px solid var(--ct-line);
 }
 .cc-detail-toolbar button {
   white-space: nowrap;
@@ -267,16 +287,14 @@
   box-sizing: border-box;
 }
 /* Native symmetric gutters keep card edges aligned with fixed controls,
- * including when a list starts or stops scrolling. The same reservation on
- * the Map frame keeps switching views from changing the pane's inset. */
+ * including when a list starts or stops scrolling. */
 .cc-sidebar-header,
 .cc-detail-toolbar,
 .cc-pane-footer,
 #citation-center-paper-list,
 .cc-paper-rows,
 #citation-center-detail,
-#citation-center-references,
-#citation-center-map {
+#citation-center-references {
   scrollbar-width: thin;
   scrollbar-gutter: stable both-edges;
 }
@@ -300,17 +318,17 @@
   flex-shrink: 0;
 }
 #citation-center-references .reference-muted {
-  margin: 0 0 8px;
-  font-size: var(--ct-font-12);
-  line-height: 1.35;
-  opacity: 0.72;
+  margin: 0 0 var(--ct-space-2);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
+  color: var(--ct-text-secondary);
 }
 #citation-center-references .reference-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  margin: 0 0 8px;
+  margin: 0 0 var(--ct-space-2);
 }
 #citation-center-references .reference-controls:empty {
   display: none;
@@ -318,10 +336,10 @@
 
 .cc-list-status {
   grid-column: 1 / -1;
-  margin: 0 0 8px;
-  opacity: 0.72;
-  font-size: var(--ct-font-12);
-  line-height: 1.35;
+  margin: 0 0 var(--ct-space-2);
+  color: var(--ct-text-secondary);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
 }
 .cc-list-status:empty {
   display: none;
@@ -345,51 +363,53 @@
   margin: 0 auto -10px;
   padding: 0 6px;
   transform: translateY(-10px);
-  background: var(--material-background, Canvas);
+  background: var(--ct-overlay);
   white-space: nowrap;
-  font-size: var(--ct-font-11);
+  font-size: var(--ct-type-detail);
   line-height: 10px;
   pointer-events: none;
 }
 .cc-detail-info {
   display: grid;
-  gap: 4px;
+  gap: var(--ct-space-1);
   min-width: 0;
   margin: 0 0 var(--cc-card-gap, 8px);
   padding: 12px 14px;
-  border-radius: 8px;
-  background-color: Highlight;
-  color: HighlightText;
+  border-radius: var(--ct-corner-surface);
+  background-color: var(--ct-selection);
+  box-shadow: inset 3px 0 0 var(--ct-stripe);
+  color: var(--ct-on-selection);
+  --ct-text-secondary: var(--ct-on-selection-secondary);
 }
 .cc-detail-heading {
   display: grid;
-  gap: 4px;
+  gap: var(--ct-space-1);
   min-width: 0;
   margin: 0;
 }
 .cc-detail-title {
-  font-size: var(--ct-font-17);
+  font-size: var(--ct-type-work);
   font-weight: 600;
-  line-height: 1.35;
+  line-height: var(--ct-line-work);
   min-width: 0;
   overflow-wrap: anywhere;
 }
 .cc-detail-sub {
   min-width: 0;
-  opacity: 0.7;
-  font-size: var(--ct-font-12);
-  line-height: 1.35;
+  color: var(--ct-text-secondary);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
   overflow-wrap: anywhere;
 }
 /* Monitoring since and Last checked each on their own line (user review
  * 2026-09-23), at the block's line spacing. */
 .cc-detail-meta {
   display: grid;
-  gap: 4px;
+  gap: var(--ct-space-1);
   margin: 0;
-  opacity: 0.72;
-  font-size: var(--ct-font-12);
-  line-height: 1.35;
+  color: var(--ct-text-secondary);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
 }
 
 /* Sidebar paper rows; opacity stays controller-owned. */
@@ -402,26 +422,33 @@
   padding: 8px 10px;
   margin-bottom: var(--cc-card-gap, 8px);
   text-align: left;
-  border-radius: 8px;
-  border: 1px solid rgba(127, 127, 127, 0.28);
-  /* Native Windows buttons paint gradient images above background-color.
-   * Clear those layers so idle cards match results and Highlight stays visible. */
+  border-radius: var(--ct-corner-surface);
+  border: 1px solid var(--ct-frame);
   background: transparent;
   color: inherit;
   transition: opacity 120ms ease-out;
-  font-size: var(--ct-font-13);
-  line-height: 1.35;
+  font-size: var(--ct-type-control);
+  line-height: var(--ct-line-control);
   /* A list of thousands of papers lays out only the rows in view. */
   content-visibility: auto;
   contain-intrinsic-block-size: auto 48px;
 }
 #citation-center-paper-list .cc-paper-row:hover:not([aria-current="true"]) {
-  background-color: rgba(127, 127, 127, 0.16);
+  background-color: var(--ct-pointer);
 }
-.cc-paper-row[aria-current="true"] {
-  border-color: Highlight;
-  background-color: Highlight;
-  color: HighlightText;
+#citation-center-paper-list .cc-paper-row:active:not([aria-current="true"]) {
+  background-color: var(--ct-pressed);
+  --ct-text-secondary: var(--ct-text);
+}
+#citation-center-paper-list .cc-paper-row[aria-current="true"] {
+  background-color: var(--ct-selection);
+  box-shadow: inset 3px 0 0 var(--ct-stripe);
+  color: var(--ct-on-selection);
+  --ct-text-secondary: var(--ct-on-selection-secondary);
+}
+#citation-center-paper-list .cc-paper-row[aria-current="true"]:active {
+  background-color: var(--ct-selection-pressed);
+  --ct-text-secondary: var(--ct-on-selection);
 }
 #citation-center-paper-list .cc-paper-departure {
   width: 100%;
@@ -462,9 +489,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--ct-font-11);
+  font-size: var(--ct-type-detail);
   font-weight: 400;
-  opacity: 0.68;
+  color: var(--ct-text-secondary);
 }
 /* The list owns its trailing 14px inset. Intermediate cards retain 8px. */
 #citation-center-paper-list > .cc-paper-row:last-child,
@@ -474,19 +501,19 @@
   margin-bottom: 0;
 }
 .cc-empty-detail {
-  opacity: 0.72;
-  padding: 12px;
+  color: var(--ct-text-secondary);
+  padding: var(--ct-space-3);
 }
 .cc-empty-detail p {
-  margin: 0 0 12px;
+  margin: 0 0 var(--ct-space-3);
 }
 
 /* Map views (doc/MAP_MERGE_PLAN.md): the graph fills the right pane below
  * the button row; the expansion strip sits above the canvas and the node
  * card floats over it. The drawing classes come from citationGraphSvg.ts. */
 /* The Map view (user decision 2026-09-24, revising the same day's stream):
- * the pane is the graph's frame alone, inside the pane's inset with the
- * same 10px top as the other views. Nothing scrolls; the wheel zooms
+ * the pane is the graph alone, from the toolbar's rule to the pane's edges.
+ * Nothing scrolls; the wheel zooms
  * everywhere in the frame, and a clicked node opens a popup card over the
  * graph behind a scrim. */
 #citation-center-map {
@@ -495,14 +522,13 @@
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  padding: 10px var(--cc-pane-inset, 14px) 12px;
   box-sizing: border-box;
 }
 /* The popup card: centred over the frame, never taller than it, its own
  * scroller when a long work needs one. */
 #citation-center-map .map-popup {
   /* A panel over the sky, not part of it: it keeps the window's theme. */
-  color: CanvasText;
+  color: var(--ct-text);
   position: absolute;
   z-index: 9;
   top: 50%;
@@ -514,10 +540,11 @@
   scrollbar-width: thin;
   box-sizing: border-box;
   padding: 14px 16px;
-  border-radius: 10px;
-  border: 1px solid rgba(127, 127, 127, 0.38);
-  background: var(--material-background, Canvas);
-  box-shadow: 0 10px 30px var(--map-popup-shadow, rgba(0, 0, 0, 0.34));
+  border-radius: var(--ct-corner-surface);
+  border: 1px solid var(--ct-frame);
+  background: var(--ct-overlay);
+  backdrop-filter: var(--ct-frost);
+  box-shadow: var(--ct-overlay-shadow);
 }
 /* The card's outside: one click on it closes the card and goes no further
  * (user decision 2026-09-24). */
@@ -525,12 +552,12 @@
   position: absolute;
   inset: 0;
   z-index: 8;
-  background: var(--map-popup-scrim, rgba(0, 0, 0, 0.3));
+  background: var(--map-popup-scrim);
 }
 #citation-center-map .map-popup p {
-  margin: 0 0 8px;
-  font-size: var(--ct-font-12);
-  line-height: 1.35;
+  margin: 0 0 var(--ct-space-2);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -542,7 +569,7 @@
 }
 #citation-center-map .map-popup .cc-detail-heading {
   /* The ✕ sits in the corner: the title stops short of it. */
-  margin: 0 0 8px;
+  margin: 0 0 var(--ct-space-2);
   padding-inline-end: 26px;
 }
 /* The sentence that a filter hides the work, with the way out beside it. */
@@ -561,34 +588,34 @@
 #citation-center-map .map-card-rows {
   display: grid;
   gap: 9px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(127, 127, 127, 0.38);
+  margin-top: var(--ct-space-3);
+  padding-top: var(--ct-space-3);
+  border-top: 1px solid var(--ct-line);
 }
 #citation-center-map .map-card-row {
   --map-card-line: var(--ct-toolbar-control-height);
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  column-gap: 12px;
+  column-gap: var(--ct-space-3);
   min-width: 0;
 }
 #citation-center-map .map-card-row[data-map-action-row="location"] {
-  --map-card-line: calc(var(--ct-font-13) * 1.5);
+  --map-card-line: calc(var(--ct-type-control) * 1.5);
 }
 #citation-center-map .map-card-label {
-  flex: 0 0 calc(var(--ct-font-12) * 6);
-  font-size: var(--ct-font-12);
+  flex: 0 0 calc(var(--ct-type-detail) * 6);
+  font-size: var(--ct-type-detail);
   line-height: var(--map-card-line);
   white-space: nowrap;
-  opacity: 0.72;
+  color: var(--ct-text-secondary);
 }
 #citation-center-map .map-card-content {
-  flex: 1 1 calc(var(--ct-font-13) * 17);
+  flex: 1 1 calc(var(--ct-type-control) * 17);
   min-width: 0;
 }
 #citation-center-map :is([data-map-location], .map-card-nowhere) {
-  font-size: var(--ct-font-13);
+  font-size: var(--ct-type-control);
   line-height: var(--map-card-line);
   overflow-wrap: anywhere;
 }
@@ -620,7 +647,7 @@
 }
 /* Not in Library or Unresolved, where a path would stand. */
 #citation-center-map .map-card-nowhere {
-  opacity: 0.72;
+  color: var(--ct-text-secondary);
 }
 /* Greyed: a button without a target, and a part of the star that cannot be
  * taken, which stays reachable to say why. */
@@ -628,7 +655,7 @@
   .map-card-rows
   button:is(:disabled, [aria-disabled="true"]) {
   background: transparent;
-  color: color-mix(in srgb, CanvasText 45%, transparent);
+  color: var(--ct-disabled-text);
   opacity: 1;
   cursor: default;
 }
@@ -636,8 +663,13 @@
 #citation-center-map .map-card-rows button[aria-pressed="true"] {
   background: var(--map-position-ground);
   border-color: var(--map-position);
-  color: inherit;
+  color: var(--map-on-position);
   font-weight: 600;
+}
+#citation-center-map
+  .map-card-rows
+  button[aria-pressed="true"]:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--map-position-pressed);
 }
 #citation-center-map .map-position-symbol {
   width: 18px;
@@ -679,12 +711,12 @@
   min-width: 0;
 }
 #citation-center-map .map-figure-value {
-  font-size: var(--ct-font-20);
+  font-size: var(--ct-type-figure);
   line-height: 1.15;
 }
 #citation-center-map .map-figure-label {
-  font-size: var(--ct-font-11);
-  opacity: 0.75;
+  font-size: var(--ct-type-detail);
+  color: var(--ct-text-secondary);
   white-space: nowrap;
 }
 #citation-center-map .map-corner {
@@ -693,7 +725,7 @@
   right: 8px;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ct-space-1);
   z-index: 6;
 }
 /* The menus, as quiet as the symbols beside them. */
@@ -704,22 +736,21 @@
   align-items: center;
   width: auto;
   min-width: 0;
-  height: max(24px, calc(var(--ct-font-11) * 2));
+  height: max(24px, calc(var(--ct-type-detail) * 2));
   min-height: 0;
   margin: 0;
   padding: 0 6px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--ct-corner-control);
   background: transparent;
   box-shadow: none;
-  color: inherit;
+  color: var(--ct-text-secondary);
   font: inherit;
-  font-size: var(--ct-font-11);
-  opacity: 0.75;
+  font-size: var(--ct-type-detail);
 }
 /* Years in Clusters, where there are none. */
 #citation-center-map .map-corner > button[type="menu"][disabled] {
-  opacity: 0.4;
+  opacity: var(--ct-disabled);
 }
 #citation-center-map .map-corner menulist::part(label-box),
 #citation-center-map .map-corner menulist::part(label),
@@ -730,7 +761,7 @@
 /* The arrow a menulist has and Zotero leaves out of a button with a menu. */
 #citation-center-map .map-corner .button-menu-dropmarker {
   appearance: none;
-  margin-inline-start: 4px;
+  margin-inline-start: var(--ct-space-1);
   display: flex;
   content: url("chrome://global/skin/icons/arrow-down-12.svg");
   -moz-context-properties: fill;
@@ -755,8 +786,8 @@
     :focus-visible,
     [open="true"]
   ) {
-  background: rgba(127, 127, 127, 0.25);
-  opacity: 1;
+  background: var(--ct-pointer);
+  color: var(--ct-text);
 }
 /* Bare symbols, like a title bar's (user review 2026-09-24): no frame,
  * no fill, a faint tint under the pointer. */
@@ -769,8 +800,8 @@
   border: none;
   background: transparent;
   box-shadow: none;
-  border-radius: 4px;
-  opacity: 0.75;
+  border-radius: var(--ct-corner-control);
+  color: var(--ct-text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -778,13 +809,25 @@
 }
 #citation-center-map .map-corner button:not([type="menu"]):hover,
 #citation-center-map .map-corner button:not([type="menu"]):focus-visible {
-  background: rgba(127, 127, 127, 0.25);
-  opacity: 1;
+  background: var(--ct-pointer);
+  color: var(--ct-text);
 }
-/* A pressed one keeps the fill that its text colour is made for. */
-#citation-center-map .map-corner button[aria-pressed="true"] {
-  background: Highlight;
-  opacity: 1;
+#citation-center-map
+  .map-corner
+  > :is(menulist, button):not([disabled]):active {
+  background: var(--ct-pressed);
+}
+/* A chosen one keeps the fill that its text colour is made for. */
+#citation-center-map
+  .map-corner
+  > button[aria-pressed="true"]:not([disabled], [type="menu"]) {
+  background: var(--ct-selection);
+  color: var(--ct-on-selection);
+}
+#citation-center-map
+  .map-corner
+  > button[aria-pressed="true"]:not([disabled], [type="menu"]):active {
+  background: var(--ct-selection-pressed);
 }
 #citation-center-map .map-corner svg {
   display: block;
@@ -817,13 +860,8 @@
 #citation-center-layout[data-map-fullscreen="true"] .cc-detail-pane {
   grid-column: 1 / -1;
 }
-#citation-center-layout[data-map-fullscreen="true"] #citation-center-map {
-  padding: 8px;
-  scrollbar-gutter: auto;
-}
-/* The region: a rounded frame the graph is free inside; the canvas, the
- * corner cluster, the strip, the scrim and the popup card sit within it,
- * clipped to its corners. */
+/* The region: the content itself, without a frame or a ground of its own; the
+ * corner cluster, the strip, the scrim and the popup card sit within it. */
 #citation-center-map .map-surface {
   /* The frame is the pane (user decision 2026-09-24): the map is the
    * point and the card comes to it. */
@@ -831,44 +869,7 @@
   min-height: 0;
   position: relative;
   overflow: hidden;
-  border: 1px solid rgba(127, 127, 127, 0.38);
-  border-radius: 10px;
-  /* SVG defs inherit native-window materials. Theme changes never render a
-   * Map or rebuild its card. */
-  --map-canvas: var(--material-background, Canvas);
-  --map-text: var(--fill-primary, CanvasText);
-  --map-year: #606a78;
-  --map-guide: rgba(91, 100, 114, 0.18);
-  --map-edge: #5b6472;
-  --map-edge-up: #b7600c;
-  --map-edge-down: #2563b8;
-  /* The resting arrowheads, in the hue of the light they stand for: at the
-   * faint opacity of a line they keep the contrast of a plain head, and
-   * neither can be taken for a selection's blue. */
-  --map-arrow-aurora: #067a6a;
-  --map-arrow-ice: #0086b8;
   --map-arrow: var(--map-arrow-aurora);
-  --map-related-opacity: 0.85;
-  --map-air: #6486a3;
-  --map-air-local: 0.55;
-  --map-air-active: 0.78;
-  --map-alert: #d18a15;
-  --map-alert-shoulder: #f0dbab;
-  --map-unknown: #747d89;
-  --map-contour: #626b78;
-  --map-selection: #374151;
-  --map-core: #176b91;
-  --map-position: #d06f00;
-  --map-position-ground: rgba(208, 111, 0, 0.12);
-  --map-selection-inner: #ffffff;
-  --map-deep-body: 1;
-  --map-dim-body: 1;
-  --map-deep-wash: 0.22;
-  --map-dim-wash: 0.68;
-  --map-dim-edge: 0.12;
-  --map-popup-scrim: rgba(0, 0, 0, 0.18);
-  --map-popup-shadow: rgba(0, 0, 0, 0.18);
-  background: var(--map-canvas);
   color: var(--map-text);
 }
 #citation-center-map .map-surface[data-map-color="ice"] {
@@ -882,11 +883,11 @@
 /* What stands left and right of the star, below the menus of the corner. */
 #citation-center-map .map-sides {
   position: absolute;
-  top: calc(12px + max(24px, var(--ct-font-11) * 2));
+  top: calc(12px + max(24px, var(--ct-type-detail) * 2));
   inset-inline: 12px;
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--ct-space-3);
   container-type: inline-size;
   direction: ltr;
   pointer-events: none;
@@ -910,16 +911,16 @@
 }
 #citation-center-map [data-map-side] > * {
   display: block;
-  font-size: min(var(--ct-font-13), 3.2cqi);
+  font-size: min(var(--ct-type-control), 3.2cqi);
 }
 #citation-center-map [data-map-side] > span {
   color: var(--map-year);
-  font-size: min(var(--ct-font-11), 2.8cqi);
+  font-size: min(var(--ct-type-detail), 2.8cqi);
 }
 /* Continue while its read runs: it keeps the focus. */
 #citation-center-map-footer .cc-pane-status button[aria-disabled="true"] {
   cursor: default;
-  opacity: 0.6;
+  opacity: var(--ct-disabled);
 }
 /* For a screen reader only. */
 #citation-center-map .map-spoken {
@@ -1024,23 +1025,22 @@
   align-items: center;
   gap: 6px;
   pointer-events: none;
-  font-size: var(--ct-font-11);
+  font-size: var(--ct-type-detail);
   opacity: 0.85;
 }
 /* One line above the colour bar that says which way the light travels. */
 #citation-center-map .map-flow-note {
   position: absolute;
   left: 12px;
-  bottom: calc(12px + 1.5 * var(--ct-font-11));
+  bottom: calc(12px + 1.5 * var(--ct-type-detail));
   z-index: 4;
   pointer-events: none;
-  font-size: var(--ct-font-11);
+  font-size: var(--ct-type-detail);
 }
 #citation-center-map .map-scale-bar {
   width: 140px;
   height: 9px;
-  border-radius: 2px;
-  border: 1px solid rgba(127, 127, 127, 0.38);
+  border: 1px solid var(--map-contour);
   /* The gradient is built from the same stops the nodes sample. */
 }
 /* A node is a small sphere (user decision 2026-09-24, replacing the ring,
@@ -1306,40 +1306,6 @@
 #citation-center-map .map-scale {
   opacity: 1;
 }
-#citation-center-map .map-scale-bar {
-  border-color: var(--map-contour);
-}
-@media (prefers-color-scheme: dark) {
-  #citation-center-map .map-surface {
-    --map-year: #b1b6bf;
-    --map-guide: rgba(150, 155, 165, 0.24);
-    --map-edge: #9aa0a6;
-    --map-edge-up: #e0891a;
-    --map-edge-down: #2f81f7;
-    --map-arrow-aurora: #6ff0c8;
-    --map-arrow-ice: #8fd3ff;
-    --map-related-opacity: 0.75;
-    --map-air: #ffffff;
-    --map-air-local: 0.3;
-    --map-air-active: 0.9;
-    --map-alert: #ffd24a;
-    --map-alert-shoulder: #000000;
-    --map-unknown: #606775;
-    --map-contour: #a5acb8;
-    --map-selection: #f2f2f5;
-    --map-core: #7ad5f0;
-    --map-position: #ffa733;
-    --map-position-ground: rgba(255, 167, 51, 0.18);
-    --map-selection-inner: #202124;
-    --map-deep-body: 0.78;
-    --map-dim-body: 0.22;
-    --map-deep-wash: 0;
-    --map-dim-wash: 0;
-    --map-dim-edge: 0.22;
-    --map-popup-scrim: rgba(0, 0, 0, 0.3);
-    --map-popup-shadow: rgba(0, 0, 0, 0.34);
-  }
-}
 @media (forced-colors: active) {
   #citation-center-map .map-background-edges[data-map-selected] {
     filter: none;
@@ -1347,46 +1313,10 @@
   #citation-center-map :is(.map-node.map-dim, .map-edge.map-dim) {
     filter: none;
   }
-  #citation-center-map .map-surface {
-    --map-canvas: Canvas;
-    --map-text: CanvasText;
-    --map-year: CanvasText;
-    --map-guide: GrayText;
-    --map-edge: CanvasText;
-    --map-edge-up: Highlight;
-    --map-edge-down: CanvasText;
-    --map-arrow-aurora: CanvasText;
-    --map-arrow-ice: CanvasText;
-    --map-selection: Highlight;
-    --map-core: Highlight;
-    --map-position: Highlight;
-    --map-position-ground: Highlight;
-    --map-selection-inner: Canvas;
-    --map-contour: CanvasText;
-    --map-air: CanvasText;
-    --map-alert: Highlight;
-    --map-dim-edge: 1;
-  }
-  #citation-center-map
-    .map-card-rows
-    button:hover:not(:disabled, [aria-disabled="true"]) {
-    border-color: Highlight;
-  }
   #citation-center-map
     .map-card-rows
     button:is(:disabled, [aria-disabled="true"]) {
-    border-color: GrayText;
-    color: GrayText;
-  }
-  #citation-center-map .map-card-rows button[aria-pressed="true"] {
-    border-color: Highlight;
-    color: HighlightText;
-  }
-  /* An outline in the colour of the text could vanish outside the fill. */
-  #citation-center-map
-    .map-card-rows
-    button[aria-pressed="true"]:focus-visible {
-    outline-color: CanvasText;
+    border-color: var(--ct-disabled-text);
   }
   /* The highlight on the fill and on a dimmed button. */
   #citation-center-map
@@ -1402,8 +1332,8 @@
     --map-alert-strength: 1;
   }
   #citation-center-map .map-node-body {
-    fill: Canvas !important;
-    stroke: CanvasText;
+    fill: var(--map-canvas) !important;
+    stroke: var(--map-text);
     stroke-width: 1;
   }
   #citation-center-map :is(.map-node-light, .map-node-wash, .map-scale) {
@@ -1411,12 +1341,12 @@
   }
   #citation-center-map .map-node :is(.map-atmosphere, .map-alert-glow) {
     fill: none;
-    stroke: CanvasText;
+    stroke: var(--map-text);
     stroke-width: 1.5;
     opacity: 1;
   }
   #citation-center-map .map-alert-glow {
-    stroke: Highlight;
+    stroke: var(--map-alert);
     stroke-dasharray: 3 2;
   }
   #citation-center-map
@@ -1433,34 +1363,28 @@
 .cc-detail-toolbar menulist {
   margin: 0;
   font: inherit;
-  font-size: var(--ct-font-13);
+  font-size: var(--ct-type-control);
   align-self: center;
   min-width: 0;
 }
 
 /* Keep location text legible: the read row already supplies its dimming. */
-.cc-paper-row[data-citation-center-read-state="read"] .cc-paper-loc,
-.cc-paper-row[aria-current="true"] .cc-paper-loc {
-  opacity: 1;
-}
-/* Insets keep keyboard focus visible inside clipped toolbar edges. */
-.cc-detail-toolbar button:focus-visible,
-.cc-sidebar-header button:focus-visible {
-  outline-offset: -2px;
+.cc-paper-row[data-citation-center-read-state="read"] .cc-paper-loc {
+  color: inherit;
 }
 @media (forced-colors: active) {
   .cc-paper-row {
     opacity: 1 !important;
-  }
-  .cc-paper-loc {
-    opacity: 1;
   }
 }
 
 /* One toolbar geometry/skin for HTML actions and native single-choice controls.
  * The menulist retains its native popup, selection and keyboard implementation. */
 #citation-center-host {
-  --ct-toolbar-control-height: max(28px, calc(var(--ct-font-13) * 2.15384615));
+  --ct-toolbar-control-height: max(
+    28px,
+    calc(var(--ct-type-control) * 2.15384615)
+  );
   --ct-toolbar-height: calc(var(--ct-toolbar-control-height) + 23px);
 }
 .cc-sidebar-header,
@@ -1479,12 +1403,12 @@
   appearance: none;
   display: inline-flex;
   align-items: center;
-  padding: 5px 10px;
-  border: 1px solid rgba(127, 127, 127, 0.28);
-  border-radius: 6px;
-  background: var(--ct-control-background);
+  padding: 4px 10px;
+  border: 1px solid var(--ct-frame);
+  border-radius: var(--ct-corner-control);
+  background: var(--ct-control);
   color: inherit;
-  line-height: 1.2;
+  line-height: var(--ct-line-control);
   box-shadow: none;
 }
 .cc-detail-toolbar menulist::part(label-box),
@@ -1493,16 +1417,16 @@
   padding: 0;
 }
 .cc-detail-toolbar menulist:not([disabled]):hover {
-  background: var(--ct-control-hover);
+  background: var(--ct-control-pointer);
 }
 .cc-detail-toolbar menulist:not([disabled]):is(:active, [open="true"]) {
-  background: var(--ct-control-active);
+  background: var(--ct-control-pressed);
 }
 .cc-detail-toolbar menulist[disabled] {
-  opacity: 0.6;
+  opacity: var(--ct-disabled);
 }
 .cc-detail-toolbar menulist:not([disabled]):focus-visible {
-  outline: 2px solid AccentColor;
-  outline-offset: -2px;
+  outline: 2px solid var(--ct-focus);
+  outline-offset: 2px;
   box-shadow: none;
 }

@@ -382,7 +382,19 @@ describe("Citation destination native dialog", function () {
           popup.openPopup(anchor, position, 0, 0, false, false);
         });
       const checkBounds = (popup: XULMenuPopupElement) => {
-        const rect = popup.getOuterScreenRect();
+        const outer = popup.getOuterScreenRect();
+        // The shadow lies within the popup's window, around the menu.
+        const shadow = parseFloat(
+          window
+            .getComputedStyle(popup)!
+            .getPropertyValue("--panel-shadow-margin"),
+        );
+        const rect = new window.DOMRect(
+          outer.x + shadow,
+          outer.y + shadow,
+          outer.width - 2 * shadow,
+          outer.height - 2 * shadow,
+        );
         assert.isAbove(rect.height, 0);
         const context = `${popup === root ? "root" : "nested"} screen=${screen.availLeft},${screen.availTop},${screen.availWidth},${screen.availHeight} popup=${rect.x},${rect.y},${rect.width},${rect.height}`;
         assert.isAtLeast(rect.top, screen.availTop + 7, context);

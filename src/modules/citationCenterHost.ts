@@ -2,6 +2,8 @@ import type { TagElementProps } from "zotero-plugin-toolkit";
 
 import { sharedWindowFeatures } from "./featureWindowGeometry";
 import { registerNativeTypography } from "./nativeTypography";
+import { setWindowIdentity } from "./windowIdentity";
+import { holdWindowMaterial, releaseWindowMaterial } from "./windowMaterial";
 
 export interface CitationCenterHostCallbacks {
   loadCallback?: () => void;
@@ -37,13 +39,23 @@ export class CitationCenterHost {
       sharedWindowFeatures(),
     ) as Window;
     this.window = window;
+    const material = holdWindowMaterial(window);
     const onLoad = () => {
       if (window.document.documentURI !== url) return;
       window.removeEventListener("load", onLoad);
       try {
         window.document.title = title;
+        if (material)
+          window.document.documentElement!.setAttribute("windowsmica", "true");
+        void setWindowIdentity(window).catch((error) =>
+          Zotero.logError(error as Error),
+        );
         const host = window.document.getElementById("citation-center-host")!;
         registerNativeTypography(host);
+        // The menus stand outside the host and follow the same size.
+        registerNativeTypography(
+          window.document.getElementById("citation-center-popupset")!,
+        );
         // Consume and release the props tree: it closes over the opener's
         // scope and must not stay pinned for the window's lifetime.
         ztoolkit.UI.appendElement(this.shell!, host);
@@ -62,6 +74,7 @@ export class CitationCenterHost {
     // runs and the registry entry is released.
     window.addEventListener("unload", () => {
       if (window.document.documentURI !== url) return;
+      releaseWindowMaterial(window);
       this.callbacks.unloadCallback?.();
     });
   }

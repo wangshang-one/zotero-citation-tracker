@@ -632,7 +632,7 @@ export class ReferencePane {
     }
     const controls = this.controls();
     // The card's one main action (its location, or the import below) carries
-    // the shared Highlight emphasis, matching Citation Center cards.
+    // the shared emphasis, matching Citation Center cards.
     if (destinations.length) this.appendLocations(controls, destinations, true);
     if (work && !doi) {
       const note = this.element(

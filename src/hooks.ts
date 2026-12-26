@@ -126,6 +126,7 @@ import {
   stopSyncOperationRuntime,
 } from "./modules/syncOperation";
 import { paperCitationMenuState } from "./modules/citationPaperMenuModel";
+import { releaseAllWindowMaterial } from "./modules/windowMaterial";
 import {
   CENTER_VIEW_CHOICES,
   centerViewMenuLabel,
@@ -1310,6 +1311,7 @@ function onMainWindowUnload(win: Window): Promise<void> {
 }
 
 async function onShutdown(): Promise<void> {
+  releaseAllWindowMaterial();
   stopTrackerReadRuntime?.();
   stopTrackerReadRuntime = undefined;
   if (!addon.data.alive) return;

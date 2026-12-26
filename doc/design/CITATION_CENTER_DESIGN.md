@@ -3,6 +3,8 @@
 Extracted from [PRODUCT_BEHAVIOR_DESIGN.md](PRODUCT_BEHAVIOR_DESIGN.md) on 2026-11-10.
 This document owns the following current behavior or acceptance sections;
 extraction changes no implementation or recorded validation outcome.
+How the window looks (scale, ground, colours, states, menus, title bar) is owned by
+[MAIN_WINDOW_DESIGN.md](MAIN_WINDOW_DESIGN.md).
 
 ## Citation Tracker
 
@@ -84,8 +86,8 @@ merge item histories or suppress a relationship first discovered after the
 read. This is the read state of versions up to 0.21.0; with the tracker store
 [it belongs to the citing work](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#read-state-belongs-to-the-citing-work).
 The card always shows one read-state badge for monitored results: green
-Unread or gray Read. Mark as Read is green and the retained card's Mark as
-Unread is gray. In Library (including another Zotero library) is blue and
+Unread or gray Read. Mark as Read and the retained card's Mark as Unread
+are quiet buttons without a colour of a state. In Library (including another Zotero library) is blue and
 shows a library/collection path; Not in Library is gray. Read-only results
 have no recorded read state. Citing cards no longer have a More menu (user
 decision 2026-10-01). A
@@ -115,7 +117,8 @@ the tags: a missing renderer costs the styling, never the words.
 
 A title is shown in two forms. Where it is displayed it is rendered;
 where it is plain text — an accessible label, a tooltip, the Map's SVG
-`<title>`, a window title — it is `titleText`, the words without the tags.
+`<title>` — it is `titleText`, the words without the tags. The title bar shows
+the name of the plugin in every view, never a work.
 The card and row builders describe elements as data, which cannot hold DOM
 nodes, so those write the words as the element's text and the markup in a
 `data-rich-title` attribute, and `renderTitlesIn` renders them once the
@@ -169,7 +172,7 @@ the condition; failures stay until the condition clears): a paused, partial
 or interrupted read, a stale or removed source, a read-only list, an import
 outcome, the Map's scope and budget notices. The lasting reminder lives on
 the control instead (user decision 2026-09-23): the read button and the
-Map's Refresh Map take the Unresolved badge's colour (`data-attention`)
+Map's Refresh Map turn amber (`data-attention`)
 while a read stopped short or failed, and the References filter offers an
 Unresolved choice with its count. The left footer carries list-level
 matters (Check All progress and failure counts, the index scan, the
@@ -411,8 +414,9 @@ cancellation, selection, the view switch, the hosted reference model and
 incremental repainting. Keep DOM identifiers in
 the view stable because the controller deliberately resolves those nodes after
 `citationCenterHost.ts` opens the owned `citationCenter.xhtml` chrome window
-and builds the shell into it; visual constants live in `sharedWindow.css` and
-`citationCenter.css`, with only runtime-computed values inline.
+and builds the shell into it; visual constants live as named values in
+`windowValues.css`, which `sharedWindow.css`, `citationCenter.css` and
+`windowMenus.css` use, with only runtime-computed values inline.
 
 The superseded `citationItemActions.ts` cache-only opener and old
 `collectionScope.ts` collection-check helper remain removed. Collection
@@ -443,12 +447,13 @@ Owned Center hosts and destination dialogs register once with Zotero's
 family; there is no bundled font or plugin font preference. Hosts without this
 capability retain the native stylesheet default. Registration is weakly held by
 Zotero; plugin observers and pending timers are disposed by their existing owners.
-Settings and native menus keep their host-owned typography.
+Settings keep their host-owned typography; the menus of our windows follow the
+same registration.
 
-Scoped `--ct-font-*` roles derive from `--zotero-font-size` with a 1rem fallback.
-The ratios use the inspected 13px native default and preserve the prior hierarchy:
-13px controls, 14px card headings, 17px paper headings, 12px metadata, 11px paths
-and 10px badges. The shell retains a scaled 16px inherited-text role. Unitless
+The roles `--ct-type-*` derive from `--zotero-font-size` with a 1rem fallback.
+The ratios use the inspected 13px native default: 13px controls, 14px card
+headings, 18px paper headings, 12px metadata, paths and badges, 20px for the large
+numbers of a card, 16px for inherited text and headings of a pane. Unitless
 line heights and intrinsic button heights allow enlargement; layout geometry is
 not multiplied wholesale and devicePixelRatio is never applied to CSS text sizes.
 
@@ -469,7 +474,8 @@ Both panes share a 14px base inset (`--cc-pane-inset`) for controls and
 content. Headers, pane footers, list scrollers and the Map reserve symmetric native thin
 scrollbar gutters, keeping the collapse toggle aligned with paper rows and
 preventing inset changes when lists overflow or views change. The folded
-header has no gutter; fullscreen keeps its separate 8px frame inset. The
+header has no gutter. The Map takes the whole pane below the toolbar, without an
+inset, a frame or a ground of its own. The
 adaptive opening/reset fit includes the header gutters without constraining
 manual dragging. Both view scrollers use the sidebar list's 10px top inset,
 so the first sidebar row and the paper block start on
@@ -483,8 +489,8 @@ cards remain 8px apart. Sidebar titles retain rich visual formatting and their
 two-line limit; hovering the title reveals the full plain title, and accessible
 row labels use plain titles while retaining location and unread information.
 Sidebar and result cards share transparent idle surfaces, 1px subtle borders
-and 8px corners. Sidebar buttons explicitly clear native background images
-so selected Highlight fill and hover cues are visible. Sidebar text density,
+and 8px corners. The buttons of the window clear Zotero's native background images
+so that the teal tint and stripe of a selection and the pointer cues are visible. Sidebar text density,
 selection/read semantics and keyboard behavior remain distinct from result actions.
 Manual splits have
 no fixed left floor and retain the 620px detail minimum; their layout minimum
@@ -516,10 +522,10 @@ Pane footers intentionally overlay cards, including persistent reminders.
 The user reaffirmed this priority on 2026-09-27: appearing or disappearing
 must not move cards, add dynamic trailing scroll space or automatically scroll
 the list. Possible temporary coverage is an accepted presentation tradeoff.
-The authorized trial material uses 16px backdrop blur, 150% saturation and
-a 75% tint derived from Zotero's theme background, leaving foreground text and
-controls unaffected by the filter. Unsupported engines and a supported reduced
-transparency preference use the original opaque background. There is no blur
+Their ground is the overlay's tint of 97 % over a 16px backdrop blur with 150%
+saturation, because a lighter tint does not hide what is below on a translucent
+window. Without the window material, with reduced transparency and in forced
+colours it is opaque. There is no blur
 animation or change to footer timing, card geometry or scrolling space.
 
 ## Dropdown selection feedback
@@ -538,20 +544,20 @@ Actual screen-reader and macOS acceptance remain untested.
 
 ## Control visual detail alignment
 
-Native toolbar selectors and HTML action buttons use the same --ct-font-13
+Native toolbar selectors and HTML action buttons use the same --ct-type-control
 text role. Toolbar controls share a height derived from that text role, with a
 28px floor. Both header rows share the control height plus identical padding and
 border space, aligning their bottom dividers. Native selector selection/popup
 behavior remains intact; its outer skin shares HTML button background, border,
 radius, padding, hover and focus rules instead of host gradient layers.
 HTML buttons use Zotero's --color-button base where available, retaining the
-previous translucent-gray fallback. Hover/active mix a small CanvasText share
-into that base. Read/unread action colors and selection colors remain unchanged.
+previous translucent-gray fallback. The pointer mixes 8% and pressing 14% of black
+or white into that base. The read button (Refresh) is the one filled teal button.
 
 Unselected read sidebar rows retain their .68 dimming, but their location text
 is no longer dimmed a second time. Selected location text inherits the selected
-foreground at full opacity. Forced colors removes sidebar dimming. Toolbar HTML
-button focus outlines are inset to avoid extending into clipped ancestors.
+foreground at full opacity. Forced colors removes sidebar dimming. The focus ring
+is 2px teal with a gap of 2px; clipped rows leave room for it.
 The existing no-wrap/clipping policy and group spacing are unchanged at the
 user's request to exclude overflow work; optional wider grouping would consume
 more scarce toolbar space and is not implemented.
@@ -570,8 +576,8 @@ for Recent. Empty results consume the request. Secondary action buttons use
 normal weight/full opacity; opacity reduction is reserved for disabled actions
 (the separate read-card dimming remains unchanged).
 
-Attention controls retain their status background when hovered/pressed;
-brightness supplies feedback without replacing the persistent state color.
+Attention controls retain their amber when hovered/pressed; the same 8% and 14%
+supply feedback without replacing the persistent state color.
 Disabled controls do not receive this pointer feedback.
 
 Button selected/attention states change colors, not font weight or border

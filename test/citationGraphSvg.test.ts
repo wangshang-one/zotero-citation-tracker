@@ -561,6 +561,9 @@ describe("Citation Map SVG in the native document environment", function () {
             "1",
           );
           const wash = node.querySelector(".map-node-wash")!;
+          const halo = make("span");
+          halo.style.color = "var(--ct-halo)";
+          surface.append(halo);
           assert.equal(win.getComputedStyle(wash)!.opacity, "0");
           node.classList.remove("map-foreground");
           node.classList.add("map-dim");
@@ -574,7 +577,9 @@ describe("Citation Map SVG in the native document environment", function () {
           );
           assert.equal(
             win.getComputedStyle(wash)!.fill,
-            win.getComputedStyle(surface)!.backgroundColor,
+            // The Map has no ground of its own; this is the opaque one that
+            // stands for it.
+            win.getComputedStyle(halo)!.color,
           );
           const edge = renderer.svg.querySelector(".map-edge")!;
           edge.classList.add("map-dim");

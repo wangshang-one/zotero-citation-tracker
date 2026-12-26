@@ -1049,22 +1049,22 @@ describe("Citations & References Center native window integration", function () 
       "ordinary nodes carry no label",
     );
     // The left pane stays the paper list (the primary sidebar, user
-    // decision 2026-09-24); the right pane is the frame alone, level with
-    // the first sidebar row, with the strip's key and summary inside it
-    // and a popup card for a clicked node.
+    // decision 2026-09-24); the right pane is the graph alone, without a box,
+    // from the toolbar's rule to the pane's edges, with a popup card for a
+    // clicked node.
     assert.isFalse(hiddenOf(doc, "citation-center-paper-list"));
     assert.isFalse(hiddenOf(doc, "citation-center-filter-recent"));
     assert.isNull(doc.getElementById("citation-center-map-sidebar"));
-    assert.closeTo(
-      doc
-        .querySelector("#citation-center-map .map-surface")!
-        .getBoundingClientRect().top,
-      doc
-        .querySelector("[data-citation-center-paper-key]")!
-        .getBoundingClientRect().top,
-      1,
-      "the frame and the first sidebar row share one top",
-    );
+    const drawn = doc
+      .querySelector("#citation-center-map .map-surface")!
+      .getBoundingClientRect();
+    const pane = doc.querySelector(".cc-detail-pane")!.getBoundingClientRect();
+    const toolbar = doc
+      .getElementById("citation-center-detail-toolbar")!
+      .getBoundingClientRect();
+    assert.closeTo(drawn.top, toolbar.bottom, 1, "directly below the toolbar");
+    for (const edge of ["left", "right", "bottom"] as const)
+      assert.closeTo(drawn[edge], pane[edge], 1, `to the pane's ${edge}`);
     const nodeCard = doc.querySelector<HTMLElement>(
       '#citation-center-map [data-map-card="node"]',
     )!;
@@ -1838,7 +1838,13 @@ describe("Citations & References Center native window integration", function () 
           );
           const surface = win.document.querySelector(".map-surface")!;
           const line = svg(win).querySelector("path.map-edge")!;
-          const sky = rgb(win.getComputedStyle(surface)!.backgroundColor);
+          // The Map has no ground of its own; its halos have the one that
+          // stands for it.
+          const halo = win.document.createElement("span");
+          halo.style.color = "var(--ct-halo)";
+          surface.append(halo);
+          const sky = rgb(win.getComputedStyle(halo)!.color);
+          halo.remove();
           const heads: string[] = [];
           for (const color of ["aurora", "ice"]) {
             await choose(win, "color", color);

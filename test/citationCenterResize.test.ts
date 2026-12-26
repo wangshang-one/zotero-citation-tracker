@@ -521,7 +521,7 @@ describe("Citation Center native resize", function () {
     assert.equal(window.getComputedStyle(line)!.backgroundColor, idleColor);
     assert.equal(window.getComputedStyle(line)!.width, "1px");
     if (splitter.matches(":focus-visible")) {
-      assert.equal(window.getComputedStyle(splitter)!.outlineStyle, "dotted");
+      assert.equal(window.getComputedStyle(splitter)!.outlineStyle, "solid");
     }
     send("pointerenter");
     assert.isTrue(
@@ -1556,7 +1556,7 @@ describe("Citation Center native resize", function () {
         overview.getComputedStyle(
           overview.document.getElementById("citation-center-filter-all")!,
         )?.borderRadius,
-        "6px",
+        "4px",
         "shared stylesheet applied to the chrome-hosted window",
       );
       assert.exists(
@@ -1736,6 +1736,10 @@ describe("Citation Center native resize", function () {
         wa.document.querySelector(
           '[data-citation-result-entry-id="https://openalex.org/W789"]',
         );
+      const cardOpen = () =>
+        [...cardA()!.querySelectorAll("button")].find(
+          (button) => button.textContent === "OpenAlex",
+        )!;
       assert.include(
         cardA()?.textContent || "",
         getString("citation-center-unavailable-unread-work", {
@@ -1796,7 +1800,8 @@ describe("Citation Center native resize", function () {
       );
       assert.equal(
         wa.getComputedStyle(markReadButton!)?.backgroundColor,
-        "rgb(40, 126, 79)",
+        wa.getComputedStyle(cardOpen())?.backgroundColor,
+        "Mark as Read is as quiet as the button beside it",
       );
       assert.equal(
         cardA()!.querySelector(".cc-card-status .cc-badge")?.textContent,
@@ -1827,7 +1832,7 @@ describe("Citation Center native resize", function () {
       );
       assert.equal(
         wa.getComputedStyle(markUnreadButton)?.backgroundColor,
-        "rgb(102, 102, 102)",
+        wa.getComputedStyle(cardOpen())?.backgroundColor,
       );
       markUnreadButton.click();
       for (let attempt = 0; attempt < 20; attempt++) {

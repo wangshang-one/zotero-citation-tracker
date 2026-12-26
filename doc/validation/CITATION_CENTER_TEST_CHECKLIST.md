@@ -250,7 +250,7 @@ server failure separately; it must not be confused with source coverage.
       jump. Trigger a sidebar rerender during the fold and confirm the wrapper
       remains in place until the fold ends.
       Reduced motion skips the fold. In the right pane the marked card stays under Unread
-      Citations with a gray Read badge and gray Mark as Unread available until the
+      Citations with a gray Read badge and Mark as Unread available until the
       filter is chosen again. Clicking it restores the cleared alert, count,
       sidebar emphasis and Map mark; a previously read relationship stays read.
 - [ ] Mark one citation as read, then as unread, then four different ones in
@@ -260,7 +260,7 @@ server failure separately; it must not be confused with source coverage.
       the top left. After the last one the counts are right.
 - [ ] Monitored citing cards always have one read-state badge: green Unread
       before marking, gray Read after marking, green again after reversal.
-      Mark as Read is green; Mark as Unread is gray. A read-only citing list
+      Mark as Read and Mark as Unread are as quiet as OpenAlex. A read-only citing list
       has no fabricated read state. In Library and In Another Library badges
       are blue with a visible library/collection path; Not in Library is gray.
 - [ ] Every monitored paper shows its My Library/group-library and collection
@@ -405,7 +405,7 @@ server failure separately; it must not be confused with source coverage.
 - [ ] Both panes use the same 14px horizontal base inset and symmetric native
       scrollbar reservation. The collapse toggle aligns with paper cards
       before and after list overflow. Changing list/Map views keeps the inset;
-      folding still produces the 36px strip and fullscreen its compact frame.
+      folding still produces the 36px strip and fullscreen the graph alone.
       Sidebar and result cards use the same 8px spacing between cards.
       At the end of each list the last card has no extra margin, leaving 14px
       bottom padding. Long sidebar titles expose the full plain title on hover;
@@ -524,8 +524,8 @@ server failure separately; it must not be confused with source coverage.
       still draggable, expanded split ratio kept). The state is not remembered across windows
       or restarts.
 - [ ] In a Map view the left pane is the same paper list as in the List
-      views; the right pane is the frame alone, its top level with the
-      list's first row, and nothing scrolls. The wheel zooms anywhere in
+      views; the right pane is the graph alone, from the button row to
+      the pane's edges without a frame, and nothing scrolls. The wheel zooms anywhere in
       the frame, and nothing is drawn over the graph but the corner
       controls — no key, no summary line.
 - [ ] Clicking a node selects it and colours what it cites orange and
@@ -571,8 +571,8 @@ server failure separately; it must not be confused with source coverage.
       layout (Escape closes an open node card first).
 - [ ] A pane footer that appears (a progress row, a status, a notice)
       overlays the bottom of its pane and never shrinks the content above
-      it; it leaves when empty. In light and dark themes, the trial glass
-      backdrop blurs underlying content while text/buttons remain sharp.
+      it; it leaves when empty. In light and dark themes its nearly
+      opaque ground hides what is below while text/buttons remain sharp.
       Check scrolling and animated Maps with a visible footer for smoothness.
       Unsupported engines or reduced transparency retain an opaque backdrop.
 - [ ] Except in **Clusters**, the graph opens as year rings: the paper at the centre, one dashed
