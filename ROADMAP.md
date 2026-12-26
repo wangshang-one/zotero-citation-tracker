@@ -40,6 +40,11 @@ changed on evidence.
   zotero-mcp-server, which is paused. Development of the two new parts begins after the
   switch of `storage-sync`. Both are off by default, and the parts are independent, so
   that an error in one leaves the others working.
+- **`name`** (2026-12-26, for now). The plugin is to be called Zotero Craft once it is more than the
+  citations. Until then it stays Zotero Citation Tracker, also in the title bar of the new window. The
+  lead has told the user that Zotero is a registered trademark whose
+  [terms](https://www.zotero.org/support/terms/trademark) forbid a use that confuses users; it is looked at again before the
+  name changes. Only the name shown changes, not the ID, the preferences or the place of the data.
 - **`paper-data`** (2026-12-25, agreed for now). One record is one result, not one paper.
   The library has one list of fields, which can be extended at any time; datasets choose
   from it. New data are found by the rule of a dataset and count only when the user has
@@ -454,6 +459,8 @@ Each needs a decision of the user, a device or an occasion first.
   citations goes over all stored papers.
 - **Adding a work that is already in Zotero to another collection:** out of scope unless
   the user takes it up again.
+- **The connection between two papers** that do not cite each other, over the works between them: tried on
+  2026-12-26 (records: `connection\trial.md`); the user does not want it for now.
 - **Similarity graphs and ranked recommendations:** outside the scope of the Map.
 - **The migration to `RuntimeSession`:** dropped on 2026-11-10, because a review of the
   source found no need for it. It is not taken up again from old records.
