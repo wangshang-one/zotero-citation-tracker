@@ -13,9 +13,10 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
   accepted pictures `v21-*.png`). It is built in five packages, A to E (`shell\packages.md`), each a working window with a commit
   of its own: a Claude Opus (high) writes tests and code, Codex Sol (high, fresh) checks both, and Codex Sol confirms the
   whole after E. **Nothing is published before the user has seen pictures of the real window and agreed.**
-- **Package A** (named values, ground, title bar, menus) is written in the working tree since 2026-12-27, not committed: report
-  and pictures in `shell\a\`. 884 tests of the touched files passed. Next: the check by Codex Sol (`shell\brief-check-a.md`), fixes, the
-  whole suite, commit and push; then package B.
+- **Package A** (named values, ground, title bar, menus) is in (`4733c0e`, 2026-12-27; whole parallel suite 2826 passed, 2
+  pending by design). Its CI run is to be looked at.
+- **Now package B**, the list: a fresh Claude Opus (high) writes it in the working tree by `shell\brief-b.md` of the records; report
+  and pictures go to `shell\b\`. Then the check by Codex Sol, fixes, the whole suite, commit, push, and C.
 - For package B too: the tooltip of Citation Status says "1 unread citations" (`tracking-tooltip-unread` in `addon.ftl`).
 - **After it:** the snapshot path of v2 goes from the code (critical; first add to
   `check-production-bundle.mjs` that `local-state-worker.js` is in the XPI), `doi-corrected`, `zotero-11`.
