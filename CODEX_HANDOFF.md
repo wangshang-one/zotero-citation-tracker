@@ -25,15 +25,20 @@ critical (loss of the only copy of a decision). Records: `stage3\` and `import-l
 - **The old tables are gone** (2026-12-26, the user ran the script in the project's SQL editor; the
   numbers are those of the trial). The old decisions are in `citation_tracker_old_decisions`, which
   stays. The user still looks whether a mark reaches the other computer.
-- **Next step:** the import that leaves out what it cannot take over, in a second clone
-  (uncommitted). Its code is written and confirmed; the review (`astra-review-work-16.md`) found that a
-  paper with two works stops every start after a sign-in. Point 9 of the design settles it
-  (`design-21.md`, confirmed by Codex Sol). Its tests are brought to version 21 after
-  `astra-review-tests-20.md`; then the code by another model, the fault check, Sol's confirmation, a new
-  review, the merge. Then the snapshot path of v2 goes from the code.
-- **Committed here, not pushed:** `notice-click`, `card-actions`, `steady-marks` and `quiet-mark`,
-  each checked by Codex Sol. They go out with the import after the full tests; before the
-  publication the user looks at the pictures of the buttons and of the notice.
+- **The import that leaves out what it cannot take over is done** (`d7b3e8a`, design version 21,
+  reviewed by Codex Astra, confirmed by Codex Sol).
+- **Committed here, not pushed:** that import, `notice-click`, `card-actions`, `steady-marks` and
+  `quiet-mark`, each checked by Codex Sol.
+- **In work for the same version:** the look of the Map's card after the user's remarks on the
+  pictures of 2026-12-26, and round corners of the notice: staged in this tree, tests passed, checked by
+  Codex Sol, findings worked in (`card-actions\sol-check-look.md`). And
+  [`one-centre`](ROADMAP.md#one-centre): design version 2 confirmed (`one-centre\design.md`); an Opus
+  agent writes tests and code in the clone `zct-core` of the lead's scratch folder, on top of
+  the staged state, and leaves `work.diff` and `report-build.md` in `one-centre\`.
+- **Next step:** bring `work.diff` here, pictures for the user on the desktop, a fresh check by Codex
+  Sol of everything since `d7b3e8a`, all tests, commit, push. The user accepts the pictures of the card
+  and of the notice, then the version is published. Then the snapshot path of v2 goes from the code
+  (first add to `check-production-bundle.mjs` that `local-state-worker.js` is in the XPI).
 - What was checked while Codex had no quota is not checked again (the user, 2026-12-25:
   "不要复核之前的，往后推进").
 
@@ -86,11 +91,12 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-26 15:20): Claude usable (week 59 %, Fable 72 %, reset 2027-01-01 14:00);
-Codex usable (Pro account since 2026-12-26; 7d 10 % at 14:37, reset 2027-01-02 07:50; no credits).
+Families (2026-12-26 18:20): Claude usable (week 61 %, Fable 74 %, reset 2027-01-01 14:00);
+Codex usable (Pro account; 7d 17 %, reset 2027-01-02 07:50; no credits).
 
 ## Waits for the user
 
-Each point is described in its item of the roadmap: the rest of the look of the Map (`map-acceptance`),
+The pictures of the card and of the notice (above). Each other point is described in its item of the
+roadmap: the rest of the look of the Map (`map-acceptance`),
 the look at the rest in Zotero (`desktop-acceptance`), and the upgrade to Zotero 11
 (`zotero-11`; stable since 2026-12-22, but the plugin refuses it until that item is done).

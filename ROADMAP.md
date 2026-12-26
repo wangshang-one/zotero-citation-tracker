@@ -155,14 +155,8 @@ The packages inside stage 2 and the places of all other items are the lead's.
      What remains: the snapshot path of v2 goes from the code, after a test that updates from the
      real 0.21.0 without the old tables. The old local files stay. The way with an empty profile,
      which the guide describes, has not been run by anybody.
-  2. **An import that one record stops** (found on 2026-12-26 with files of the real 0.21.0),
-     before the old code goes: a group that was left, a history without its item, two histories
-     of one paper, or a DOI corrected while signed out makes the import refuse everything. The
-     files stay, but the user can only wait or start without all that this computer alone has.
-     Designed and agreed with Codex Sol (`import-leave-out\design-16.md` of the records): it takes
-     over the rest, lists exactly what it left out and tells the user once. Nor does it go on in
-     silence when 0.21.0 was stopped while it took over an even older setting. The upgrade test
-     goes in together with it.
+  2. **An import that one record stops:** done in `d7b3e8a` (2026-12-26), goes out with the next
+     version. It takes over the rest, lists what it left out and tells the user once.
 - **Before it is called validated,** go through the scenarios of the
   [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) and the
   [lifecycle matrix](doc/validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md) and mark each
@@ -218,6 +212,16 @@ The packages inside stage 2 and the places of all other items are the lead's.
   difference of state can be seen (records: `card-actions\`).
 - **Limits.** The user sees pictures before it is built.
 - **Order.** With the next version, beside `notice-click`.
+- **Ends when** it is published and the user has accepted it.
+- **Function:** support.
+
+### `one-centre`
+
+- **Purpose.** The Map has one Main Core and any number of Sub-cores, in place of a chain of First,
+  Second and Third Core, and at most three levels. User decision of 2026-12-26: a Sub-core can be a
+  work of any layer ("子核心无论在第几层引用都可以被认为是子核心啊"); "Level最高到3层就足够了吧"; with
+  many layers reading and drawing are a problem.
+- **Order.** With the next version, because the card shows the roles and is to change only once.
 - **Ends when** it is published and the user has accepted it.
 - **Function:** support.
 
