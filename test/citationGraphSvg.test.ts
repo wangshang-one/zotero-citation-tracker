@@ -353,8 +353,11 @@ describe("Citation Map SVG in the native document environment", function () {
           waits.push(state);
           assert.isTrue(test(), `${label}: ${JSON.stringify(state)}`);
         };
-        await wait(() =>
-          Boolean(win.document.getElementById("citation-center-host")),
+        // Before the styles are there nothing can take the focus.
+        await wait(
+          () =>
+            win.document.readyState === "complete" &&
+            Boolean(win.document.getElementById("citation-center-host")),
         );
         const doc = win.document;
         const host = doc.getElementById("citation-center-host")!;
@@ -1373,7 +1376,11 @@ describe("Citation Map SVG in the native document environment", function () {
       )! as unknown as SVGGElement;
       assert.lengthOf(breath.querySelectorAll("line.map-reticle"), 4);
       assert.equal(breath.style.animationDuration, "2400ms");
-      assert.isBelow(Number.parseFloat(breath.style.animationDelay), 0);
+      assert.match(
+        breath.style.animationDelay,
+        /^(?:-\d+|0)ms$/,
+        "the delay carries the work's phase, which can be the start",
+      );
       assert.isNull(marker(id).querySelector(".map-reticle-pulse"));
       const numeral = marker(id).querySelector("text.map-core-rank-label")!;
       assert.equal(numeral.textContent, String(rank));
@@ -1541,6 +1548,14 @@ describe("Citation Map SVG in the native document environment", function () {
         )! as unknown as SVGElement;
         return Number.parseFloat(breath.style.animationDelay);
       };
+      const reticlePhase = () =>
+        Number.parseFloat(
+          (
+            renderer!.svg.querySelector(
+              '[data-map-core-marker="W1"] .map-reticle-breath',
+            )! as unknown as SVGElement
+          ).style.animationDelay,
+        );
       const now = Date.now;
       let time = now();
       // Freeze only the phase clock, so redraw comparisons are independent
@@ -1554,6 +1569,7 @@ describe("Citation Map SVG in the native document environment", function () {
           "a standalone SVG has no running flow",
         );
         const first = [phase("W1"), phase("W2")];
+        const firstReticle = reticlePhase();
         assert.isTrue(first.every(Number.isFinite));
         assert.notEqual(
           first[0],
@@ -1562,10 +1578,16 @@ describe("Citation Map SVG in the native document environment", function () {
         );
         time += 400;
         render();
-        const wrapped = (value: number) => ((value % 2600) + 2600) % 2600;
+        const wrapped = (value: number, period = 2600) =>
+          ((value % period) + period) % period;
         assert.deepEqual(
-          [phase("W1"), phase("W2")].map(wrapped),
+          [phase("W1"), phase("W2")].map((delay) => wrapped(delay)),
           first.map((delay) => wrapped(delay - 400)),
+        );
+        assert.equal(
+          wrapped(reticlePhase(), 2400),
+          wrapped(firstReticle - 400, 2400),
+          "the reticle goes on where it was",
         );
       } finally {
         Date.now = now;
