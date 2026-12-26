@@ -157,6 +157,17 @@ meanwhile; a failed write, a failed read and a store that stops say so. "Updatin
 one mark, and up to 304 ms with a batch of 100 or 600 changes beside it. Not covered: how it looks on a
 screen, and what a screen reader says.
 
+Acceptance after publishing (2026-12-27): in Zotero 10.0.11 on Windows, with new profiles, made-up
+papers and a stand-in for OpenAlex, the published 0.24.0 was installed cleanly and worked after a
+restart, without an error of the plugin in the log. A Zotero with the published 0.23.0 installed it
+through **Check for Updates** without a restart: 5 monitored papers, the monitored collection, 54
+citation relationships and all read marks stayed the same. Data of 0.21.0 with a paper in a group that
+Zotero no longer has, which 0.23.0 had refused, was taken over except for that paper; the message named
+the file that lists it, and the old files were unchanged. A click on the notice opened the new
+citations, and adding, editing, filing and deleting an item changed no mark of a collection. The windows
+were operated by script without a screen. Not covered: OpenAlex itself, synchronization, Chinese, the light theme,
+other systems.
+
 ## 0.23.0 - 2026-12-26
 
 What stood out in the first hours with 0.22.0 is put right. It needs Zotero 10; Zotero 11 refuses it

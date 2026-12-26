@@ -168,16 +168,13 @@ The packages inside stage 2 and the places of all other items are the lead's.
   reaches the other computer at once, and the first full check pass ended without an error
   on 2026-12-26 (about 9 minutes). The store is on in every build for users, and 0.22.0 is
   published and accepted (2026-12-26, [changelog](CHANGELOG.md)); 0.23.0 followed the same day.
-  The order from here is the user's (2026-12-26): 0.24.0 is published with what is finished
+  The order from here is the user's (2026-12-26): 0.24.0, published and accepted on 2026-12-27, with what was finished
   since 0.23.0; the main window (`shell`) is built next; then the data of papers. The clean-up below, `doi-corrected` and `zotero-11` follow the main window.
-- **Remaining, in this order:**
-  1. **Stage 3, the clean-up:** the hosted v2 tables are gone (2026-12-26, by the user, with the
-     [script](doc/design/OLD_TABLES_REMOVAL_DESIGN.md); the old decisions stay in one small table).
-     What remains: the snapshot path of v2 goes from the code, after a test that updates from the
-     real 0.21.0 without the old tables. The old local files stay. The way with an empty profile,
-     which the guide describes, has not been run by anybody.
-  2. **An import that one record stops:** done in `d7b3e8a` (2026-12-26), goes out with the next
-     version. It takes over the rest, lists what it left out and tells the user once.
+- **Remaining:** stage 3, the clean-up: the hosted v2 tables are gone (2026-12-26, by the user, with the
+  [script](doc/design/OLD_TABLES_REMOVAL_DESIGN.md); the old decisions stay in one small table).
+  What remains: the snapshot path of v2 goes from the code, after a test that updates from the
+  real 0.21.0 without the old tables. The old local files stay. The way with an empty profile,
+  which the guide describes, has not been run by anybody.
 - **Before it is called validated,** go through the scenarios of the
   [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) and the
   [lifecycle matrix](doc/validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md) and mark each
@@ -196,67 +193,6 @@ The packages inside stage 2 and the places of all other items are the lead's.
   with it on two computers.
 - **Function:** core.
 
-### `notice-click`
-
-- **Purpose.** A click on the notice of new citations opens the Citation Tracker window with the
-  new citations; today it only closes the notice. The user liked the idea (2026-12-26), which
-  comes from the notices with a link in Better Notes.
-- **Limits.** The notice still takes no focus when it appears, and can be closed without
-  opening anything.
-- **Order.** With the next version, beside "An import that one record stops".
-- **Ends when** it is published and the user has clicked one.
-- **Function:** edge.
-
-### `steady-marks`
-
-- **Purpose.** Adding or editing an item in Zotero no longer turns every dot of the collection tree
-  into the slashed circle for a moment. The user, 2026-12-26, on 0.23.0. Cause: one changed item
-  makes the plugin scan the whole library again, and meanwhile the rows say that they do not know.
-- **Order.** With the next version, before `card-actions`, because it is small and seen every day.
-- **Ends when** it is published and the user sees no flicker.
-- **Function:** support.
-
-### `quiet-mark`
-
-- **Purpose.** Marking a work read or unread changes that work and its numbers and nothing else on
-  the screen. The user, 2026-12-26, on 0.23.0: the page flickers at each click, and the top left
-  with the Unread filter too. Cause: until the store is read again both sides show "Updating…"
-  and turn their buttons grey for a moment (records: `quiet-mark\`).
-- **Order.** With the next version, after `steady-marks`, which changes the same window.
-- **Ends when** it is published and the user sees no flicker.
-- **Function:** support.
-
-### `card-actions`
-
-- **Purpose.** The buttons of the card of a work in the Map say what they do and which state they
-  have. The user, 2026-12-26, on 0.23.0: the layout and design of these buttons are unclear, no
-  difference of state can be seen (records: `card-actions\`).
-- **Limits.** The user sees pictures before it is built.
-- **Order.** With the next version, beside `notice-click`.
-- **Ends when** it is published and the user has accepted it.
-- **Function:** support.
-
-### `one-centre`
-
-- **Purpose.** The Map has one star, any number of planets in any layer, and moons (`map-positions`),
-  in place of a chain of First, Second and Third Core. Built, with the three buttons, the menu Years
-  and three repairs of Continue and Refresh.
-- **Order.** With 0.24.0. The user accepted the pictures (2026-12-26); the look is refined after the
-  main window.
-- **Ends when** it is published and the user has accepted it.
-- **Function:** support.
-
-### `both-ways`
-
-- **Purpose.** One Map shows the references and the citing works of a paper (`map-views`). Built
-  ([design](doc/design/CITATION_MAP_DESIGN.md)); the user saw real pictures.
-- **Known.** When Pause or Cancel goes in the footer of the Reference List, of Check All or of a
-  paper's refresh, the keyboard's focus is still lost there; `shell` redraws these rows.
-- **Order.** With 0.24.0. The user accepted the pictures (2026-12-26); the look is refined after the
-  main window.
-- **Ends when** it is published and the user has accepted it.
-- **Function:** support.
-
 ### `doi-corrected`
 
 - **Purpose.** A paper whose DOI is changed in Zotero to that of another work can be checked again.
@@ -271,9 +207,10 @@ The packages inside stage 2 and the places of all other items are the lead's.
 ### `shell`
 
 - **Purpose.** The main window of `main-window` above.
-- **State.** Designed with pictures (records: `shell\design.md`, `user-decisions.md`); nothing is built.
-  The design comes into this repository with the first commit that builds on it.
-- **Order.** Next, as soon as 0.24.0 is published, before every other item (the user, 2026-12-26).
+- **State.** Designed with pictures (records: `shell\design.md`, `user-decisions.md`) and built in five packages, A to E
+  (`shell\packages.md`). Nothing of it is published before the user has seen pictures of the real window.
+  It also takes over the keyboard's focus that is lost when Pause or Cancel goes in a footer (package E).
+- **Order.** Now, before every other item (the user, 2026-12-26).
 - **Ends when** it is published and the user has accepted it.
 - **Function:** support.
 
@@ -302,6 +239,10 @@ The packages inside stage 2 and the places of all other items are the lead's.
   built and pass their tests. An open check is not a known defect and holds up no
   release beyond the release checklist.
 - **Waits for** the user, who looks; the lead prepares an export and the points.
+- **New in 0.24.0 (2026-12-27),** published and accepted by tests: a click on the notice of new citations opens them;
+  the marks of the collections and the window stay still when an item or a mark changes; the buttons of the card
+  in the Map; the Map with one star, planets and moons, the menu Years, and references and citing works in one Map. The
+  pictures of the Map are accepted by the user (2026-12-26); its look is refined after `shell`.
 - **Open since 0.20.1 and the work after it:**
   - the native dropdowns for View, Filter, Year and Level: the user's look at all four, a
     screen reader, choosing the same entry again by keyboard, and fast switching while a

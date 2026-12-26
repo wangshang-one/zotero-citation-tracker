@@ -1,27 +1,22 @@
 # Citation Tracker handoff
 
-Updated 2026-12-26. Only the current item and its next step. What comes later, the
+Updated 2026-12-27. Only the current item and its next step. What comes later, the
 decisions of the user and the open acceptances are in [the roadmap](ROADMAP.md). Commit ids
 from before 2026-12-24 belong to the history before the repository was started anew; it is
 kept on the user's computer (`publication\` and `history-rewrite\` of the records).
 
 ## Current item
 
-First the publication of 0.24.0, then [`shell`](ROADMAP.md#shell), the new main window. Risk of both: normal.
+[`shell`](ROADMAP.md#shell), the new main window. Risk normal. 0.24.0 is published and accepted (2026-12-27, [changelog](CHANGELOG.md)).
 
-- **0.24.0** holds the import that leaves out what it cannot take over (critical, reviewed by Codex
-  Astra), `notice-click`, `card-actions`, `steady-marks`, `quiet-mark`, `one-centre` with the menu Years,
-  and `both-ways`. All of it is committed and checked, and the user accepted the pictures and agreed to the
-  publication (2026-12-26). Left are the release commit, the check of its text by the other family, the tag and the
-  acceptance of the published files, by the [release checklist](doc/RELEASE_CHECKLIST.md); the forms are in
-  `after-0220\release\` of the records.
-- **`shell`:** the design is final for the code: version 19, confirmed by Codex Sol (`shell\design.md` of the
-  records; the user's words in `user-decisions.md`, the last pictures `v21-*.png`, made by
-  `mock-21.py`). The user accepted the look; nothing is built.
-- **Next step of `shell`:** cut the design into packages that each leave a working window (section "Before code" of
-  the design names what has to be tried first), name writer and checker of the tests and of the code, and
-  put the design into `doc/design/` with the first commit that builds on it. It replaces parts of
-  `CITATION_CENTER_DESIGN.md`: Recent, the fold, the note against a number in the list.
+- **Design:** version 20 (`shell\design.md` of the records, confirmed by Codex Sol; the user's words in `user-decisions.md`, the
+  accepted pictures `v21-*.png`). It is built in five packages, A to E (`shell\packages.md`), each a working window with a commit
+  of its own: a Claude Opus (high) writes tests and code, Codex Sol (high, fresh) checks both, and Codex Sol confirms the
+  whole after E. **Nothing is published before the user has seen pictures of the real window and agreed.**
+- **Package A** (named values, ground, title bar, menus) is written in the working tree since 2026-12-27, not committed: report
+  and pictures in `shell\a\`. 884 tests of the touched files passed. Next: the check by Codex Sol (`shell\brief-check-a.md`), fixes, the
+  whole suite, commit and push; then package B.
+- For package B too: the tooltip of Citation Status says "1 unread citations" (`tracking-tooltip-unread` in `addon.ftl`).
 - **After it:** the snapshot path of v2 goes from the code (critical; first add to
   `check-production-bundle.mjs` that `local-state-worker.js` is in the XPI), `doi-corrected`, `zotero-11`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
@@ -46,7 +41,7 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 ## State of the tree and of the delivery
 
 - The repository starts with one commit of 2026-12-24.
-- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26) are published
+- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26) and 0.24.0 (2026-12-27) are published
   ([changelog](CHANGELOG.md)). Zotero's own update brings a published version to every computer.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.
@@ -79,8 +74,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-26 23:05): Claude usable (week 64 %, Fable 74 %, reset 2027-01-01 14:00);
-Codex usable (Pro account; 7d 38 %, reset 2027-01-02 07:50; no credits).
+Families (2026-12-27 01:00): Claude usable (week 65 %, Fable 74 %, reset 2027-01-01 14:00);
+Codex usable (Pro account; 7d 46 %, reset 2027-01-02 07:50; no credits).
 
 ## Waits for the user
 
