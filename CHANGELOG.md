@@ -17,8 +17,7 @@ project, among them 400 papers with 100,000 citations, refusals for everything t
 and the new synchronization before and after. On 2026-12-26 it also ran on a copy of the user's
 project, restored on a computer: nothing was missing in the new tables, no kept decision was
 lost or changed, and the copy brought the old tables back. All tests of the store and the
-default suite passed. Not covered: the run in Supabase's own SQL editor; when it fails there,
-nothing is changed.
+default suite passed. The user then ran it in Supabase's SQL editor, with the same numbers.
 
 ## 0.23.0 - 2026-12-26
 

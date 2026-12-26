@@ -22,14 +22,17 @@ critical (loss of the only copy of a decision). Records: `stage3\` and `import-l
   removal goes through on it, no decision is missing or changed, and the backup brings the old
   tables back. The backup is `public.dump` in
   `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it.
-- **Next step:** the user runs the script in the project's SQL editor
-  ([guide](doc/guides/SUPABASE_SYNC_SETUP.md)), after both computers show that they are connected without
-  an error and no computer has 0.21.0 or older any more. Then the result goes on the item.
-- **Beside it:** the import that leaves out what it cannot take over (`import-leave-out\design-15.md`,
-  confirmed by Sol): its tests are being brought to that version in a second clone; then their
-  review, the code, the upgrade test from the real 0.21.0 with it.
-- **Beside it too:** `card-actions` ([roadmap](ROADMAP.md#card-actions)): the user has chosen the
-  picture (`card-actions\mock-A3-*.png`, `user-decisions.md`); the design is being written.
+- **The old tables are gone** (2026-12-26, the user ran the script in the project's SQL editor; the
+  numbers are those of the trial). The old decisions are in `citation_tracker_old_decisions`, which
+  stays. The user still looks whether a mark reaches the other computer.
+- **Next step:** the import that leaves out what it cannot take over
+  (`import-leave-out\design-16.md`): its tests get the two points of the review by Codex Astra
+  (`astra-review-tests-15.md`), then the code by another model, the fault check, confirmation and
+  review. They are in a second clone. Then the snapshot path of v2 goes from the code.
+- **Beside it,** each in a clone of its own, tests and code by one model, then checked by Codex Sol:
+  `steady-marks` (`steady-marks\design.md`) and `card-actions` (`card-actions\design.md`, the
+  picture chosen by the user `mock-A3-*.png`; the user sees pictures of the real window before it is
+  published).
 - What was checked while Codex had no quota is not checked again (the user, 2026-12-25:
   "不要复核之前的，往后推进").
 

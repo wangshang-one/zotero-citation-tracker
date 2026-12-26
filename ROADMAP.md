@@ -150,17 +150,16 @@ The packages inside stage 2 and the places of all other items are the lead's.
   on 2026-12-26 (about 9 minutes). The store is on in every build for users, and 0.22.0 is
   published and accepted (2026-12-26, [changelog](CHANGELOG.md)); 0.23.0 followed the same day.
 - **Remaining, in this order:**
-  1. **Stage 3, the clean-up:** the user runs one script in the project, which removes the hosted
-     v2 tables only when all they hold is in the new ones, and keeps the old decisions in one
-     small table ([design](doc/design/OLD_TABLES_REMOVAL_DESIGN.md)). Then the snapshot path of
-     v2 goes from the code, after a test that updates from the real 0.21.0 without the old
-     tables. The old local files stay. The way with an empty profile, which the guide describes,
-     has not been run by anybody.
+  1. **Stage 3, the clean-up:** the hosted v2 tables are gone (2026-12-26, by the user, with the
+     [script](doc/design/OLD_TABLES_REMOVAL_DESIGN.md); the old decisions stay in one small table).
+     What remains: the snapshot path of v2 goes from the code, after a test that updates from the
+     real 0.21.0 without the old tables. The old local files stay. The way with an empty profile,
+     which the guide describes, has not been run by anybody.
   2. **An import that one record stops** (found on 2026-12-26 with files of the real 0.21.0),
      before the old code goes: a group that was left, a history without its item, two histories
      of one paper, or a DOI corrected while signed out makes the import refuse everything. The
      files stay, but the user can only wait or start without all that this computer alone has.
-     Designed and agreed with Codex Sol (`import-leave-out\design-15.md` of the records): it takes
+     Designed and agreed with Codex Sol (`import-leave-out\design-16.md` of the records): it takes
      over the rest, lists exactly what it left out and tells the user once. Nor does it go on in
      silence when 0.21.0 was stopped while it took over an even older setting. The upgrade test
      goes in together with it.
@@ -192,6 +191,15 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Order.** With the next version, beside "An import that one record stops".
 - **Ends when** it is published and the user has clicked one.
 - **Function:** edge.
+
+### `steady-marks`
+
+- **Purpose.** Adding or editing an item in Zotero no longer turns every dot of the collection tree
+  into the slashed circle for a moment. The user, 2026-12-26, on 0.23.0. Cause: one changed item
+  makes the plugin scan the whole library again, and meanwhile the rows say that they do not know.
+- **Order.** With the next version, before `card-actions`, because it is small and seen every day.
+- **Ends when** it is published and the user sees no flicker.
+- **Function:** support.
 
 ### `card-actions`
 
