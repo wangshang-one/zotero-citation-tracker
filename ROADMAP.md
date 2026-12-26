@@ -221,6 +221,17 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Ends when** it is published and the user has accepted it.
 - **Function:** support.
 
+### `doi-corrected`
+
+- **Purpose.** A paper whose DOI is changed in Zotero to that of another work can be checked again.
+  Today the Center does not list it, and each check refuses the other work, so that no
+  citations are mixed; its old list stays in the store. Found on 2026-12-26 by the review of the tests of
+  `storage-sync` (`import-leave-out\astra-review-tests-20.md`); it arises without a sign-in too.
+- **Limits.** The old list and its marks are not dropped without a word.
+- **Order.** After `storage-sync`, because the store's form for two lists of one paper comes from there.
+- **Ends when** such a paper gets the list of its new work, or the user is told what to do.
+- **Function:** support.
+
 ### `map-acceptance`
 
 - **Purpose.** The user has judged the new parts of the Map in Zotero, on real data. They

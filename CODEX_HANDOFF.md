@@ -25,14 +25,15 @@ critical (loss of the only copy of a decision). Records: `stage3\` and `import-l
 - **The old tables are gone** (2026-12-26, the user ran the script in the project's SQL editor; the
   numbers are those of the trial). The old decisions are in `citation_tracker_old_decisions`, which
   stays. The user still looks whether a mark reaches the other computer.
-- **Next step:** the import that leaves out what it cannot take over
-  (`import-leave-out\design-16.md`): its tests get the two points of the review by Codex Astra
-  (`astra-review-tests-15.md`), then the code by another model, the fault check, confirmation and
-  review. They are in a second clone. Then the snapshot path of v2 goes from the code.
-- **Beside it,** each in a clone of its own, tests and code by one model, then checked by Codex Sol:
-  `steady-marks` (`steady-marks\design.md`) and `card-actions` (`card-actions\design.md`, the
-  picture chosen by the user `mock-A3-*.png`; the user sees pictures of the real window before it is
-  published).
+- **Next step:** the import that leaves out what it cannot take over, in a second clone
+  (uncommitted). Its code is written and confirmed; the review (`astra-review-work-16.md`) found that a
+  paper with two works stops every start after a sign-in. Point 9 of the design settles it
+  (`design-21.md`, confirmed by Codex Sol). Its tests are brought to version 21 after
+  `astra-review-tests-20.md`; then the code by another model, the fault check, Sol's confirmation, a new
+  review, the merge. Then the snapshot path of v2 goes from the code.
+- **Committed here, not pushed:** `notice-click`, `card-actions`, `steady-marks` and `quiet-mark`,
+  each checked by Codex Sol. They go out with the import after the full tests; before the
+  publication the user looks at the pictures of the buttons and of the notice.
 - What was checked while Codex had no quota is not checked again (the user, 2026-12-25:
   "不要复核之前的，往后推进").
 
@@ -85,8 +86,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-26 11:49): Claude usable (week 49 %, Fable 62 %, reset 2027-01-01 14:00);
-Codex usable (Pro account since 2026-12-26; 7d 3 % at 11:49, reset 2027-01-02 07:50; no credits).
+Families (2026-12-26 15:20): Claude usable (week 59 %, Fable 72 %, reset 2027-01-01 14:00);
+Codex usable (Pro account since 2026-12-26; 7d 10 % at 14:37, reset 2027-01-02 07:50; no credits).
 
 ## Waits for the user
 
