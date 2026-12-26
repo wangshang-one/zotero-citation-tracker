@@ -195,7 +195,13 @@ describe("main window focus retention", function () {
         opened[0]?.document.querySelector(".zotero-progress-item-hbox")
           ?.textContent ?? "";
       const shown = await retainsFocus(async () => {
-        presentNewCitationNotification(7, 3);
+        presentNewCitationNotification([
+          {
+            libraryID: 1,
+            key: "AAAA1234",
+            workIds: ["W1", "W2", "W3", "W4", "W5", "W6", "W7"],
+          },
+        ]);
         await until(() => text().includes("7"));
       });
       behind = shown.behind;

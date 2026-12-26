@@ -24,17 +24,28 @@ const NOTIFICATION_STYLE = `
 }
 `;
 
+/** The labels have a pointer of their own, and Zotero breaks a line at 250 px. */
+const CLICKABLE_STYLE = `
+.zotero-progress-item-label {
+  width: max-content;
+  min-width: 250px;
+}
+:root, :root * {
+  cursor: pointer !important;
+}
+`;
+
 /**
  * Makes one surface of the window that Zotero opens. Zotero lets it draw its own
  * title bar, and on Windows a window without one then keeps the frame outside of
  * what it draws, as white strips.
  */
-function dressNotification(window: Window): void {
+function dressNotification(window: Window, clickable: boolean): void {
   const { document } = window;
   const root = document.documentElement!;
   root.removeAttribute("customtitlebar");
   const style = document.createElement("style");
-  style.textContent = NOTIFICATION_STYLE;
+  style.textContent = NOTIFICATION_STYLE + (clickable ? CLICKABLE_STYLE : "");
   root.append(style);
 }
 
@@ -45,10 +56,14 @@ function dressNotification(window: Window): void {
  * the focus from the window in which the user is working whenever Zotero is in
  * front. `alert` is the kind of window that the platform uses for its own
  * notifications: it shows without being activated.
+ *
+ * Zotero closes it on a click. With `onClick` a click of the primary button also
+ * acts, once, and the pointer over it is a hand.
  */
 export function createNotification(
   title: string,
   closeTime: number,
+  onClick?: () => void,
 ): ProgressWindowHelper {
   const main = Zotero.getMainWindow();
   // What Zotero's progress window asks of the window that hosts it.
@@ -60,9 +75,20 @@ export function createNotification(
         "chrome,dialog=yes,titlebar=no,alert=yes",
       ) as Window;
       // Before Zotero's own listener, which fills the window and sizes it.
-      window.addEventListener("load", () => dressNotification(window), {
-        once: true,
-      });
+      window.addEventListener(
+        "load",
+        () => dressNotification(window, Boolean(onClick)),
+        { once: true },
+      );
+      // Zotero closes the window at the release of any button, before a click.
+      if (onClick)
+        window.addEventListener(
+          "mouseup",
+          (event) => {
+            if ((event as MouseEvent).button === 0) onClick();
+          },
+          { once: true },
+        );
       return window;
     },
     addEventListener: main.addEventListener.bind(main),

@@ -159,8 +159,9 @@ server failure separately; it must not be confused with source coverage.
       adding it to monitoring.
 - [ ] Trigger new citations from a background check while another application
       has focus. The hosted progress notification reports counts without
-      activating Zotero or opening Citations Center. Clicking it dismisses the
-      notification and does not mark anything read. The paper context menu
+      activating Zotero or opening Citations Center. A right click only closes it.
+      A click opens its first paper on its unread citations, in front of the other
+      application, and does not mark anything read. The paper context menu
       still opens unread results. No-change checks remain silent.
 - [ ] Minimize the center, invoke another entry point, and confirm it restores
       and focuses. Close it from the native title bar and confirm the next open

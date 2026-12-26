@@ -1,6 +1,9 @@
 import { assert } from "chai";
+import { config } from "../package.json";
 import {
   addedUnreadCitationTargets,
+  disposeCitationNotifications,
+  notifyAutomaticNewCitations,
   presentNewCitationNotification,
   updateUnreadCitationSnapshot,
   type UnreadCitationSnapshot,
@@ -14,6 +17,7 @@ import {
 } from "../src/modules/citationUnreadActions";
 import type { OpenAlexCitingWork } from "../src/modules/openalex";
 import { getString } from "../src/utils/locale";
+import { createNotification } from "../src/utils/notification";
 import { getPref, setPref } from "../src/utils/prefs";
 import { realDelay } from "./testClock";
 
@@ -31,6 +35,13 @@ function work(id: string, publicationDate: string | null): OpenAlexCitingWork {
     best_oa_location: null,
   };
 }
+
+/** Seven new citations in three papers. */
+const NEWS = [
+  { libraryID: 1, key: "AAAA1234", workIds: ["W1", "W2", "W3", "W4"] },
+  { libraryID: 1, key: "BBBB1234", workIds: ["W5", "W6"] },
+  { libraryID: 1, key: "CCCC1234", workIds: ["W7"] },
+];
 
 describe("citation notifications", function () {
   it("reports only newly added unread work IDs", function () {
@@ -146,7 +157,7 @@ describe("citation notifications", function () {
     try {
       // A background check is not a user request, so it opens no main window.
       // mainWindowFocusRetention.test.ts shows that it takes no focus.
-      assert.doesNotThrow(() => presentNewCitationNotification(7, 3));
+      assert.doesNotThrow(() => presentNewCitationNotification(NEWS));
       assert.equal(Zotero.getMainWindows().length, before);
     } finally {
       Zotero.ProgressWindowSet.closeAll();
@@ -177,7 +188,7 @@ describe("citation notifications", function () {
       ] as const) {
         Services.prefs.setIntPref(theme, value);
         opened.length = 0;
-        presentNewCitationNotification(7, 3);
+        presentNewCitationNotification(NEWS);
         const lines = () => [
           ...(opened[0]?.document?.querySelectorAll<HTMLElement>(
             ".zotero-progress-item-hbox",
@@ -233,6 +244,81 @@ describe("citation notifications", function () {
       Services.ww.unregisterNotification(observer);
       Zotero.ProgressWindowSet.closeAll();
       Services.prefs.clearUserPref(theme);
+      Object.assign(globals, { addon, ztoolkit });
+    }
+  });
+
+  it("has the hand and the words for its click, which no other notice has", async function () {
+    const globals = globalThis as { addon?: unknown; ztoolkit?: unknown };
+    const { addon, ztoolkit } = globals;
+    globals.addon = pluginInstance();
+    globals.ztoolkit = pluginInstance()?.data.ztoolkit;
+    const opened: Window[] = [];
+    const observer = {
+      observe: (subject: unknown, topic: string) => {
+        if (topic === "domwindowopened") opened.push(subject as Window);
+      },
+    };
+    const look = async (show: () => void) => {
+      opened.length = 0;
+      show();
+      const line = () =>
+        opened[0]?.document?.querySelector(".zotero-progress-item-hbox");
+      for (let tries = 0; tries < 200 && !line(); tries++) await realDelay(25);
+      assert.exists(line(), "the notice shows");
+      const root = opened[0].document.documentElement!;
+      const parts = root.querySelectorAll("vbox, hbox, label, description");
+      const words = opened[0].document.createRange();
+      words.selectNodeContents(line()!.querySelector("description")!);
+      return {
+        rows: new Set([...words.getClientRects()!].map(({ top }) => top)).size,
+        text: line()!.textContent,
+        cursors: new Set(
+          [root, ...parts].map(
+            (element) => opened[0].getComputedStyle(element)!.cursor,
+          ),
+        ),
+      };
+    };
+    Services.ww.registerNotification(observer);
+    try {
+      const news = await look(() =>
+        notifyAutomaticNewCitations(
+          Array.from({ length: 128 }, (_, paper) => ({
+            libraryID: 1,
+            key: `AAAA1${paper + 100}`,
+            workIds: Array.from({ length: 10 }, (_, work) => `W${work + 1}`),
+          })),
+        ),
+      );
+      assert.equal(
+        news.text?.replace(/[\u2068\u2069]/g, ""),
+        "1,280 new citations in 128 papers. Click to view.",
+      );
+      assert.equal(news.rows, 1, "the line is not broken");
+      assert.deepEqual([...news.cursors], ["pointer"]);
+      const other = await look(() =>
+        createNotification("Other", 8000)
+          .createLine({ text: "A check is running" })
+          .show(),
+      );
+      assert.isFalse(other.cursors.has("pointer"));
+      const profile = Services.dirsvc.get("ProfD", Ci.nsIFile) as nsIFile;
+      const chinese = await IOUtils.readUTF8(
+        PathUtils.join(
+          profile.parent!.parent!.path,
+          ...["build", "addon", "locale", "zh-CN"],
+          `${config.addonRef}-addon.ftl`,
+        ),
+      );
+      assert.match(
+        chinese,
+        /new-citations-summary = .+ 篇引用。点击查看。\r?\n/,
+      );
+    } finally {
+      Services.ww.unregisterNotification(observer);
+      disposeCitationNotifications();
+      Zotero.ProgressWindowSet.closeAll();
       Object.assign(globals, { addon, ztoolkit });
     }
   });

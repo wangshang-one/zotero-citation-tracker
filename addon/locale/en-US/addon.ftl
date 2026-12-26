@@ -195,7 +195,7 @@ notification-new-citations-summary =
     } in { $papers ->
         [one] { $papers } paper
        *[other] { $papers } papers
-    }
+    }. Click to view.
 
 item-check-no-doi = The item does not have a DOI.
 item-check-progress = Loaded { $loaded } of { $total } citations · Page { $page }

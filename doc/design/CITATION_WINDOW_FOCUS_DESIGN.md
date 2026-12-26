@@ -89,10 +89,23 @@ failure retains the item and offers no filing-retry action.
 ## Background notifications and deliberate navigation
 
 `citationNotifications.ts` uses a toolkit `ProgressWindow` explicitly hosted by
-`Zotero.getMainWindow()`. It reports citation and paper counts, closes on click,
-and has no action that opens Citations Center or marks citations read. A progress
-notification is still a window mechanism; the contract is that background work
-opens no Citations Center or action dialog and activates no application window.
+`Zotero.getMainWindow()`. It reports citation and paper counts and marks no citation
+read. A progress notification is still a window mechanism; the contract is that
+background work opens no Citations Center or action dialog and activates no application
+window.
+
+Only a click of the user on it opens the Citations Center (user decision, 2026-12-26).
+The primary button closes the notification and opens the first of its papers that Zotero
+still has (not deleted, not in the trash) on its unread citations, with the list on
+Unread, the way of the item menu's unread entry. Both leave whatever view an open window
+of the paper shows (References, a Map) for its Citations view. Without any of the papers
+the overview opens on Unread; a new one begins with the first paper that has unread
+citations, if there is one, and an open one may keep the paper it shows. It acts once for
+each notification, and an opening that fails is only logged.
+Any other button closes it, and after 8 seconds it goes by itself. Its line says what the
+click does, stands in one row, and the pointer over it is a hand. The other notifications
+of the plugin have no action and no hand. Zotero closes the window at `mouseup`, before
+there is a `click`, so `createNotification` listens to that.
 
 Every notification goes through `createNotification` (`src/utils/notification.ts`),
 which also gives the window its look: the background and text colours of Zotero's

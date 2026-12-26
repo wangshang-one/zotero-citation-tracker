@@ -703,7 +703,7 @@ async function openCitationCenterDialog(
     focusedItem,
     sidebarFilter: initialSidebarFilter,
     refreshFocused,
-    view,
+    view: view ?? (unread ? "citations" : undefined),
     focusedRemote,
     intent: refreshFocused ? "refresh" : unread ? "unread" : "activate",
   };
@@ -3768,7 +3768,9 @@ async function openCitationCenterDialog(
               : undefined);
         if (
           requestedPaper &&
-          (requestedPaper.key !== selectedKey || request.refreshFocused)
+          (requestedPaper.key !== selectedKey ||
+            request.refreshFocused ||
+            (request.view && request.view !== currentView))
         ) {
           // The requested paper's row shows where it stands in the list.
           sidebar.revealSelectedAtTop();
@@ -3832,7 +3834,9 @@ async function openCitationCenterDialog(
           const initialPaper =
             requestedReferencePaper(openRequest) ??
             papers.find((paper) => paper.key === selectedKey) ??
-            papers[0];
+            (openRequest.intent === "unread" && !paperWindow
+              ? papers.find((paper) => paper.unreadCount > 0)
+              : papers[0]);
           if (initialPaper) {
             // The opening paper's row shows where it stands in the list.
             sidebar.revealSelectedAtTop();

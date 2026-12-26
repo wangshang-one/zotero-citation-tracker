@@ -184,7 +184,7 @@ auto-check-without-doi = { $count } 篇没有 DOI
 auto-check-unavailable = { $count } 篇当前无法通过 OpenAlex 监测
 auto-check-complete = 自动检查完成
 notification-new-citations-title = 新引用
-notification-new-citations-summary = { $papers } 篇文献新增了 { $citations } 篇引用
+notification-new-citations-summary = { $papers } 篇文献新增了 { $citations } 篇引用。点击查看。
 
 item-check-no-doi = 该文献没有 DOI。
 item-check-progress = 已加载 { $loaded } / { $total } 篇引用 · 第 { $page } 页

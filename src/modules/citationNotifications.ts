@@ -9,7 +9,10 @@ import {
   rebuildUnreadCitationActionIndex,
   updateUnreadCitationActionIndex,
 } from "./citationUnreadActions";
-import { isCitationNotificationCovered } from "./resultsDialog";
+import {
+  isCitationNotificationCovered,
+  showCitationCenter,
+} from "./resultsDialog";
 import { getString } from "../utils/locale";
 import { createNotification } from "../utils/notification";
 import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
@@ -102,36 +105,52 @@ function showPendingNotification(): void {
   );
   pending = new Map();
   // Only suppress targets actually displayed in the active center's viewport.
-  if (!targets.length) return;
-  const citationCount = targets.reduce(
-    (total, target) => total + target.workIds.length,
-    0,
-  );
+  if (targets.length) presentNewCitationNotification(targets);
+}
 
-  presentNewCitationNotification(citationCount, targets.length);
+/** Opens the first of the papers that Zotero still has on its unread citations, or
+ * the list of unread papers without any of them. */
+async function showNotifiedCitations(
+  targets: readonly NewCitationNotificationTarget[],
+): Promise<void> {
+  let focusedItem: Zotero.Item | undefined;
+  for (const { libraryID, key } of targets) {
+    const item = Zotero.Items.getByLibraryAndKey(libraryID, key);
+    if (!item || item.deleted) continue;
+    focusedItem = item;
+    break;
+  }
+  await showCitationCenter({ focusedItem, unread: true });
 }
 
 /**
  * A background check must never take the focus. Nothing here was requested by
- * the user, so this reports through a notification that is not activated. Unread
- * state stays reachable through the Citation Status column, the collection tree
- * reminders and the paper context menu.
+ * the user, so this reports through a notification that is not activated. Only a
+ * click on it opens the Citation Tracker. Unread state stays reachable through the
+ * Citation Status column, the collection tree reminders and the paper context menu.
  */
 export function presentNewCitationNotification(
-  citationCount: number,
-  paperCount: number,
+  targets: readonly NewCitationNotificationTarget[],
 ): void {
   if (!Zotero.getMainWindow()) return;
+  const citations = targets.reduce(
+    (total, target) => total + target.workIds.length,
+    0,
+  );
   createNotification(
     `${addon.data.config.addonName} — ${getString(
       "notification-new-citations-title",
     )}`,
     8000,
+    () =>
+      void showNotifiedCitations(targets).catch((error: unknown) =>
+        Zotero.logError(error as Error),
+      ),
   )
     .createLine({
       type: "success",
       text: getString("notification-new-citations-summary", {
-        args: { citations: citationCount, papers: paperCount },
+        args: { citations, papers: targets.length },
       }),
     })
     .show();

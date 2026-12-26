@@ -259,8 +259,10 @@ checks for unrelated papers remain independent.
 
 Automatic checks are silent when they complete without changes. Newly found
 citations are aggregated into a progress notification hosted by the Zotero main
-window. One line gives the citation and affected-paper counts. It closes on click and
-does not open Citations Center or mark anything read. Only the automatic check
+window. One line gives the citation and affected-paper counts. A click closes it and
+opens the first of its papers on its unread citations
+([rules](CITATION_WINDOW_FOCUS_DESIGN.md#background-notifications-and-deliberate-navigation));
+it marks nothing read, and without a click nothing opens. Only the automatic check
 gives this notification. What a synchronization brings into the tracker store is
 announced to the views as a change of the monitoring or of the citations: the
 status column, the collection reminders and the Center follow it, without a

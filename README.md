@@ -314,8 +314,9 @@ monitoring can still apply. Use Zotero's context menus to change monitoring.
 
 The first successful check establishes a baseline. Later checks identify new
 citations. Background checks do not open Citations Center, take focus or mark
-results read; no-change checks remain silent. A new-citation notification is
-informational: clicking it dismisses it rather than opening results.
+results read; no-change checks remain silent. Click a new-citation notification to
+open its first paper on its unread citations, with the other papers in the list on the
+left. A right click only closes it, and it goes by itself after a few seconds.
 
 ### Read citations
 

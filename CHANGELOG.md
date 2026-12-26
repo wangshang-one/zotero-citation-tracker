@@ -6,11 +6,24 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **A click on the notice of new citations opens them.** The Citation Tracker opens the first
+  paper of the notice on its unread citations, with the other papers in the list on the left. The
+  notice says so, and nothing is marked as read by it. A right click only closes the notice, and
+  without a click it goes by itself, as before.
+- **The unread entry of the item menu always shows the unread citations.** A window of the paper
+  that was open on its references or on a Map stayed there.
 - **A script removes the old synchronization tables** from your Supabase project
   (`supabase/sync/old-tables-remove.sql`). It first compares what is monitored and every known
   citation in them with the new tables, and changes nothing when something is missing there. The
   read and unread decisions of the old tables stay in one small table for the owner of the
   project. The [guide](doc/guides/SUPABASE_SYNC_SETUP.md) says how to run it.
+
+Validation: The click on the notice (2026-12-26, Zotero 10.0.11 on Windows, without a visible
+window): tests with made-up papers for one and three papers, deleted ones, windows that are open
+already on the citations, the references or a Map (also from the item menu), the other buttons,
+the time, a double click and an opening that fails, and pictures of the notice in the light and
+the dark theme, in English and Chinese. Not covered: which window is in front after a click on a
+real desktop, macOS and Linux.
 
 Validation: 77 tests of the script on PostgreSQL 17.12 with the roles and rights of a Supabase
 project, among them 400 papers with 100,000 citations, refusals for everything that is missing,
