@@ -114,6 +114,12 @@ window draw its own title bar (`customtitlebar`); on Windows a window without on
 keeps an 8 px frame outside of what it draws, which showed as white strips. The
 notification therefore takes that attribute away.
 
+The surface is a rounded rectangle with the corners and the edge of the Map's card
+(user decision, 2026-12-26). On Windows and macOS the root is transparent, so that the
+desktop shows outside of the corners; on Linux that needs a compositor, and the window
+fills the corners there, outside of the round edge. Windows also draws a square line around such a window, which
+`hidechrome` on the root takes away.
+
 Unread citations remain reachable through the status column, collection
 reminders and paper context menu. Notifications exclude targets already covered
 by the active center's viewport. Normal no-change checks are silent.

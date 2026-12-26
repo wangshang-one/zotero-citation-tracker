@@ -1,9 +1,10 @@
 import { getString } from "../utils/locale";
 import type { GraphDirection } from "./citationGraph";
-import { MapPane, type MapToolbarState } from "./mapPane";
+import { MapPane, type MapToolbarState, type MapYears } from "./mapPane";
 import { PaneFooter } from "./paneFooter";
 import { PaperMapSession } from "./paperMapSession";
 import {
+  MAP_RUN_REQUESTS,
   MapExploration,
   type MapLevel,
   type MapYearRange,
@@ -69,6 +70,8 @@ export interface CenterMapViewHost {
   setLines?(lines: MapLines): void;
   /** Changes how both Maps arrange their works. */
   setLayout?(layout: MapLayout): void;
+  /** Shows or hides the years on the rings of both Maps. */
+  setYears?(years: MapYears): void;
   /** The button row's state changed and the window redraws it. */
   toolbarChanged(): void;
   /** The window's columns follow the region in and out of fullscreen. */
@@ -94,7 +97,6 @@ export class CenterMapView {
   private readonly pane: MapPane;
   private readonly sessions = new Map<string, PaperMapSession>();
   private readonly explorations = new Map<PaperMapSession, MapExploration>();
-  private readonly navigationPaused = new WeakSet<PaperMapSession>();
   private shown: PaperMapSession | undefined;
   private toolbarState: MapToolbarState | undefined;
   private renderQueued = false;
@@ -142,13 +144,6 @@ export class CenterMapView {
         report: (error: unknown) => this.report(error),
         setCurrentPaper: (node) => {
           if (this.disposed || host.closed) return;
-          for (const [session, exploration] of this.explorations)
-            if (
-              session.direction === mapDirection(host.currentView()) &&
-              session.state.graph?.scope.kind === "paper" &&
-              session.state.graph.scope.root === node.id
-            )
-              exploration.reset();
           host.setCurrentPaper(node);
         },
         exploration: () => this.shown && this.explorations.get(this.shown),
@@ -160,6 +155,9 @@ export class CenterMapView {
         },
         setLayout: (layout) => {
           if (!this.disposed && !host.closed) host.setLayout?.(layout);
+        },
+        setYears: (years) => {
+          if (!this.disposed && !host.closed) host.setYears?.(years);
         },
         toolbar: (state: MapToolbarState) => {
           if (this.disposed || host.closed) return;
@@ -229,7 +227,7 @@ export class CenterMapView {
       ? this.sessionFor(paper, mapDirection(choice))
       : undefined;
     if (this.shown && this.shown !== session)
-      this.pauseForNavigation(this.shown);
+      this.explorations.get(this.shown)?.pause();
     this.shown = session;
     this.updateEviction();
     if (!session) {
@@ -243,17 +241,7 @@ export class CenterMapView {
     }
     this.footer.announce("map-identity", null);
     this.pane.show(session);
-    const resume = this.navigationPaused.delete(session);
-    void (
-      resume && session.state.phase === "paused"
-        ? session.resume()
-        : session.load()
-    )
-      .then(() => {
-        if (this.shown === session && isMapView(this.host.currentView()))
-          return this.explorations.get(session)?.start();
-      })
-      .catch((error) => this.report(error));
+    void this.explorations.get(session)?.start();
   }
 
   /** Leaving the Map views pauses the shown read; returning resumes it. */
@@ -261,7 +249,7 @@ export class CenterMapView {
     if (this.disposed || this.host.closed) return;
     this.pane.hide();
     if (!this.shown) return;
-    this.pauseForNavigation(this.shown);
+    this.explorations.get(this.shown)?.pause();
     this.shown = undefined;
     this.updateEviction();
   }
@@ -285,22 +273,7 @@ export class CenterMapView {
       this.show(this.host.currentView());
       return;
     }
-    const session = this.shown;
-    const exploration = this.explorations.get(session);
-    exploration?.beginRefresh();
-    const requiredSources = exploration?.requiredSources();
-    void session
-      .refresh(
-        (source, direction) =>
-          direction === session.direction &&
-          Boolean(requiredSources?.has(source)),
-      )
-      .then(() => {
-        // Navigation may have cancelled the refresh before its promise settles.
-        if (this.shown === session && isMapView(this.host.currentView()))
-          return exploration?.start();
-      })
-      .catch((error) => this.report(error));
+    void this.explorations.get(this.shown)?.refresh();
   }
 
   setFilter(filter: MapFilter): void {
@@ -326,6 +299,12 @@ export class CenterMapView {
   setLayout(layout: MapLayout): void {
     if (this.disposed || this.host.closed) return;
     this.pane.setLayout(layout);
+  }
+
+  /** Whether both Maps show the years on their rings. */
+  setYears(years: MapYears): void {
+    if (this.disposed || this.host.closed) return;
+    this.pane.setYears(years);
   }
 
   /** The remembered choice between In Library and All. */
@@ -395,12 +374,6 @@ export class CenterMapView {
     for (const [key, session] of [...this.sessions]) this.forget(key, session);
     this.cleanup(() => this.pane.dispose());
     this.shown = undefined;
-  }
-
-  private pauseForNavigation(session: PaperMapSession): void {
-    if (session.state.phase === "loading") this.navigationPaused.add(session);
-    this.explorations.get(session)?.pause();
-    session.cancel();
   }
 
   /** One failed release must not strand the owner's remaining resources. */
@@ -475,7 +448,7 @@ export class CenterMapView {
         if (this.shown === session)
           void this.explorations.get(session)?.start();
       },
-      4,
+      MAP_RUN_REQUESTS,
       () => this.pane.retainedView(session),
     );
     this.explorations.set(
@@ -491,7 +464,6 @@ export class CenterMapView {
   }
 
   private forget(key: string, session: PaperMapSession): void {
-    this.navigationPaused.delete(session);
     this.explorations.get(session)?.pause();
     this.explorations.delete(session);
     this.cleanup(() => session.dispose());

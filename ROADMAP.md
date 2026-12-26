@@ -89,7 +89,7 @@ changed on evidence.
   saved in the library. The choice stands in one dropdown together with All, Unread and
   Not in Library, no longer as a switch beside a filter.
 - **`map-layouts`** (one layout: 2026-09-28; changed 2026-12-22 and 2026-12-25). The year rings stay one
-  set, always centred on First Core, and depth gets no rings of its own. Beside them
+  set, always centred on the paper of the Map, now its star, and depth gets no rings of its own. Beside them
   stands a second, free layout by citation relations, freely switchable. The two are
   chosen in a dropdown that stands first in the corner, each with a symbol; they are
   called Orbits (轨道) and Clusters (星团).

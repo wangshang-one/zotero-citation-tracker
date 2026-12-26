@@ -545,8 +545,8 @@ server failure separately; it must not be confused with source coverage.
       authors, date · venue, DOI, the four figures (Cited By, Cites in Map,
       Cited in Map, Published), the badges and the actions. No native
       context menu appears. Focus a node with Tab and press the
-      context-menu key: the same card opens. Set as Core
-      Paper makes it the centre. Close it with ✕, with Escape and by
+      context-menu key: the same card opens. Star
+      makes it the centre. Close it with ✕, with Escape and by
       clicking outside it; each time the node stays selected and its orange
       and blue colouring stays on the graph, and the outside click selects
       nothing else. Right-clicking the same node reopens the card; clicking
@@ -560,9 +560,9 @@ server failure separately; it must not be confused with source coverage.
       the other direction or paper. Centre and scale remain stable. Zero-size
       and repeated same-size notifications cannot alter zoom; fullscreen and
       explicit Fit still behave correctly.
-- [ ] An interrupted root read shows in the pane's footer with Continue,
-      and a branch that stopped short is counted there, with its Continue
-      and Collapse on the card of the node that owns it.
+- [ ] An interrupted read of the star or of another source is counted in the
+      pane's footer with one Continue for all of them, also while its work is not
+      drawn; the card of the work has a Continue for its own.
 - [ ] Collapsing the left pane or resizing the window widens the
       frame without moving the graph; the ring-with-a-dot button fits and
       centres the whole graph, the single square (the window's maximize
@@ -638,6 +638,11 @@ server failure separately; it must not be confused with source coverage.
       Static disables Light Point and Comet and has Arrows; back to Dynamic, the style
       and the colour are those from before. Every choice holds for both Maps and in
       a new window.
+- [ ] **Years** stands after **Lines** in the corner of both Maps, in fullscreen too, and
+      looks like it. **Hide** takes away the years on the rings alone, at once; the rings, the works and
+      the view do not move. A change of star, Level, Year, layout or Map and a new window
+      follow the choice without a year flashing up. In **Clusters** the menu is greyed and its
+      tooltip says that only Orbits has years; back in Orbits the choice is the one from before.
 - [ ] With **Static** the arrowheads take the colour, Aurora or Ice, and can be read
       in the light and the dark theme. The lines keep their grey, and a selected
       work's arrows their orange and blue.
@@ -681,16 +686,15 @@ server failure separately; it must not be confused with source coverage.
       stays. Mark such a citation read from the Citation List and return to
       the Map: the glow is gone. The motion cutoff counts the whole-scope
       unread set, even if filters hide most of its nodes.
-- [ ] First Core sits at the centre of the year rings. First, Second and
-      Third Core use identical four-tick reticles with 1/2/3 labels outside
-      their outermost glows; no promoted-core circular outline remains.
-      Their cool-coloured crisp ticks and fixed number remain readable through
+- [ ] The star sits at the centre of the year rings with a four-tick reticle; a planet
+      has two ticks, left and right, at its own place. No number stands beside them.
+      The cool-coloured crisp ticks remain readable outside the outermost glow through
       selection, light/dark themes and zoom. The ticks gently expand and fade
       without a doubled blurred stroke; reduced motion stops it and forced
       colours show a static system-colour reticle. The unread gold glow
-      remains a separate cue. Select an unrelated node, then return to First
-      Core: its 1 stays above overlapping spheres and relationship lines on
-      both steps. Drag a promoted core and confirm its number follows it.
+      remains a separate cue. Select an unrelated node: the ticks of the star stay
+      above overlapping spheres and relationship lines. Drag a planet and confirm its
+      ticks follow it.
 - [ ] Year labels use readable theme text and a canvas-coloured outline.
       They remain behind bodies at the original ring positions; overlap
       cannot be corrected by moving labels over nodes during theme changes.

@@ -1,4 +1,5 @@
 import {
+  expansionParents,
   projectCitationGraph,
   type GraphProjection,
   type GraphState,
@@ -6,63 +7,120 @@ import {
 import type { PaperMapSession, PaperMapState } from "./paperMapSession";
 
 export type MapYearRange = "all" | 3 | 5 | 10;
-export type MapLevel = 1 | 2 | 3 | 4 | 5;
+export type MapLevel = 1 | 2 | 3;
 
-/** The depth target and the explicitly promoted A -> B -> C chain are view
- * state. Reads remain owned by PaperMapSession, one source at a time. */
+/** What one run may send to OpenAlex: as many requests as the Map can draw
+ * works, so that a usual Level 2 ends in one run. */
+export const MAP_RUN_REQUESTS = 200;
+
+/** What OpenAlex says it does not have (`unavailable`) is an answer: asking again
+ * is left to Refresh. */
+type SourceStatus = "complete" | "failed" | "unavailable" | "pending";
+
+/** The Level and the sub-cores of one Map are view state. It decides what is
+ * read, in which order and when a run stops; the reads, one source at a time,
+ * belong to PaperMapSession. */
 export class MapExploration {
   level: MapLevel = 1;
   year: MapYearRange = "all";
-  readonly cores: string[] = [];
-  private running = false;
+  private readonly chosen = new Set<string>();
+  /** How many sub-cores the replacements of the present run have lost. */
+  lost = 0;
+  /** A run begins with a user's act and ends when nothing is left to read, at
+   * its last allowed request, at a failure of the Map itself or at a Pause. */
+  private open = true;
+  private left = MAP_RUN_REQUESTS;
+  /** The Map is on the screen. */
   private enabled = false;
-  private revision = 0;
-  private activeSource?: string;
   private manualPaused = false;
+  private refreshDue = false;
+  /** Counts the acts that change what is read next. */
+  private revision = 0;
+  /** The revision that the present reads follow. */
+  private followed?: number;
+  private operation?: Promise<void>;
+  /** The work whose card asked to go on, and the failed reads to repeat. */
+  private asked?: string;
+  private again = new Set<string>();
 
   constructor(
     readonly session: PaperMapSession,
     private readonly changed: () => void,
     private readonly report: (error: unknown) => void,
-  ) {}
+  ) {
+    session.admit = () => {
+      if (this.left <= 0 || (this.followed ?? this.revision) !== this.revision)
+        return false;
+      this.left--;
+      return true;
+    };
+  }
 
+  /** In the order of choice. */
+  get subCores(): ReadonlySet<string> {
+    return this.chosen;
+  }
+
+  /** Whether a run goes on: what is pending will be read without an act. */
+  get reading(): boolean {
+    return this.open;
+  }
+
+  /** Goes on with the present run; it never begins one. */
   start(): Promise<void> {
-    if (this.manualPaused) return Promise.resolve();
+    this.reconcile();
     this.enabled = true;
     return this.queue();
   }
 
-  pauseByUser(): void {
-    this.manualPaused = true;
-    this.pause();
-    this.session.cancel();
-  }
-
-  continueByUser(): Promise<void> {
-    this.manualPaused = false;
-    return this.start();
-  }
-
-  /** Refresh is a new user request; a later Pause during it still takes effect. */
-  beginRefresh(): void {
-    this.pause();
-    this.manualPaused = false;
-  }
-
+  /** The Map leaves the screen; its run waits. */
   pause(): void {
     this.enabled = false;
     this.revision++;
-    if (this.activeSource) this.session.cancel();
+    this.session.cancel();
+  }
+
+  pauseByUser(): void {
+    this.manualPaused = true;
+    this.open = false;
+    this.pause();
+    this.changed();
+  }
+
+  /** Goes on where the reading stopped and repeats once what failed or stopped
+   * short; from a card this source comes first and alone is repeated. */
+  continueByUser(source?: string): Promise<void> {
+    this.manualPaused = false;
+    this.asked = source;
+    const status = this.statusOf(this.session.state);
+    this.again = new Set(
+      source
+        ? [source]
+        : ["base", ...this.requiredSources()].filter(
+            (id) => status(id) === "failed",
+          ),
+    );
+    this.act(true);
+    return this.start();
+  }
+
+  /** Reads the base and the required sources anew, in a run of its own. */
+  refresh(): Promise<void> {
+    this.pause();
+    this.manualPaused = false;
+    this.asked = undefined;
+    this.again.clear();
+    this.open = false;
+    this.refreshDue = true;
+    this.begin();
+    return this.start();
   }
 
   setLevel(level: MapLevel): void {
     if (this.level === level) return;
+    const higher = level > this.level;
     this.level = level;
-    this.revision++;
-    if (this.activeSource && !this.requiresSource(this.activeSource))
-      this.session.cancel();
-    this.changed();
-    this.queue();
+    this.act(higher);
   }
 
   setYear(year: MapYearRange): void {
@@ -71,88 +129,43 @@ export class MapExploration {
     this.changed();
   }
 
-  reset(): void {
-    this.revision++;
-    if (this.activeSource) this.session.cancel();
-    this.level = 1;
-    this.year = "all";
-    this.cores.splice(0);
-    this.manualPaused = false;
-    this.changed();
-  }
-
-  /** A refreshed parent can no longer support a promoted child. */
-  reconcileCores(): void {
-    const graph = this.session.state.graph;
-    if (!graph || graph.scope.kind !== "paper") return;
-    let source = graph.scope.root;
-    for (let index = 0; index < this.cores.length; index++) {
-      const key =
-        index === 0 ? "base" : `expand:${source}:${this.session.direction}`;
-      const id = this.cores[index];
-      if (
-        !graph.neighborhoods.some((n) => n.key === key && n.ids.includes(id))
-      ) {
-        this.cores.splice(index);
-        this.revision++;
-        this.changed();
-        break;
-      }
-      source = id;
-    }
-  }
-
-  /** The next core must have been admitted directly by the preceding core. The
-   * root is the First Core already, also when a core cites it back. */
-  canPromote(id: string): boolean {
+  /** Any other OpenAlex work of the accepted graph can be a sub-core. */
+  addSubCore(id: string): boolean {
     const graph = this.session.state.graph;
     if (
-      !graph ||
-      graph.scope.kind !== "paper" ||
-      this.cores.length >= 2 ||
-      this.cores.includes(id)
+      graph?.scope.kind !== "paper" ||
+      id === graph.scope.root ||
+      id.startsWith("local:") ||
+      this.chosen.has(id) ||
+      !projectCitationGraph(graph).nodes.some((node) => node.id === id)
     )
       return false;
-    if (id === graph.scope.root) return false;
-    const source = this.cores.at(-1) ?? graph.scope.root;
-    const key =
-      source === graph.scope.root
-        ? "base"
-        : `expand:${source}:${this.session.direction}`;
-    return graph.neighborhoods.some((n) => n.key === key && n.ids.includes(id));
-  }
-
-  promote(id: string): boolean {
-    if (!this.canPromote(id)) return false;
-    this.cores.push(id);
-    this.changed();
-    this.queue();
+    this.chosen.add(id);
+    this.act(true);
     return true;
   }
 
-  removeCore(id: string): void {
-    const at = this.cores.indexOf(id);
-    if (at < 0) return;
-    this.cores.splice(at);
-    this.revision++;
-    if (this.activeSource && !this.requiresSource(this.activeSource))
-      this.session.cancel();
-    this.changed();
-    this.queue();
+  removeSubCore(id: string): void {
+    if (!this.chosen.delete(id)) return;
+    if (this.asked === id) this.asked = undefined;
+    this.act(false);
   }
 
-  /** Nodes from a reduced Level remain cached but leave the projection.
-   * Each promoted core admits its own one-hop local lobe. */
+  /** The works of the Level, and for each sub-core its direct neighbourhood and
+   * the way to it. What was read beyond them stays cached. */
   visibleIds(
     graph: GraphState,
     projection: GraphProjection = projectCitationGraph(graph),
   ): ReadonlySet<string> {
-    const nodes = projection.nodes;
+    const { nodes } = projection;
     const visible = new Set(
       nodes.filter((n) => n.depth <= this.level).map((n) => n.id),
     );
-    for (const source of this.cores) {
-      visible.add(source);
+    if (!this.chosen.size) return visible;
+    const parents = expansionParents(graph, nodes);
+    for (const source of this.chosen) {
+      for (let id: string | undefined = source; id; id = parents.get(id))
+        visible.add(id);
       const key = `expand:${source}:${this.session.direction}`;
       for (const id of graph.neighborhoods.find((n) => n.key === key)?.ids ??
         [])
@@ -161,181 +174,217 @@ export class MapExploration {
     return visible;
   }
 
-  /** A complete frontier is a property of source reads, never of node count. */
+  /** A complete layer is a property of source reads, never of node count.
+   * Before the first answer the base is what is left to read. */
   progress(
     state: PaperMapState,
-    projection?: GraphProjection,
+    projection = state.graph && projectCitationGraph(state.graph),
   ): {
     completeLevel: number;
     pending: number;
     failed: number;
   } {
-    let completeLevel = 0;
-    let pending = 0;
-    let failed = 0;
-    if (!state.graph) return { completeLevel, pending, failed };
-    const base = state.graph.neighborhoods.find((n) => n.key === "base");
-    if (base?.status !== "complete" || state.basePhase !== "ready")
-      return {
-        completeLevel,
-        pending: 1,
-        failed:
-          state.basePhase === "error" ||
-          state.basePhase === "unavailable" ||
-          state.basePhase === "partial"
-            ? 1
-            : 0,
-      };
-    completeLevel = 1;
-    const nodes = (projection ?? projectCitationGraph(state.graph)).nodes;
-    const neighborhoods = new Map(
-      state.graph.neighborhoods.map((neighborhood) => [
-        neighborhood.key,
-        neighborhood,
-      ]),
+    const status = this.statusOf(state);
+    const statuses = this.statuses(state, projection);
+    let completeLevel: number = status("base") === "complete" ? this.level : 0;
+    for (const { id, depth } of projection?.nodes ?? [])
+      if (
+        depth > 0 &&
+        depth < completeLevel &&
+        !id.startsWith("local:") &&
+        status(id) !== "complete"
+      )
+        completeLevel = depth;
+    return {
+      completeLevel,
+      pending: statuses.filter((value) => value === "pending").length,
+      failed: statuses.filter(
+        (value) => value === "failed" || value === "unavailable",
+      ).length,
+    };
+  }
+
+  /** Whether a read has stopped that Continue can bring further. It depends on
+   * the reads alone, never on what is drawn. */
+  canContinue(state: PaperMapState, projection?: GraphProjection): boolean {
+    return (
+      !this.reading &&
+      this.statuses(state, projection).some(
+        (value) => value === "pending" || value === "failed",
+      )
     );
-    const branches = new Map(
+  }
+
+  /** The sources to read, in their order: the sub-cores as they were chosen,
+   * then each layer, first the works with the most lines. */
+  requiredSources(
+    state = this.session.state,
+    projection = state.graph && projectCitationGraph(state.graph),
+  ): ReadonlySet<string> {
+    return projection
+      ? this.sources(projection.nodes, projection.edges)
+      : this.chosen;
+  }
+
+  private statuses(
+    state: PaperMapState,
+    projection?: GraphProjection,
+  ): SourceStatus[] {
+    return ["base", ...this.requiredSources(state, projection)].map(
+      this.statusOf(state),
+    );
+  }
+
+  private sources(
+    nodes: GraphProjection["nodes"],
+    edges: GraphProjection["edges"],
+  ): Set<string> {
+    const lines = new Map<string, number>();
+    for (const edge of edges)
+      for (const id of [edge.citing, edge.referenced])
+        lines.set(id, (lines.get(id) ?? 0) + 1);
+    return new Set([
+      ...this.chosen,
+      ...nodes
+        .filter(
+          (node) =>
+            node.depth > 0 &&
+            node.depth < this.level &&
+            !node.id.startsWith("local:"),
+        )
+        .sort(
+          (a, b) =>
+            a.depth - b.depth ||
+            (lines.get(b.id) ?? 0) - (lines.get(a.id) ?? 0) ||
+            a.id.localeCompare(b.id),
+        )
+        .map((node) => node.id),
+    ]);
+  }
+
+  /** How far the read of a source, or of the base (`"base"`), has come. */
+  private statusOf(state: PaperMapState): (source: string) => SourceStatus {
+    const complete = new Set(
+      state.graph?.neighborhoods
+        .filter((neighborhood) => neighborhood.status === "complete")
+        .map((neighborhood) => neighborhood.key),
+    );
+    const phases = new Map(
       state.expansions
         .filter((branch) => branch.direction === this.session.direction)
-        .map((branch) => [branch.source, branch]),
+        .map((branch) => [branch.source, branch.phase]),
     );
-    const counted = new Set<string>();
-    const sourceStatus = (id: string) => {
-      const key = `expand:${id}:${this.session.direction}`;
-      const neighborhood = neighborhoods.get(key);
-      const branch = branches.get(id);
-      if (neighborhood?.status === "complete" && branch?.phase === "ready")
-        return "complete";
-      if (
-        branch?.phase === "error" ||
-        branch?.phase === "unavailable" ||
-        branch?.phase === "partial"
-      )
-        return "failed";
-      return "pending";
+    if (state.basePhase) phases.set("base", state.basePhase);
+    return (source) => {
+      const phase = phases.get(source);
+      const key =
+        source === "base"
+          ? source
+          : `expand:${source}:${this.session.direction}`;
+      if (phase === "ready" && complete.has(key)) return "complete";
+      if (phase === "unavailable") return phase;
+      return phase === "error" || phase === "partial" ? "failed" : "pending";
     };
-    for (let depth = 1; depth < this.level; depth++) {
-      const frontier = nodes.filter(
-        (n) => n.depth === depth && !n.id.startsWith("local:"),
-      );
-      let full = true;
-      for (const node of frontier) {
-        counted.add(node.id);
-        const status = sourceStatus(node.id);
-        if (status === "complete") continue;
-        full = false;
-        if (status === "failed") failed++;
-        else pending++;
-      }
-      if (full) completeLevel = depth + 1;
-      else break;
-    }
-    // Promoted cores can require a read outside the requested global Level.
-    // Count them once so Level 1 does not claim zero pending during that read.
-    for (const id of this.cores) {
-      if (counted.has(id)) continue;
-      const status = sourceStatus(id);
-      if (status === "failed") failed++;
-      else if (status === "pending") pending++;
-    }
-    return { completeLevel, pending, failed };
   }
 
-  requiresSource(id: string): boolean {
-    return this.requiredSources().has(id);
-  }
-
-  /** Snapshot the current frontier once when a refresh tests many branches. */
-  requiredSources(): ReadonlySet<string> {
-    const required = new Set(this.cores);
+  /** A sub-core that no accepted relation reaches any more loses its role. */
+  private reconcile(): void {
     const graph = this.session.state.graph;
-    if (graph)
-      for (const node of projectCitationGraph(graph).nodes)
-        if (node.depth > 0 && node.depth < this.level) required.add(node.id);
-    return required;
+    if (!graph || !this.chosen.size) return;
+    const found = new Set(projectCitationGraph(graph).nodes.map((n) => n.id));
+    const lost = [...this.chosen].filter((id) => !found.has(id));
+    if (!lost.length) return;
+    for (const id of lost) this.chosen.delete(id);
+    this.lost += lost.length;
+    this.changed();
   }
 
-  private operation?: Promise<void>;
+  /** A user's act: the request that runs is finished, then what is read next
+   * is decided anew. */
+  private act(begins: boolean): void {
+    if (begins) this.begin();
+    this.revision++;
+    this.changed();
+    void this.queue();
+  }
+
+  private begin(): void {
+    if (this.open || this.manualPaused) return;
+    this.open = true;
+    this.left = MAP_RUN_REQUESTS;
+    this.lost = 0;
+  }
+
+  private end(): void {
+    this.open = false;
+    this.changed();
+  }
 
   private queue(): Promise<void> {
-    if (!this.enabled) return Promise.resolve();
-    if (this.running) return this.operation ?? Promise.resolve();
-    this.running = true;
-    const revision = this.revision;
-    this.operation = this.pump(revision).finally(() => {
-      this.running = false;
-      this.activeSource = undefined;
-      if (this.enabled && revision !== this.revision) this.queue();
-    });
+    if (!this.enabled || !this.open) return Promise.resolve();
+    this.operation ??= this.pump((this.followed = this.revision)).finally(
+      () => {
+        this.operation = this.followed = undefined;
+        return this.queue();
+      },
+    );
     return this.operation;
   }
 
   private async pump(revision: number): Promise<void> {
+    const current = () =>
+      this.enabled && this.open && revision === this.revision;
     try {
-      while (this.enabled && revision === this.revision) {
-        const state = this.session.state;
-        const graph = state.graph;
-        if (!graph || graph.scope.kind !== "paper") return;
-        if (state.phase === "loading") return;
-        this.reconcileCores();
-        if (revision !== this.revision) return;
-        const neighborhoods = new Map(
-          graph.neighborhoods.map((neighborhood) => [
-            neighborhood.key,
-            neighborhood.status,
-          ]),
-        );
-        if (
-          neighborhoods.get("base") !== "complete" ||
-          state.basePhase === "paused"
-        ) {
-          if (
-            (this.level > 1 || this.cores.length > 0) &&
-            state.basePhase === "paused" &&
-            !state.error
-          ) {
-            await this.session.resumeBase();
-            await new Promise<void>((resolve) => setTimeout(resolve, 0));
-            continue;
-          }
-          return;
-        }
-        const candidates = [
-          ...this.cores,
-          ...projectCitationGraph(graph)
-            .nodes.filter((n) => n.depth > 0 && n.depth < this.level)
-            .sort((a, b) => a.depth - b.depth || a.id.localeCompare(b.id))
-            .map((n) => n.id),
-        ];
-        const branches = new Map(
-          state.expansions
-            .filter((branch) => branch.direction === this.session.direction)
-            .map((branch) => [branch.source, branch.phase]),
-        );
-        const source = [...new Set(candidates)].find((id) => {
-          if (id.startsWith("local:")) return false;
-          const key = `expand:${id}:${this.session.direction}`;
-          const phase = branches.get(id);
-          if (
-            neighborhoods.get(key) === "complete" &&
-            (phase === "ready" || phase === "partial")
-          )
-            return false;
-          return (
-            phase !== "error" && phase !== "unavailable" && phase !== "partial"
-          );
-        });
-        if (!source) return;
-        this.activeSource = source;
-        await this.session.expand(source, this.session.direction);
-        this.activeSource = undefined;
-        if (this.session.state.phase === "paused" && this.session.state.error)
-          return;
+      while (current()) {
+        this.reconcile();
+        const read = this.nextRead();
+        if (!read) return this.end();
+        await read;
+        const { phase, error } = this.session.state;
+        if (current() && phase === "paused" && (error || this.left <= 0))
+          return this.end();
         // Give the native window and other queue clients a turn per source.
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
       }
     } catch (error) {
+      this.end();
       this.report(error);
     }
+  }
+
+  /** Starts the next read, or none when nothing is left. */
+  private nextRead(): Promise<void> | undefined {
+    const { session } = this;
+    if (this.refreshDue) {
+      this.refreshDue = false;
+      const required = this.requiredSources();
+      return session.refreshBase((source) => required.has(source));
+    }
+    const { state } = session;
+    if (state.phase === "idle" || state.phase === "loading")
+      return session.load();
+    if (this.again.delete("base") || state.basePhase === "paused")
+      return session.resumeBase();
+    const { graph } = state;
+    if (
+      !graph?.neighborhoods.some(
+        (n) => n.key === "base" && n.status === "complete",
+      )
+    )
+      return undefined;
+    const { nodes, edges } = projectCitationGraph(graph);
+    const status = this.statusOf(state);
+    const asked = nodes.filter((node) => node.id === this.asked);
+    const source = [
+      ...asked.map((node) => node.id),
+      ...this.sources(nodes, edges),
+    ].find(
+      (id) =>
+        status(id) === "pending" ||
+        (status(id) !== "complete" && this.again.has(id)),
+    );
+    if (!source) return undefined;
+    this.again.delete(source);
+    return session.expand(source, session.direction);
   }
 }

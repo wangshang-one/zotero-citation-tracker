@@ -64,16 +64,32 @@ Missing metadata and unavailable reference lists are separate from known empty
 lists. Model-size guards are serialized-unit estimates, not measured heap limits.
 
 The Map toolbar has separate Year and Level controls. Year All or a recent
-3/5/10-calendar-year range changes visibility only; the sole year-ring centre
-remains First Core. Level defaults to 1. Raising it schedules every known
-source in each preceding frontier in the current Map direction, one source
-at a time; accepted facts remain cached when Level is lowered. The right-click
-card can replace First Core or promote a directly admitted Second and then
-Third Core along one continuous path. Each promotion reads that core's one-hop
-neighborhood in the current Map direction and shares an automatic Level job
-for the same source. A promoted local branch remains visible beyond the
-global Level target. Removing a promotion hides its local exception but does
-not delete accepted facts required by Level. Selecting a node alone never reads.
+3/5/10-calendar-year range changes visibility only. Level is 1, 2 or 3 and defaults
+to 1.
+
+**A work has one of three positions** (user decision 2026-12-26, in place of a chain of
+First, Second and Third Core): the one Main Core, the paper of the Map; a
+Sub-core; or neither. The reader's words for them are **star**, **planet** and **moon**,
+in every text, label and notice; in the code they are `main`, `sub` and `none`.
+
+- _Sub-cores._ Any other OpenAlex work of the accepted graph can be one, in any
+  layer, also one found through another sub-core; their number has no limit, and
+  the set keeps the order of choice. A local-only work cannot: there is nothing to
+  read. A sub-core's direct neighbourhood in the Map's direction is read and shown
+  beside what Level shows, one hop, also beyond Level 3; it shares the read that Level
+  made of the same source.
+- _Taking the role back_ removes only this role and what is shown for it alone, and
+  starts no read. The way from the Main Core to a sub-core, the drawing's chain of
+  parents, stays visible when Level is lowered or another role is taken back. Year
+  and In Library apply to the works on the way; no line stands in for a hidden one.
+- _A role ends by itself_ when no accepted relation reaches the work any more. This is
+  checked against the whole accepted graph after each accepted replacement of the base
+  or of a branch, and the footer says how many planets were lost. A failed or
+  interrupted replacement changes nothing.
+- _Another Main Core_ opens the Map of that work; the former Map keeps its state in the
+  session.
+
+Selecting a node alone never reads, and no filter changes what is read.
 An open recent-year Map invalidates its display projection when the local
 calendar year changes. Leaving the Map cancels that calendar wake-up until the
 Map is shown again; Year All does not depend on that clock.
@@ -84,7 +100,7 @@ All References, Unread Citations (Citations Map only), In Library, Not in
 Library, in the order of the Citations List; exactly one is chosen. In Library
 shows the root and every work saved
 in any Zotero library, with the relations among them; only the root is exempt,
-so a promoted core that is not saved is hidden too. It is a display projection:
+so a sub-core that is not saved is hidden too and keeps its role. It is a display projection:
 reads follow Level, and layout, rings and sizes come from the whole graph, so
 no work moves on a switch. The other three narrow the display under the scope
 All: they share its camera, fit and notices. Unread within In Library is given up.
@@ -107,7 +123,7 @@ All: they share its camera, fit and notices. Unread within In Library is given u
   papers need the current index.
 - _Way to a work._ A shown work without a visible line names in its card the
   works it was reached through, up the expansion parents without the root, or
-  says that it was reached directly from the paper. No substitute line is drawn.
+  says that it was reached directly from the star. No substitute line is drawn.
 - _Camera._ Each scope keeps its own per Map and layout. In Library fits the shown works
   when it first shows one, and Fit View does so there; under All it fits the
   whole graph.
@@ -116,11 +132,39 @@ All: they share its camera, fit and notices. Unread within In Library is given u
   choice; it goes to All unless the work is saved and In Library is remembered.
 
 A session retains separate base/branch cursors, failures and pending hydration.
-The exploration controller serializes automatic reads over that single active
-operation. An explicit Pause halts automatic continuation; the card or footer
-offers Continue for an interrupted source. The footer reports requested and
-fully complete Level separately, with pending and unresolved source counts;
-promoted sources outside the requested Level count too. Its progress row is
+The [exploration](../../src/modules/mapExploration.ts) decides what the session reads
+next, one source at a time:
+
+- _Order._ The base; then the sub-cores in the order of choice; then the sources of each
+  layer before the requested Level, first those with the most lines to works of the
+  accepted graph, then by ID. A request that runs is finished before another source is
+  taken, and the source it belonged to keeps its cursor. A source whose card asks to
+  go on comes first.
+- _One run_ sends at most 200 requests to OpenAlex, as many as the Map can draw works.
+  Every request that leaves the computer counts, pages, batches and the transport's own
+  repetitions included, the base too; an answer from the cache does not. The session
+  asks the exploration before each one, and a refusal pauses the read at its place without an
+  error.
+- _A new run_ begins with an act of the reader: the first read of a Map, a higher Level, a new
+  sub-core, Continue or Refresh. While a run goes on these change what is read next but do not
+  renew its allowance, except Refresh, which starts a run of its own. A redraw, leaving the Map
+  and coming back, and a role taken back never renew it. After a Pause by the reader only Continue
+  or Refresh reads on.
+- _Failures._ A source that failed or stopped short is passed over and counted apart; Continue
+  on its card, or the footer's Continue, repeats it, once for each press. That OpenAlex has no
+  reference list of a work is an answer and not a stop: the source counts as unresolved, and only
+  Refresh, or Continue on the card, asks for it again.
+
+"Fully read through Level N" means that the base and every source of the layers
+before N have their complete list and finished metadata. The footer reports it beside the
+requested Level, with the pending and the unresolved sources, sub-cores among them, each
+counted once; what is drawn changes neither. Before the first graph the base counts as one
+pending source, or as one unresolved when its read failed. The row is there only while a source is
+pending or unresolved, because it lies over the legend. It has the footer's only Continue, for
+the base and all other sources together, whenever no run goes on and one of them is
+pending, failed or stopped short; so a read that stopped can always go on, whatever is
+drawn. Refresh can be pressed whenever no read runs, also after a Refresh that was paused or
+failed; the graph from before stands until the new one is accepted. The progress row is
 visible only during a live read. Source lookup is indeterminate until a count
 is known, then citation/reference and metadata stages display their own true
 completed/total counts. A completed branch cannot leave an animated bar or a
@@ -128,14 +172,14 @@ nonfunctional Pause behind.
 The one-root Map has no secondary year rings or duplicate work nodes.
 
 The underlying session still supports branch collapse for its collection-scope
-owner and retains shared members and supported in-scope edges. Paper Map core
-removal changes the view state instead of collapsing a potentially shared
+owner and retains shared members and supported in-scope edges. Taking the role of a
+sub-core back changes the view state instead of collapsing a potentially shared
 branch. Operation bookkeeping is admitted before switching reads, and all
 retained branch progress counts toward the shared session budget. No Map
 operation deletes or changes a Zotero item.
 
-Refresh reconciles the base before still-reachable enabled branches, with one
-request budget across the whole run. Each paged replacement remains staged until
+Refresh reconciles the base before still-reachable enabled branches, in the order of
+reading and within one run. Each paged replacement remains staged until
 complete; paused/failed work retains its older readable membership. A collapsed
 or orphaned branch is removed from the refresh queue. Continue resumes the active
 operation; other incomplete branches remain individually resumable. Source title,
@@ -151,7 +195,7 @@ paper in the view's direction — into the right pane below the fixed button
 row ([region plan](../archive/MAP_REGION_PLAN.md), stage 1, 2026-09-23): a framed
 region — the cards' border and radius, at least 240px tall, filling the
 pane inside its inset — that holds the canvas and a corner
-cluster: the layout dropdown and the **Lines** menu (both below), then two icon
+cluster: the layout dropdown and the menus **Lines** and **Years** (all below), then two icon
 buttons, the camera and window actions (user decision
 2026-09-24, folding Center on Paper into one action): Fit to View — a ring with a dot; the whole graph,
 its outermost ring and year labels included, centred in the frame both
@@ -412,22 +456,22 @@ since it is the one the card and the lit edges belong to. The neighbours'
 own bodies used to take those colours, which fought the encoding they
 already carried.
 
-First Core is the body at the centre of the year rings. First, Second and
-Third Core share one four-tick **reticle** with a 1/2/3 label between its
-upper and right ticks, clear of each body's outermost glow. The centre was
+The Main Core is the body at the centre of the year rings and has a four-tick
+**reticle**, clear of the body's outermost glow. The centre was
 left unmarked first, on the ground that its position is unique; a crowded
 centre made that too hard to find (user decisions 2026-09-24, in that
-order). The 2026-09-28 multi-hop trial used a different circle for promoted
-cores; the user chose the same numbered reticle for all ranks instead.
+order). A sub-core has the same reticle with two ticks, left and right, at its own
+place on the rings: the shape tells the two apart, also in forced colours, and there is no
+numeral, because sub-cores have no order. The label of the node for a screen reader and its
+tooltip name the star and the planets.
 The reticle uses a theme-aware cool colour. One crisp set of ticks gently
 expands and fades on a 2.4-second breath that all cores share, without a second
-wide glow stroke behind it. Its rank label does not move, and reduced-motion
+wide glow stroke behind it. Reduced-motion
 or forced-colour settings keep the static, legible marker. The core cue
 remains distinct from the warm unread-citation glow.
-Core reticles and numbers paint in a separate, pointer-transparent overlay
+Core reticles paint in a separate, pointer-transparent overlay
 above nodes and selected relationship lines. Selecting an unrelated work may
-dim a core's sphere, but cannot hide its role marker; returning to the core
-does not change its rank or marker position.
+dim a core's sphere, but cannot hide its role marker.
 Every core still reports its own citations and library status like any
 other body, and the reticle points to its role rather than changing those
 marks. All of it is
@@ -463,6 +507,15 @@ the direction. With
 reduced motion, in forced colours or without a canvas the Map shows arrows
 whatever the choice, and follows those settings live. The menu does not change for
 it; while Dynamic is chosen the tooltip says why arrows are seen.
+
+**Years** (user decision 2026-12-26), the same kind of menu right of Lines, shows or hides
+the years on the rings, "Undated" among them: Show or Hide. Its caption never changes; the
+accessible name and the tooltip give the present choice. Hide takes away the texts alone. The
+style sheet does it by an attribute of the region, so the drawing, the places and the camera stand
+and a new drawing follows from its first moment. The years in the tooltip, the card and the
+accessible name of a work stay. The preference `mapYears` (`show` by default, `hide`; anything
+else is Show) is read when a window opens and holds for both Maps. In Clusters, which has no
+years, the button is disabled in its place, its tooltip says so, and the choice is kept.
 
 [`citationGraphFlow.ts`](../../src/modules/citationGraphFlow.ts) owns the light.
 
@@ -581,7 +634,7 @@ or the year rings (**Orbits**) for both Maps and shows the present one with its 
 (names and place: user decision 2026-12-25). The preference `mapLayout`
 (`rings` by default, `free`) is read when a window opens. Selection, focus,
 the shown works, Year and Level stay as they are at a switch. Free has no year
-rings and no year labels; bodies, lines, light and marks are the same, and the
+rings and no year labels, so **Years** is disabled; bodies, lines, light and marks are the same, and the
 year stands in the tooltip, the card and the accessible name.
 
 - _Placement._ `placeFreeNodes` in
@@ -643,7 +696,7 @@ disposes its controller.
 
 The Map views' button row is View, the menu of the shown works, Year, Level,
 the paper's Show in Collection / Library action and Refresh Map (the layout,
-Lines and Fit View are in the region's corner cluster). In a window 1,300px wide
+Lines, Years and Fit View are in the region's corner cluster). In a window 1,300px wide
 every label of the row is whole in the font of Windows at Zotero's default size,
 also "Unread Citations (12,345)" beside "Recent 10 Years". In a font 16 % wider, as
 on some Linux systems or with a larger font size in Zotero, that holds beside All
@@ -652,7 +705,7 @@ and some more with the longer "Show in Collections…". The menus of the works, 
 and Level then each give way in proportion and lose the end of their labels, View
 and the buttons do not. The open menu shows every label whole, and so does a wider
 window or a narrower left pane. Refresh Map rereads
-the base before still-reachable enabled branches under one request budget
+the base before still-reachable enabled branches within one run
 and is disabled while a read runs; the Map footer carries the run's
 progress with Pause, the brief scope and budget notices, and a drawing
 failure with Retry (which fetches nothing), and Refresh Map takes the
@@ -684,40 +737,38 @@ and not `aria-modal`, because the button row, the sidebar and the footer
 stay reachable. It carries the work's title, up to six authors,
 "date · venue" and DOI; four figures, each number meaning one thing —
 OpenAlex's Cited By, Cites in Map and Cited in Map from the visible edges,
-and Published; the membership badge and the Monitored / New Citation badges the
-graph draws. When a filter hides the work, a sentence says so with **Show in Map**
-beside it.
+and Published; the Monitored / New Citation badges the graph draws. When a filter
+hides the work, a sentence says so with **Show in Map** beside it.
 
 Below the badges stand rows with a label level with the first line beside it (user
 decision 2026-12-26, in place of like buttons for unlike things and a "Core N"
 badge):
 
-- **Location**, only for a work with a place in Zotero: each path on its own line,
-  at most three, then how many more.
+- **Library**: the work's places in Zotero, each path on its own line, at most three,
+  then how many more. Without a place **Not in Library** or **Unresolved** stands there,
+  greyed like the labels, and Show in Library below it is disabled. A path already says
+  that the work is in the library (user decision 2026-12-26, in place of a coloured
+  In Library as the label).
 - **Open**: Show in Library, Official Page and OpenAlex, always these three in this
   order. One without a target is disabled and keeps its place. With several places
-  Show in Library has ▾ and opens the chooser; ↗ stands for the browser.
-- **Map core**, not for a local-only work unless it is the First Core: one control
-  First | Second | Third. The part of the work's role is filled. Second and Third
-  have a ✕ behind it, a button of its own that takes the role away, from the Second
-  Core together with the Third. First records the work in the Recent history and
-  makes it the year-ring centre while the view stays; Second or Third can be taken
-  when its direct provenance supports the next place in the core chain, and never by
-  the First Core itself, also when a core cites it back. Every other
-  part is dimmed with `aria-disabled`, not `disabled`: it does nothing but can be
-  reached, so that the line below can say why. That line says the work's state at
-  rest and otherwise what a part or the ✕ does or why it cannot be taken, for the
-  one that the pointer or the focus came to last. When a redraw finds them on two
-  different ones, the line says what belongs to the focus. Each part and the ✕ also has this text as a
-  description of its own for a screen reader. Once the line has grown to
-  two lines it stays as high until the next redraw: the card is centred, so a line
-  that shrank again would move the parts under the pointer to and fro. A narrow card
-  wraps the control between the parts, never between a part and its ✕. In forced
-  colours the filled part has Highlight and HighlightText, and the ✕ under the
-  pointer ButtonFace and ButtonText: HighlightText can stand for the colour of the
-  text and is no fill.
+  Show in Library has ▾ behind its name and opens the chooser. Each has a symbol of
+  Zotero's own set before its name: the folder, and the open link for the browser.
+- **Position**, not for a local-only work unless it is the star: three buttons, Star,
+  Planet and Moon, like those of Open (user decision 2026-12-26). Exactly one is marked, the present
+  position, and does nothing; a click on another one takes that position. Star records the
+  work in the Recent history and makes it the centre while the view stays; Planet opens
+  its neighbourhood; Moon takes the role of a planet back. A Map needs its star, so on the
+  star itself the other two are dimmed with `aria-disabled`, not `disabled`: they do nothing
+  but can be reached. What a button does, or why it cannot be taken, is its tooltip,
+  which a screen reader reads, too; no line of text stands below them. A narrow card
+  wraps between them. Before its name each has the same small symbol, two orbits around a centre with a
+  point on each, and only the colour differs: orange marks the button's own place, the centre, the
+  inner or the outer orbit. The orbits are open around their points, no point changes
+  its size, and the points do not stand on one line. The symbols are drawn in the card, hidden from a screen reader, and
+  their colours are variables of the style sheet for the light and the dark theme and for
+  forced colours.
 - **Reading**, with **Continue**, when the work's read in the present direction has
-  stopped short, whether it is a core or not.
+  stopped short, whatever its position.
 
 The old root session stays retained under the budget.
 
@@ -729,16 +780,14 @@ upstream/downstream colouring, which the card had been covering; a click
 on the empty canvas clears the selection, and right-clicking the same node
 again reopens its card. Opening the card moves the focus into it and closing it
 hands the focus back to the node. A same-session/node redraw restores a focused
-enabled action by its stable action/direction key, so a part of the core control
-that was pressed keeps the focus. When the ✕ goes with its role, the focus goes to
-the part before it; any other removed or disabled action falls back to the card. These changes require foreground document focus; outside
+enabled action by its stable action/direction key, so the position button
+that was pressed keeps the focus; a removed or disabled action falls back to the card. These changes require foreground document focus; outside
 focus and background windows remain undisturbed. Cards still rebuild when drawn
 so callbacks and displayed facts stay current; no card cache is introduced.
 Fullscreen changes nothing but the frame's
-size. The two lasting conditions the graph card used to hold are footer
-statuses instead: an interrupted root read, with its own Continue, and a
-count of branches that stopped short, whose Continue lives on their node
-cards. The footer separately reports requested and fully read levels. The
+size. The lasting conditions the graph card used to hold are one footer status
+instead: while something is pending or unresolved, the star's own read included, it reports the
+requested and the fully read level with the counts, and has the one Continue for all of it. The
 operation in progress is the footer's progress row and clears at completion.
 There is no Map window,
 mode dropdown, Graph / List choice, More Information panel, Back history,
@@ -762,16 +811,27 @@ only in the focused window; vanished or disabled actions return focus to the
 stable filter control.
 Focus restoration does not reactivate a background window.
 Drawing guards currently limit the surface to 200 nodes of the shown scope and
-2000 visible edges. Larger scopes use a labelled bounded overview which prioritizes First
-and promoted Cores, the selected node and its visible neighbors; selecting a
-different node recomputes that overview without dropping accepted source facts.
-Remaining slots are sampled across publication years and expansion parents,
-including a balanced sample of a selected high-degree work's neighbors rather
-than taking the first works in edge source order. A sampled second-hop work
-keeps its visible parent chain and connecting edges within the node budget;
-ancestors excluded by the Year or graph filter stay excluded. The full accepted graph
+2000 visible edges. A larger one is drawn as a labelled overview; selecting a
+different node recomputes it without dropping accepted source facts. Only works that
+Year and the chosen list let through take a place, in this order until 200 are taken:
+
+1. the Main Core, the selected work, the sub-cores, the last chosen first;
+2. the way to each of these in the same order; a way that does not fit whole is left out;
+3. in turn one more direct neighbour for the selected work and for each sub-core;
+4. layer 1;
+5. the deeper works.
+
+Within 3, 4 and 5 the next one is always the one with visible lines to the most works already
+taken, then the one with more citations, then by ID; the count is renewed after each. A work is
+taken without its parent. This replaced an even spread over years and branches (2026-12-26),
+which could leave out exactly the works that many others share. Of the lines at most 2000 are
+drawn: those of the selected work, then those between a work and its parent, then those of
+sub-cores, then the rest by ID. A sub-core without a place keeps its role and returns, the last
+chosen first, as places open; that others may have to be taken back for that is
+accepted. The notice counts the works and lines that Year and the list let through, and
+names the lines alone when only lines are left out. The full accepted graph
 still determines year-ring layout; this overview is a drawing bound, not a
-measured limit on layout time or total automatic network reads.
+measured limit on layout time.
 Rendering errors keep the last drawing with Retry in the footer.
 Retrying rendering changes no source facts. The [synthetic probe](../../artifacts/citation-map/RENDERER_PROBE_20260921.md)
 records limited browser observations. The separate

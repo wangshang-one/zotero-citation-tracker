@@ -2,12 +2,26 @@ import type { ProgressWindowHelper } from "zotero-plugin-toolkit";
 import { config } from "../../package.json";
 
 /** Zotero's own stylesheet of the window defines these variables, light and dark.
- * The lines begin where the title does, and their icons name files that Zotero
- * no longer has. */
+ * The surface has the corners and the edge of the Map's card. Outside of the corners
+ * the desktop shows through a transparent root, on the platforms on which Firefox does
+ * the same for its alerts (alert.css); on Linux that needs a compositor, so there the
+ * window fills the corners outside of the round edge. The lines begin where the title
+ * does, and their icons name files that Zotero no longer has. */
 const NOTIFICATION_STYLE = `
 :root {
   background: var(--material-background);
   color: var(--fill-primary);
+}
+#zotero-progress-text-box {
+  background: var(--material-background);
+  border: 1px solid rgba(127, 127, 127, 0.38);
+  border-radius: 10px;
+}
+@media (-moz-platform: windows) or (-moz-platform: macos) {
+  :root {
+    appearance: none;
+    background: transparent;
+  }
 }
 #zotero-progress-text-headline::before {
   content: "";
@@ -38,12 +52,14 @@ const CLICKABLE_STYLE = `
 /**
  * Makes one surface of the window that Zotero opens. Zotero lets it draw its own
  * title bar, and on Windows a window without one then keeps the frame outside of
- * what it draws, as white strips.
+ * what it draws, as white strips. Windows also draws a square line around the window,
+ * which `hidechrome` takes away.
  */
 function dressNotification(window: Window, clickable: boolean): void {
   const { document } = window;
   const root = document.documentElement!;
   root.removeAttribute("customtitlebar");
+  if (Zotero.isWin) root.setAttribute("hidechrome", "true");
   const style = document.createElement("style");
   style.textContent = NOTIFICATION_STYLE + (clickable ? CLICKABLE_STYLE : "");
   root.append(style);

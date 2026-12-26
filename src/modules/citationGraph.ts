@@ -495,6 +495,27 @@ export class CitationGraphModel {
   }
 }
 
+/** Which source, one level up, admitted each work: the first by ID. The works
+ * of the base have none. */
+export function expansionParents(
+  state: GraphState,
+  nodes: readonly GraphNode[],
+): Map<string, string> {
+  const parents = new Map<string, string>();
+  const depthOf = new Map(nodes.map((node) => [node.id, node.depth]));
+  for (const neighborhood of [...state.neighborhoods].sort(
+    (a, b) => a.source.localeCompare(b.source) || a.key.localeCompare(b.key),
+  )) {
+    if (neighborhood.key === "base") continue;
+    const sourceDepth = depthOf.get(neighborhood.source);
+    if (sourceDepth === undefined) continue;
+    for (const id of neighborhood.ids)
+      if (!parents.has(id) && depthOf.get(id) === sourceDepth + 1)
+        parents.set(id, neighborhood.source);
+  }
+  return parents;
+}
+
 /** Same eligibility projection for canvas and list. The paper root stays as context. */
 export function projectCitationGraph(
   state: GraphState,

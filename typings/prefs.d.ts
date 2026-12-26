@@ -13,6 +13,7 @@ declare namespace _ZoteroTypes {
       "mapLines": string;
       "mapScope": string;
       "mapLayout": string;
+      "mapYears": string;
       "centerRecentPapers": string;
       "citationCenterRecentPapers": string;
       "referenceCenterRecentPapers": string;

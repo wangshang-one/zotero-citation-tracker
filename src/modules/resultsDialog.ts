@@ -9,6 +9,7 @@ import { CenterLayout } from "./centerLayout";
 import { CenterMapView, isMapView, mapDirection } from "./centerMapView";
 import { mapLines, mapLinesValue } from "./citationGraphFlow";
 import { mapLayoutChoice } from "./citationGraphLayout";
+import { mapYearsChoice } from "./mapPane";
 import { CenterSidebar } from "./centerSidebar";
 import { CenterReferenceView } from "./centerReferenceView";
 import { CenterRequestQueue } from "./centerRequestQueue";
@@ -1449,8 +1450,7 @@ async function openCitationCenterDialog(
           mapView.setYear(
             value === "all" ? "all" : (Number(value) as 3 | 5 | 10),
           ),
-        setLevel: (value) =>
-          mapView.setLevel(Number(value) as 1 | 2 | 3 | 4 | 5),
+        setLevel: (value) => mapView.setLevel(Number(value) as 1 | 2 | 3),
         refresh: () => {
           if (isMapView(currentView)) {
             mapView.refreshShown();
@@ -1583,6 +1583,10 @@ async function openCitationCenterDialog(
             setPref("mapLayout", layout);
             mapView.setLayout(layout);
           },
+          setYears: (years) => {
+            setPref("mapYears", years);
+            mapView.setYears(years);
+          },
           toolbarChanged: () => applyToolbarState(),
           relayout: () => centerLayout?.relayout(),
         },
@@ -1592,6 +1596,7 @@ async function openCitationCenterDialog(
       cleanup.register("map", () => mapView.dispose());
       mapView.setLines(mapLines(getPref("mapLines")));
       mapView.setLayout(mapLayoutChoice(getPref("mapLayout")));
+      mapView.setYears(mapYearsChoice(getPref("mapYears")));
       mapView.setScope(mapScope);
       const unsubscribeReferenceIndex = subscribeToReliableCitationUiChanges(
         async (change) => {

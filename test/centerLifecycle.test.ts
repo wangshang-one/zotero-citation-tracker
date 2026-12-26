@@ -78,48 +78,21 @@ function mapFixture(
   return {
     owner,
     internal,
+    retain: (key: string, phase?: PaperMapState["phase"]) => {
+      const retained = retainedSession(key.split(":")[0], phase);
+      const exploration = new MapExploration(
+        retained.session,
+        () => undefined,
+        (error) => assert.fail(String(error)),
+      );
+      internal.sessions.set(key, retained.session);
+      internal.explorations.set(retained.session, exploration);
+      return { ...retained, exploration };
+    },
     select: (id: string) => {
       selected = id;
     },
     actions: () => ({ navigation, toolbars }),
-  };
-}
-
-function retainedSession(
-  id: string,
-  initial: PaperMapState["phase"] = "loading",
-) {
-  let phase = initial,
-    resumed = 0,
-    loaded = 0,
-    disposed = 0;
-  const session = {
-    identity: { kind: "id", value: id },
-    get state() {
-      return { phase };
-    },
-    cancel() {
-      if (phase === "loading") phase = "paused";
-    },
-    load() {
-      loaded++;
-      return Promise.resolve();
-    },
-    resume() {
-      resumed++;
-      phase = "loading";
-      return Promise.resolve();
-    },
-    setEvictable() {},
-    dispose() {
-      disposed++;
-      phase = "disposed";
-    },
-  } as unknown as PaperMapSession;
-  return {
-    session,
-    counts: () => ({ resumed, loaded, disposed }),
-    phase: () => phase,
   };
 }
 
@@ -132,6 +105,55 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
+
+/** A session whose read goes on until it is cancelled. */
+function retainedSession(
+  id: string,
+  initial: PaperMapState["phase"] = "loading",
+) {
+  let phase = initial,
+    resumed = 0,
+    refreshed = 0,
+    disposed = 0;
+  let reading = deferred<void>();
+  const read = () => {
+    phase = "loading";
+    reading = deferred<void>();
+    return reading.promise;
+  };
+  const session = {
+    identity: { kind: "id", value: id },
+    get state() {
+      return { phase, basePhase: phase, expansions: [] };
+    },
+    cancel() {
+      if (phase === "loading") phase = "paused";
+      reading.resolve();
+    },
+    load: () => reading.promise,
+    resumeBase() {
+      resumed++;
+      return read();
+    },
+    refreshBase() {
+      refreshed++;
+      return read();
+    },
+    setEvictable() {},
+    dispose() {
+      disposed++;
+      phase = "disposed";
+    },
+  } as unknown as PaperMapSession;
+  return {
+    session,
+    counts: () => ({ resumed, refreshed, disposed }),
+    phase: () => phase,
+  };
+}
+
+/** Lets the reads of a Map go on, which take turns with the window. */
+const turns = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 const settle = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
@@ -265,12 +287,10 @@ describe("Center owner lifecycle", function () {
     }
   });
 
-  it("pauses the current Map read and ignores stale, hidden and disposed progress controls", function () {
+  it("pauses the current Map read and ignores stale, hidden and disposed progress controls", async function () {
     const f = mapFixture(),
-      first = retainedSession("W1"),
-      second = retainedSession("W2");
-    f.internal.sessions.set("W1:citing", first.session);
-    f.internal.sessions.set("W2:citing", second.session);
+      first = f.retain("W1:citing"),
+      second = f.retain("W2:citing");
     const pane = f.internal.pane;
     try {
       f.owner.show("citations-map");
@@ -283,6 +303,7 @@ describe("Center owner lifecycle", function () {
       assert.equal(first.phase(), "paused");
       f.owner.hide();
       f.owner.show("citations-map");
+      await turns();
       assert.equal(
         first.counts().resumed,
         0,
@@ -301,6 +322,7 @@ describe("Center owner lifecycle", function () {
       f.owner.hide();
       hidden();
       f.owner.show("citations-map");
+      await turns();
       assert.equal(
         second.counts().resumed,
         1,
@@ -386,14 +408,11 @@ describe("Center owner lifecycle", function () {
     assert.equal(geometryReads, 2, "late observer callback does not read DOM");
   });
 
-  it("resumes navigation-paused Map reads across papers, directions and repeated view returns", function () {
+  it("resumes navigation-paused Map reads across papers, directions and repeated view returns", async function () {
     const f = mapFixture(),
-      first = retainedSession("W1"),
-      second = retainedSession("W2"),
-      references = retainedSession("W1");
-    f.internal.sessions.set("W1:citing", first.session);
-    f.internal.sessions.set("W2:citing", second.session);
-    f.internal.sessions.set("W1:references", references.session);
+      first = f.retain("W1:citing");
+    f.retain("W2:citing");
+    f.retain("W1:references");
     try {
       f.owner.show("citations-map");
       f.select("W2");
@@ -401,29 +420,34 @@ describe("Center owner lifecycle", function () {
       assert.equal(first.phase(), "paused");
       f.select("W1");
       f.owner.show("citations-map");
+      await turns();
       assert.equal(first.counts().resumed, 1);
       f.owner.show("references-map");
       f.owner.show("citations-map");
+      await turns();
       assert.equal(first.counts().resumed, 2);
       f.owner.hide();
       f.owner.show("citations-map");
+      await turns();
       f.owner.hide();
       f.owner.show("citations-map");
+      await turns();
       assert.equal(first.counts().resumed, 4);
     } finally {
       f.owner.dispose();
     }
   });
 
-  it("does not automatically restart explicitly paused or budget-limited Map reads", function () {
-    for (const phase of ["paused", "partial", "error", "ready"] as const) {
+  it("does not automatically restart an explicitly paused or a finished Map read", async function () {
+    for (const phase of ["loading", "partial", "error", "ready"] as const) {
       const f = mapFixture(),
-        retained = retainedSession("W1", phase);
-      f.internal.sessions.set("W1:citing", retained.session);
+        retained = f.retain("W1:citing", phase);
       try {
         f.owner.show("citations-map");
+        if (phase === "loading") retained.exploration.pauseByUser();
         f.owner.hide();
         f.owner.show("citations-map");
+        await turns();
         assert.equal(retained.counts().resumed, 0, phase);
       } finally {
         f.owner.dispose();
@@ -433,35 +457,29 @@ describe("Center owner lifecycle", function () {
 
   it("does not restart a refreshed Map after navigation cancels it", async function () {
     const f = mapFixture();
-    const retained = retainedSession("W1");
-    const gate = deferred<void>();
-    f.internal.sessions.set("W1:citing", retained.session);
-    retained.session.refresh = () => gate.promise;
-    const exploration = new MapExploration(
-      retained.session,
-      () => undefined,
-      () => undefined,
-    );
-    f.internal.explorations.set(retained.session, exploration);
-    let starts = 0;
-    exploration.start = () => {
-      starts++;
-      return Promise.resolve();
-    };
+    const retained = f.retain("W1:citing", "ready");
     try {
       f.owner.show("citations-map");
-      await settle();
-      starts = 0;
+      await turns();
       f.owner.refreshShown();
+      await turns();
+      assert.equal(retained.counts().refreshed, 1);
       f.owner.hide();
-      gate.resolve();
-      await settle();
-      assert.equal(starts, 0, "a hidden refresh cannot restart branch reads");
+      await turns();
+      assert.equal(
+        retained.counts().resumed,
+        0,
+        "a hidden refresh cannot restart reads",
+      );
       f.owner.show("citations-map");
-      await settle();
-      assert.equal(starts, 1, "returning to this Map may resume it");
+      await turns();
+      assert.equal(retained.counts().refreshed, 1);
+      assert.equal(
+        retained.counts().resumed,
+        1,
+        "returning to this Map resumes it",
+      );
     } finally {
-      gate.resolve();
       f.owner.dispose();
     }
   });
@@ -521,6 +539,56 @@ describe("Center owner lifecycle", function () {
     } finally {
       document.removeEventListener = originalRemove;
       Zotero.logError = originalLog;
+      f.owner.dispose();
+    }
+  });
+
+  it("keeps the planets, Level and Year of a Map whose star is made the star again", function () {
+    const f = mapFixture(),
+      host = f.internal.pane.host,
+      { session, exploration } = f.retain("W1:citing", "ready");
+    Object.assign(session, { direction: "citing" });
+    Object.defineProperty(session, "state", {
+      value: {
+        phase: "ready",
+        basePhase: "ready",
+        expansions: [],
+        graph: {
+          scope: { kind: "paper", root: "W1", direction: "citing" },
+          neighborhoods: [
+            {
+              key: "base",
+              source: "W1",
+              direction: "citing",
+              ids: ["W2"],
+              status: "complete",
+              observations: [],
+            },
+          ],
+          relations: [],
+          works: [],
+          references: [],
+        },
+      },
+    });
+    try {
+      assert.isTrue(exploration.addSubCore("W2"));
+      exploration.setLevel(2);
+      exploration.setYear(3);
+      const before = [
+        [...exploration.subCores],
+        exploration.level,
+        exploration.year,
+      ];
+      host.setCurrentPaper({ id: "W3" });
+      host.setCurrentPaper({ id: "W1" });
+      assert.equal(f.actions().navigation, 2);
+      assert.deepEqual(
+        [[...exploration.subCores], exploration.level, exploration.year],
+        before,
+      );
+      assert.deepEqual(before, [["W2"], 2, 3]);
+    } finally {
       f.owner.dispose();
     }
   });

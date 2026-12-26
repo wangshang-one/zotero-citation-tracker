@@ -786,7 +786,7 @@ export function buildCitationCenterDetailToolbar(
   const level = createWindowDropdown(document, {
     data: "data-map-level",
     label: getString("map-level-label"),
-    choices: ([1, 2, 3, 4, 5] as const).map((count) => ({
+    choices: ([1, 2, 3] as const).map((count) => ({
       value: String(count),
       label: getString("map-level-value", { args: { count } }),
     })),

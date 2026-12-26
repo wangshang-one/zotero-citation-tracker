@@ -11,7 +11,10 @@ import {
   type RelationshipIdentity,
 } from "./relationshipData";
 import type { WorkSnapshot } from "./relationshipCache";
-import { RelationshipService } from "./relationshipService";
+import {
+  RelationshipService,
+  type RequestAdmission,
+} from "./relationshipService";
 import { RelationshipCapacityError } from "./relationshipQueue";
 import { isOpenAlexRequestCancelled } from "./openalex";
 
@@ -115,6 +118,15 @@ export class PaperMapSession {
   private disposed = false;
   private readonly unregister: () => void;
   private evict?: () => void;
+  /** Asked for each request that leaves the computer. A refusal pauses the read
+   * at its place, without an error; the owner counts and interrupts with it. */
+  admit: RequestAdmission = () => true;
+  private refused = false;
+  private readonly ask: RequestAdmission = () => {
+    const admitted = this.admit();
+    this.refused ||= !admitted;
+    return admitted;
+  };
   readonly identity?: RelationshipIdentity;
 
   constructor(
@@ -261,6 +273,14 @@ export class PaperMapSession {
     if (!this.identity)
       return this.refreshCollectionBranches(this.requestBudget);
     return this.run(true, this.requestBudget, includeExpansion);
+  }
+
+  /** Like refresh, but reads the base only: the branches wait to be read anew
+   * in the order of the caller. */
+  refreshBase(includeExpansion: (source: string) => boolean): Promise<void> {
+    const reading = this.run(true, this.requestBudget, includeExpansion);
+    this.refreshQueue = [];
+    return reading;
   }
 
   expand(source: string, direction: GraphDirection): Promise<void> {
@@ -418,6 +438,7 @@ export class PaperMapSession {
     const generation = ++this.generation;
     const controller = createZoteroAbortController();
     this.controller = controller;
+    this.refused = false;
     const valid = () =>
       !this.disposed &&
       generation === this.generation &&
@@ -426,6 +447,7 @@ export class PaperMapSession {
     const operation = this.performQueue(controller.signal, valid, budget)
       .catch((error) => {
         if (!valid()) return;
+        if (this.refused) return this.status("paused");
         this.status(
           error instanceof RelationshipCapacityError ||
             isOpenAlexRequestCancelled(error)
@@ -515,6 +537,7 @@ export class PaperMapSession {
         "references",
         signal,
         this.progress.refresh,
+        this.ask,
       );
       if (!valid()) return requests;
       requests++;
@@ -579,6 +602,7 @@ export class PaperMapSession {
         cursor,
         "references",
         signal,
+        this.ask,
       );
       if (!valid()) return requests;
       requests++;
@@ -658,6 +682,7 @@ export class PaperMapSession {
         "references",
         signal,
         p.bypassHydration,
+        this.ask,
       );
       if (!valid()) return requests;
       requests++;

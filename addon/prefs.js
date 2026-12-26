@@ -4,6 +4,7 @@ pref("citationCenterSidebarRatio", "");
 pref("mapLines", "dynamic-comet-aurora");
 pref("mapScope", "all");
 pref("mapLayout", "rings");
+pref("mapYears", "show");
 pref("centerRecentPapers", "");
 // Legacy pre-merge histories, merged into centerRecentPapers once, then empty.
 pref("citationCenterRecentPapers", "");

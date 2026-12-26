@@ -215,12 +215,15 @@ describe("citation notifications", function () {
         // The frame that Windows leaves around a window that draws its own
         // title bar is painted white.
         assert.isFalse(root.hasAttribute("customtitlebar"), scheme);
+        const surface = window.document.getElementById(
+          "zotero-progress-text-box",
+        )!;
         const swatch = window.document.createElement("span");
         swatch.style.backgroundColor = "var(--material-background)";
         swatch.style.color = "var(--fill-primary)";
         root.append(swatch);
         assert.equal(
-          style(root).backgroundColor,
+          style(surface).backgroundColor,
           style(swatch).backgroundColor,
           `the background of Zotero, ${scheme}`,
         );
@@ -230,6 +233,40 @@ describe("citation notifications", function () {
           `the text colour of Zotero, ${scheme}`,
         );
         assert.equal(style(lines()[0]).opacity, "1", "the line is not faded");
+        swatch.remove();
+        // On Linux transparency needs a compositor.
+        if (!Zotero.isLinux)
+          assert.equal(
+            style(root).backgroundColor,
+            "rgba(0, 0, 0, 0)",
+            "the desktop shows outside of the corners",
+          );
+        if (Zotero.isWin)
+          assert.equal(
+            root.getAttribute("hidechrome"),
+            "true",
+            "Windows draws no square line around it",
+          );
+        assert.equal(style(surface).borderTopWidth, "1px", "a thin edge");
+        assert.notEqual(
+          style(surface).borderTopColor,
+          style(surface).backgroundColor,
+        );
+        const filled = surface.getBoundingClientRect();
+        assert.closeTo(filled.left, 0, 0.5);
+        assert.closeTo(filled.top, 0, 0.5);
+        assert.closeTo(filled.right, window.innerWidth, 1, "it fills the");
+        assert.closeTo(filled.bottom, window.innerHeight, 1, "window");
+        for (const part of surface.querySelectorAll("label, description")) {
+          const { left, top, right, bottom } = part.getBoundingClientRect();
+          assert.isTrue(
+            left >= filled.left + 10 &&
+              top >= filled.top + 10 &&
+              right <= filled.right - 10 &&
+              bottom <= filled.bottom - 10,
+            `nothing is cut off or in a corner: ${part.textContent}`,
+          );
+        }
         assert.include(
           style(
             window.document.getElementById("zotero-progress-text-headline")!,
@@ -271,6 +308,9 @@ describe("citation notifications", function () {
       const words = opened[0].document.createRange();
       words.selectNodeContents(line()!.querySelector("description")!);
       return {
+        radius: opened[0].getComputedStyle(
+          opened[0].document.getElementById("zotero-progress-text-box")!,
+        )!.borderTopLeftRadius,
         rows: new Set([...words.getClientRects()!].map(({ top }) => top)).size,
         text: line()!.textContent,
         cursors: new Set(
@@ -303,6 +343,7 @@ describe("citation notifications", function () {
           .show(),
       );
       assert.isFalse(other.cursors.has("pointer"));
+      for (const { radius } of [news, other]) assert.equal(radius, "10px");
       const profile = Services.dirsvc.get("ProfD", Ci.nsIFile) as nsIFile;
       const chinese = await IOUtils.readUTF8(
         PathUtils.join(

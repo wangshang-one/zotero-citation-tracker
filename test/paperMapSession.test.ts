@@ -7,6 +7,11 @@ import {
   type GraphDirection,
 } from "../src/modules/citationGraph";
 import type { RelationshipQuery } from "../src/modules/relationshipData";
+import { clearOpenAlexRequestAdmission } from "../src/modules/openalex";
+import {
+  clearOpenAlexCredentialCache,
+  initializeOpenAlexCredential,
+} from "../src/modules/openAlexCredentialStore";
 
 function fixture(
   read: (q: RelationshipQuery) => Promise<unknown>,
@@ -678,6 +683,137 @@ describe("Paper Map read sessions", function () {
     await f.session.load();
     assert.equal(f.session.state.phase, "unavailable");
     assert.lengthOf(f.graph().nodes, 1);
+    await f.service.dispose();
+  });
+
+  it("asks before each request that leaves the computer; a refusal pauses at its place without an error", async function () {
+    const f = fixture(
+      async (q) =>
+        q.kind === "work"
+          ? work(q.target.value)
+          : q.kind === "batch"
+            ? { results: q.ids.map((id) => work(id)) }
+            : q.id === "W1"
+              ? q.cursor === "*"
+                ? page(["W2"], "next")
+                : page(["W3"], null)
+              : page([], null, 0),
+      "citing",
+    );
+    let left = 2;
+    let asked = 0;
+    f.session.admit = () => {
+      asked++;
+      return left-- > 0;
+    };
+    await f.session.load();
+    assert.equal(f.session.state.phase, "paused");
+    assert.isUndefined(f.session.state.error);
+    assert.equal(asked, 3);
+    assert.lengthOf(f.requests, 2, "the refused one was not sent");
+    left = 1;
+    await f.session.resume();
+    assert.equal(f.session.state.phase, "ready");
+    assert.lengthOf(f.requests, 3);
+    assert.propertyVal(f.requests[2], "cursor", "next");
+    // The cache has W2 itself: only its citing page is asked for.
+    asked = 0;
+    left = 1;
+    await f.session.expand("W2", "citing");
+    assert.equal(f.session.state.phase, "ready");
+    assert.equal(asked, 1);
+    await f.service.dispose();
+  });
+
+  it("asks again for each repetition of a request that the server failed", async function () {
+    this.timeout(15000);
+    const original = Zotero.HTTP.request;
+    clearOpenAlexRequestAdmission();
+    await initializeOpenAlexCredential(
+      {
+        load: async () => "test-api-key",
+        save: async () => undefined,
+        remove: async () => undefined,
+      },
+      "",
+    );
+    let sent = 0;
+    Zotero.HTTP.request = (async () => {
+      sent++;
+      if (sent < 3)
+        throw { status: 500, xmlhttp: { getResponseHeader: () => null } };
+      return { response: source([]) } as XMLHttpRequest;
+    }) as typeof Zotero.HTTP.request;
+    const service = new RelationshipService();
+    const session = new PaperMapSession(
+      service,
+      { kind: "id", value: "W1" },
+      "references",
+    );
+    let left = 1;
+    let asked = 0;
+    session.admit = () => {
+      asked++;
+      return left-- > 0;
+    };
+    try {
+      await session.load();
+      assert.equal(sent, 1);
+      assert.equal(asked, 2, "the repetition is asked for");
+      assert.equal(session.state.phase, "paused");
+      assert.isUndefined(session.state.error);
+      asked = 0;
+      left = 5;
+      await session.resume();
+      assert.equal(session.state.phase, "ready");
+      assert.equal(sent, 3);
+      assert.equal(asked, 2, "one failed and one answered");
+    } finally {
+      Zotero.HTTP.request = original;
+      clearOpenAlexRequestAdmission();
+      clearOpenAlexCredentialCache();
+      await service.dispose();
+    }
+  });
+
+  it("refreshes the base alone and leaves the named branches to be read anew", async function () {
+    const f = fixture(async (q) =>
+      q.kind === "work"
+        ? work(q.target.value, q.target.value === "W1" ? ["W2", "W3"] : [])
+        : {
+            results:
+              q.kind === "batch"
+                ? q.ids.map((id) => work(id, id === "W2" ? ["W4"] : []))
+                : [],
+          },
+    );
+    await f.session.load();
+    await f.session.expand("W2", "references");
+    await f.session.expand("W3", "references");
+    f.requests.splice(0);
+    await f.session.refreshBase((id) => id === "W2");
+    assert.equal(f.session.state.phase, "ready");
+    assert.isEmpty(
+      f.requests.filter((q) => q.kind === "work" && q.target.value !== "W1"),
+    );
+    assert.deepEqual(
+      f.session.state.expansions.map((branch) => [branch.source, branch.phase]),
+      [
+        ["W2", "idle"],
+        ["W3", "ready"],
+      ],
+    );
+    assert.include(
+      f.graph().nodes.map((n) => n.id),
+      "W4",
+      "what was accepted stands until then",
+    );
+    f.requests.splice(0);
+    await f.session.expand("W2", "references");
+    assert.isTrue(
+      f.requests.some((q) => q.kind === "work" && q.target.value === "W2"),
+      "past the cache",
+    );
     await f.service.dispose();
   });
 });

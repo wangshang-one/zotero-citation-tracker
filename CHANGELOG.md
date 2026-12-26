@@ -24,14 +24,33 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 - **A click on the notice of new citations opens them.** The Citation Tracker opens the first
   paper of the notice on its unread citations, with the other papers in the list on the left. The
   notice says so, and nothing is marked as read by it. A right click only closes the notice, and
-  without a click it goes by itself, as before.
+  without a click it goes by itself, as before. Every notice of the plugin now has round corners
+  and a thin edge.
 - **The unread entry of the item menu always shows the unread citations.** A window of the paper
   that was open on its references or on a Map stayed there.
-- **The card of a work in the Map says what its buttons do.** The place in your library stands
-  on a line of its own; Show in Library, Official Page and OpenAlex always stand in this order,
-  and one that leads nowhere is greyed. One control, First, Second and Third, shows which core
-  of the Map the work is and which it can become; a line below says what a choice does or why it
-  is not possible, and ✕ takes the role away.
+- **The card of a work in the Map says what its buttons do.** A line, Library,
+  names the places of the work in your library or says Not in Library;
+  Show in Library, Official Page and OpenAlex always stand in this order, each with its symbol
+  before its name, and one that leads nowhere is greyed. Three buttons, Star, Planet and Moon,
+  show the position of the work in the Map, and a click on another one moves it there. Each has a
+  symbol of the centre and two orbits with its own place in orange, and a tooltip says what it does.
+- **A Map has one star and as many planets as you like.** They replace the First, Second and Third
+  Core, which had to follow one another. The star is the paper that the Map is drawn around; any other
+  work, in any layer, can be a planet and then also shows the works around itself. Each goes by itself
+  when you make it a moon again, and the others stay. Make another work the star and later the first
+  one again: its Map has its planets still. The star has four ticks, a planet two, and
+  the numbers are gone.
+- **The reads of a Map end and say how far they came.** Level goes up to 3. The works with the most
+  lines are read first, and after 200 requests to OpenAlex a run stops; the footer says how many
+  sources are pending and offers Continue, and says nothing once everything is read. The one
+  Continue there goes on after every read that stopped or failed, also when the work is hidden or
+  there is no Map yet, and Refresh Map can be pressed whenever no read runs.
+- **The years on the rings of a Map can be hidden.** The menu Years in the corner, after Lines, has
+  Show and Hide. The rings and the works stay where they are, and the choice holds for both Maps and
+  is remembered on this computer.
+- **The overview of a large Map shows the works that the others share.** Of more than 200 works it
+  draws your own choices with their neighbours and then those with the most lines, no longer an
+  even sample over the years. The footer counts what Year and the chosen list let through.
 - **A script removes the old synchronization tables** from your Supabase project
   (`supabase/sync/old-tables-remove.sql`). It first compares what is monitored and every known
   citation in them with the new tables, and changes nothing when something is missing there. The
@@ -61,14 +80,19 @@ Validation: The click on the notice (2026-12-26, Zotero 10.0.11 on Windows, with
 window): tests with made-up papers for one and three papers, deleted ones, windows that are open
 already on the citations, the references or a Map (also from the item menu), the other buttons,
 the time, a double click and an opening that fails, and pictures of the notice in the light and
-the dark theme, in English and Chinese. Not covered: which window is in front after a click on a
-real desktop, macOS and Linux.
+the dark theme, in English and Chinese, with its round corners before a light and a dark window.
+Not covered: which window is in front after a click on a real desktop, a scaled screen, macOS and
+Linux.
 
-Validation: The card of a work in the Map (2026-12-26): 65 tests of the Center's windows passed in
-an isolated Zotero 10 on Windows, 15 of them new for the card. Looked at with made-up papers in
-the light and the dark theme, in English and Chinese, and in a narrow card; the colours of a
-contrast theme were tested with Zotero's own switch for them. Not covered: a contrast theme of
-Windows itself, a screen reader, macOS and Linux.
+Validation: The Map with its star and planets, and the card of a work (2026-12-26): 203 tests of the
+Map and of the Center's windows passed in an isolated Zotero 10 on Windows, without a window on the
+screen and with made-up papers: the planets, the order of the reads and their end after 200
+requests, how a read that was paused or failed goes on, the overview, the marks, the menu Years, and
+the card with every change of position by the pointer and by the keyboard, in a narrow card and with
+the colours of a contrast theme by Zotero's own switch for them. Pictures of the card in each
+position, of a Map with three planets and of the rings with and without their years were looked at in
+the light or the dark theme, in English and Chinese. Not covered: a large Map read from OpenAlex itself,
+a contrast theme of Windows itself, a screen reader, macOS and Linux.
 
 Validation: 77 tests of the script on PostgreSQL 17.12 with the roles and rights of a Supabase
 project, among them 400 papers with 100,000 citations, refusals for everything that is missing,

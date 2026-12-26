@@ -6,6 +6,7 @@ import { htmlElement, markUnreadAvailability } from "./windowDom";
 import type { PaperMapSession, PaperMapState } from "./paperMapSession";
 import type { MapExploration, MapLevel, MapYearRange } from "./mapExploration";
 import {
+  expansionParents,
   projectCitationGraph,
   type GraphNode,
   type GraphProjection,
@@ -107,6 +108,11 @@ export interface MapToolbarState {
   readonly unreadUpdating: boolean;
 }
 
+/** Whether the rings of the Map carry their years. */
+export type MapYears = "show" | "hide";
+export const mapYearsChoice = (value: string): MapYears =>
+  value === "hide" ? "hide" : "show";
+
 /** The Citations Map's unread count and highlights under the tracker store
  * switch, read from the cards of the papers in view (design package 3, T5). */
 export const mapUnreadView = registerUnreadView({
@@ -134,32 +140,6 @@ export const mapUnreadView = registerUnreadView({
  * every frame. */
 const FAILED_CARD_READ_RETRY_MS = 2000;
 
-/** The parts of the card's core control, in their order. `key` finds a part
- * again after a redraw. */
-const CORE_PARTS = [
-  {
-    key: "set-current",
-    name: "map-core-first",
-    is: "map-core-is-first",
-  },
-  {
-    key: "set-core-2",
-    name: "map-core-second",
-    is: "map-core-is-second",
-    other: "map-core-other-second",
-    onlyFrom: "map-core-only-from-first",
-    remove: "map-core-remove-second",
-  },
-  {
-    key: "set-core-3",
-    name: "map-core-third",
-    is: "map-core-is-third",
-    other: "map-core-other-third",
-    onlyFrom: "map-core-only-from-second",
-    remove: "map-core-remove-third",
-  },
-] as const;
-
 /** The card names this many places of a work; the chooser has all of them. */
 const CARD_PLACES = 3;
 
@@ -183,7 +163,7 @@ export interface MapPaneHost {
   readonly membershipIndex?: LocalCitationLibraryIndex;
   scheduleRender(): void;
   report(error: unknown): void;
-  /** The card's First: the node joins the list and is selected; the
+  /** The card's Star: the node joins the list and is selected; the
    * view stays, so the graph redraws around it. */
   setCurrentPaper(node: {
     id: string;
@@ -197,6 +177,8 @@ export interface MapPaneHost {
   setLines(lines: MapLines): void;
   /** Changes how both Maps arrange their works. */
   setLayout(layout: MapLayout): void;
+  /** Shows or hides the years on the rings of both Maps. */
+  setYears(years: MapYears): void;
   toolbar(state: MapToolbarState): void;
   /** Where a location failure reports: the pane's surface. */
   feedbackAnchor(): Element | null;
@@ -255,11 +237,11 @@ interface MapView {
 
 /** Recent-year projections expire when the local calendar year changes. */
 export function mapExplorationDrawingKey(
-  exploration: Pick<MapExploration, "level" | "year" | "cores"> | undefined,
+  exploration: Pick<MapExploration, "level" | "year" | "subCores"> | undefined,
   currentYear: number,
 ): string {
   if (!exploration) return "1:all:";
-  const key = `${exploration.level}:${exploration.year}:${exploration.cores.join(",")}`;
+  const key = `${exploration.level}:${exploration.year}:${[...exploration.subCores].join(",")}`;
   return exploration.year === "all" ? key : `${key}:${currentYear}`;
 }
 
@@ -267,153 +249,111 @@ function sameMarks(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return a.size === b.size && [...a].every((id) => b.has(id));
 }
 
-/** Bounded drawing only. The session keeps every accepted fact, and the
- * selected node and promoted cores take precedence in the overview. */
+/** Bounded drawing only: the session keeps every accepted fact. The works that
+ * the reader chose come first, then those that most of the works already taken
+ * have a line to, so that what many of them share stays in the picture. */
 export function mapDrawingOverview(
-  scope: GraphProjection,
   visible: GraphProjection,
-  priorities: readonly string[],
-  parents: ReadonlyMap<string, string> = new Map(),
-): {
-  scope: GraphProjection;
-  visible: GraphProjection;
-  limited: boolean;
-} {
-  if (scope.nodes.length <= 200 && visible.edges.length <= 2000)
-    return { scope, visible, limited: false };
-  const nodes = new Map(scope.nodes.map((node) => [node.id, node]));
-  const visibleIds = new Set(visible.nodes.map((node) => node.id));
-  const kept = new Set<string>();
-  const add = (id: string): void => {
-    if (!nodes.has(id) || kept.has(id)) return;
-    const path: string[] = [];
-    const visited = new Set<string>();
-    let next: string | undefined = id;
-    while (next && nodes.has(next) && !kept.has(next) && !visited.has(next)) {
-      path.push(next);
-      visited.add(next);
-      const parent: string | undefined = parents.get(next);
-      // A year filter can hide an ancestor. Do not reintroduce it merely to
-      // complete a path in the bounded drawing.
-      next = parent && visibleIds.has(parent) ? parent : undefined;
-    }
-    if (path.length > 200 - kept.size) return;
-    for (const member of path) kept.add(member);
-  };
-  for (const id of priorities) add(id);
-  const selected = priorities.at(-1);
-  // Spread every prefix of a sorted group across its whole range. This also
-  // keeps an edge-source ordering from monopolizing a high-degree selection.
-  const spread = <T>(items: readonly T[]): T[] => {
-    const ordered: T[] = [];
-    const ranges: [number, number][] = [[0, items.length]];
-    for (let index = 0; index < ranges.length; index++) {
-      const [start, end] = ranges[index];
-      if (start >= end) continue;
-      const middle = Math.floor((start + end) / 2);
-      ordered.push(items[middle]);
-      ranges.push([start, middle], [middle + 1, end]);
-    }
-    return ordered;
-  };
-  const fill = (candidates: readonly GraphNode[]) => {
-    if (kept.size >= 200) return;
-    const buckets = new Map<string, GraphNode[]>();
-    for (const node of candidates) {
-      if (kept.has(node.id)) continue;
-      const year = graphYear(node.metadata?.publicationDate ?? undefined);
-      const key = `${node.depth}:${year ?? "?"}:${parents.get(node.id) ?? ""}`;
-      const bucket = buckets.get(key) ?? [];
-      bucket.push(node);
-      buckets.set(key, bucket);
-    }
-    const groups = spread(
-      [...buckets]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([, bucket]) =>
-          spread(
-            bucket.sort(
-              (a, b) =>
-                (a.metadata?.publicationDate ?? "").localeCompare(
-                  b.metadata?.publicationDate ?? "",
-                ) || a.id.localeCompare(b.id),
-            ),
-          ),
-        ),
-    );
-    for (let offset = 0; kept.size < 200; offset++) {
-      let remaining = false;
-      for (const group of groups) {
-        if (offset >= group.length) continue;
-        remaining = true;
-        add(group[offset].id);
-        if (kept.size === 200) break;
-      }
-      if (!remaining) break;
-    }
-  };
-  if (selected) {
-    const adjacent = new Set<string>();
-    for (const edge of visible.edges) {
-      if (edge.citing === selected) adjacent.add(edge.referenced);
-      if (edge.referenced === selected) adjacent.add(edge.citing);
-    }
-    fill(visible.nodes.filter((node) => adjacent.has(node.id)));
-  }
-  fill(visible.nodes);
-  fill(scope.nodes);
-  const shown = new Set(
-    visible.nodes.filter((node) => kept.has(node.id)).map((node) => node.id),
+  {
+    root,
+    selected,
+    subCores = [],
+    parents = new Map(),
+  }: {
+    root: string;
+    selected?: string;
+    /** In the order of choice. */
+    subCores?: Iterable<string>;
+    parents?: ReadonlyMap<string, string>;
+  },
+): { visible: GraphProjection; limited: boolean } {
+  if (visible.nodes.length <= 200 && visible.edges.length <= 2000)
+    return { visible, limited: false };
+  const nodes = new Map(visible.nodes.map((node) => [node.id, node]));
+  const adjacent = new Map(
+    visible.nodes.map((node) => [node.id, new Set<string>()]),
   );
-  const edges: GraphProjection["edges"][number][] = [];
-  const eligible = (edge: GraphProjection["edges"][number]) =>
-    shown.has(edge.citing) && shown.has(edge.referenced);
-  // Reserve the edge budget for the selected paper and admitted parent paths
-  // before taking unrelated lines in source order.
-  if (selected)
-    for (const edge of visible.edges) {
-      if (edges.length === 2000) break;
-      if (
-        eligible(edge) &&
-        (edge.citing === selected || edge.referenced === selected)
+  for (const { citing, referenced } of visible.edges) {
+    adjacent.get(citing)!.add(referenced);
+    adjacent.get(referenced)!.add(citing);
+  }
+  const taken = new Set<string>();
+  /** For each work, how many of the works taken it has a line to. */
+  const links = new Map<string, number>();
+  const take = (id: string): void => {
+    if (taken.size === 200 || taken.has(id) || !nodes.has(id)) return;
+    taken.add(id);
+    for (const other of adjacent.get(id)!)
+      links.set(other, (links.get(other) ?? 0) + 1);
+  };
+  /** Takes the best work left of a group; false when none is left. */
+  const takeNext = (group: Set<string>): boolean => {
+    let best: GraphNode | undefined;
+    for (const id of group) {
+      const node = nodes.get(id)!;
+      if (taken.has(id)) group.delete(id);
+      else if (
+        !best ||
+        ((links.get(id) ?? 0) - (links.get(best.id) ?? 0) ||
+          (node.metadata?.citedByCount ?? -1) -
+            (best.metadata?.citedByCount ?? -1) ||
+          best.id.localeCompare(id)) > 0
       )
-        edges.push(edge);
+        best = node;
     }
-  if (edges.length < 2000)
-    for (const edge of visible.edges) {
-      if (edges.length === 2000) break;
-      if (
-        eligible(edge) &&
-        edge.citing !== selected &&
-        edge.referenced !== selected &&
-        (parents.get(edge.citing) === edge.referenced ||
-          parents.get(edge.referenced) === edge.citing)
+    if (best) take(best.id);
+    return Boolean(best);
+  };
+  take(root);
+  const chosen = [selected ?? "", ...[...subCores].reverse()].filter((id) =>
+    nodes.has(id),
+  );
+  chosen.forEach(take);
+  for (const id of chosen) {
+    const way: string[] = [];
+    for (let next = parents.get(id); next; next = parents.get(next))
+      if (nodes.has(next) && !taken.has(next)) way.push(next);
+    if (way.length <= 200 - taken.size) way.forEach(take);
+  }
+  let around = [...new Set(chosen)].map((id) => new Set(adjacent.get(id)));
+  while (taken.size < 200 && around.length) around = around.filter(takeNext);
+  for (const group of [
+    visible.nodes.filter((node) => node.depth <= 1),
+    visible.nodes.filter((node) => node.depth > 1),
+  ]) {
+    const left = new Set(group.map((node) => node.id));
+    while (taken.size < 200 && takeNext(left));
+  }
+  let edges = visible.edges.filter(
+    (edge) => taken.has(edge.citing) && taken.has(edge.referenced),
+  );
+  if (edges.length > 2000) {
+    const isParent = (parent: string, id: string) =>
+      nodes.get(id)!.depth === 1 ? parent === root : parents.get(id) === parent;
+    const cores = new Set(subCores);
+    const rank = ({ citing, referenced }: (typeof edges)[number]) =>
+      citing === selected || referenced === selected
+        ? 0
+        : isParent(citing, referenced) || isParent(referenced, citing)
+          ? 1
+          : cores.has(citing) || cores.has(referenced)
+            ? 2
+            : 3;
+    edges = edges
+      .map((edge) => ({ edge, rank: rank(edge) }))
+      .sort(
+        (a, b) =>
+          a.rank - b.rank ||
+          a.edge.citing.localeCompare(b.edge.citing) ||
+          a.edge.referenced.localeCompare(b.edge.referenced),
       )
-        edges.push(edge);
-    }
-  if (edges.length < 2000)
-    for (const edge of visible.edges) {
-      if (edges.length === 2000) break;
-      if (
-        eligible(edge) &&
-        edge.citing !== selected &&
-        edge.referenced !== selected &&
-        parents.get(edge.citing) !== edge.referenced &&
-        parents.get(edge.referenced) !== edge.citing
-      )
-        edges.push(edge);
-    }
+      .slice(0, 2000)
+      .map(({ edge }) => edge);
+  }
   return {
-    scope: {
-      ...scope,
-      nodes: scope.nodes.filter((node) => kept.has(node.id)),
-      edges: scope.edges.filter(
-        (edge) => kept.has(edge.citing) && kept.has(edge.referenced),
-      ),
-    },
     visible: {
       ...visible,
-      nodes: visible.nodes.filter((node) => shown.has(node.id)),
+      nodes: visible.nodes.filter((node) => taken.has(node.id)),
       edges,
     },
     limited: true,
@@ -454,6 +394,9 @@ export class MapPane {
     style: "comet",
     color: "aurora",
   };
+  /** Whether the rings of both Maps carry their years. */
+  private readonly yearsMenu: WindowRadioMenu;
+  private years: MapYears = "show";
   /** Orbits (the year rings) or Clusters (Free), in both Maps. */
   private readonly layoutMenu: WindowDropdown;
   private readonly fullscreenButton: HTMLButtonElement;
@@ -522,7 +465,7 @@ export class MapPane {
     this.surface.className = "map-surface";
     this.graph = this.element("div");
     this.graph.className = "map-graph";
-    // The corner cluster: the menus of the layout and of the lines, then the
+    // The corner cluster: the menus of the layout, lines and years, then the
     // graph's camera action and fullscreen, as symbols with accessible labels.
     const corner = this.element("div");
     corner.className = "map-corner";
@@ -572,12 +515,30 @@ export class MapPane {
           this.host.setLines({ ...this.lines, [part]: value });
       },
     });
+    this.yearsMenu = createWindowRadioMenu(this.host.window.document, {
+      data: "data-map-years-choice",
+      label: getString("map-years-label"),
+      groups: [
+        {
+          name: "years",
+          heading: getString("map-years-heading"),
+          choices: (["show", "hide"] as const).map((value) => ({
+            value,
+            label: getString(`map-years-${value}`),
+          })),
+        },
+      ],
+      entryName: (heading, name) =>
+        getString("map-lines-entry", { args: { heading, entry: name } }),
+      onCommand: (_group, value) => this.host.setYears(mapYearsChoice(value)),
+    });
     // Fit to View (user decision 2026-09-24: the one camera action — the
     // whole graph centred in the frame at a fitting size, the view a graph
     // opens with) and Expand Graph / Restore Layout, with accessible labels.
     corner.append(
       this.layoutMenu,
       this.linesMenu,
+      this.yearsMenu,
       this.symbol("fit", "map-fit", "data-map-fit", () => this.fit()),
     );
     this.fullscreenButton = this.symbol(
@@ -968,7 +929,28 @@ export class MapPane {
     this.layoutMenu.title = getString(`map-layout-${layout}-note`);
     if (this.layout === layout) return;
     this.layout = layout;
+    this.describeYears();
     if (this.session) this.host.scheduleRender();
+  }
+
+  /** Shows or hides the years on the rings. The style sheet does it, so that
+   * the drawing stands and a new one follows from its first moment. */
+  setYears(years: MapYears): void {
+    this.years = years;
+    this.surface.dataset.mapYears = years;
+    this.yearsMenu.setChosen("years", years);
+    this.describeYears();
+  }
+
+  private describeYears(): void {
+    const state = getString("map-years-state", {
+      args: { state: getString(`map-years-${this.years}`) },
+    });
+    const rings = this.layout === "rings";
+    if (rings) this.yearsMenu.removeAttribute("disabled");
+    else this.yearsMenu.setAttribute("disabled", "true");
+    this.yearsMenu.setAttribute("aria-label", state);
+    this.yearsMenu.title = rings ? state : getString("map-years-rings-only");
   }
 
   /** A hidden Map retains its drawing, but needs no calendar wake-up and no
@@ -1023,8 +1005,6 @@ export class MapPane {
     this.hideCard();
     this.footer.setProgress(null);
     this.footer.setStatus("render-error", null);
-    this.footer.setStatus("map-base-read", null);
-    this.footer.setStatus("map-branches", null);
     this.footer.setStatus("map-level", null);
     this.footer.setStatus("map-scope", null);
     for (const text of this.shownNotices)
@@ -1531,7 +1511,6 @@ export class MapPane {
     const state: PaperMapState = session.state;
     const exploration = this.host.exploration();
     const notices: string[] = [];
-    const busy = state.phase === "loading" || state.refreshing;
     if (state.phase === "unavailable")
       notices.push(getString("map-state-unavailable"));
     if (state.error) notices.push(openAlexErrorMessage(state.error));
@@ -1588,7 +1567,8 @@ export class MapPane {
       state.graph && scope && exploration?.visibleIds(state.graph, scope);
     const root =
       state.graph?.scope.kind === "paper" ? state.graph.scope.root : "";
-    const coreContext = new Set(exploration?.cores ?? []);
+    const subCores: ReadonlySet<string> = exploration?.subCores ?? new Set();
+    const coreContext = new Set(subCores);
     if (root) coreContext.add(root);
     const yearCutoff =
       exploration?.year === "all" || !exploration
@@ -1654,43 +1634,41 @@ export class MapPane {
     if (this.pendingReveal && scope)
       notices.push(getString("map-reveal-pending"));
     if (visible?.contextRoot) notices.push(getString("map-context-root"));
-    // Accepted expansion provenance anchors the local year-ring wedges and
-    // keeps the limited overview representative of distinct branches.
-    const parents = reuseDrawing ? drawing!.parents : new Map<string, string>();
-    if (!reuseDrawing && scope && state.graph) {
-      const depthOf = new Map(scope.nodes.map((n) => [n.id, n.depth]));
-      for (const neighborhood of [...state.graph.neighborhoods].sort(
-        (a, b) =>
-          a.source.localeCompare(b.source) || a.key.localeCompare(b.key),
-      )) {
-        if (neighborhood.key === "base") continue;
-        const sourceDepth = depthOf.get(neighborhood.source);
-        if (sourceDepth === undefined) continue;
-        for (const id of neighborhood.ids)
-          if (!parents.has(id) && depthOf.get(id) === sourceDepth + 1)
-            parents.set(id, neighborhood.source);
-      }
-    }
+    if (exploration?.lost)
+      notices.push(
+        getString("map-position-lost", { args: { count: exploration.lost } }),
+      );
+    // Accepted expansion provenance anchors the local year-ring wedges and is
+    // the way from the star to a planet.
+    const parents = reuseDrawing
+      ? drawing!.parents
+      : scope && state.graph
+        ? expansionParents(state.graph, scope.nodes)
+        : new Map<string, string>();
     const overview = reuseDrawing
       ? drawing!.overview
-      : displayScope && visible
-        ? mapDrawingOverview(
-            displayScope,
-            visible,
-            [root, ...(exploration?.cores ?? []), view.selected ?? ""],
-            parents,
-          )
-        : undefined;
+      : visible &&
+        mapDrawingOverview(visible, {
+          root,
+          selected: view.selected,
+          subCores,
+          parents,
+        });
     if (overview?.limited)
       notices.push(
-        getString("map-overview-limit", {
-          args: {
-            shown: overview.scope.nodes.length,
-            total: displayScope!.nodes.length,
-            edges: overview.visible.edges.length,
-            totalEdges: visible!.edges.length,
+        getString(
+          visible!.nodes.length > overview.visible.nodes.length
+            ? "map-overview-limit"
+            : "map-overview-limit-lines",
+          {
+            args: {
+              shown: overview.visible.nodes.length,
+              total: visible!.nodes.length,
+              edges: overview.visible.edges.length,
+              totalEdges: visible!.edges.length,
+            },
           },
-        }),
+        ),
       );
     // The counts are the citations or references at the current Level and
     // Year, not the core paper (user review 2026-09-24: the List said 4, the
@@ -1734,7 +1712,7 @@ export class MapPane {
     this.host.toolbar({
       filter,
       counts,
-      refreshEnabled: !busy && state.phase !== "disposed",
+      refreshEnabled: state.phase !== "loading" && state.phase !== "disposed",
       attention: Boolean(state.error),
       year: exploration?.year ?? "all",
       level: exploration?.level ?? 1,
@@ -1761,6 +1739,33 @@ export class MapPane {
           ? "updating"
           : "unavailable",
     );
+    this.footer.setStatus(
+      "map-level",
+      // Nothing to say when all is read: the row lies over the legend.
+      exploration &&
+        levelProgress &&
+        (levelProgress.pending || levelProgress.failed)
+        ? [
+            this.host.window.document.createTextNode(
+              getString("map-level-state", {
+                args: {
+                  complete: levelProgress.completeLevel,
+                  target: exploration.level,
+                  pending: levelProgress.pending,
+                  failed: levelProgress.failed,
+                },
+              }) + " ",
+            ),
+            ...(exploration.canContinue(state, scope)
+              ? [
+                  this.button(getString("reference-center-continue"), () => {
+                    void exploration.continueByUser();
+                  }),
+                ]
+              : []),
+          ]
+        : null,
+    );
     if (!scope || !visible || !displayScope) {
       this.applyNotices(
         notices,
@@ -1779,11 +1784,13 @@ export class MapPane {
     // without one orders the years by the view's direction. The hover text
     // carries what the node no longer labels.
     const byId = new Map(scope.nodes.map((n) => [n.id, n]));
-    const coreName = (id: string): string => {
-      const promoted = exploration?.cores.indexOf(id) ?? -1;
-      const rank = root && id === root ? 1 : promoted >= 0 ? promoted + 2 : 0;
-      return rank ? getString("map-core-rank", { args: { rank } }) : "";
-    };
+    // An ordinary work has no name of its own: it is one of many.
+    const coreName = (id: string): string =>
+      id === root
+        ? getString("map-position-main")
+        : subCores.has(id)
+          ? getString("map-position-sub")
+          : "";
     const unreadLabel = (id: string): string =>
       [
         states.unread.has(id) ? getString("result-new-citation-label") : "",
@@ -1819,7 +1826,7 @@ export class MapPane {
         if (reuseDrawing) view.renderer.setSelection(view.selected);
         else {
           view.renderer.render(
-            overview!.scope,
+            overview!.visible,
             overview!.visible,
             root,
             view.selected,
@@ -1836,9 +1843,7 @@ export class MapPane {
               ),
               monitored: states.monitored,
               unread: states.unread,
-              coreRanks: new Map(
-                (exploration?.cores ?? []).map((id, i) => [id, i + 2]),
-              ),
+              subCores,
               contextCores: new Set(
                 [...coreContext].filter((id) => {
                   const node = byId.get(id);
@@ -1941,54 +1946,6 @@ export class MapPane {
             .join(" · ")
         : undefined,
     );
-    const basePhase = (["paused", "partial", "error"] as const).find(
-      (phase) => phase === (state.basePhase ?? state.phase),
-    );
-    this.footer.setStatus(
-      "map-base-read",
-      basePhase
-        ? [
-            this.host.window.document.createTextNode(
-              getString(`map-state-${basePhase}`) + " ",
-            ),
-            this.button(getString("map-continue-base"), () => {
-              void session
-                .resumeBase()
-                .then(() => this.host.exploration()?.continueByUser());
-            }),
-          ]
-        : null,
-    );
-    // A branch that stopped short is continued or collapsed from its own
-    // node's card, so the footer says how many wait rather than repeating
-    // their controls.
-    const interrupted = state.expansions.filter((branch) =>
-      ["idle", "paused", "partial", "error", "unavailable"].includes(
-        branch.phase,
-      ),
-    );
-    this.footer.setStatus(
-      "map-branches",
-      interrupted.length
-        ? getString("map-branches-interrupted", {
-            args: { count: interrupted.length },
-          })
-        : null,
-    );
-    this.footer.setStatus(
-      "map-level",
-      exploration && (exploration.level > 1 || exploration.cores.length)
-        ? getString("map-level-state", {
-            args: {
-              complete: levelProgress?.completeLevel ?? 0,
-              target: exploration.level,
-              pending: levelProgress?.pending ?? 0,
-              failed: levelProgress?.failed ?? 0,
-              cores: exploration.cores.length,
-            },
-          })
-        : null,
-    );
     this.renderDetail(
       state,
       scope,
@@ -2016,7 +1973,7 @@ export class MapPane {
    * DOI), four figures (OpenAlex citations, what it cites and what cites it
    * in this map, the year), the state badges the graph draws, and rows
    * (user decision 2026-12-26): its places in Zotero, what it can open, its
-   * role among the cores and, for a read that stopped short, Continue. */
+   * position in the Map and, for a read that stopped short, Continue. */
   private renderDetail(
     state: PaperMapState,
     scope: GraphProjection,
@@ -2033,12 +1990,6 @@ export class MapPane {
     const focusedAction =
       document.hasFocus() && hadFocus
         ? (document.activeElement as HTMLElement | null)?.dataset.mapFocusAction
-        : undefined;
-    // The ✕ goes with its role: the focus then goes to the part before it.
-    const focusedPart =
-      focusedAction === "remove-core"
-        ? (document.activeElement?.previousElementSibling as HTMLElement | null)
-            ?.dataset.mapFocusAction
         : undefined;
     const previous = this.openCardFor;
     const previousSession = this.openCardSession;
@@ -2200,16 +2151,10 @@ export class MapPane {
     const destinations: ZoteroNavigationDestination[] = items.length
       ? zoteroNavigationDestinationsForItems(items)
       : [];
+    // While a scan runs no place can be shown, so nothing is claimed either.
+    const membership = this.host.index ? this.membership(selected) : "unknown";
     const status = this.element("div");
     status.className = "cc-card-status";
-    const membership = this.membership(selected);
-    const badge = this.element(
-      "span",
-      getString(`reference-center-filter-${membership}`),
-    );
-    badge.className = "cc-badge";
-    badge.dataset.referenceMembership = membership;
-    status.append(badge);
     // The states the graph draws (halo, star), in the cards' words.
     const nodeStates = this.nodeStates(scope);
     for (const [kind, string] of [
@@ -2228,42 +2173,51 @@ export class MapPane {
       mark.dataset.mapState = "unknown";
       status.append(mark);
     }
-    card.append(status);
+    if (status.hasChildNodes()) card.append(status);
     if (!data && !selected.id.startsWith("local:"))
       card.append(
         this.element("p", getString("reference-center-metadata-pending")),
       );
     const rows = this.element("div");
     rows.className = "map-card-rows";
-    if (destinations.length)
-      rows.append(
-        this.cardRow(
-          "location",
-          "map-card-location",
-          ...destinations
-            .slice(0, CARD_PLACES)
-            .map((destination) => destination.label)
-            .concat(
-              destinations.length > CARD_PLACES
-                ? getString("map-card-more-locations", {
-                    args: { count: destinations.length - CARD_PLACES },
-                  })
-                : [],
-            )
-            .map((text) => {
-              const line = this.element("div", text);
-              line.dataset.mapLocation = "true";
-              return line;
-            }),
-        ),
+    // Where the work is in the library or that it is not there, so that the
+    // greyed Show in Library below has its reason (user decision 2026-12-26).
+    const library = this.cardRow(
+      "location",
+      "map-card-library",
+      ...destinations
+        .slice(0, CARD_PLACES)
+        .map((destination) => destination.label)
+        .concat(
+          destinations.length > CARD_PLACES
+            ? getString("map-card-more-locations", {
+                args: { count: destinations.length - CARD_PLACES },
+              })
+            : [],
+        )
+        .map((text) => {
+          const line = this.element("div", text);
+          line.dataset.mapLocation = "true";
+          return line;
+        }),
+    );
+    library.dataset.referenceMembership = membership;
+    if (!destinations.length) {
+      const state = this.element(
+        "div",
+        getString(`reference-center-filter-${membership}`),
       );
+      state.className = "map-card-content map-card-nowhere";
+      library.append(state);
+    }
+    rows.append(library);
     // Always these three in this order: one without a target is disabled, so
     // that the others keep their places (user decision 2026-12-26).
     const several = destinations.length > 1;
     const location = this.openButton(
       "location",
       getString("citation-action-show-in-library"),
-      several ? "▾" : "",
+      "folder",
       destinations.length > 0 &&
         (() =>
           showPaperLocation(
@@ -2273,12 +2227,13 @@ export class MapPane {
           )),
     );
     location.dataset.mapDetailAction = "location";
-    if (several) location.setAttribute("aria-haspopup", "menu");
-    const folder = this.element("img");
-    folder.className = "map-card-icon";
-    folder.src = "chrome://zotero/skin/16/universal/folder.svg";
-    folder.alt = "";
-    location.prepend(folder);
+    if (several) {
+      location.setAttribute("aria-haspopup", "menu");
+      const chooser = this.element("span", "▾");
+      chooser.className = "map-card-mark";
+      chooser.setAttribute("aria-hidden", "true");
+      location.append(chooser);
+    }
     const url = normalizePublicHttpUrl(data?.landingPageUrl || data?.doi);
     const localOnly = selected.id.startsWith("local:");
     rows.append(
@@ -2289,20 +2244,20 @@ export class MapPane {
         this.openButton(
           "official",
           getString("action-official-page"),
-          "↗",
+          "open-link",
           Boolean(url) && (() => Zotero.launchURL(url!)),
         ),
         this.openButton(
           "openalex",
           "OpenAlex",
-          "↗",
+          "open-link",
           !localOnly &&
             (() => Zotero.launchURL(`https://openalex.org/${selected.id}`)),
         ),
       ),
     );
     if (!localOnly || selected.id === root)
-      rows.append(this.coreRow(selected, root));
+      rows.append(this.positionRow(selected, root));
     const branch = state.expansions.find(
       (b) =>
         b.source === selected.id && b.direction === this.session?.direction,
@@ -2313,12 +2268,7 @@ export class MapPane {
       ["error", "unavailable", "partial", "paused"].includes(branch.phase)
     ) {
       const retry = this.button(getString("reference-center-continue"), () => {
-        const session = this.session;
-        if (!session) return;
-        const exploration = this.host.exploration();
-        void session
-          .expand(selected.id, session.direction)
-          .then(() => exploration?.continueByUser());
+        void this.host.exploration()?.continueByUser(selected.id);
       });
       retry.dataset.mapFocusAction = "continue-core";
       rows.append(this.cardRow("read", "map-card-reading", retry));
@@ -2332,14 +2282,11 @@ export class MapPane {
     )
       this.card.focus({ preventScroll: true });
     else if (focusedAction && document.hasFocus()) {
-      const buttons = [
+      const replacement = [
         ...this.card.querySelectorAll<HTMLButtonElement>(
           "[data-map-focus-action]",
         ),
-      ];
-      const named = (key?: string) =>
-        buttons.find((button) => button.dataset.mapFocusAction === key);
-      const replacement = named(focusedAction) ?? named(focusedPart);
+      ].find((button) => button.dataset.mapFocusAction === focusedAction);
       (replacement && !replacement.disabled ? replacement : this.card).focus({
         preventScroll: true,
       });
@@ -2349,7 +2296,7 @@ export class MapPane {
   /** A row below the badges: a label, level with the first line of what
    * stands beside it. */
   private cardRow(
-    name: "location" | "links" | "cores" | "read",
+    name: "location" | "links" | "position" | "read",
     label: FluentMessageId,
     ...content: HTMLElement[]
   ): HTMLElement {
@@ -2362,128 +2309,127 @@ export class MapPane {
     caption.dataset.mapRowLabel = "true";
     caption.id = `citation-center-map-card-${name}`;
     row.setAttribute("aria-labelledby", caption.id);
-    const cell = this.element("div");
-    cell.className = "map-card-content";
-    cell.append(...content);
-    row.append(caption, cell);
+    row.append(caption);
+    if (content.length) {
+      const cell = this.element("div");
+      cell.className = "map-card-content";
+      cell.append(...content);
+      row.append(cell);
+    }
     return row;
   }
 
-  /** A button of the row Open; `mark` says how it opens: ▾ a chooser, ↗ the
-   * browser. Without an action it is disabled. */
+  /** A button of the row Open: a symbol of Zotero's own set, which says where
+   * it opens, and its name. Without an action it is disabled. */
   private openButton(
     key: string,
     label: string,
-    mark: string,
+    symbol: "folder" | "open-link",
     action: false | (() => unknown),
   ): HTMLButtonElement {
     const button = this.button("", () => action && action());
     button.disabled = !action;
     button.dataset.mapFocusAction = key;
-    button.append(this.element("span", label));
-    if (mark) {
-      const sign = this.element("span", mark);
-      sign.className = "map-card-mark";
-      sign.setAttribute("aria-hidden", "true");
-      button.append(sign);
-    }
+    const icon = this.element("img");
+    icon.className = "map-card-icon";
+    icon.src = `chrome://zotero/skin/16/universal/${symbol}.svg`;
+    icon.alt = "";
+    button.append(icon, this.element("span", label));
     return button;
   }
 
-  /** First | Second | Third: the part of the work's role is filled, one that it
-   * can take is a button, and any other is dimmed but can still be reached, so
-   * that it can say why: in the line below, which explains the part that the
-   * pointer or the focus came to last, and in a description of its own. */
-  private coreRow(node: GraphNode, root: string): HTMLElement {
+  /** A centre and two orbits with a point each, the same for every position; its
+   * own place is highlighted. */
+  private positionSymbol(position: "main" | "sub" | "none"): Element {
+    const shape = (
+      tag: "svg" | "g" | "path" | "circle",
+      attributes: Record<string, string>,
+    ) => {
+      const element = this.host.window.document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        tag,
+      );
+      for (const [name, value] of Object.entries(attributes))
+        element.setAttribute(name, value);
+      return element;
+    };
+    const symbol = shape("svg", {
+      class: "map-position-symbol",
+      viewBox: "0 0 18 18",
+      "aria-hidden": "true",
+    });
+    // An orbit is open where its point stands.
+    for (const [place, orbit, cx, cy, r] of [
+      ["none", "M11.87 1.75A7.8 7.8 0 1 0 15.65 4.92", "14.01", "3.02", "1.6"],
+      ["sub", "M4.59 10.31A4.6 4.6 0 1 0 5.84 5.66", "4.56", "7.81", "1.6"],
+      ["main", "", "9", "9", "2.1"],
+    ] as const) {
+      const group = shape("g", { "data-map-place": place });
+      if (place === position) group.setAttribute("data-map-lit", "true");
+      if (orbit) group.append(shape("path", { d: orbit }));
+      group.append(shape("circle", { cx, cy, r }));
+      symbol.append(group);
+    }
+    return symbol;
+  }
+
+  /** Star, Planet and Moon: the button of the work's position is marked, and
+   * another moves the work there. Without a star there is no Map, so on the star
+   * the others are dimmed, but can still be reached to say why: each button has
+   * its explanation as a tooltip. */
+  private positionRow(node: GraphNode, root: string): HTMLElement {
     const exploration = this.host.exploration();
-    const holders = [root, ...(exploration?.cores ?? [])];
-    const role = holders.indexOf(node.id);
-    const next = holders.length;
-    const rest = getString(role < 0 ? "map-core-is-none" : CORE_PARTS[role].is);
-    const note = this.element("p", rest);
-    note.className = "map-core-note";
-    note.dataset.mapCoreNote = "true";
-    let pointed: string | undefined;
-    let focused: string | undefined;
-    const say = (text = pointed ?? focused ?? rest) => {
-      // The centred card moves when it grows. It does not shrink again, or a
-      // part could move away from under the pointer and back without end.
-      note.style.minHeight = `${note.getBoundingClientRect().height}px`;
-      note.textContent = text;
-    };
-    const about = this.element("div");
-    about.hidden = true;
-    const explain = (button: HTMLButtonElement, text: string) => {
-      const own = this.element("span", text);
-      own.id = `citation-center-map-core-${button.dataset.mapFocusAction}`;
-      about.append(own);
-      button.setAttribute("aria-describedby", own.id);
-      // A part also comes under a pointer that rests, by a redraw or when the
-      // card grows. This does not take the line from the focus; a move does.
-      button.addEventListener("mouseenter", () => {
-        pointed = text;
-        say(focused);
-      });
-      button.addEventListener("mousemove", () => {
-        if (note.textContent !== text) say(text);
-      });
-      button.addEventListener("mouseleave", () => {
-        pointed = undefined;
-        say();
-      });
-      button.addEventListener("focus", () => {
-        focused = text;
-        say(text);
-      });
-      button.addEventListener("blur", () => {
-        focused = undefined;
-        say();
-      });
-    };
-    const control = this.element("div");
-    control.className = "map-core-control";
-    CORE_PARTS.forEach((part, rank) => {
-      let take: (() => void) | undefined;
-      let text: FluentMessageId;
-      if (rank === role) text = part.is;
-      else if (!("other" in part)) {
-        text = "map-core-take-first";
-        take = () =>
+    const position =
+      node.id === root
+        ? "main"
+        : exploration?.subCores.has(node.id)
+          ? "sub"
+          : "none";
+    const parts = {
+      main: [
+        "map-position-take-main",
+        () =>
           this.host.setCurrentPaper({
             id: node.id,
             title: node.metadata?.title,
             doi: node.metadata?.doi,
-          });
-      } else if (rank === next && exploration?.canPromote(node.id)) {
-        text = "map-core-take-next";
-        take = () => void exploration.promote(node.id);
-      } else if (rank < next && holders[rank] !== node.id) text = part.other;
-      else if (role >= 0) text = "map-core-already";
-      else if (rank > next) text = "map-core-needs-second";
-      else text = part.onlyFrom;
-      const button = this.button(getString(part.name), () => take?.());
-      button.dataset.mapFocusAction = part.key;
-      button.setAttribute("aria-pressed", String(rank === role));
-      if (take) button.dataset.mapDetailAction = part.key;
-      else if (rank !== role) button.setAttribute("aria-disabled", "true");
-      explain(button, getString(text));
-      const place = this.element("span");
-      place.className = "map-core-part";
-      place.append(button);
-      control.append(place);
-      if (rank !== role || !("remove" in part)) return;
-      const remove = this.button("✕", () => exploration?.removeCore(node.id));
-      remove.className = "map-core-remove";
-      remove.dataset.mapFocusAction = "remove-core";
-      remove.setAttribute("aria-label", getString(part.remove));
-      explain(
-        remove,
-        getString(
-          next > rank + 1 ? "map-core-removes-both" : "map-core-removes",
-        ),
+          }),
+      ],
+      sub: [
+        this.session?.direction === "citing"
+          ? "map-position-take-sub-citing"
+          : "map-position-take-sub-references",
+        () => exploration?.addSubCore(node.id),
+      ],
+      none: [
+        "map-position-take-none",
+        () => exploration?.removeSubCore(node.id),
+      ],
+    } as const;
+    const buttons = (["main", "sub", "none"] as const).map((part) => {
+      const [text, take] = parts[part];
+      const present = part === position;
+      const open = !present && position !== "main";
+      const button = this.button("", () => {
+        if (open) take();
+      });
+      button.append(
+        this.positionSymbol(part),
+        this.element("span", getString(`map-position-${part}`)),
       );
-      place.append(remove);
+      button.dataset.mapFocusAction = `position-${part}`;
+      button.setAttribute("aria-pressed", String(present));
+      if (open) button.dataset.mapDetailAction = `position-${part}`;
+      else button.setAttribute("aria-disabled", "true");
+      button.title = getString(
+        present
+          ? `map-position-is-${part}`
+          : open
+            ? text
+            : "map-position-needs-main",
+      );
+      return button;
     });
-    return this.cardRow("cores", "map-card-core", control, note, about);
+    return this.cardRow("position", "map-card-position", ...buttons);
   }
 }

@@ -7,8 +7,8 @@ extraction changes no implementation or recorded validation outcome.
 ## Multi-hop Map acceptance
 
 - [ ] Open both Map directions on sparse and dense roots. Year All and Level 1
-      are the defaults. Recent 3/5/10 hides ordinary old and undated works,
-      retains out-of-range cores as muted context, and does not send requests.
+      are the defaults at the first visit of a star. Recent 3/5/10 hides ordinary old and undated works,
+      retains out-of-range planets as muted context, and does not send requests.
       Leave a recent-year Map open across local New Year: the display and
       year-hidden count update without a manual refresh; Year All stays stable.
       Switching to a List cancels the Map's calendar wake-up; returning to the
@@ -17,19 +17,29 @@ extraction changes no implementation or recorded validation outcome.
       current direction once, including shared works; the footer distinguishes
       requested, fully read, pending and unresolved levels. Lower then raise
       Level and verify accepted facts are reused without false completion.
-- [ ] Promote a direct B to Second Core and a work admitted through B to
-      Third Core. Their branches remain visible at Level 1 without moving the
-      First Core or creating extra year rings. Removing Third then Second Core
-      hides only their exceptions, retaining facts still required by Level.
-- [ ] On a promoted Citations branch with more than one OpenAlex page, verify
+- [ ] Make works of layer 1, 2 and 3 planets, and one found through a planet. Their
+      neighbourhoods stay visible at Level 1, with the works that lead to them, without
+      moving the star or creating extra year rings. Making one a moon again hides only
+      what it alone showed; the other planets stay and no read starts.
+- [ ] On a planet of the Citations Map with more than one OpenAlex page, verify
       the footer advances its read/total count, then switches to a separate
       metadata count if needed. Pause must respond during a live read; after
       completion the progress bar and Pause disappear. The Level 1 summary
-      counts an unfinished promoted source instead of claiming zero pending.
-- [ ] Right-click a work and set it as First Core: the old root loses its
-      centre, the ring layout recentres on the new root, and Year/Level reset.
+      counts an unfinished planet instead of claiming zero pending.
+- [ ] On a dense paper raise Level to 3: the run stops after 200 requests without an
+      error, the footer counts the pending sources and offers Continue, and Continue
+      goes on at the same place. Leaving the Map and returning does not go on by itself.
+- [ ] Go offline and open a paper that was not read before: the footer counts one unresolved
+      source with one Continue, and Refresh Map can be pressed. Online again, either of them
+      brings the Map. Do the same with a Refresh that fails: the Map from before stays
+      meanwhile. With Year hiding a planet whose read failed, the footer still has Continue.
+- [ ] Refresh a Map whose planet is no longer found: it loses its position and
+      the footer says how many did. A refresh that fails keeps it.
+- [ ] Right-click a work and make it the star: the Map is drawn around it, and
+      at its first visit Year is All and Level 1. The former star's Map keeps its
+      planets, Year and Level for when it is the star again.
       Switching Map direction uses its own read and no mixed-direction action.
-- [ ] Pause mid-base and mid-promoted branch; verify late replies do not land,
+- [ ] Pause during the read of the star and of a planet; verify late replies do not land,
       manual Continue resumes from accepted progress, and navigation pauses
       and restores an automatic frontier without restarting completed sources.
       After a manual Pause, Refresh starts a new root and surviving-branch read;
@@ -44,15 +54,12 @@ extraction changes no implementation or recorded validation outcome.
       Lower and raise Level and change overview selection after dragging; the
       hidden node keeps its chosen angle and the loaded-year rings do not jump.
 - [ ] Exceed the provisional drawing limit with real data. The labelled
-      overview retains the root, cores, selected neighborhood and its incident
-      lines before unrelated lines, while reporting omitted work/edge counts; the graph
+      overview retains the star, the selected work, the planets and their neighbours before
+      unrelated works, while reporting shown and all work and line counts; the graph
       remains responsive and the underlying source facts stay available.
       Its node-card "in Map" figures agree with the drawn incident lines.
-      With several years and same-year expansion parents, the remaining 200
-      slots represent multiple years and branches regardless of source order.
-      Every shown second-hop work retains its visible first-hop parent and
-      connecting line. A selected hub with more than 200 neighbors represents
-      multiple years and keeps the same sample when edge order reverses.
+      Works that many of the drawn ones share are there, and the same graph gives the same
+      overview whatever the order of the answers.
       Record paint latency, memory, focus/keyboard and light/dark readability
       before adjusting capacity thresholds.
 

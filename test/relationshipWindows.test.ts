@@ -1008,7 +1008,7 @@ describe("Citations & References Center native window integration", function () 
     );
     // The References Map is a view of this window: A's references draw in
     // the right pane; the left pane becomes the core paper's card and the
-    // node card, whose Set as First Core adds the work to the list and
+    // node card, whose Star adds the work to the list and
     // selects it while the view stays (user decision 2026-09-23).
     view.value = "references-map";
     change(center, view, "command");
@@ -1019,18 +1019,20 @@ describe("Citations & References Center native window integration", function () 
       "A's References Map draws in the Center",
     );
     // The year rings draw behind the graph (doc/archive/MAP_REGION_PLAN.md); the
-    // fixture works carry no date, so they share the undated ring, and a
-    // only the ranked core carries a number; ordinary nodes have no text.
+    // fixture works carry no date, so they share the undated ring. No node
+    // has a text of its own; the star is told by its four ticks.
     assert.exists(
       doc.querySelector('#citation-center-map [data-map-ring="?"]'),
       "the undated ring is drawn",
     );
-    assert.equal(
-      doc.querySelector(
-        '#citation-center-map [data-map-core-marker="W1"] .map-core-rank-label',
-      )?.textContent,
-      "1",
-      "First Core is numbered at the centre",
+    assert.lengthOf(
+      doc.querySelectorAll(
+        '#citation-center-map [data-map-core-marker="W1"] .map-reticle',
+      ),
+      4,
+    );
+    assert.isNull(
+      doc.querySelector("#citation-center-map .map-core-markers text"),
     );
     assert.isNull(
       doc.querySelector('#citation-center-map [data-map-node="W2"] text'),
@@ -1132,26 +1134,22 @@ describe("Citations & References Center native window integration", function () 
     assert.isFalse(level.hidden);
     assert.equal(year.value, "all");
     assert.equal(level.value, "1");
-    assert.exists(
-      nodeCard.querySelector('[data-map-detail-action="set-core-2"]'),
-      "the same-direction Second Core action sits in the popup card",
+    assert.deepEqual(
+      [...level.querySelectorAll("menuitem")].map((entry) =>
+        entry.getAttribute("value"),
+      ),
+      ["1", "2", "3"],
     );
     const linksRow = nodeCard.querySelector('[data-map-action-row="links"]')!;
-    const coresRow = nodeCard.querySelector('[data-map-action-row="cores"]')!;
-    assert.isFalse(
-      linksRow.contains(
-        nodeCard.querySelector('[data-map-detail-action="set-current"]'),
-      ),
-    );
-    assert.isTrue(
-      coresRow.contains(
-        nodeCard.querySelector('[data-map-detail-action="set-current"]'),
-      ) &&
-        coresRow.contains(
-          nodeCard.querySelector('[data-map-detail-action="set-core-2"]'),
-        ),
-      "First and Second Core share a dedicated second action row",
-    );
+    const positionRow = nodeCard.querySelector(
+      '[data-map-action-row="position"]',
+    )!;
+    for (const key of ["position-main", "position-sub"]) {
+      const part = nodeCard.querySelector(`[data-map-detail-action="${key}"]`);
+      assert.exists(part, key);
+      assert.isTrue(positionRow.contains(part));
+      assert.isFalse(linksRow.contains(part));
+    }
     year.value = "3";
     change(center, year, "command");
     await until(
@@ -1201,9 +1199,9 @@ describe("Citations & References Center native window integration", function () 
     gesture("W2", "contextmenu");
     await until(() => !nodeCard.hidden, "the same node reopens its card");
     const setCurrent = nodeCard.querySelector<HTMLButtonElement>(
-      '[data-map-detail-action="set-current"]',
+      '[data-map-detail-action="position-main"]',
     )!;
-    assert.equal(setCurrent.textContent, getString("map-core-first"));
+    assert.equal(setCurrent.textContent, getString("map-position-main"));
     setCurrent.click();
     await until(
       () =>
@@ -1746,6 +1744,9 @@ describe("Citations & References Center native window integration", function () 
         "map-lines-color": ["Color", "颜色"],
         "map-lines-aurora": ["Aurora", "极光"],
         "map-lines-ice": ["Ice", "冰蓝"],
+        "map-years-label": ["Years", "年份"],
+        "map-years-show": ["Show", "显示"],
+        "map-years-hide": ["Hide", "隐藏"],
         "map-layout-label": ["Layout", "布局"],
         "map-layout-rings": ["Orbits", "轨道"],
         "map-layout-free": ["Clusters", "星团"],
@@ -1766,6 +1767,7 @@ describe("Citations & References Center native window integration", function () 
         for (const id of [
           "map-layout-rings-note",
           "map-layout-free-note",
+          "map-years-rings-only",
           "map-lines-still-reduced",
           "map-lines-still-forced",
           "map-lines-still-canvas",
@@ -2454,7 +2456,7 @@ describe("Citations & References Center native window integration", function () 
       counts(win, 1, 3);
     });
 
-    it("reads Level 2 through a hidden work and hides an unsaved promoted core", async function () {
+    it("reads Level 2 through a hidden work and hides an unsaved planet, which keeps its role", async function () {
       await fixture(["W3", "W4"], ["W6", "W8"], {
         W3: ["W6"],
         W4: ["W7"],
@@ -2515,15 +2517,30 @@ describe("Citations & References Center native window integration", function () 
       await openCard(win, "W3");
       card(win)
         .querySelector<HTMLButtonElement>(
-          '[data-map-detail-action="set-core-2"]',
+          '[data-map-detail-action="position-sub"]',
         )!
         .click();
       await until(
         () => Boolean(svg(win).querySelector('[data-map-core-marker="W3"]')),
-        "unsaved Second Core promoted",
+        "an unsaved work is a planet",
       );
       await switchScope(win, "library", ["W1", "W6"]);
       assert.isNull(svg(win).querySelector('[data-map-core-marker="W3"]'));
+      await switchScope(win, "all", ["W1", "W3", "W4", "W6", "W7"]);
+      assert.exists(svg(win).querySelector('[data-map-core-marker="W3"]'));
+      // In Library shows a saved planet without the unsaved work on its way.
+      await openCard(win, "W6");
+      card(win)
+        .querySelector<HTMLButtonElement>(
+          '[data-map-detail-action="position-sub"]',
+        )!
+        .click();
+      pick(win, "[data-map-level]", "1");
+      await until(() => !node(win, "W7"), "Level 1");
+      assert.sameMembers(nodes(win), ["W1", "W3", "W4", "W6"]);
+      await switchScope(win, "library", ["W1", "W6"]);
+      assert.exists(svg(win).querySelector('[data-map-core-marker="W6"]'));
+      assert.lengthOf(svg(win).querySelectorAll("path.map-edge"), 0);
     });
 
     it("names a saved base work whose original relation was superseded", async function () {
@@ -2562,7 +2579,7 @@ describe("Citations & References Center native window integration", function () 
       await openCard(win, "W3");
       card(win)
         .querySelector<HTMLButtonElement>(
-          '[data-map-detail-action="set-core-2"]',
+          '[data-map-detail-action="position-sub"]',
         )!
         .click();
       await until(
@@ -2586,13 +2603,47 @@ describe("Citations & References Center native window integration", function () 
       assert.lengthOf(nodes(win), 200);
       await switchScope(win, "library", ["W1", ids[0], ids[1]]);
       counts(win, 2, 205);
+      assert.isNotOk(
+        win.document.querySelector('[data-pane-status*="Overview"]'),
+      );
       assert.notInclude(
         footer(win),
-        // The words before the first number, so that no other count passes.
-        getString("map-overview-limit", {
-          args: { shown: 200, total: 206, edges: 2, totalEdges: 2 },
-        }).split("200")[0],
+        "Overview",
         "the whole layout's size cannot impose a visible-work limit on three nodes",
+      );
+      await switchScope(
+        win,
+        "all",
+        // All as well cited and linked to the star alone: by ID.
+        ["W1", ...[...ids].sort((a, b) => a.localeCompare(b)).slice(0, 199)],
+      );
+      const notice = (shown: number, total: number, edges: number) =>
+        `Overview: ${shown} of ${total} works, those with the most links, and ${edges} of ${total - 1} lines. Select a work to prioritize its neighbors.`;
+      await until(
+        () => footer(win).includes(notice(200, 206, 199)),
+        "the notice counts works and lines",
+      );
+      pick(win, "[data-map-year]", "10");
+      await until(
+        () => !footer(win).includes("206"),
+        "only what Year lets through is counted",
+      );
+    });
+
+    it("names the lines alone when every work has its place", async function () {
+      // Each of 65 works cites those before it: 2,080 lines, and 65 to the star.
+      const ids = Array.from({ length: 65 }, (_, i) => `W${i + 10}`);
+      await fixture(
+        ids,
+        [],
+        Object.fromEntries(ids.map((id, i) => [id, ids.slice(0, i)])),
+      );
+      const win = await openMap();
+      assert.lengthOf(nodes(win), 66);
+      assert.lengthOf(svg(win).querySelectorAll("path.map-edge"), 2000);
+      assert.include(
+        footer(win),
+        "Overview: 2,000 of 2,145 lines. Select a work to prioritize its lines.",
       );
     });
 
@@ -2920,10 +2971,21 @@ describe("Citations & References Center native window integration", function () 
           () => Boolean(node(win, "W5")),
           "previous membership survives the redraw",
         );
+        await openCard(win, "W2");
+        assert.equal(
+          card(win).querySelector(".map-card-nowhere")?.textContent,
+          "Unresolved",
+          "the card claims nothing that it cannot show",
+        );
       } finally {
         Zotero.Items.getAll = getAll;
         release();
       }
+      await until(
+        () => Boolean(card(win).querySelector("[data-map-location]")),
+        "the path in the open card after the scan",
+      );
+      assert.isNull(card(win).querySelector(".map-card-nowhere"));
       await until(
         () => Boolean(node(win, "W3")),
         "newly saved work appears after scan",
@@ -3017,10 +3079,9 @@ describe("Citations & References Center native window integration", function () 
     });
 
     // The rows below the badges of a work's card (doc/design/CITATION_MAP_DESIGN.md).
-    // Names relied on: `[data-map-action-row]` with "location", "links", "cores"
-    // and "read"; `[data-map-focus-action]` on every button, whatever its state;
-    // `[data-map-detail-action]` only on a part of the control that can be taken;
-    // `[data-map-core-note]` for the line of text below the control.
+    // Names relied on: `[data-map-action-row]` with "location", "links",
+    // "position" and "read"; `[data-map-focus-action]` on every button, whatever its state;
+    // `[data-map-detail-action]` only on a part of the control that can be taken.
     describe("work card", function () {
       const row = (win: Window, name: string) =>
         card(win).querySelector<HTMLElement>(`[data-map-action-row="${name}"]`);
@@ -3036,58 +3097,48 @@ describe("Citations & References Center native window integration", function () 
         [...row(win, "location")!.querySelectorAll("[data-map-location]")].map(
           (line) => line.textContent,
         );
-      const note = (win: Window) =>
-        card(win).querySelector("[data-map-core-note]")?.textContent;
-      const point = (
-        win: Window,
-        element: Element,
-        type: "mouseenter" | "mouseleave",
-      ) => {
-        element.dispatchEvent(new win.MouseEvent(type));
-        // A pointer that comes to an element also moves on it.
-        if (type === "mouseenter")
-          element.dispatchEvent(new win.MouseEvent("mousemove"));
-      };
-      /** What the line says while the pointer is on a button; it says the state
-       * again once the pointer has left. */
-      const said = (win: Window, key: string) => {
-        const rest = note(win);
-        point(win, action(win, key), "mouseenter");
-        const text = note(win);
-        assert.equal(described(win, key), text, `${key} is described so`);
-        point(win, action(win, key), "mouseleave");
-        assert.equal(note(win), rest, `the state again after ${key}`);
-        return text;
-      };
-      /** The description of a button for a screen reader. */
-      const described = (win: Window, key: string) => {
-        const id = action(win, key).getAttribute("aria-describedby")!;
-        assert.lengthOf(win.document.querySelectorAll(`[id="${id}"]`), 1);
-        const text = win.document.getElementById(id)!;
-        assert.isNull(
-          text.closest("[data-map-core-note]"),
-          "a text of its own",
-        );
-        return text.textContent;
-      };
-      const parts = ["set-current", "set-core-2", "set-core-3"] as const;
+      /** What the row says in place of a path. */
+      const nowhere = (win: Window) =>
+        row(win, "location")!.querySelector(".map-card-nowhere")?.textContent;
+      /** What a button says to the pointer and to a screen reader. */
+      const said = (win: Window, key: string) => action(win, key).title;
+      const parts = ["position-main", "position-sub", "position-none"] as const;
       type Look = "filled" | "open" | "dimmed";
       const look = (win: Window, key: string): Look => {
         const part = action(win, key);
         assert.isFalse(part.disabled, `${key} can be reached`);
         const looks: Look[] = [];
-        if (part.getAttribute("aria-pressed") === "true") looks.push("filled");
-        if (part.getAttribute("aria-disabled") === "true") looks.push("dimmed");
+        const inert = part.getAttribute("aria-disabled") === "true";
+        if (part.getAttribute("aria-pressed") === "true") {
+          assert.isTrue(inert, `${key}, the present position, does nothing`);
+          looks.push("filled");
+        } else if (inert) looks.push("dimmed");
         if (part.dataset.mapDetailAction === key) looks.push("open");
         assert.lengthOf(looks, 1, `${key} has one state`);
         return looks[0]!;
       };
-      const control = (win: Window, rest: string, ...expected: string[][]) => {
-        assert.equal(note(win), rest);
+      /** The symbol of a button and the places of it that are highlighted. */
+      const symbol = (win: Window, key: string) => {
+        const symbols = action(win, key).querySelectorAll("svg");
+        assert.lengthOf(symbols, 1, key);
+        assert.equal(symbols[0]!.getAttribute("aria-hidden"), "true");
+        return {
+          svg: symbols[0]!,
+          lit: [...symbols[0]!.querySelectorAll("[data-map-place]")]
+            .filter((place) => place.hasAttribute("data-map-lit"))
+            .map((place) => place.getAttribute("data-map-place")),
+        };
+      };
+      const control = (win: Window, ...expected: string[][]) => {
         assert.deepEqual(
           parts.map((key) => [look(win, key), said(win, key)]),
           expected,
         );
+        // Its own place, whatever the position of the work.
+        for (const key of parts)
+          assert.deepEqual(symbol(win, key).lit, [
+            key.slice("position-".length),
+          ]);
       };
       const marked = (win: Window) =>
         [...svg(win).querySelectorAll("[data-map-core-marker]")]
@@ -3100,13 +3151,30 @@ describe("Citations & References Center native window integration", function () 
       };
       const settled = (win: Window) =>
         new Promise<void>((resolve) => win.setTimeout(resolve, 100));
-      const OTHER = (rank: string) => `Another work is the ${rank} Core.`;
-      const FIRST = "Draws the Map anew around this work.";
-      const NEXT = "Extends the path of cores through this work.";
-      const ALREADY = "This work is already a core.";
-      const NONE = "This work is not a core of the Map.";
-      const ONLY = (rank: string) =>
-        `Only a work found directly from the ${rank} Core can be the next one.`;
+      const STAR = "This work is the star of the Map.";
+      const PLANET = "This work is a planet.";
+      const MOON = "This work is a moon.";
+      const DRAW = "Draw the Map around this work.";
+      const CITES = "Also show the works it cites.";
+      const CITED = "Also show the works that cite it.";
+      const ALONE = "Show it without its own surroundings.";
+      const NEEDS = "The Map needs its star. Make another work the star first.";
+      /** The buttons in each position, one of them the present one. */
+      const star = [
+        ["filled", STAR],
+        ["dimmed", NEEDS],
+        ["dimmed", NEEDS],
+      ];
+      const planet = [
+        ["open", DRAW],
+        ["filled", PLANET],
+        ["open", ALONE],
+      ];
+      const moon = [
+        ["open", DRAW],
+        ["open", CITES],
+        ["filled", MOON],
+      ];
 
       /** Records where the main window is asked to go, and stays there. */
       async function navigated(run: () => void | Promise<void>) {
@@ -3139,11 +3207,7 @@ describe("Citations & References Center native window integration", function () 
         await openCard(win, "W2");
         const path = `${Zotero.Libraries.userLibrary.name} / ${parent.name}`;
         assert.deepEqual(lines(win), [path]);
-        assert.notInclude(
-          card(win).querySelector(".cc-card-status")!.textContent!,
-          parent.name,
-          "the path is no longer beside the badges",
-        );
+        assert.isUndefined(nowhere(win), "the path says it");
         const show = action(win, "location");
         assert.isFalse(show.disabled);
         assert.include(show.textContent!, "Show in Library");
@@ -3217,6 +3281,11 @@ describe("Citations & References Center native window integration", function () 
         };
         const win = await openMap();
         const launched: string[] = [];
+        const words = {
+          local: undefined,
+          absent: "Not in Library",
+          unknown: "Unresolved",
+        };
         const launchURL = Zotero.launchURL;
         Zotero.launchURL = (url) => void launched.push(url);
         try {
@@ -3232,12 +3301,39 @@ describe("Citations & References Center native window integration", function () 
                 `[data-reference-membership="${membership}"]`,
               ),
             );
-            assert.equal(Boolean(row(win, "location")), id === "W2", id);
+            // Without a place it is said where the path would stand.
+            assert.equal(nowhere(win), words[membership], id);
+            assert.equal(
+              win.document.getElementById(
+                row(win, "location")!.getAttribute("aria-labelledby")!,
+              )?.textContent,
+              "Library",
+            );
+            assert.lengthOf(
+              card(win).querySelectorAll("[data-reference-membership]"),
+              1,
+            );
+            assert.lengthOf(lines(win), id === "W2" ? 1 : 0, id);
             const open = row(win, "links")!;
-            const symbol = action(win, "location").querySelector("img")!;
-            await until(() => symbol.complete, "folder symbol");
-            assert.isAbove(symbol.naturalWidth, 0, "the symbol is there");
-            assert.equal(symbol.alt, "");
+            // Each with its symbol before its name, and no other sign.
+            for (const [key, name, file] of [
+              ["location", "Show in Library", "folder"],
+              ["official", "Official Page", "open-link"],
+              ["openalex", "OpenAlex", "open-link"],
+            ] as const) {
+              const button = action(win, key);
+              assert.equal(button.textContent, name);
+              const symbol = button.querySelector("img")!;
+              assert.strictEqual(button.firstElementChild, symbol, key);
+              assert.include(symbol.src, `/${file}.svg`);
+              await until(() => symbol.complete, `symbol of ${key}`);
+              assert.isAbove(symbol.naturalWidth, 0, `${key} has its symbol`);
+              assert.equal(symbol.alt, "");
+              assert.isAtMost(
+                symbol.getBoundingClientRect().right,
+                button.lastElementChild!.getBoundingClientRect().left,
+              );
+            }
             assert.deepEqual(keys(open), ["location", "official", "openalex"]);
             assert.deepEqual(
               [...open.querySelectorAll("button")]
@@ -3246,12 +3342,6 @@ describe("Citations & References Center native window integration", function () 
               [...disabled],
               id,
             );
-            assert.include(
-              action(win, "location").textContent!,
-              "Show in Library",
-            );
-            for (const key of ["official", "openalex"])
-              assert.include(action(win, key).textContent!, "↗");
           }
           await openCard(win, "W3");
           for (const key of ["location", "official", "openalex"])
@@ -3264,156 +3354,387 @@ describe("Citations & References Center native window integration", function () 
         }
       });
 
-      it("says for each part of the core control which state it has and why, and takes and removes roles", async function () {
+      it("says Not in Library where the path of another work begins, greyed like the labels", async function () {
         await fixture();
         const win = await openMap();
-        const IS = (rank: string) => `This work is the ${rank} Core.`;
+        await openCard(win, "W2");
+        const path = row(win, "location")!.querySelector(
+          "[data-map-location]",
+        )!;
+        const { left } = path.getBoundingClientRect();
+        const { fontSize, opacity } = win.getComputedStyle(path)!;
+        assert.equal(opacity, "1");
+        for (const id of ["W3", "W4"]) {
+          await openCard(win, id);
+          const state = card(win).querySelector(".map-card-nowhere")!;
+          const style = win.getComputedStyle(state)!;
+          assert.closeTo(state.getBoundingClientRect().left, left, 0.5);
+          assert.equal(style.fontSize, fontSize);
+          assert.equal(style.backgroundColor, "rgba(0, 0, 0, 0)", "no pill");
+          assert.equal(
+            style.opacity,
+            win.getComputedStyle(
+              card(win).querySelector("[data-map-row-label]")!,
+            )!.opacity,
+          );
+        }
+      });
+
+      it("says for each button of the position which state it has and why, and moves the work between them", async function () {
+        await fixture();
+        const win = await openMap();
+        const nothing = async (cores: string, ...inert: string[]) => {
+          for (const key of inert) action(win, key).click();
+          await settled(win);
+          assert.equal(marked(win), cores);
+        };
         await openCard(win, "W1");
-        assert.deepEqual(keys(row(win, "cores")!), [...parts]);
+        assert.deepEqual(keys(row(win, "position")!), [...parts]);
         assert.deepEqual(
           parts.map((key) => action(win, key).textContent),
-          ["First", "Second", "Third"],
+          ["Star", "Planet", "Moon"],
         );
-        control(
-          win,
-          IS("First"),
-          ["filled", IS("First")],
-          ["dimmed", ALREADY],
-          ["dimmed", ALREADY],
-        );
+        control(win, ...star);
+        await nothing("W1", ...parts);
         await openCard(win, "W3");
-        assert.isNull(card(win).querySelector("[data-map-core-rank]"));
-        control(
-          win,
-          NONE,
-          ["open", FIRST],
-          ["open", NEXT],
-          ["dimmed", "Choose a Second Core first."],
-        );
-        // A part that cannot be taken does nothing.
-        action(win, "set-core-3").click();
-        await settled(win);
-        assert.equal(marked(win), "W1");
-        assert.equal(note(win), NONE);
+        control(win, ...moon);
+        await nothing("W1", "position-none");
 
-        await take(win, "set-core-2", "W1,W3");
+        await take(win, "position-sub", "W1,W3");
         await until(() => Boolean(node(win, "W6")), "the works around W3");
-        assert.deepEqual(keys(row(win, "cores")!), [
-          "set-current",
-          "set-core-2",
-          "remove-core",
-          "set-core-3",
-        ]);
-        control(
-          win,
-          IS("Second"),
-          ["open", FIRST],
-          ["filled", IS("Second")],
-          ["dimmed", ALREADY],
-        );
-        assert.equal(
-          action(win, "remove-core").getAttribute("aria-label"),
-          "Remove Second Core",
-        );
-        assert.equal(said(win, "remove-core"), "Removes this core.");
-        // Neither do the filled one and a dimmed one of a core.
-        action(win, "set-core-2").click();
-        action(win, "set-core-3").click();
-        await settled(win);
-        assert.equal(marked(win), "W1,W3");
-        await openCard(win, "W2");
-        control(
-          win,
-          NONE,
-          ["open", FIRST],
-          ["dimmed", OTHER("Second")],
-          ["dimmed", ONLY("Second")],
-        );
-        await openCard(win, "W6");
-        control(
-          win,
-          NONE,
-          ["open", FIRST],
-          ["dimmed", OTHER("Second")],
-          ["open", NEXT],
-        );
-
-        await take(win, "set-core-3", "W1,W3,W6");
-        control(
-          win,
-          IS("Third"),
-          ["open", FIRST],
-          ["dimmed", OTHER("Second")],
-          ["filled", IS("Third")],
-        );
-        assert.equal(
-          action(win, "remove-core").getAttribute("aria-label"),
-          "Remove Third Core",
-        );
-        assert.equal(said(win, "remove-core"), "Removes this core.");
+        assert.deepEqual(keys(row(win, "position")!), [...parts]);
+        control(win, ...planet);
+        await nothing("W1,W3", "position-sub");
         await openCard(win, "W1");
-        control(
-          win,
-          IS("First"),
-          ["filled", IS("First")],
-          ["dimmed", OTHER("Second")],
-          ["dimmed", OTHER("Third")],
-        );
-        assert.isNull(action(win, "remove-core"), "the First Core has no ✕");
-        action(win, "set-current").click();
-        await settled(win);
-        assert.equal(marked(win), "W1,W3,W6");
-        await openCard(win, "W3");
-        control(
-          win,
-          IS("Second"),
-          ["open", FIRST],
-          ["filled", IS("Second")],
-          ["dimmed", OTHER("Third")],
-        );
-        assert.equal(
-          said(win, "remove-core"),
-          "Removes this core and the Third Core.",
-        );
+        control(win, ...star);
+        // Any number, in any layer, also one found through another planet.
+        await openCard(win, "W2");
+        control(win, ...moon);
+        await take(win, "position-sub", "W1,W2,W3");
+        await openCard(win, "W6");
+        control(win, ...moon);
+        await take(win, "position-sub", "W1,W2,W3,W6");
+        control(win, ...planet);
 
-        await take(win, "remove-core", "W1");
-        control(
-          win,
-          NONE,
-          ["open", FIRST],
-          ["open", NEXT],
-          ["dimmed", "Choose a Second Core first."],
-        );
-        // The Third Core alone goes without the Second.
-        await take(win, "set-core-2", "W1,W3");
-        await until(() => Boolean(node(win, "W6")), "W6 again");
-        await openCard(win, "W6");
-        await take(win, "set-core-3", "W1,W3,W6");
-        await take(win, "remove-core", "W1,W3");
-        control(
-          win,
-          NONE,
-          ["open", FIRST],
-          ["dimmed", OTHER("Second")],
-          ["open", NEXT],
-        );
-        assert.isNull(action(win, "remove-core"));
-        // A work of the second level is not found from the First Core.
+        // Each goes by itself: W6 stays, also when W3 is a moon again.
         await openCard(win, "W3");
-        await take(win, "remove-core", "W1");
-        pick(win, "[data-map-level]", "2");
-        await until(() => Boolean(node(win, "W6")), "W6 at Level 2");
+        await take(win, "position-none", "W1,W2,W6");
+        control(win, ...moon);
+        assert.include(nodes(win), "W6");
         await openCard(win, "W6");
-        control(
-          win,
-          NONE,
-          ["open", FIRST],
-          ["dimmed", ONLY("First")],
-          ["dimmed", "Choose a Second Core first."],
+        await take(win, "position-none", "W1,W2");
+        control(win, ...moon);
+        assert.include(
+          card(win).textContent!,
+          getString("map-hidden-level"),
+          "nothing else shows W6 at Level 1",
+        );
+        await take(win, "position-sub", "W1,W2,W6");
+        await until(() => Boolean(node(win, "W6")), "W6 again");
+      });
+
+      it("makes a moon or a planet the star of its own Map, and keeps the former Map", async function () {
+        await fixture(undefined, ["W2", "W5"]);
+        const win = await openMap();
+        const drawnAround = (id: string) =>
+          until(
+            () =>
+              svg(win)
+                ?.querySelector(".map-root")
+                ?.getAttribute("data-map-node") === id,
+            `the Map around ${id}`,
+          );
+        await openCard(win, "W3");
+        await take(win, "position-sub", "W1,W3");
+        await until(() => Boolean(node(win, "W6")), "the works around W3");
+        action(win, "position-main").click();
+        await drawnAround("W3");
+        assert.equal(marked(win), "W3", "a planet became the star");
+        await until(() => Boolean(node(win, "W6")), "the works it cites");
+        await openCard(win, "W6");
+        control(win, ...moon);
+        action(win, "position-main").click();
+        await drawnAround("W6");
+        assert.equal(marked(win), "W6", "a moon became the star");
+        openWorkView({ id: "W1", title: "Fixture W1" }, "references-map");
+        await drawnAround("W1");
+        await until(
+          () => marked(win) === "W1,W3",
+          "the planet of the former Map",
         );
       });
 
-      it("offers no role to a local-only work and disables its OpenAlex page", async function () {
+      it("says by direction what a planet shows", async function () {
+        await fixture();
+        const win = await openMap("citations-map");
+        await openCard(win, "W3");
+        control(win, moon[0]!, ["open", CITED], moon[2]!);
+      });
+
+      it("names star and planet to the pointer and to a screen reader, and marks them by shape", async function () {
+        await fixture();
+        const win = await openMap();
+        await openCard(win, "W3");
+        await take(win, "position-sub", "W1,W3");
+        for (const [id, name, ticks] of [
+          ["W1", "Star", 4],
+          ["W3", "Planet", 2],
+          ["W2", undefined, 0],
+        ] as const) {
+          const said = [
+            node(win, id)!.getAttribute("aria-label")!.split("; "),
+            node(win, id)!.querySelector("title")!.textContent!.split("\n"),
+          ];
+          for (const words of said)
+            assert.deepEqual(
+              words.filter((word) => /^(Star|Planet|Moon)$/.test(word)),
+              name ? [name] : [],
+              id,
+            );
+          assert.lengthOf(
+            svg(win).querySelectorAll(
+              `[data-map-core-marker="${id}"] .map-reticle`,
+            ),
+            ticks,
+            id,
+          );
+        }
+        assert.isNull(svg(win).querySelector("[data-map-core-marker] text"));
+      });
+
+      it("counts the planets that a refresh no longer finds", async function () {
+        const { remote } = await fixture();
+        const win = await openMap();
+        for (const id of ["W2", "W3"]) {
+          await openCard(win, id);
+          action(win, "position-sub").click();
+          await until(() => marked(win).includes(id), id);
+        }
+        await until(() => Boolean(node(win, "W6")), "the works around W3");
+        const answer = read;
+        read = async (query) =>
+          query.kind === "work" && query.target.value === "W1"
+            ? remote("W1", ["W2", "W4", "W5"])
+            : answer(query);
+        const refresh = win.document.getElementById(
+          "citation-center-refresh-selected",
+        ) as HTMLButtonElement;
+        await until(() => !refresh.disabled, "Refresh Map");
+        refresh.click();
+        await until(() => marked(win) === "W1,W2", "W3 is gone");
+        await until(
+          () => footer(win).includes("1 planet no longer found"),
+          "the footer says so",
+        );
+        assert.equal(
+          getString("map-position-lost", { args: { count: 2 } }),
+          "2 planets no longer found",
+        );
+      });
+
+      it("offers Continue in the footer while reads are pending and none runs", async function () {
+        await fixture();
+        const win = await openMap();
+        const status = () =>
+          win.document.querySelector('[data-pane-status="map-level"]');
+        const resume = () => status()?.querySelector("button");
+        assert.isNotOk(status(), "everything is read");
+        let release!: () => void;
+        const held = new Promise<void>((resolve) => (release = resolve));
+        let reading = false;
+        const answer = read;
+        read = async (query) => {
+          if (query.kind === "batch" && query.ids.includes("W6")) {
+            reading = true;
+            await held;
+          }
+          return answer(query);
+        };
+        try {
+          pick(win, "[data-map-level]", "2");
+          await until(() => reading, "a read at Level 2");
+          assert.isNotOk(resume(), "the run goes on by itself");
+          win.document
+            .querySelector<HTMLButtonElement>(
+              "#citation-center-map-footer .cc-pane-progress button",
+            )!
+            .click();
+          await until(() => Boolean(resume()), "Continue after the pause");
+          assert.match(status()!.textContent!, /[1-9] sources pending/);
+          assert.equal(
+            resume()!.textContent,
+            getString("reference-center-continue"),
+          );
+        } finally {
+          release();
+        }
+        resume()!.click();
+        await until(() => !status(), "gone when everything is read");
+        assert.isOk(node(win, "W6"), "Level 2 is shown");
+      });
+
+      describe("a read that stopped", function () {
+        const refresh = (win: Window) =>
+          win.document.getElementById(
+            "citation-center-refresh-selected",
+          ) as HTMLButtonElement;
+        const status = (win: Window) =>
+          win.document.querySelector('[data-pane-status="map-level"]');
+        /** The one Continue of the footer. */
+        const proceed = async (win: Window) => {
+          const buttons = () => [
+            ...win.document.querySelectorAll<HTMLButtonElement>(
+              "#citation-center-map-footer [data-pane-status] button",
+            ),
+          ];
+          await until(() => buttons().length > 0, "Continue in the footer");
+          assert.isFalse(refresh(win).disabled, "Refresh Map can be pressed");
+          assert.deepEqual(
+            buttons().map((button) => button.textContent),
+            [getString("reference-center-continue")],
+          );
+          return buttons()[0];
+        };
+        const pause = async (win: Window) => {
+          const button = () =>
+            win.document.querySelector<HTMLButtonElement>(
+              "#citation-center-map-footer .cc-pane-progress button",
+            );
+          await until(() => Boolean(button() && !button()!.hidden), "Pause");
+          button()!.click();
+        };
+        /** Lets the queries that match fail, or wait until they are released. */
+        const stop = (
+          how: "failed" | "paused",
+          matches: (query: RelationshipQuery) => boolean,
+        ) => {
+          const answer = read;
+          let release!: () => void;
+          const held = new Promise<void>((resolve) => (release = resolve));
+          const stopped = { reached: false, end: () => undefined as void };
+          read = async (query) => {
+            if (matches(query)) {
+              stopped.reached = true;
+              if (how === "failed") throw new Error("offline");
+              await held;
+            }
+            return answer(query);
+          };
+          stopped.end = () => {
+            read = answer;
+            release();
+          };
+          return stopped;
+        };
+
+        for (const how of ["failed", "paused"] as const)
+          it(`offers Continue for a first lookup that ${how === "failed" ? "failed" : "was paused"}, before there is a Map`, async function () {
+            await fixture();
+            const lookup = stop(how, (query) => query.kind === "work");
+            try {
+              openWorkView({ id: "W1", title: "Fixture W1" }, "references-map");
+              await until(
+                () => lookup.reached && centers().length === 1,
+                "the first lookup",
+              );
+              const win = centers()[0];
+              if (how === "paused") await pause(win);
+              const button = await proceed(win);
+              assert.isNotOk(node(win, "W1"), "there is no Map yet");
+              lookup.end();
+              button.click();
+              await until(() => Boolean(node(win, "W2")), "the Map");
+              await until(() => !status(win), "everything is read");
+            } finally {
+              lookup.end();
+            }
+          });
+
+        for (const how of ["failed", "paused"] as const)
+          for (const next of ["Refresh Map", "Continue"] as const)
+            it(`reads on by ${next} after a refresh that ${how === "failed" ? "failed" : "was paused"}, and keeps the Map until then`, async function () {
+              const { remote } = await fixture();
+              const answer = read;
+              read = async (query) =>
+                query.kind === "citing" && query.id === "W1"
+                  ? {
+                      results: (query.cursor === "*"
+                        ? ["W2", "W3"]
+                        : ["W4", "W5"]
+                      ).map((id) => remote(id, ["W1"])),
+                      meta: {
+                        count: 4,
+                        next_cursor: query.cursor === "*" ? "second" : null,
+                      },
+                    }
+                  : answer(query);
+              const win = await openMap("citations-map");
+              const all = nodes(win).sort().join();
+              assert.equal(all, "W1,W2,W3,W4,W5");
+              const last = stop(
+                how,
+                (query) => query.kind === "citing" && query.cursor === "second",
+              );
+              try {
+                refresh(win).click();
+                await until(() => last.reached, "the last page");
+                if (how === "paused") await pause(win);
+                const button = await proceed(win);
+                assert.equal(nodes(win).sort().join(), all, "the Map stands");
+                last.end();
+                (next === "Continue" ? button : refresh(win)).click();
+                await until(() => !status(win), "everything is read");
+                assert.equal(nodes(win).sort().join(), all);
+                assert.isFalse(refresh(win).disabled);
+              } finally {
+                last.end();
+              }
+            });
+
+        for (const how of ["failed", "stopped short"] as const)
+          it(`repeats a source that ${how} by Continue when a filter hides its work`, async function () {
+            const { remote } = await fixture(undefined, undefined, {
+              W5: ["W7"],
+            });
+            const answer = read;
+            let asked = 0;
+            read = async (query) => {
+              if (query.kind !== "batch" || !query.ids.includes("W7"))
+                return answer(query);
+              asked++;
+              if (how === "failed") throw new Error("offline");
+              // OpenAlex leaves out a work that it does not know.
+              return {
+                results: query.ids
+                  .filter((id) => id !== "W7")
+                  .map((id) => remote(id)),
+              };
+            };
+            const win = await openMap();
+            pick(win, "[data-map-year]", "3");
+            await until(() => !node(win, "W5"), "Year hides W5");
+            pick(win, "[data-map-level]", "2");
+            const button = await proceed(win);
+            assert.match(
+              status(win)!.textContent!,
+              /0 sources pending, 1 unresolved/,
+            );
+            assert.isNull(node(win, "W5"), "its card cannot be opened");
+            assert.equal(asked, 1);
+            button.click();
+            await until(() => asked === 2, "a second try");
+            const again = await proceed(win);
+            await settled(win);
+            assert.equal(asked, 2, "it is not repeated by itself");
+            read = answer;
+            again.click();
+            await until(() => !status(win), "everything is read");
+            pick(win, "[data-map-year]", "all");
+            await until(() => Boolean(node(win, "W7")), "W7");
+          });
+      });
+
+      it("offers no position to a local-only work and disables its OpenAlex page", async function () {
         // No read gives such a work at present, so the node of a real one gets
         // the identity here.
         const prototype = MapPane.prototype as unknown as {
@@ -3444,44 +3765,29 @@ describe("Citations & References Center native window integration", function () 
           await fixture();
           const win = await openMap();
           await openCard(win, "W2");
-          assert.isNull(row(win, "cores"));
+          assert.isNull(row(win, "position"));
           assert.isFalse(action(win, "location").disabled);
           assert.isTrue(action(win, "openalex").disabled);
           asRoot = true;
           pick(win, "[data-map-year]", "10");
-          await until(() => Boolean(row(win, "cores")), "local First Core");
-          control(
-            win,
-            "This work is the First Core.",
-            ["filled", "This work is the First Core."],
-            ["dimmed", ALREADY],
-            ["dimmed", ALREADY],
-          );
+          await until(() => Boolean(row(win, "position")), "local star");
+          control(win, ...star);
         } finally {
           prototype.renderDetail = original;
         }
       });
 
-      it("offers the First Core no other role when the Second Core cites it back", async function () {
+      it("offers the star no other position when a planet cites it back", async function () {
         await fixture(undefined, undefined, { W3: ["W1", "W6"] });
         const win = await openMap();
         await openCard(win, "W3");
-        await take(win, "set-core-2", "W1,W3");
+        await take(win, "position-sub", "W1,W3");
         await until(() => Boolean(node(win, "W6")), "the works around W3");
         await openCard(win, "W1");
-        control(
-          win,
-          "This work is the First Core.",
-          ["filled", "This work is the First Core."],
-          ["dimmed", OTHER("Second")],
-          ["dimmed", ALREADY],
-        );
-        action(win, "set-core-3").click();
-        await settled(win);
-        assert.equal(marked(win), "W1,W3");
+        control(win, ...star);
       });
 
-      it("takes and removes roles by Enter and Space, and does nothing on a dimmed part", async function () {
+      it("moves a work by Enter and Space, and does nothing on a dimmed or the present button", async function () {
         await fixture();
         const win = await openMap();
         win.focus();
@@ -3489,103 +3795,47 @@ describe("Citations & References Center native window integration", function () 
         const press = keyboard(win);
         const enter = () => press("Enter", 13);
         const space = () => press(" ", 32);
-        const focused = () =>
-          (win.document.activeElement as HTMLElement).dataset.mapFocusAction;
+        const pushed = async (key: string, push: () => void, cores: string) => {
+          action(win, key).focus();
+          push();
+          await until(() => marked(win) === cores, `${key}: ${cores}`);
+          await settled(win);
+          assert.equal(marked(win), cores);
+          assert.strictEqual(win.document.activeElement, action(win, key));
+        };
+        await openCard(win, "W1");
+        for (const push of [enter, space])
+          for (const key of parts) await pushed(key, push, "W1");
         await openCard(win, "W3");
         for (const push of [enter, space]) {
-          action(win, "set-core-3").focus();
-          push();
-          await settled(win);
-          assert.equal(marked(win), "W1", "dimmed");
+          await pushed("position-none", push, "W1");
+          await pushed("position-sub", push, "W1,W3");
+          await pushed("position-sub", push, "W1,W3");
+          await pushed("position-none", push, "W1");
         }
-        action(win, "set-core-2").focus();
-        enter();
-        await until(() => marked(win) === "W1,W3", "Second Core by Enter");
-        await until(() => Boolean(node(win, "W6")), "the works around W3");
-        await openCard(win, "W6");
-        action(win, "set-core-3").focus();
-        space();
-        await until(() => marked(win) === "W1,W3,W6", "Third Core by Space");
-        assert.equal(focused(), "set-core-3");
-        action(win, "remove-core").focus();
-        space();
-        await until(() => marked(win) === "W1,W3", "Third Core removed");
-        assert.equal(focused(), "set-core-3");
-        assert.equal(note(win), NEXT);
       });
 
-      it("explains the part that the pointer or the focus came to last", async function () {
+      it("keeps the focus on the button that was pressed through the redraws of the read", async function () {
         await fixture();
         const win = await openMap();
         win.focus();
         await until(() => win.document.hasFocus(), "foreground");
         await openCard(win, "W3");
-        const SECOND = "Choose a Second Core first.";
-        point(win, action(win, "set-current"), "mouseenter");
-        assert.equal(note(win), FIRST);
-        // The pointer rests there while the focus goes on.
-        action(win, "set-core-3").focus();
-        assert.equal(note(win), SECOND);
-        action(win, "set-core-2").focus();
-        assert.equal(note(win), NEXT);
-        action(win, "openalex").focus();
-        assert.equal(note(win), FIRST, "the pointer is still there");
-        action(win, "set-core-3").focus();
-        point(win, action(win, "set-current"), "mouseleave");
-        assert.equal(note(win), SECOND);
-        point(win, action(win, "set-current"), "mouseenter");
-        assert.equal(note(win), FIRST, "the pointer came last");
-        point(win, action(win, "set-current"), "mouseleave");
-        assert.equal(note(win), SECOND);
-        // A redraw brings a new part under a pointer that rests: this is no
-        // move of the pointer.
-        const { left, top, width, height } = action(
-          win,
-          "set-current",
-        ).getBoundingClientRect();
-        win.windowUtils.sendMouseEvent(
-          "mousemove",
-          left + width / 2,
-          top + height / 2,
-          0,
-          0,
-          0,
-        );
-        await until(() => note(win) === FIRST, "a real pointer");
-        action(win, "set-core-2").focus();
-        action(win, "set-core-3").focus();
-        assert.equal(note(win), SECOND);
-        const before = action(win, "set-core-3");
-        pick(win, "[data-map-year]", "10");
-        await until(() => action(win, "set-core-3") !== before, "a redraw");
-        action(win, "set-core-3").focus();
-        await settled(win);
-        assert.isTrue(action(win, "set-current").matches(":hover"));
-        assert.equal(note(win), SECOND);
-        win.windowUtils.sendMouseEvent("mousemove", 1, 1, 0, 0, 0);
-        await settled(win);
-        action(win, "openalex").focus();
-        assert.equal(note(win), NONE);
-        // Taking a role keeps the focus on its part, also in the redraws that
-        // the read of the works around it brings.
-        action(win, "set-core-2").focus();
-        await take(win, "set-core-2", "W1,W3");
+        action(win, "position-sub").focus();
+        await take(win, "position-sub", "W1,W3");
         await until(() => Boolean(node(win, "W6")), "the works around W3");
         assert.strictEqual(
           win.document.activeElement,
-          action(win, "set-core-2"),
+          action(win, "position-sub"),
         );
-        assert.equal(look(win, "set-core-2"), "filled");
-        // With its role the ✕ goes, and the focus to the part before it.
-        action(win, "remove-core").focus();
-        assert.equal(note(win), "Removes this core.");
-        await take(win, "remove-core", "W1");
-        await until(() => !action(win, "remove-core"), "✕ gone");
+        assert.equal(look(win, "position-sub"), "filled");
+        action(win, "position-none").focus();
+        await take(win, "position-none", "W1");
+        await until(() => !node(win, "W6"), "redrawn");
         assert.strictEqual(
           win.document.activeElement,
-          action(win, "set-core-2"),
+          action(win, "position-none"),
         );
-        assert.equal(note(win), NEXT);
       });
 
       it("offers Show in Map beside the sentence that a filter hides the work", async function () {
@@ -3620,7 +3870,7 @@ describe("Citations & References Center native window integration", function () 
       });
 
       for (const core of [false, true])
-        it(`continues a stopped read in a row of its own for a work that is ${core ? "a core" : "no core"}`, async function () {
+        it(`continues a stopped read in a row of its own for a ${core ? "planet" : "moon"}`, async function () {
           await fixture();
           const answer = read;
           let refuse = true;
@@ -3632,13 +3882,13 @@ describe("Citations & References Center native window integration", function () 
           const win = await openMap();
           await openCard(win, "W3");
           assert.isNull(row(win, "read"));
-          if (core) await take(win, "set-core-2", "W1,W3");
+          if (core) await take(win, "position-sub", "W1,W3");
           else pick(win, "[data-map-level]", "2");
           await until(() => Boolean(row(win, "read")), "the read stopped");
           assert.equal(
-            look(win, "set-core-2"),
-            core ? "filled" : "open",
-            "the role is what it was",
+            look(win, core ? "position-sub" : "position-none"),
+            "filled",
+            "the position is what it was",
           );
           assert.deepEqual(keys(row(win, "read")!), ["continue-core"]);
           const resume = action(win, "continue-core");
@@ -3666,7 +3916,7 @@ describe("Citations & References Center native window integration", function () 
         await saved.saveTx();
         const win = await openMap();
         await openCard(win, "W2");
-        await take(win, "set-core-2", "W1,W2");
+        await take(win, "position-sub", "W1,W2");
         const middle = (element: Element) => {
           const { top, height } = element.getBoundingClientRect();
           return top + height / 2;
@@ -3679,13 +3929,39 @@ describe("Citations & References Center native window integration", function () 
             row(win, "location")!.querySelector("[data-map-location]")!,
           ],
           ["links", action(win, "location")],
-          ["cores", action(win, "set-current")],
+          ["position", action(win, "position-main")],
         ] as const)
           assert.closeTo(middle(label(name)), middle(first), 1.5, name);
-        const buttons = ["links", "cores"].flatMap((name) => [
+        const buttons = ["links", "position"].flatMap((name) => [
           ...row(win, name)!.querySelectorAll("button"),
         ]);
-        assert.lengthOf(buttons, 7);
+        assert.lengthOf(buttons, 6);
+        // Nothing but the buttons, no text (user decision 2026-12-26).
+        assert.deepEqual(
+          [...row(win, "position")!.querySelectorAll("*")]
+            .filter(
+              (element) =>
+                !element.childElementCount && !element.closest("svg"),
+            )
+            .map((element) => element.textContent),
+          ["Position", "Star", "Planet", "Moon"],
+        );
+        // Three buttons of their own, with the gaps and corners of Open.
+        const apart = (name: string) => {
+          const [a, b, c] = [...row(win, name)!.querySelectorAll("button")];
+          const gap = (left: Element, right: Element) =>
+            right.getBoundingClientRect().left -
+            left.getBoundingClientRect().right;
+          return [
+            gap(a!, b!).toFixed(1),
+            gap(b!, c!).toFixed(1),
+            ...[a, b, c].map(
+              (button) => win.getComputedStyle(button!)!.borderRadius,
+            ),
+          ];
+        };
+        assert.deepEqual(apart("position"), apart("links"));
+        assert.isAbove(Number(apart("position")[0]), 0);
         const { height } = buttons[0]!.getBoundingClientRect();
         for (const button of buttons)
           assert.closeTo(
@@ -3698,7 +3974,7 @@ describe("Citations & References Center native window integration", function () 
         const box = card(win).getBoundingClientRect();
         const pieces = [
           ...card(win).querySelectorAll(
-            "[data-map-row-label], [data-map-action-row] button, [data-map-location], [data-map-core-note]",
+            "[data-map-row-label], [data-map-action-row] button, [data-map-location]",
           ),
         ].map((element) => ({
           text: element.textContent!,
@@ -3716,30 +3992,19 @@ describe("Citations & References Center native window integration", function () 
               `${text} and ${other.text} do not overlap`,
             );
         }
-        // A line that has grown stays so high: the card is centred, and the
-        // parts must not move to and fro under the pointer.
-        await take(win, "remove-core", "W1");
-        const line = card(win).querySelector("[data-map-core-note]")!;
-        const high = () => line.getBoundingClientRect().height;
-        const one = high();
-        point(win, action(win, "set-core-2"), "mouseenter");
-        const two = high();
-        assert.isAbove(two, one * 1.5, "the text takes two lines");
-        point(win, action(win, "set-core-2"), "mouseleave");
-        assert.closeTo(high(), two, 0.5);
       });
 
-      it("breaks a long path and keeps the ✕ beside its part in a narrow card", async function () {
+      it("breaks a long path and wraps the position in a narrow card", async function () {
         const { parent } = await fixture();
         parent.name = "Unbroken".repeat(20);
         await parent.saveTx();
         const win = await openMap();
         await openCard(win, "W2");
-        await take(win, "set-core-2", "W1,W2");
-        // Every width between one row and one part in each.
+        await take(win, "position-sub", "W1,W2");
+        // Every width between one row and one button in each.
         const tops = () =>
           new Set(
-            [...parts, "remove-core"].map((key) =>
+            parts.map((key) =>
               Math.round(action(win, key).getBoundingClientRect().top),
             ),
           ).size;
@@ -3755,21 +4020,111 @@ describe("Citations & References Center native window integration", function () 
             path.getBoundingClientRect().right,
             card(win).getBoundingClientRect().right,
           );
-          const part = action(win, "set-core-2").getBoundingClientRect();
-          const remove = action(win, "remove-core").getBoundingClientRect();
-          assert.closeTo(remove.top, part.top, 0.5, `${width}px`);
-          assert.closeTo(remove.left, part.right, 0.5, `${width}px`);
+          for (const key of parts)
+            assert.isAtMost(
+              action(win, key).getBoundingClientRect().right,
+              card(win).getBoundingClientRect().right,
+              `${width}px`,
+            );
         }
-        assert.isAbove(rows.size, 1, "the control wraps in some of them");
+        assert.isAbove(rows.size, 1, "the buttons wrap in some of them");
       });
 
-      it("keeps the filled part, the pointer and the focus apart in forced colours", async function () {
+      it("gives each position a symbol that differs in colour alone, and marks the present one, in both themes", async function () {
+        const theme = "browser.theme.toolbar-theme";
+        const saved = Services.prefs.prefHasUserValue(theme)
+          ? Services.prefs.getIntPref(theme)
+          : undefined;
+        await fixture();
+        const win = await openMap();
+        const css = (element: Element) => win.getComputedStyle(element)!;
+        const place = (key: string, name: string) =>
+          symbol(win, key).svg.querySelector(`[data-map-place="${name}"]`)!;
+        const button = (key: string) => {
+          action(win, key).style.transition = "none";
+          const { borderBottomColor, backgroundColor, fontWeight } = css(
+            action(win, key),
+          );
+          return [borderBottomColor, backgroundColor, fontWeight];
+        };
+        try {
+          for (const [value, dark, orange] of [
+            [1, false, "rgb(208, 111, 0)"],
+            [0, true, "rgb(255, 167, 51)"],
+          ] as const) {
+            Services.prefs.setIntPref(theme, value);
+            await until(
+              () =>
+                win.matchMedia("(prefers-color-scheme: dark)")!.matches ===
+                dark,
+              "theme",
+            );
+            await openCard(win, "W3");
+            const text = css(card(win)).color;
+            const drawings = parts.map((key) => {
+              const { svg } = symbol(win, key);
+              assert.lengthOf(svg.querySelectorAll("[id]"), 0);
+              assert.closeTo(svg.getBoundingClientRect().width, 18, 0.1);
+              return [...svg.querySelectorAll("circle, path")]
+                .map((shape) =>
+                  ["cx", "cy", "r", "d"]
+                    .map((name) => shape.getAttribute(name))
+                    .join(),
+                )
+                .join(";");
+            });
+            assert.lengthOf(new Set(drawings), 1, "one drawing");
+            const [centre, inner, outer] = ["main", "sub", "none"].map((name) =>
+              Number(
+                place(parts[0], name)
+                  .querySelector("circle")!
+                  .getAttribute("r"),
+              ),
+            );
+            assert.equal(inner, outer);
+            assert.isAbove(centre!, inner!, "the centre is largest");
+            for (const key of parts)
+              for (const name of ["main", "sub", "none"]) {
+                const lit = key === `position-${name}`;
+                const at = place(key, name);
+                const point = css(at.querySelector("circle")!).fill;
+                const orbit = at.querySelector("path");
+                assert.equal(point, lit ? orange : text, `${key} ${name}`);
+                assert.equal(Boolean(orbit), name !== "main");
+                if (orbit) assert.equal(css(orbit).stroke, point);
+                assert.equal(Number(css(at).opacity) === 1, lit, "muted");
+              }
+            const [edge, ground, weight] = button("position-none");
+            assert.equal(edge, orange, "the present position");
+            assert.isAbove(Number(weight), 500);
+            for (const key of ["position-main", "position-sub"]) {
+              const other = button(key);
+              assert.notEqual(other[0], edge);
+              assert.notEqual(other[1], ground);
+              assert.isBelow(Number(other[2]), 500);
+            }
+            await openCard(win, "W1");
+            assert.equal(button("position-main")[0], orange);
+            for (const key of ["sub", "none"])
+              assert.isBelow(
+                Number(css(place(`position-${key}`, key)).opacity),
+                1,
+                "dimmed with its button",
+              );
+          }
+        } finally {
+          if (saved === undefined) Services.prefs.clearUserPref(theme);
+          else Services.prefs.setIntPref(theme, saved);
+        }
+      });
+
+      it("keeps the present position, the pointer and the focus apart in forced colours", async function () {
         await fixture();
         const win = await openMap();
         win.focus();
         await until(() => win.document.hasFocus(), "foreground");
         await openCard(win, "W3");
-        await take(win, "set-core-2", "W1,W3");
+        await take(win, "position-sub", "W1,W3");
         await until(() => Boolean(node(win, "W6")), "the works around W3");
         const context = win.browsingContext as unknown as {
           forcedColorsOverride: "none" | "active";
@@ -3812,28 +4167,39 @@ describe("Citations & References Center native window integration", function () 
           const ink = system("HighlightText");
           const dim = system("GrayText");
           assert.notEqual(fill, ink);
-          for (const key of ["set-core-2", "remove-core"]) {
-            const { back, text } = drawn(key);
-            assert.deepEqual([back, text], [fill, ink], key);
-          }
-          assert.notEqual(drawn("set-current").back, fill, "not filled");
-          assert.deepInclude(drawn("set-core-3"), { text: dim, edge: dim });
-          // The pointer: on a part that can be taken, on the ✕ and on Open.
-          for (const key of ["set-current", "remove-core", "openalex"])
+          const filled = drawn("position-sub");
+          assert.deepEqual([filled.back, filled.text], [fill, ink]);
+          assert.notEqual(drawn("position-main").back, fill, "not filled");
+          const point = (key: string) =>
+            win.getComputedStyle(
+              symbol(win, key).svg.querySelector("[data-map-lit] circle")!,
+            )!.fill;
+          assert.equal(point("position-sub"), ink, "seen on the fill");
+          assert.equal(point("position-main"), fill, "the system's highlight");
+          // The pointer: on a button that can be pressed and on Open.
+          for (const key of ["position-main", "openalex"])
             assert.notDeepEqual(under(key, ":hover"), drawn(key), key);
-          assert.deepInclude(under("remove-core", ":hover"), {
-            back: system("ButtonFace"),
-            text: system("ButtonText"),
-            edge: fill,
-          });
-          for (const key of [...parts, "remove-core"]) {
-            const { outline } = under(key, ":focus-visible");
-            if (key === "set-core-2" || key === "remove-core")
-              assert.equal(outline, `solid ${system("CanvasText")}`);
-            assert.notEqual(outline, drawn(key).outline, key);
-            assert.notInclude(outline, "none", key);
-            assert.notEqual(outline, under(key, ":hover").outline, key);
-          }
+          const focus = () => {
+            for (const key of parts) {
+              const { outline } = under(key, ":focus-visible");
+              if (look(win, key) === "filled")
+                assert.equal(outline, `solid ${system("CanvasText")}`);
+              assert.notEqual(outline, drawn(key).outline, key);
+              assert.notInclude(outline, "none", key);
+              assert.notEqual(outline, under(key, ":hover").outline, key);
+            }
+          };
+          focus();
+          // The dimmed buttons of the star.
+          await openCard(win, "W1");
+          card(win).append(probe);
+          assert.equal(drawn("position-main").back, fill);
+          for (const key of ["position-sub", "position-none"])
+            assert.deepInclude(
+              { ...drawn(key), point: point(key) },
+              { text: dim, edge: dim, point: dim },
+            );
+          focus();
         } finally {
           probe.remove();
           context.forcedColorsOverride = "none";
@@ -3842,53 +4208,31 @@ describe("Citations & References Center native window integration", function () 
 
       it("has every text of the card in English and Chinese", async function () {
         const names: Record<string, [string, string]> = {
-          "map-card-location": ["Location", "位置"],
+          "map-card-library": ["Library", "文库"],
           "map-card-open": ["Open", "打开"],
-          "map-card-core": ["Map core", "图中核心"],
+          "map-card-position": ["Position", "位置"],
           "map-card-reading": ["Reading", "读取"],
           "map-card-more-locations": [
             "and { $count } more",
             "另有 { $count } 处",
           ],
-          "map-core-first": ["First", "第一"],
-          "map-core-second": ["Second", "第二"],
-          "map-core-third": ["Third", "第三"],
-          "map-core-is-none": [NONE, "这篇文献不是此图的核心。"],
-          "map-core-is-first": [
-            "This work is the First Core.",
-            "这篇文献是第一核心。",
+          "map-position-main": ["Star", "恒星"],
+          "map-position-sub": ["Planet", "行星"],
+          "map-position-none": ["Moon", "卫星"],
+          "map-position-is-main": [STAR, "这篇文献是此图的恒星。"],
+          "map-position-is-sub": [PLANET, "这篇文献是行星。"],
+          "map-position-is-none": [MOON, "这篇文献是卫星。"],
+          "map-position-take-main": [DRAW, "以这篇文献为中心重新绘制此图。"],
+          "map-position-take-sub-references": [CITES, "同时显示它引用的文献。"],
+          "map-position-take-sub-citing": [CITED, "同时显示引用它的文献。"],
+          "map-position-take-none": [ALONE, "不再单独展开它周围的文献。"],
+          "map-position-needs-main": [
+            NEEDS,
+            "图不能没有恒星。请先把另一篇文献设为恒星。",
           ],
-          "map-core-is-second": [
-            "This work is the Second Core.",
-            "这篇文献是第二核心。",
-          ],
-          "map-core-is-third": [
-            "This work is the Third Core.",
-            "这篇文献是第三核心。",
-          ],
-          "map-core-take-first": [FIRST, "以这篇文献为中心重新绘制此图。"],
-          "map-core-take-next": [NEXT, "让核心路径经由这篇文献继续延伸。"],
-          "map-core-other-second": [OTHER("Second"), "另一篇文献是第二核心。"],
-          "map-core-other-third": [OTHER("Third"), "另一篇文献是第三核心。"],
-          "map-core-already": [ALREADY, "这篇文献已经是核心。"],
-          "map-core-needs-second": [
-            "Choose a Second Core first.",
-            "请先选择第二核心。",
-          ],
-          "map-core-only-from-first": [
-            ONLY("First"),
-            "只有从第一核心直接找到的文献才能成为下一个核心。",
-          ],
-          "map-core-only-from-second": [
-            ONLY("Second"),
-            "只有从第二核心直接找到的文献才能成为下一个核心。",
-          ],
-          "map-core-remove-second": ["Remove Second Core", "移除第二核心"],
-          "map-core-remove-third": ["Remove Third Core", "移除第三核心"],
-          "map-core-removes": ["Removes this core.", "移除这个核心。"],
-          "map-core-removes-both": [
-            "Removes this core and the Third Core.",
-            "移除这个核心和第三核心。",
+          "map-overview-limit": [
+            "Overview: { $shown } of { $total } works, those with the most links, and { $edges } of { $totalEdges } lines. Select a work to prioritize its neighbors.",
+            "概览：显示 { $total } 篇文献中关系最多的 { $shown } 篇、{ $totalEdges } 条连线中的 { $edges } 条。选择一篇文献可优先显示相邻文献。",
           ],
           "citation-action-show-in-library": [
             "Show in Library",
@@ -3899,6 +4243,15 @@ describe("Citations & References Center native window integration", function () 
           const { messages } = await builtTexts(locale);
           for (const [id, texts] of Object.entries(names))
             assert.equal(messages.get(id), texts[n], `${id}, ${locale}`);
+          if (locale === "zh-CN")
+            assert.equal(
+              messages.get("map-position-lost"),
+              "{ $count } 个行星已找不到",
+            );
+          // No text of the Map names the former roles.
+          for (const [id, text] of messages)
+            if (id.startsWith("map-"))
+              assert.notMatch(text, /\bcores?\b|\broot\b|核心|中心文献/i, id);
         }
       });
     });
@@ -3970,6 +4323,7 @@ describe("Citations & References Center native window integration", function () 
             [
               "data-map-layout",
               "data-map-lines-choice",
+              "data-map-years-choice",
               "data-map-fit",
               "data-map-fullscreen",
             ].find((name) => control.hasAttribute(name)),
@@ -3977,6 +4331,7 @@ describe("Citations & References Center native window integration", function () 
           [
             "data-map-layout",
             "data-map-lines-choice",
+            "data-map-years-choice",
             "data-map-fit",
             "data-map-fullscreen",
           ],
@@ -4507,6 +4862,339 @@ describe("Citations & References Center native window integration", function () 
           }
         });
     });
+
+    // Names relied on: the corner's menu `[data-map-years-choice]` with the one
+    // group "years" and its entries "show" (default) and "hide", and the
+    // preference `mapYears`.
+    describe("Map years", function () {
+      const prefix = "extensions.zotero.citationtracker.";
+      const preference = `${prefix}mapYears`;
+      const changed = [preference, `${prefix}mapLayout`];
+      let saved: (string | undefined)[];
+
+      beforeEach(function () {
+        saved = changed.map((name) =>
+          Services.prefs.prefHasUserValue(name)
+            ? Services.prefs.getStringPref(name)
+            : undefined,
+        );
+        for (const name of changed) Services.prefs.clearUserPref(name);
+      });
+
+      afterEach(function () {
+        for (const [n, name] of changed.entries())
+          if (saved[n] === undefined) Services.prefs.clearUserPref(name);
+          else Services.prefs.setStringPref(name, saved[n]!);
+      });
+
+      type YearsButton = HTMLElement & {
+        readonly firstElementChild: XULMenuPopupElement;
+      };
+      type Years = "show" | "hide";
+      const years = (win: Window) => {
+        const control = win.document.querySelector<YearsButton>(
+          "[data-map-years-choice]",
+        );
+        assert.exists(control, "the menu Years");
+        return control!;
+      };
+      const rings = (win: Window) => [
+        ...svg(win).querySelectorAll("[data-map-ring]"),
+      ];
+      const texts = (win: Window) => [
+        ...svg(win).querySelectorAll(".map-ring-label"),
+      ];
+      const seen = (win: Window, element: Element) => {
+        const style = win.getComputedStyle(element)!;
+        return style.visibility === "visible" && style.display !== "none";
+      };
+      const seenTexts = (win: Window) =>
+        texts(win)
+          .filter((text) => seen(win, text))
+          .map((text) => text.textContent);
+      const checked = (win: Window) =>
+        [...years(win).querySelectorAll('menuitem[checked="true"]')].map(
+          (item) => item.getAttribute("value"),
+        );
+      const choose = (win: Window, value: Years) =>
+        years(win)
+          .querySelector<XULMenuItemElement>(`menuitem[value="${value}"]`)!
+          .doCommand();
+      /** The rings are drawn, with their years or without. */
+      const follows = (win: Window, value: Years, what: string) => {
+        assert.deepEqual(checked(win), [value], what);
+        assert.isAbove(rings(win).length, 0, what);
+        assert.isTrue(
+          rings(win).every((ring) => seen(win, ring)),
+          `${what}: the rings stay`,
+        );
+        if (value === "show")
+          assert.lengthOf(seenTexts(win), rings(win).length, what);
+        else assert.deepEqual(seenTexts(win), [], what);
+      };
+      const toLayout = async (win: Window, value: "rings" | "free") => {
+        pick(win, "[data-map-layout]", value);
+        await until(
+          () => rings(win).length > 0 === (value === "rings"),
+          `${value} drawn`,
+        );
+      };
+
+      it("has a menu of its own after Lines that always reads Years and says the present state, by the keyboard too", async function () {
+        await fixture();
+        const win = await openMap();
+        win.focus();
+        await until(
+          () => win.document.hasFocus() && !win.document.hidden,
+          "active Map window",
+        );
+        const control = years(win);
+        const lines = win.document.querySelector("[data-map-lines-choice]")!;
+        assert.strictEqual(control.previousElementSibling, lines);
+        assert.isTrue(control.nextElementSibling!.hasAttribute("data-map-fit"));
+        const look = (element: Element) => {
+          const { height, color, opacity, fontSize, backgroundColor } =
+            win.getComputedStyle(element)!;
+          return { height, color, opacity, fontSize, backgroundColor };
+        };
+        assert.deepEqual(look(control), look(lines), "the look of Lines");
+        assert.deepEqual(
+          [...control.querySelectorAll('menuitem[type="radio"]')].map(
+            (item) => [item.getAttribute("value"), item.getAttribute("label")],
+          ),
+          [
+            ["show", getString("map-years-show")],
+            ["hide", getString("map-years-hide")],
+          ],
+        );
+        const says = (value: Years) => {
+          assert.deepEqual(checked(win), [value]);
+          assert.equal(
+            control.getAttribute("label"),
+            getString("map-years-label"),
+          );
+          const state = getString("map-years-state", {
+            args: { state: getString(`map-years-${value}`) },
+          });
+          assert.equal(control.getAttribute("aria-label"), state);
+          assert.equal(control.getAttribute("tooltiptext"), state);
+        };
+        says("show");
+        const popup = control.firstElementChild;
+        const active = () =>
+          popup
+            .querySelector('menuitem[_moz-menuactive="true"]')
+            ?.getAttribute("value");
+        const press = keyboard(win);
+        control.focus();
+        assert.strictEqual(win.document.activeElement, control);
+        press("Enter", win.KeyEvent.DOM_VK_RETURN);
+        await until(() => popup.state === "open", "the menu opens");
+        for (let n = 0; n < 3 && active() !== "hide"; n++) {
+          const before = active();
+          press("ArrowDown", win.KeyEvent.DOM_VK_DOWN);
+          await until(() => active() !== before, "the next entry");
+        }
+        assert.equal(active(), "hide");
+        press("Enter", win.KeyEvent.DOM_VK_RETURN);
+        await until(() => checked(win).join() === "hide", "Hide is chosen");
+        says("hide");
+        assert.equal(popup.state, "open", "like Lines it stays open");
+        press("Escape", win.KeyEvent.DOM_VK_ESCAPE);
+        await until(() => popup.state === "closed", "Escape closes it");
+        assert.strictEqual(win.document.activeElement, control);
+      });
+
+      it("hides the years on the rings alone, at once and without a new layout", async function () {
+        await fixture();
+        const win = await openMap();
+        follows(win, "show", "at first");
+        const year = String(new Date().getFullYear());
+        assert.include(seenTexts(win), year);
+        const bounds = svg(win).getBoundingClientRect();
+        svg(win).dispatchEvent(
+          new win.WheelEvent("wheel", {
+            deltaY: 100,
+            clientX: bounds.left + bounds.width / 3,
+            clientY: bounds.top + bounds.height / 3,
+            cancelable: true,
+          }),
+        );
+        const drawing = () => ({
+          camera: svg(win).getAttribute("viewBox"),
+          works: nodes(win).map((id) => [
+            id,
+            node(win, id!)!.getAttribute("transform"),
+          ]),
+          radii: rings(win).map((ring) => ring.getAttribute("r")),
+        });
+        const before = drawing();
+        const elements = [...rings(win), node(win, "W2")];
+        for (const value of ["hide", "show", "hide"] as const) {
+          choose(win, value);
+          // No wait: the drawing that stands takes the choice.
+          follows(win, value, `${value} chosen`);
+        }
+        // Past any drawing the choice could have asked for.
+        await new Promise((resolve) => win.setTimeout(resolve, 200));
+        follows(win, "hide", "later");
+        assert.deepEqual(drawing(), before);
+        assert.deepEqual(
+          [...rings(win), node(win, "W2")].map((e, n) => e === elements[n]),
+          elements.map(() => true),
+          "the same drawing",
+        );
+        assert.include(node(win, "W2")!.getAttribute("aria-label"), year);
+        assert.include(
+          node(win, "W2")!.querySelector("title")!.textContent,
+          year,
+        );
+        await openCard(win, "W2");
+        assert.include(card(win).textContent!, year);
+      });
+
+      it("keeps the choice for both Maps and the next window, and reads an unknown one as Show", async function () {
+        const stored = () => Services.prefs.getStringPref(preference);
+        assert.equal(stored(), "show", "the default");
+        Services.prefs.setStringPref(preference, "unrecognized-years");
+        await fixture();
+        let win = await openMap();
+        follows(win, "show", "an unknown value");
+        choose(win, "hide");
+        assert.equal(stored(), "hide");
+        const references = svg(win);
+        pick(win, "[data-center-view]", "citations-map");
+        await until(
+          () => svg(win) !== references && nodes(win).length === 5,
+          "Citations Map",
+        );
+        follows(win, "hide", "the other Map");
+        win.close();
+        await until(() => live.size === 0, "first Center unloaded");
+        win = await openMap("citations-map");
+        follows(win, "hide", "the next window");
+        choose(win, "show");
+        assert.equal(stored(), "show");
+        follows(win, "show", "shown again");
+      });
+
+      it("greys the menu in Clusters, says why, and keeps the choice for Orbits", async function () {
+        await fixture();
+        const win = await openMap();
+        const control = years(win);
+        const place = () => {
+          const { left, width } = control.getBoundingClientRect();
+          const fit = win.document
+            .querySelector("[data-map-fit]")!
+            .getBoundingClientRect();
+          return [Math.round(fit.left - left), Math.round(width)];
+        };
+        const at = place();
+        const bright = Number(win.getComputedStyle(control)!.opacity);
+        const state = () =>
+          getString("map-years-state", {
+            args: { state: getString("map-years-hide") },
+          });
+        choose(win, "hide");
+        for (let n = 0; n < 2; n++) {
+          await toLayout(win, "free");
+          assert.equal(control.getAttribute("disabled"), "true");
+          assert.isBelow(
+            Number(win.getComputedStyle(control)!.opacity),
+            bright,
+            "greyed",
+          );
+          assert.deepEqual(place(), at, "it keeps its place");
+          assert.equal(
+            control.getAttribute("tooltiptext"),
+            getString("map-years-rings-only"),
+          );
+          assert.deepEqual(checked(win), ["hide"]);
+          assert.equal(Services.prefs.getStringPref(preference), "hide");
+          await toLayout(win, "rings");
+          assert.isFalse(control.hasAttribute("disabled"));
+          assert.equal(control.getAttribute("tooltiptext"), state());
+          follows(win, "hide", "Orbits again");
+        }
+        win.close();
+        await until(() => live.size === 0, "first Center unloaded");
+        Services.prefs.setStringPref(`${prefix}mapLayout`, "free");
+        const next = await openMap();
+        assert.equal(years(next).getAttribute("disabled"), "true", "reopened");
+        await toLayout(next, "rings");
+        follows(next, "hide", "Orbits after a window that opened in Clusters");
+      });
+
+      it("follows the choice in every new drawing, and no year flashes up", async function () {
+        Services.prefs.setStringPref(preference, "hide");
+        let drawn = 0;
+        const flashes: string[] = [];
+        const observers: MutationObserver[] = [];
+        // A change is looked at before the window can paint it.
+        prepareMapWindow = (win) => {
+          const observer = new win.MutationObserver(() => {
+            for (const text of win.document.querySelectorAll(
+              ".map-ring-label",
+            )) {
+              drawn++;
+              if (seen(win, text)) flashes.push(text.textContent!);
+            }
+          });
+          observer.observe(win.document, {
+            attributes: true,
+            childList: true,
+            subtree: true,
+          });
+          observers.push(observer);
+        };
+        try {
+          await fixture();
+          let win = await openMap();
+          follows(win, "hide", "the first drawing");
+          pick(win, "[data-map-level]", "2");
+          await until(() => Boolean(node(win, "W6")), "Level 2");
+          follows(win, "hide", "Level");
+          pick(win, "[data-map-year]", "3");
+          await until(() => !node(win, "W5"), "Year");
+          follows(win, "hide", "Year");
+          pick(win, "[data-map-year]", "all");
+          await until(() => Boolean(node(win, "W5")), "All Years");
+          await toLayout(win, "free");
+          await toLayout(win, "rings");
+          follows(win, "hide", "layout");
+          const references = svg(win);
+          pick(win, "[data-center-view]", "citations-map");
+          await until(
+            () => svg(win) !== references && nodes(win).length === 5,
+            "Citations Map",
+          );
+          follows(win, "hide", "View");
+          await openCard(win, "W3");
+          card(win)
+            .querySelector<HTMLButtonElement>(
+              '[data-map-detail-action="position-main"]',
+            )!
+            .click();
+          await until(
+            () =>
+              svg(win)
+                .querySelector('[data-map-node="W3"]')
+                ?.classList.contains("map-root") === true &&
+              rings(win).length > 0,
+            "another star",
+          );
+          follows(win, "hide", "another star");
+          win.close();
+          await until(() => live.size === 0, "first Center unloaded");
+          win = await openMap();
+          follows(win, "hide", "reopened");
+          assert.isAbove(drawn, 0, "the drawings were watched");
+          assert.deepEqual(flashes, []);
+        } finally {
+          for (const observer of observers) observer.disconnect();
+        }
+      });
+    });
   });
 
   it("invalidates both Map directions when a local DOI changes or disappears", async function () {
@@ -4670,7 +5358,7 @@ describe("Citations & References Center native window integration", function () 
     }
   });
 
-  it("pauses Map base and promoted-core reads while retaining accepted facts and explicit continuation", async function () {
+  it("pauses Map base and planet reads while retaining accepted facts and explicit continuation", async function () {
     let release!: () => void,
       releaseBranch: (() => void) | undefined,
       batches = 0;
@@ -4707,17 +5395,12 @@ describe("Citations & References Center native window integration", function () 
       change(center, view, "command");
       view.value = "references-map";
       change(center, view, "command");
+      const proceed = () =>
+        doc.querySelector<HTMLButtonElement>(
+          '[data-pane-status="map-level"] button',
+        );
       await until(
-        () =>
-          Boolean(
-            [
-              ...doc.querySelectorAll<HTMLButtonElement>(
-                "#citation-center-map-footer button",
-              ),
-            ].find(
-              (node) => node.textContent === getString("map-continue-base"),
-            ),
-          ),
+        () => proceed()?.textContent === getString("reference-center-continue"),
         "explicit pause remains resumable",
       );
       assert.notInclude(
@@ -4726,7 +5409,7 @@ describe("Citations & References Center native window integration", function () 
         "Fixture W2",
         "pending placeholder remains without accepting late metadata",
       );
-      button(center, getString("map-continue-base")).click();
+      proceed()!.click();
       await until(
         () =>
           Boolean(
@@ -4759,9 +5442,9 @@ describe("Citations & References Center native window integration", function () 
         .dispatchEvent(new center.MouseEvent("contextmenu", { bubbles: true }));
       const promote = () =>
         doc.querySelector<HTMLButtonElement>(
-          '#citation-center-map [data-map-detail-action="set-core-2"]',
+          '#citation-center-map [data-map-detail-action="position-sub"]',
         );
-      await until(() => Boolean(promote()), "promotion card");
+      await until(() => Boolean(promote()), "the card of W2");
       promote()!.click();
       await until(
         () => branchStarted && !pause.hidden,
@@ -4805,7 +5488,7 @@ describe("Citations & References Center native window integration", function () 
         () =>
           resume()?.textContent === getString("reference-center-continue") &&
           !resume()!.disabled,
-        "paused promoted core is explicitly resumable",
+        "paused planet is explicitly resumable",
       );
       assert.include(
         doc.querySelector('#citation-center-map [data-map-node="W2"]')!
@@ -4825,7 +5508,7 @@ describe("Citations & References Center native window integration", function () 
       );
       await until(
         () => progressRow.style.display === "none",
-        "completed Second Core read hides the progress bar",
+        "completed read of the planet hides the progress bar",
       );
     } finally {
       release();
@@ -5453,7 +6136,13 @@ describe("Citations & References Center native window integration", function () 
         card.querySelector<HTMLButtonElement>(
           '[data-map-focus-action="' + key + '"]',
         )!;
-      for (const key of ["close", "openalex", "set-current", "set-core-2"]) {
+      for (const key of [
+        "close",
+        "openalex",
+        "position-main",
+        "position-sub",
+        "position-none",
+      ]) {
         const old = action(key);
         old.focus();
         assert.strictEqual(doc.activeElement, old);
@@ -5468,35 +6157,25 @@ describe("Citations & References Center native window integration", function () 
       outside.focus();
       pane.render();
       assert.strictEqual(doc.activeElement, outside, "outside focus survives");
-      action("set-core-2").focus();
-      action("set-core-2").click();
+      action("position-sub").focus();
+      action("position-sub").click();
       pane.render();
-      assert.equal(action("set-core-2").getAttribute("aria-pressed"), "true");
+      assert.equal(action("position-sub").getAttribute("aria-pressed"), "true");
       assert.isUndefined(
-        action("set-core-2").dataset.mapDetailAction,
-        "the role that was taken is not offered again",
+        action("position-sub").dataset.mapDetailAction,
+        "the position that was taken is not offered again",
       );
       assert.lengthOf(
         doc.querySelectorAll(
           '#citation-center-map [data-map-core-marker="W2"] line.map-reticle',
         ),
-        4,
-        "the promoted core uses the same reticle as First Core",
-      );
-      assert.equal(
-        doc.querySelector(
-          '#citation-center-map [data-map-core-marker="W2"] .map-core-rank-label',
-        )?.textContent,
-        "2",
+        2,
       );
       assert.strictEqual(
         doc.activeElement,
-        action("set-core-2"),
+        action("position-sub"),
         "the part that was pressed keeps the focus",
       );
-      action("remove-core").focus();
-      pane.render();
-      assert.strictEqual(doc.activeElement, action("remove-core"));
       action("openalex").focus();
       const main = Zotero.getMainWindow();
       main.focus();

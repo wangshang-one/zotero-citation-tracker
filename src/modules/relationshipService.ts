@@ -1,4 +1,7 @@
-import { OpenAlexRequestCancelledError } from "./openalex";
+import {
+  admitAutomaticOpenAlexRequests,
+  OpenAlexRequestCancelledError,
+} from "./openalex";
 import { OpenAlexRelationshipReader } from "./openAlexRelationships";
 import {
   RelationshipFactCache,
@@ -15,6 +18,10 @@ import {
   type RelationshipIdentity,
   type RelationshipProfile,
 } from "./relationshipData";
+
+/** Asked when a request leaves the computer, each repetition included; a
+ * refusal cancels it. */
+export type RequestAdmission = () => boolean;
 
 /** A fresh service is owned by each plugin lifetime, never by its first window. */
 export class RelationshipService {
@@ -75,6 +82,7 @@ export class RelationshipService {
     profile: RelationshipProfile,
     signal?: AbortSignal,
     refresh = false,
+    admit?: RequestAdmission,
   ): Promise<WorkSnapshot> {
     this.check(signal);
     const captured = { ...target };
@@ -84,9 +92,10 @@ export class RelationshipService {
         ? this.cache.get(relationshipWorkId(target.value), profile)
         : undefined;
     if (cached) return cached;
-    const result = await this.queue.run(
+    const result = await this.read(
       (owned) => this.reader.getWork(captured, profile, owned),
       signal,
+      admit,
     );
     this.check(signal);
     this.cache.put(result, profile);
@@ -102,6 +111,7 @@ export class RelationshipService {
     profile: RelationshipProfile,
     signal?: AbortSignal,
     refresh = false,
+    admit?: RequestAdmission,
   ): Promise<{
     works: readonly WorkSnapshot[];
     missingIds: readonly string[];
@@ -116,9 +126,10 @@ export class RelationshipService {
     }
     const missing = requested.filter((id) => !found.has(id));
     if (missing.length) {
-      const result = await this.queue.run(
+      const result = await this.read(
         (owned) => this.reader.getWorksBatch(missing, profile, owned),
         signal,
+        admit,
       );
       this.check(signal);
       for (const value of result.value.works) {
@@ -144,11 +155,13 @@ export class RelationshipService {
     cursor: string,
     profile: RelationshipProfile,
     signal?: AbortSignal,
+    admit?: RequestAdmission,
   ) {
     this.check(signal);
-    const result = await this.queue.run(
+    const result = await this.read(
       (owned) => this.reader.getCitingPage(id, cursor, profile, owned),
       signal,
+      admit,
     );
     this.check(signal);
     for (const value of result.value.works)
@@ -172,6 +185,26 @@ export class RelationshipService {
       this.cache.clear();
     }
     return this.queue.dispose();
+  }
+
+  private read<T>(
+    read: (owned: AbortSignal) => Promise<T>,
+    signal: AbortSignal | undefined,
+    admit: RequestAdmission | undefined,
+  ): Promise<T> {
+    return this.queue.run((owned) => {
+      if (admit) {
+        if (!admit()) throw new OpenAlexRequestCancelledError();
+        // The transport asks before every attempt; the first is admitted.
+        let first = true;
+        admitAutomaticOpenAlexRequests(owned, () => {
+          const admitted = first || admit();
+          first = false;
+          return admitted;
+        });
+      }
+      return read(owned);
+    }, signal);
   }
 
   private check(signal?: AbortSignal): void {

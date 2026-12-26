@@ -1532,8 +1532,7 @@ async function expectedCurrent(
         : row.id === "map" && descriptor.id === "unread-nodes"
           ? [
               getString("map-ring-undated"),
-              "1",
-              // The Layout and the Lines menu in the Map's corner, in menu
+              // The Layout, Lines and Years menus in the Map's corner, in menu
               // order.
               getString("map-layout-rings"),
               ...(["rings", "free"] as const).flatMap((layout) =>
@@ -1554,6 +1553,13 @@ async function expectedCurrent(
               // The button's own caption, which stands after its menu.
               nativeLabelContent,
               getString("map-lines-label"),
+              // The Years menu, built like Lines.
+              getString("map-years-label"),
+              ...nativeUnreadLabelPaint(getString("map-years-heading")),
+              getString("map-years-show"),
+              getString("map-years-hide"),
+              nativeLabelContent,
+              getString("map-years-label"),
               // Gecko exposes the expand image's empty alt fallback in CSSOM.
               "::before:-moz-alt-content",
               getString("map-scale-cited-by"),

@@ -49,8 +49,8 @@ export interface GraphRenderOptions {
   readonly monitored?: ReadonlySet<string>;
   /** Unread citations of a monitored paper in the map: the breathing glow. */
   readonly unread?: ReadonlySet<string>;
-  /** Second and Third Core roles; First Core is the root. */
-  readonly coreRanks?: ReadonlyMap<string, number>;
+  /** The sub-cores; the Main Core is the root. */
+  readonly subCores?: ReadonlySet<string>;
   /** Pinned core outside the Year filter, shown as context. */
   readonly contextCores?: ReadonlySet<string>;
   /** The root's publication year, the rings' centre in time. */
@@ -1411,8 +1411,12 @@ export class CitationGraphSvg implements FlowSource {
       group.classList.toggle("map-match", this.highlights.has(node.id));
       group.classList.toggle("map-root", isRoot);
       group.classList.toggle("map-deep", !isRoot && node.depth >= 2);
-      const coreRank = isRoot ? 1 : this.options.coreRanks?.get(node.id);
-      if (coreRank) group.setAttribute("data-map-core-rank", String(coreRank));
+      const role = isRoot
+        ? "main"
+        : this.options.subCores?.has(node.id)
+          ? "sub"
+          : undefined;
+      if (role) group.setAttribute("data-map-core-role", role);
       group.classList.toggle(
         "map-context-core",
         this.options.contextCores?.has(node.id) ?? false,
@@ -1531,9 +1535,10 @@ export class CitationGraphSvg implements FlowSource {
       }
       if (shell !== group) group.append(shell);
       // One crisp set of ticks breathes, clear of the outermost light: a small
-      // expansion and fade, with no overlapping wide strokes. The label
-      // remains still and reduced-motion users retain the resting ticks.
-      if (coreRank) {
+      // expansion and fade, with no overlapping wide strokes. Reduced-motion
+      // users retain the resting ticks. Four are the Main Core, two on opposite
+      // sides a sub-core: the shape tells them apart in every colour.
+      if (role) {
         const reach = (unread && !held ? glowReach : airRadius) + RETICLE_GAP;
         const marker = this.create("g");
         marker.setAttribute("data-map-core-marker", node.id);
@@ -1542,10 +1547,9 @@ export class CitationGraphSvg implements FlowSource {
         this.breathe(reticle);
         marker.append(reticle);
         for (const [dx, dy] of [
-          [0, -1],
           [1, 0],
-          [0, 1],
           [-1, 0],
+          ...(role === "main" ? [[0, -1] as const, [0, 1] as const] : []),
         ] as const) {
           const tick = this.create("line");
           tick.setAttribute("x1", String(dx * reach));
@@ -1555,15 +1559,6 @@ export class CitationGraphSvg implements FlowSource {
           tick.setAttribute("class", "map-reticle");
           reticle.append(tick);
         }
-        // Place the number between the upper and right ticks, using the
-        // same screen-pixel rule for all ranks and clearing an unread glow.
-        const labelOffset = (reach + RETICLE_LENGTH / 2) / Math.SQRT2;
-        const numeral = this.create("text");
-        numeral.setAttribute("x", String(labelOffset));
-        numeral.setAttribute("y", String(-labelOffset));
-        numeral.setAttribute("class", "map-core-rank-label");
-        numeral.textContent = String(coreRank);
-        marker.append(numeral);
         layers.coreMarkers.append(marker);
         this.coreMarkers.set(node.id, marker);
       }

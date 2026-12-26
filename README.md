@@ -163,15 +163,16 @@ not checked yet; a later check keeps the shown works until it ends. All and In
 Library hold for both Maps and are remembered; Unread Citations and Not in
 Library last for that Map while the window is open.
 The row goes on with separate **Year** (All, Recent 3/5/10 publication
-years) and **Level** (1-5) menus, the paper's **Show in
+years) and **Level** (1-3) menus, the paper's **Show in
 Collection / Library** action and **Refresh Map**. Below the row the
 graph is drawn in a framed region that fills the pane (the paper's block is
 not repeated here; its top is level with the left list's first row) and
 follows the left pane's collapse and the window's size without moving the
 graph. Returning after resizing another view preserves that Map's centre and
-zoom. The region's top-right corner holds two menus, the layout (**Orbits** or
-**Clusters**, see below) and **Lines** (how the lines
-show the direction of a citation, see below), and two icon buttons: **Fit View** (a ring with
+zoom. The region's top-right corner holds three menus, the layout (**Orbits** or
+**Clusters**, see below), **Lines** (how the lines
+show the direction of a citation, see below) and **Years** (**Show** or **Hide** the
+years on the rings), and two icon buttons: **Fit View** (a ring with
 a dot: the whole graph, or with In Library the shown works, centred in the
 frame at a fitting size, the view a graph opens with) and **Fullscreen** (a single square, the window's own maximize glyph),
 which shows the pane alone in the window until the same button (two
@@ -183,18 +184,32 @@ one per **publication year**, the nearest year to the paper's own
 innermost and undated works on the outermost ring; on a ring its direct
 references or citing works sit at their dates' angles within the year (1
 January at the top, clockwise) when there is room, and run evenly from the
-top clockwise by date when there is not.
+top clockwise by date when there is not. **Years** in the corner hides the years written on
+the rings and shows them again; the rings and the works stay where they are, and the choice
+holds for both Maps and is remembered.
 The layout **Clusters** puts works that cite each other
 together instead, whatever their year, so that the groups around the paper
-show; there are no rings then, and a work's year is in its tooltip and card. The same
+show; there are no rings then, so **Years** is greyed, and a work's year is in its tooltip and card. The same
 graph always opens the same way. The choice holds for both Maps and
 is remembered, and each layout keeps its own places and its own view.
-Level 2 automatically reads every first-level work in the current Map
-direction; higher levels continue one frontier at a time. Deeper branches
-land on their own years' rings near their parent. Lowering Level hides
-automatic branches above it while retaining accepted facts. Year filters
-the display only; a promoted Core outside its range remains as muted
-context. A node is a sphere whose **size and body colour represent
+A work has one of three positions in a Map. The **star** is the paper that the Map is
+drawn around. Every other work is a **moon**, and you can make as many of them
+**planets** as you like, in any layer, also one found through another planet: a planet
+also shows the works around itself, one step in the Map's direction and also beyond
+Level 3. Make it a moon again and only this goes; the other planets stay, with the
+works that lead to them.
+Level 2 reads the works around every work of the first layer, Level 3 those around the
+second as well. The star is read first, then the planets as you chose them, then each
+layer, beginning with the works that have the most lines. One run sends at most 200
+requests to OpenAlex, retries included; what was read before costs none. When more is
+left, the footer says how many sources are pending and offers **Continue**, which also
+repeats a source that failed or stopped short. A higher
+Level, a new planet and Refresh Map start a new run, too. Works of the further layers
+land on their own years' rings near the work that led to them. Lowering Level hides
+what lies beyond it while retaining accepted facts. Year filters the display only; a
+planet outside its range remains as muted context. A planet that a refresh no longer
+finds loses its position, and the footer says how many did.
+A node is a sphere whose **size and body colour represent
 its citation count** on OpenAlex, kept the same size on screen at every zoom. The Map follows Zotero's light/dark theme, including a manually chosen theme.
 Switching themes keeps the graph position and selection. Light mode uses
 neutral membership glows and an amber unread glow; dark mode retains white
@@ -211,13 +226,11 @@ on a node are the same in every window of the plugin:
 | A bright atmosphere | You are monitoring it                                                                             |
 | An amber/gold glow  | A new, unread citation of a monitored paper, breathing slowly until you read it                   |
 
-First Core is the body at the centre of the year rings. First, Second and
-Third Cores all carry the same four-tick **reticle** and a nearby 1, 2 or 3;
-the marks sit outside any atmosphere or unread glow. Their bodies still
-report citations and library status like every other work. Second and Third
-Cores keep their positions on First Core's year rings. The cool-coloured
-reticle's four crisp ticks gently expand and fade; its number remains still,
-and reduced-motion settings leave a clear static marker.
+The star is the body at the centre of the year rings and carries a **reticle** of four
+ticks; a planet has the same with two ticks, left and right, at its own place on the
+rings. The marks sit outside any atmosphere or unread glow. The bodies still report
+citations and library status like every other work. The cool-coloured ticks gently
+expand and fade; reduced-motion settings leave a clear static marker.
 
 Edges bow gently, so that two works citing the same third one do not
 draw one line on top of the other. By default light travels along them, from
@@ -233,7 +246,7 @@ seen, choose **Static**.
 
 An arrow follows the citation forward in time as well: it leaves
 the work that was cited and points at the work that cites it, its tip stopping just outside that work whatever the zoom. So a
-**Citation Map's arrows spread out of the core paper** into everything
+**Citation Map's arrows spread out of the star** into everything
 that has picked it up, and a **Reference Map's flow inward** from
 everything it was built on. Cross-citations
 are faint until you select a node, which colours what it cites (orange)
@@ -241,18 +254,17 @@ and what cites it (blue) and steps the rest back. Hovering a node shows its
 title, authors, year, venue and citation count; dragging a node slides it
 along its year ring (never off it), or anywhere in **Clusters**, and where you leave it is kept for the window's session. Dragging
 the selected paper itself pans the graph, since it is the centre.
-**Refresh Map** rereads the root first, then surviving branches, replacing
+**Refresh Map** rereads the star first, then planets and layers, replacing
 its own relationship facts without changing monitored baselines or unread
-status; while a read runs the button is disabled and the pane's footer shows
-its progress with **Pause**. A failed read turns Refresh Map orange until
-it succeeds. The bar shows actual works read once the source reports a total;
+status; the button is disabled only while a read runs, and the pane's footer then shows
+the progress with **Pause**. The Map from before stays until the new one is complete. A
+failed read turns Refresh Map orange until it succeeds. The bar shows actual works read once the source reports a total;
 before that it shows an indeterminate source lookup. Metadata resolution has
 its own count, and the bar disappears when the read ends. Switching views,
 directions or papers pauses a running Map read;
-returning resumes that interrupted read. Automatic multi-level reads continue
-across per-source request batches; an explicit Pause or a failed read still
-requires Continue unless you start a new Refresh. Refresh begins a new read
-even after a manual Pause; pressing Pause during that read stops it again.
+returning resumes that interrupted read, within the same run. An explicit Pause
+or a failed read requires **Continue** in the footer unless you start a new Refresh. Refresh
+begins a new read even after a Pause or a failure; pressing Pause during that read stops it again.
 each paper's graph is kept for the window's session under a shared memory
 budget, and a graph evicted under pressure reloads fresh when shown again.
 
@@ -269,30 +281,36 @@ Clearing selection restores the ordinary presentation.
 the frame dimmed (the context-menu key does the same on a focused node).
 The card gives the work's title, authors, date · venue and
 DOI; four figures — **Cited By** on OpenAlex, **Cites in Map**, **Cited in
-Map** and **Published**; its In Library, Monitored and New Citation
-badges; and below them what you can do with it. **Location** names its places in
-your library. **Open** has **Show in Library** (with ▾ a choice of several places),
-**Official Page** and **OpenAlex**; one that leads nowhere is greyed. **Map core**
-is one control, **First | Second | Third**: the filled part is the work's present
-role, and a part that you can choose is a button. **First** draws the Map anew around
-the work, which joins the Recent list; **Second** is for a work found directly
-from the First Core and **Third** for one found from that Second Core. The line below
-says what a part does or why it cannot be chosen, and **✕** takes the role away.
-Promotion reads only the current Map direction and shares an existing Level read
-for the same source; an interrupted source offers **Continue** under **Reading**.
+Map** and **Published**; its Monitored and New Citation badges; and below them
+what you can do with the work. **Library** names its places in your library, or says
+that it is not there or, without a DOI or during a check of the library, **Unresolved**. **Open** has **Show in Library** (with ▾ a choice of several places),
+**Official Page** and **OpenAlex**; one that leads nowhere is greyed. **Position**
+has three buttons, **Star**, **Planet** and **Moon**. The symbol of each shows the centre and two
+orbits with its own place in orange; the button of the work's present position is
+marked, and a click on another one moves the work there. **Star** draws the Map around
+the work, which joins the Recent list, and the former Map keeps its state; **Planet**
+opens the works around it, and **Moon** closes them again. The tooltip of a button says what it does. On the
+star itself the other two are greyed, because a Map needs its star: make another work the star first.
+A planet reads only the current Map direction and shares a read that Level already
+made; a source whose read stopped offers **Continue** under **Reading**.
 
 Close the card with its **✕**, with Escape, or by clicking anywhere
 outside it; that click closes the card and does nothing else, so it can
 never select another node by accident. **Closing the card keeps the node
 selected**, so its colouring stays readable. Clicking the empty canvas
 clears the selection.
-An interrupted root read and any branches that stopped short are reported
-in the pane's footer, the root read with its own **Continue**. The footer
-distinguishes requested Level from the deepest fully read Level and counts
-pending and unresolved sources. Shared nodes are drawn once; removing a Core
+While sources are pending or unresolved, the star's own among them, the footer counts them
+and says up to which Level everything has been read. As soon as no read runs, its one
+**Continue** goes on with all of them, whatever the Map shows, also before the first Map is
+there. Only when OpenAlex has no reference list of a work does Continue not ask again;
+**Refresh Map** does. Shared nodes are drawn once; a planet that becomes a moon
 does not discard facts still used by Level. The canvas supports pan, zoom,
-node drag and keyboard selection. A large graph uses a labelled, bounded
-overview while retaining its accepted facts; a drawing failure keeps
+node drag and keyboard selection. A Map of more than 200 works or 2,000 lines
+is drawn as an overview, and the footer says of how many: the star, the selected
+work and the planets with the works that lead to them, then their neighbours in turn, then
+the first layer and the further ones, each time the work with the most lines to those
+already chosen, so that what many of them share stays visible. Every
+accepted fact is kept; a drawing failure keeps
 **Retry** in the footer without fetching. Closing
 the window releases every graph. There is no separate Map window, no
 collection map, no Graph/List toggle and no Back history any more: the left

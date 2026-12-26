@@ -661,7 +661,7 @@ describe("Citation Map SVG in the native document environment", function () {
       new Set(),
       new Map(),
       {
-        coreRanks: new Map([["W2", 2]]),
+        subCores: new Set(["W2"]),
       },
     );
     const node = renderer.svg.querySelector('[data-map-node="W2"]')!;
@@ -781,10 +781,10 @@ describe("Citation Map SVG in the native document environment", function () {
     );
     const edges = [...renderer.svg.querySelectorAll(".map-edge")];
     const geometry = edges.map((edge) => edge.getAttribute("d"));
-    const firstCoreMarker = renderer.svg.querySelector(
+    const mainMarker = renderer.svg.querySelector(
       '[data-map-core-marker="W1"]',
     )!;
-    const markerLayer = firstCoreMarker.parentElement!;
+    const markerLayer = mainMarker.parentElement!;
     assert.equal(markerLayer.getAttribute("pointer-events"), "none");
     const order = (node: Element) =>
       [
@@ -816,10 +816,10 @@ describe("Citation Map SVG in the native document environment", function () {
       }
       assert.strictEqual(
         renderer.svg.querySelector('[data-map-core-marker="W1"]'),
-        firstCoreMarker,
-        "selection does not recreate the First Core marker",
+        mainMarker,
+        "selection does not recreate the marker of the Main Core",
       );
-      assert.equal(firstCoreMarker.querySelector("text")?.textContent, "1");
+      assert.lengthOf(mainMarker.querySelectorAll("line.map-reticle"), 4);
       assert.isTrue(
         Boolean(
           renderer.svg
@@ -827,7 +827,7 @@ describe("Citation Map SVG in the native document environment", function () {
             .compareDocumentPosition(markerLayer) &
           Node.DOCUMENT_POSITION_FOLLOWING,
         ),
-        "the core rank remains above related edges and unrelated spheres",
+        "the core's mark remains above related edges and unrelated spheres",
       );
       for (const incident of edges.filter((edge) =>
         edge.classList.contains("map-related"),
@@ -1231,10 +1231,7 @@ describe("Citation Map SVG in the native document environment", function () {
         ]),
         monitored: new Set(["W1", "W3"]),
         unread: new Set(["W2", "W4"]),
-        coreRanks: new Map([
-          ["W2", 2],
-          ["W4", 3],
-        ]),
+        subCores: new Set(["W2", "W4"]),
       },
     );
     const node = (id: string) =>
@@ -1359,22 +1356,33 @@ describe("Citation Map SVG in the native document environment", function () {
       "",
       "an unknown count keeps the stylesheet's neutral body",
     );
-    // All three cores keep their ordinary bodies and state glows. One
-    // four-tick reticle plus a number marks each rank without a second ring.
+    // The cores keep their ordinary bodies and state glows. The shape of the
+    // reticle tells them apart: four ticks for the Main Core, two on opposite
+    // sides for a sub-core, and no number.
     assert.isTrue(node("W1").classList.contains("map-root"));
     assert.equal(bodyFill("W1"), "");
     assert.equal(body("W1").getAttribute("r"), body("W3").getAttribute("r"));
-    for (const [id, rank] of [
-      ["W1", 1],
-      ["W2", 2],
-      ["W4", 3],
+    for (const [id, role, sides] of [
+      ["W1", "main", ["down", "left", "right", "up"]],
+      ["W2", "sub", ["left", "right"]],
+      ["W4", "sub", ["left", "right"]],
     ] as const) {
-      assert.equal(node(id).getAttribute("data-map-core-rank"), String(rank));
-      assert.lengthOf(marker(id).querySelectorAll("line.map-reticle"), 4);
+      assert.equal(node(id).getAttribute("data-map-core-role"), role);
+      const ticks = [...marker(id).querySelectorAll("line.map-reticle")];
+      const side = (tick: Element) => {
+        const x = Number(tick.getAttribute("x1"));
+        const y = Number(tick.getAttribute("y1"));
+        assert.isTrue((x === 0) !== (y === 0), "a tick points at the body");
+        return x ? (x > 0 ? "right" : "left") : y > 0 ? "down" : "up";
+      };
+      assert.deepEqual(ticks.map(side).sort(), [...sides]);
       const breath = marker(id).querySelector(
         "g.map-reticle-breath",
       )! as unknown as SVGGElement;
-      assert.lengthOf(breath.querySelectorAll("line.map-reticle"), 4);
+      assert.lengthOf(
+        breath.querySelectorAll("line.map-reticle"),
+        ticks.length,
+      );
       assert.equal(breath.style.animationDuration, "2400ms");
       assert.match(
         breath.style.animationDelay,
@@ -1382,33 +1390,31 @@ describe("Citation Map SVG in the native document environment", function () {
         "the delay carries the work's phase, which can be the start",
       );
       assert.isNull(marker(id).querySelector(".map-reticle-pulse"));
-      const numeral = marker(id).querySelector("text.map-core-rank-label")!;
-      assert.equal(numeral.textContent, String(rank));
-      assert.isNull(numeral.getAttribute("style"), "the rank remains still");
-      assert.closeTo(
-        Number(numeral.getAttribute("x")),
-        -Number(numeral.getAttribute("y")),
-        0.001,
-        "every rank uses the same diagonal label placement",
+      assert.isNull(marker(id).querySelector("text"), "no numeral");
+      assert.equal(
+        marker(id).getAttribute("transform"),
+        node(id).getAttribute("transform"),
+        "the mark stands at its work",
       );
     }
+    assert.isFalse(node("W3").hasAttribute("data-map-core-role"));
     assert.isNull(renderer.svg.querySelector("circle.map-promoted-core"));
     assert.isNull(renderer.svg.querySelector('[data-map-core-marker="W3"]'));
     // The ticks clear whatever atmosphere the core paper carries.
     const radius = Number(body("W1").getAttribute("r"));
     const tick = marker("W1").querySelector("line.map-reticle")!;
     assert.isAbove(
-      Math.abs(Number(tick.getAttribute("y1"))),
+      Math.abs(Number(tick.getAttribute("x1"))),
       radius * 1.4,
       "the reticle starts outside the atmosphere",
     );
     for (const id of ["W2", "W4"]) {
       const bodyRadius = Number(body(id).getAttribute("r"));
-      const topTick = marker(id).querySelector("line.map-reticle")!;
+      const sideTick = marker(id).querySelector("line.map-reticle")!;
       assert.isAbove(
-        Math.abs(Number(topTick.getAttribute("y1"))),
+        Math.abs(Number(sideTick.getAttribute("x1"))),
         bodyRadius * 1.12 + 5.5,
-        "the promoted reticle starts outside the largest unread glow",
+        "the sub-core's reticle starts outside the largest unread glow",
       );
     }
     // A year label never covers a body (user decision 2026-09-24): it is
@@ -1463,7 +1469,7 @@ describe("Citation Map SVG in the native document environment", function () {
     assert.isAbove(
       Math.abs(
         Number(
-          marker("W1").querySelector("line.map-reticle")!.getAttribute("y1"),
+          marker("W1").querySelector("line.map-reticle")!.getAttribute("x1"),
         ),
       ),
       Number(body("W1").getAttribute("r")) * 1.12 + 5.5,
