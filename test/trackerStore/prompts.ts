@@ -15,6 +15,8 @@ export interface Question {
 export class Prompts {
   readonly questions: Question[] = [];
   readonly alerts: string[] = [];
+  /** Runs while the user reads a message. When it throws, nobody has seen the message. */
+  onAlert?: (text: string) => void;
   private readonly restore: () => void;
 
   /** `answer` gives the number of the button; closing the window gives 1. */
@@ -54,8 +56,10 @@ export class Prompts {
       get: (_, name) => {
         if (name === "confirmEx") return confirmEx;
         if (name === "alert")
-          return (_window: unknown, _title: string, text: string) =>
-            void this.alerts.push(text);
+          return (_window: unknown, _title: string, text: string) => {
+            this.onAlert?.(text);
+            this.alerts.push(text);
+          };
         const value: unknown = Reflect.get(prompt, name, prompt);
         if (typeof value === "function")
           return () => {

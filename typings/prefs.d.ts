@@ -42,6 +42,7 @@ declare namespace _ZoteroTypes {
       "trackerSyncMemory": string;
       "trackerSyncAccount": string;
       "trackerSyncDeclined": boolean;
+      "trackerTwoListsTold": string;
     };
   }
 }

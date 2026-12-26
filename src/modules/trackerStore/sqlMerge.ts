@@ -37,9 +37,12 @@ function incoming(field: Field): string {
     (SELECT id FROM writers WHERE uuid=json_extract(${value}, '$.stamp.writer'))) END`;
 }
 
-function wins(field: Field): string {
-  const old = field;
-  const next = "excluded." + field;
+/** SQL: the value `next` of a field replaces the value `old`. */
+export function wins(
+  field: Field,
+  old: string = field,
+  next = "excluded." + field,
+): string {
   let tie = `${content(next)} > ${content(old)} COLLATE BINARY`;
   if (field === "mark") tie = `${content(next)} < ${content(old)}`;
   if (field === "lastCheck") {

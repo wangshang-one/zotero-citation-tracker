@@ -51,7 +51,7 @@ export interface LogEntry {
   /** The account was linked, left (null) or changed, or joined again: then it
    * names the one that was linked already. */
   account?: StoreAccount | null;
-  move?: LibraryMove;
+  move?: LoggedMove;
 }
 
 /**
@@ -240,6 +240,18 @@ export interface LibraryMove {
   to: string;
 }
 
+/** A move as the log holds it. */
+export interface LoggedMove extends LibraryMove {
+  /**
+   * The papers that stay under `from`, by their paths there, because each path has a
+   * history of another work (`TrackerStore.moveLibrary`). A replay leaves exactly these
+   * where they are and moves every other row, whatever the store holds that it begins
+   * from: the row under `to` may have come with a pull, which is in no log. Without
+   * names, as in every entry of 0.23.0 and before, it moves every row.
+   */
+  kept?: ObjectPath[];
+}
+
 /** The result of one finished OpenAlex citation check. */
 export interface CheckResult {
   paper: ObjectPath;
@@ -424,9 +436,20 @@ export interface TrackerStore {
    * decides. The same holds for `moveLibrary` and for a `setAccount` that leaves
    * an account. */
   renewCopy(): Promise<void>;
-  /** Moves every path of a library, for a user who signed in to Zotero. Rows
+  /**
+   * Moves every path of a library, for a user who signed in to Zotero. Rows
    * that exist at both paths are merged. The moved rows enter the outbox. It
-   * ends with a new copy, so that the copy's paths match again. */
+   * ends with a new copy, so that the copy's paths match again.
+   *
+   * A paper that has a history under both paths, of different works, is not moved: its
+   * row and its relationships stay under `from`, and those under `to` stay as they are.
+   * Only its monitoring is merged into the row under `to`, by the stamps, and enters the
+   * outbox with it. The log entry names these papers (`LoggedMove`). Only the rows of the
+   * store decide, so the same holds for a later move.
+   *
+   * A move that has nothing to change writes nothing: no log entry, no new copy. The kept
+   * rows call for one at every start.
+   */
   moveLibrary(move: LibraryMove): Promise<void>;
 
   paper(path: ObjectPath): Promise<PaperSummary | undefined>;

@@ -799,6 +799,8 @@ export function citingWork(id: string, facts?: WorkFacts) {
 export async function fakeCitingService(
   f: Fixture,
   response: (seed: string, url: string) => ReturnType<typeof citingWork>[],
+  /** The work of a DOI. Without it, no test expects such a lookup. */
+  workOf?: (doi: string) => string,
 ) {
   const oldRequest = Zotero.HTTP.request;
   const oldJoin = PathUtils.join;
@@ -816,6 +818,15 @@ export async function fakeCitingService(
   );
   clearOpenAlexRequestAdmission();
   Zotero.HTTP.request = (async (_method, url) => {
+    const doi = decodeURIComponent(url).match(/\/works\/doi:([^?]+)\?/)?.[1];
+    if (doi && workOf)
+      return {
+        response: {
+          id: "https://openalex.org/" + workOf(doi),
+          title: doi,
+          cited_by_count: 0,
+        },
+      } as unknown as XMLHttpRequest;
     const seed = decodeURIComponent(url).match(/filter=cites:(W\d+)/)?.[1];
     if (!seed) throw new Error("Unexpected request: " + url);
     const results = response(seed, decodeURIComponent(url));

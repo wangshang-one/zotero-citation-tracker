@@ -648,10 +648,12 @@ hosted sync the first and last are left out.
    local one lacks papers whose items are gone from this computer. Where they differ,
    unread and monitored win: that can cost a click, not a reminder, on this computer; the
    exception is a second one that imports later without the last old synchronization
-   (see [the read state](#read-state-belongs-to-the-citing-work)). A pending
-   recovery, a history without an item, an unknown library or two histories of one item
-   with different seeds stop the import, and nothing is changed. So do differences in the
-   comparison below and an old state that cannot be read. The start then asks: try again
+   (see [the read state](#read-state-belongs-to-the-citing-work)). A record that
+   cannot be assigned with certainty no longer stops the import: it is left out and
+   listed ([what the import leaves out](#what-the-import-leaves-out)). A pending
+   recovery, a waiting setting of the versions before the local folder, no library of
+   the user or two libraries with one path stop the import, and nothing is changed. So do
+   differences in the comparison below and an old state that cannot be read. The start then asks: try again
    (not for a pending recovery, which only the old version can end), start without this
    computer's old data, after a second question, or cancel, the default, which leaves the
    plugin off until the next start asks again. The old files stay in each case. The new store is built in a folder
@@ -680,6 +682,124 @@ hosted sync the first and last are left out.
    later incompatible format gets new function names.
 4. An offline device that returns after migration imports its old state and links in the
    same way.
+
+#### What the import leaves out
+
+Since 2026-12-26 (decided by Claude Opus 5.6, lead, and Codex Sol, both at high effort).
+Before, one record that could not be placed stopped the whole import, and the user could
+only start without all old data or stay on a plugin that was off. Now the import takes
+over all that is certain and lists the rest; the old files keep every listed record.
+
+- **The list.** Each entry names the source (the component of the old state, or the
+  backup file by its path in the old folder), the kind of record, its key there, the
+  OpenAlex work of a history or coverage record, the title where Zotero has the item, and
+  the reason. `import.json` in the store's folder and the receipt beside the old
+  generations both hold the list and the generation it comes from.
+- **`not-found`: a local record whose group is not certain.** The old local records
+  name a library only by its number in this Zotero, and Zotero gives the number of a
+  group that was left to another one. So each local record of a group counts only when
+  Zotero has its item or collection under that number, or the synchronized document has
+  the same key under the path of that group; with no library under the number, none
+  counts. The user's own library keeps its number and is not looked up. The reader of
+  the state asks Zotero for the keys only, which it has before it starts a plugin, and
+  loads nothing. What the synchronized document holds under any path is taken over.
+- **`not-confirmed`: a decision of a backup of the older setting.** When 0.21.0 was
+  stopped between its backup of the synced setting and the merge (the preference
+  `monitoringMigrationVersion` below 1), the backup can be the only place of these
+  decisions. Each one, on or off, is listed unless the rows taken over have the same
+  value for the same paper or collection. A backup counts only under the SHA-256 of its
+  text, as 0.21.0 names its folder; any other content there is a damaged file and stops
+  the import. A folder without `source.json` is no backup. While a library still has the
+  setting, the import is refused as before, because 0.21.0 can still take it over.
+- **`no-item`: a history without a Zotero item.** Its item is not guessed.
+- **`other-work`: one paper with histories of two OpenAlex works,** here and in the
+  synchronized document, or both here in the first format, which is read before the old
+  migration would join them. Neither history is taken over, nor a coverage record of the
+  paper, which could name the wrong work; its monitoring stays. The next check looks the
+  DOI up anew and starts the paper as one checked for the first time. A choice by the
+  coverage or the later check was not taken: both can name the wrong work, and a wrong
+  choice would go on unnoticed. A question was not taken either: the user cannot know
+  which OpenAlex work is right, and the lookup of the DOI can.
+- **The comparison** derives by itself, from the old state alone, which records have to
+  be on the list. An entry too many, one too few or one with another source, kind, work
+  or reason is a difference like any other, and stops the import.
+- **The message.** After the import and before the store is opened, so before every
+  check, one message without a question says how many papers and collections were left
+  out for which reason, up to five titles, what the new beginning means for a paper with
+  two works, and the file that holds the whole list. The receipt notes that it was shown;
+  a kill before the note shows it again. When it cannot be shown, or one of its lines has
+  no text, the plugin does not start, and the next start tries again. A receipt that
+  cannot be read still says that the import is done, but not that the user was told:
+  then the list of `import.json` counts and a new receipt is written. When neither
+  record can be read, one line says that some records may have been left out, at each
+  start and without a note, until a record can be read again.
+
+Known limits, accepted:
+
+- A local record of an item that was erased from its group, or that Zotero has not
+  fetched yet after the group was joined again under the same number, is listed and not
+  taken over, unless the synchronized document has it. An erased item and one of a group
+  that had the number before cannot be told apart.
+- When 0.21.0 started once more after the group was gone, it marked the setting as taken
+  over; the import does not look at the backups then, and they stay in the folder.
+- A backup that 0.21.0 had not finished writing is not listed.
+- Titles come only from Zotero, so an entry of a library that is gone has none; the list
+  has its key.
+- An entry of a group that is gone is listed also when the synchronized document has the
+  same paper under the path of that group, because the number and the path cannot be
+  connected any more. The message therefore says only that this computer's records of
+  the group were left out.
+- A later version that lets the old files be deleted has to say that an entry on the
+  list loses its only source with them.
+
+#### A paper with two works at the sign-in
+
+Since 2026-12-26 (same participants; found by the review of the import). At the first
+start after Zotero is signed in, the store moves the rows of the own library from the
+local path to the account's path. A paper can have a history under both, of different
+works: from the import (this computer's history, and that of the signed-in other computer
+in the old synchronized document), or from the synchronization later. The move then threw
+at every start, in 0.22.0 and 0.23.0 too, and nothing of the store could be opened.
+
+- **Such a paper is not moved.** Its row under the local path and its relationships stay
+  as they are, and so does the row under the account's path; only the monitoring is merged
+  into the account's row, by the stamps. Everything else moves as before. The list under
+  the account's path is the paper's list from then on, by the rules for every paper. The
+  one under the local path is kept, not shown and never sent, as every row of a local
+  path. The rule looks only at the rows that the store has, so a second move, a later pair
+  and a replay need no case of their own.
+- **The log names the papers that stay,** also one whose monitoring does not change, and a
+  replay leaves exactly these, whatever the copy holds that it begins from: the account's
+  row may have come with a pull, which is in no log. An entry without names, of an earlier
+  version, is replayed as before. The log and the outbox get the same rows; of a paper
+  that stays that is its monitoring under the account's path, without a work, and only
+  where it is the newer one.
+- **A move that changes nothing writes nothing,** no log entry and no new copy, because
+  the rows that stay call for the move at every start.
+- **The user is told once,** after the store was read and before the first check: for how
+  many papers the account's list holds now, that the earlier one is kept, and up to five
+  titles. The error console names each paper with its path and both works. The preference
+  `trackerTwoListsTold` remembers each by its path and both works, and is written after
+  the message, so a stop before that shows it again and a pair that comes later gets its
+  own message. A message that cannot be shown, or a line of it without a text, is logged,
+  and the start goes on: nothing is lost by it, and the next start tries again.
+- **Not taken:** the local list wins and the account's goes, which dropped a history
+  without a word when the pair arose after the import; and a way to see or choose the kept
+  list, for which nothing is lost by waiting.
+
+Known limits, accepted:
+
+- What only this computer's earlier list had, its reminders included, is in the store and
+  not shown.
+- When the two works come from a DOI that was corrected in Zotero, the account's list can
+  belong to the DOI before the correction. The paper is then what every paper is whose DOI
+  was changed to that of another work: the Citations Center does not list it, and a check
+  refuses the other work, so that no citations are mixed. Both lists stay in the store.
+- A recovery from a copy that is older than the pull of the account's row leaves the local
+  list under its own path, but has no list of the account. Unless a later check brought it
+  back, the next start moves the local list as for a paper with one list; the next
+  synchronization finds the account's work on the server and sets the paper apart, as
+  every paper with two works. No mark or decision is lost.
 
 #### The steps before publishing
 

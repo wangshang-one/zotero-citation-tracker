@@ -342,7 +342,7 @@ describe("tracker store", function () {
       assert.deepEqual(await store.collections(), [valid]);
     });
 
-    it("refuses a second seed for one paper from a check, foreign rows and a move", async function () {
+    it("refuses a second seed for one paper from a check and foreign rows", async function () {
       const { env, store } = await newStore();
       await store.setAccount(ACCOUNT);
       await findAlerts(store, env, PAPER_A, ["W1"]);
@@ -386,17 +386,6 @@ describe("tracker store", function () {
           "apply",
         ),
         PAPER_A,
-      );
-
-      await store.apply({
-        papers: [
-          { path: `${LOCAL_LIBRARY}/items/AAAA1111`, seed: "W9999" },
-          { path: LOCAL_PAPER, seed: "W9003" },
-        ],
-      });
-      await refused(
-        () => store.moveLibrary({ from: LOCAL_LIBRARY, to: "users/7" }),
-        "move",
       );
     });
   });

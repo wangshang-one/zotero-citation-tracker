@@ -9,7 +9,12 @@ import { sha256Hex } from "../syncHash";
 import { canonicalUtcTimestamp } from "../syncPrimitives";
 import { normalizeSyncUuid } from "../syncUuid";
 import { BATCH_SIZE, yieldThread } from "./database";
-import { batchShape, libraryMove, validateBatch } from "./validation";
+import {
+  batchShape,
+  libraryMove,
+  objectPath,
+  validateBatch,
+} from "./validation";
 
 export const pathOf = (env: StoreEnvironment, file: keyof typeof STORE_FILES) =>
   PathUtils.join(env.directory, STORE_FILES[file]);
@@ -146,7 +151,21 @@ async function validEntry(entry: LogEntry | undefined): Promise<boolean> {
       )
     )
       return false;
-    if (entry.move) libraryMove(entry.move);
+    if (entry.move) {
+      libraryMove(entry.move);
+      const { from, kept } = entry.move;
+      if (
+        kept !== undefined &&
+        !(
+          Array.isArray(kept) &&
+          kept.every((path) => {
+            objectPath(path, "paper");
+            return path.startsWith(from + "/");
+          })
+        )
+      )
+        return false;
+    }
     if (entry.batch) {
       batchShape(entry.batch);
       for (const kind of [

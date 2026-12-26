@@ -14,6 +14,7 @@ import { convertLegacyState } from "../src/modules/trackerStore/legacyConversion
 import {
   LegacyStateError,
   type ImportRefusal,
+  type LeftOut,
   type LegacyState,
   type StoredState,
 } from "../src/modules/trackerStore/legacyImportContract";
@@ -21,47 +22,49 @@ import {
   BOTH,
   COVERED_PAPER,
   DIFFERENT,
+  EMPTY,
+  ERASED_BUT_SYNCHRONIZED,
   GONE_COLLECTION,
   GONE_PAPER,
   GROUP_COLLECTION,
   GROUP_PAPER,
   LARGE_COUNT,
+  LEFT_OUT_CASES,
   LOCAL_ONLY,
+  NAMED_BY_DOCUMENT,
   NEW_PAPER,
+  NUMBER_REUSED,
   OTHER_WORK,
+  SETTING_BACKUPS,
   TITLE,
+  TWO_ENTRIES,
+  TWO_WORKS,
+  WITH_LEFT_OUT,
+  ZOTERO_TITLES,
+  backupsOf,
   beforeUpgrade,
+  dated,
   day,
   kept,
   largeExample,
+  leftOutOf,
   notFound,
-  oldState,
   onePathForTwo,
   pendingRecovery,
   rowsOf,
   storedOf,
-  supported,
+  untitled,
   withoutLocalHistories,
   type Example,
 } from "./legacyImportFixtures";
 import {
   COLLECTION_B,
   PAPER_A,
+  PAPER_B,
   PREPRINT,
   assertSame,
   normalized,
 } from "./trackerStoreFixtures";
-
-/** A history of item A in the local components. */
-const HISTORY = {
-  libraryID: 1,
-  key: "AAAA1111",
-  seed: "W9001",
-  start: day(1),
-  check: day(9),
-  read: ["W1"],
-  unread: ["W2"],
-};
 
 /** `BOTH` with one component changed after it was validated. */
 const damaged = (
@@ -74,6 +77,16 @@ const damaged = (
   return { ...BOTH.state, payload };
 };
 
+/** The first backup of `SETTING_BACKUPS`: its path and its text. */
+const [BACKUP_PATH, BACKUP] = Object.entries(
+  SETTING_BACKUPS.state.settingBackups!,
+)[0];
+const withBackups = (
+  settingBackups: LegacyState["settingBackups"],
+): LegacyState => ({ ...SETTING_BACKUPS.state, settingBackups });
+/** One backup with this text, in the folder that it belongs in. */
+const withBackup = (text: string) => withBackups(backupsOf(text));
+
 /** Old states that must not be imported, each with one thing wrong in it. */
 const REFUSED: Record<ImportRefusal, Record<string, () => LegacyState>> = {
   "invalid-state": {
@@ -82,56 +95,70 @@ const REFUSED: Record<ImportRefusal, Record<string, () => LegacyState>> = {
       damaged("syncCanonicalState", (text) =>
         text.replace('"value": false', '"value": true'),
       ),
+    "two histories of one item, and another component that is cut": () => ({
+      ...TWO_ENTRIES.state,
+      payload: {
+        ...TWO_ENTRIES.state.payload,
+        citationCoverageState:
+          TWO_ENTRIES.state.payload.citationCoverageState.slice(1),
+      },
+    }),
+    "two histories of one item, one of them damaged": () => ({
+      ...TWO_ENTRIES.state,
+      payload: {
+        ...TWO_ENTRIES.state.payload,
+        citationState: TWO_ENTRIES.state.payload.citationState.replace(
+          /"initializedAt":"[^"]*"/,
+          '"initializedAt":"yesterday"',
+        ),
+      },
+    }),
+    "a backup of the older setting that is cut": () => withBackup("{"),
+    "a backup of something else": () => withBackup("{}"),
+    // Only the name of its folder shows that another paper was meant.
+    "a backup with another item key": () =>
+      withBackups({
+        [BACKUP_PATH]: BACKUP.replaceAll("RRRR6666", "RRRR6667"),
+      }),
+    "a whole backup in the folder of another one": () =>
+      withBackups({
+        [Object.keys(backupsOf("something else"))[0]]: BACKUP,
+      }),
   },
   "recovery-pending": {
     "a pending recovery": pendingRecovery,
     "histories in the first format beside a canonical state": beforeUpgrade,
     "no local histories beside a canonical state": withoutLocalHistories,
-  },
-  "unbound-history": {
-    "a history without an item": () =>
-      oldState({ histories: [HISTORY], unbound: { W9002: HISTORY } }),
-    "one in the first format": () =>
-      oldState({
-        firstFormat: true,
-        histories: [HISTORY],
-        unbound: { W9002: HISTORY },
-      }),
+    "two histories of one item beside a canonical state": () => ({
+      ...BOTH.state,
+      payload: {
+        ...BOTH.state.payload,
+        citationState: TWO_ENTRIES.state.payload.citationState,
+      },
+    }),
   },
   "unknown-library": {
-    "of a history": () => oldState({ histories: [HISTORY], libraries: {} }),
-    "of a monitored paper": () =>
-      oldState({
-        papers: [{ libraryID: 8, key: "AAAA1111", addedAt: day(1) }],
-      }),
-    "of a monitored collection": () =>
-      oldState({
-        collections: [{ libraryID: 8, key: "CCCC3333", addedAt: day(1) }],
-      }),
-    "of a coverage": () =>
-      oldState({
-        coverage: [
-          {
-            libraryID: 8,
-            key: "AAAA1111",
-            ...supported("10.1000/a", "W9001", day(1)),
-          },
-        ],
-      }),
+    "no library at all": () => ({ ...BOTH.state, libraries: {} }),
+    "no library of the user": () => ({
+      ...BOTH.state,
+      libraries: { "5": "groups/42" },
+    }),
+    "no library of the user, and nothing to import": () => ({
+      ...EMPTY.state,
+      libraries: { "5": "groups/42" },
+    }),
     "with the path of another one": onePathForTwo,
-  },
-  "seed-conflict": {
-    "two works for one item": () =>
-      oldState({
-        histories: [HISTORY],
-        canonical: {
-          histories: { [PAPER_A]: { ...HISTORY, seed: "W9009", count: 2 } },
-        },
-      }),
   },
 };
 
 type Rows = Required<RecordBatch>;
+
+const REASONS = [
+  "not-found",
+  "not-confirmed",
+  "no-item",
+  "other-work",
+] as const;
 
 const paperIn = (rows: Rows, path: string): PaperRecord =>
   rows.papers.find((row) => row.path === path)!;
@@ -390,6 +417,81 @@ const rightStore = (): StoredState => ({
   },
 });
 
+/** What the store would hold of the paper A in `TWO_WORKS`, by these two. */
+const HERE = { seed: "W9001", check: day(9), known: ["W1"], unread: "W2" };
+const THERE = {
+  seed: "W9011",
+  check: day(10),
+  known: ["W1"],
+  unread: "W5",
+};
+const tookOver = (...histories: (typeof HERE)[]): Partial<Rows> => {
+  const last = histories.at(-1)!;
+  const known = new Set(histories.flatMap((history) => history.known));
+  const unread = histories.map((history) => history.unread);
+  return {
+    papers: TWO_WORKS.rows.papers.map((row) =>
+      row.path === PAPER_A
+        ? {
+            ...row,
+            seed: last.seed,
+            startedAt: day(1),
+            lastCheck: {
+              value: {
+                at: last.check,
+                totalCount: 2,
+                missing: [],
+              },
+              stamp: dated(last.check),
+            },
+          }
+        : row,
+    ),
+    relationships: [
+      ...TWO_WORKS.rows.relationships,
+      ...[...known, ...unread].map((work) => ({
+        paper: PAPER_A,
+        work,
+        firstSeen: day(1),
+        alert: unread.includes(work),
+      })),
+    ],
+  };
+};
+const covered = (path: string): Partial<Rows> => ({
+  papers: TWO_WORKS.rows.papers.map((row) =>
+    row.path === path
+      ? {
+          ...row,
+          coverage: {
+            value: notFound("10.1000/b", day(9), day(29)),
+            stamp: kept(1),
+          },
+        }
+      : row,
+  ),
+});
+/** Which entries a list has no more that tells of the taken history. */
+const but = (work: string) =>
+  untitled(TWO_WORKS.leftOut).filter((entry) => entry.work !== work);
+
+/** Stores that have something of a paper with two works, or lack its monitoring: what
+ * the difference names, and the works whose entries a list may hide. */
+const WRONG_STORES = [
+  ["the history of this computer", /AAAA1111/, tookOver(HERE), ["W9001"]],
+  ["the synchronized history", /AAAA1111/, tookOver(THERE), ["W9011"]],
+  ["the union of both", /AAAA1111/, tookOver(HERE, THERE), ["W9001", "W9011"]],
+  ["a coverage", /BBBB2222/, covered(PAPER_B), []],
+  [
+    "nothing of its monitoring",
+    /BBBB2222/,
+    {
+      papers: TWO_WORKS.rows.papers.filter((row) => row.path !== PAPER_B),
+    },
+    [],
+  ],
+] as [string, RegExp, Partial<Rows>, string[]][];
+
 describe("old state in the new form", function () {
   this.timeout(30_000);
 
@@ -426,12 +528,49 @@ describe("old state in the new form", function () {
       );
     });
 
+    // Faults: a record that is dropped without an entry; one of two histories, or the
+    // union of both, that is taken over; a coverage that names one of the two works; a
+    // monitoring that is lost with them; a history that gets a guessed paper.
+    for (const [name, example] of LEFT_OUT_CASES)
+      it(`takes over all that is certain, and lists the rest: ${name}`, function () {
+        const batches = [...convertLegacyState(example.state)];
+        assertSame(rowsOf(batches), normalized(example.rows), "rows");
+        assert.deepEqual(leftOutOf(batches), untitled(example.leftOut));
+      });
+
+    // Faults: a record that is given up because Zotero does not have the item, although
+    // the document says which group it is; a key that is looked for in one part of it.
+    it("lists nothing of a group that the synchronized document names, also where Zotero does not have the item", function () {
+      for (const { state, rows } of [
+        ERASED_BUT_SYNCHRONIZED,
+        NAMED_BY_DOCUMENT,
+      ]) {
+        const batches = [...convertLegacyState(state)];
+        assertSame(rowsOf(batches), normalized(rows), "rows");
+        assert.isEmpty(leftOutOf(batches));
+      }
+    });
+
+    it("lists nothing in the ordinary case", function () {
+      for (const { state } of [
+        BOTH,
+        DIFFERENT,
+        LOCAL_ONLY,
+        OTHER_WORK,
+        EMPTY,
+        largeExample(),
+      ])
+        assert.isEmpty(leftOutOf(convertLegacyState(state)));
+    });
+
     it("gives the same batches for the same state, and leaves the state alone", function () {
-      const before = structuredClone(BOTH.state);
-      const first = [...convertLegacyState(BOTH.state)];
-      const second = [...convertLegacyState(structuredClone(BOTH.state))];
-      assertSame(second, first, "batches");
-      assert.deepEqual(BOTH.state, before);
+      for (const { state } of [BOTH, ...Object.values(WITH_LEFT_OUT)]) {
+        const before = structuredClone(state);
+        const first = [...convertLegacyState(state)];
+        const second = [...convertLegacyState(structuredClone(state))];
+        assertSame(second, first, "batches");
+        assert.deepEqual(state, before);
+      }
     });
 
     it("loses no work of a history that spans batches, and names its paper first", function () {
@@ -473,16 +612,26 @@ describe("old state in the new form", function () {
 
   describe("comparison", function () {
     it("finds nothing in the right store", function () {
-      assert.deepEqual(compareWithLegacyState(BOTH.state, rightStore()), []);
-      for (const { state, rows } of [BOTH, DIFFERENT, LOCAL_ONLY, OTHER_WORK])
-        assert.deepEqual(compareWithLegacyState(state, storedOf(rows)), []);
+      assert.deepEqual(
+        compareWithLegacyState(BOTH.state, rightStore(), []),
+        [],
+      );
+      for (const { state, rows } of [
+        BOTH,
+        DIFFERENT,
+        LOCAL_ONLY,
+        OTHER_WORK,
+        ERASED_BUT_SYNCHRONIZED,
+        NAMED_BY_DOCUMENT,
+      ])
+        assert.deepEqual(compareWithLegacyState(state, storedOf(rows), []), []);
 
       // A paper without an unread or unlisted card may be there, or left out.
       const stored = storedOf(DIFFERENT.rows);
       const cards = stored.cards.filter((row) => row.unread.length);
       assert.isBelow(cards.length, stored.cards.length);
       assert.deepEqual(
-        compareWithLegacyState(DIFFERENT.state, { ...stored, cards }),
+        compareWithLegacyState(DIFFERENT.state, { ...stored, cards }, []),
         [],
       );
     });
@@ -494,7 +643,7 @@ describe("old state in the new form", function () {
         rows?.(changed);
         const stored = storedOf(changed);
         views?.(stored);
-        const found: string[] = compareWithLegacyState(of.state, stored);
+        const found: string[] = compareWithLegacyState(of.state, stored, []);
         if (!found.some((text) => names.test(text)))
           unnamed.push(`${name}: ${JSON.stringify(found)}`);
         assert.notInclude(found.join("\n"), TITLE, "no title");
@@ -503,12 +652,225 @@ describe("old state in the new form", function () {
     });
 
     it("finds an empty store, and names the first 20 differences", function () {
-      const found = compareWithLegacyState(largeExample().state, {
-        records: {},
-        cards: [],
-        unreadCounts: {},
-      });
+      const found = compareWithLegacyState(
+        largeExample().state,
+        { records: {}, cards: [], unreadCounts: {} },
+        [],
+      );
       assert.lengthOf(found, 20);
+    });
+
+    /** The Zotero key in an entry's key, or the work. */
+    const objectOf = (entry: LeftOut) => /[^:/]+$/.exec(entry.key)![0];
+    /** What the comparison says of the right store with this list. */
+    const withList = ({ state, rows }: Example, list: LeftOut[]) =>
+      compareWithLegacyState(state, storedOf(rows), list);
+
+    for (const [name, example] of LEFT_OUT_CASES) {
+      it(`finds nothing in the right list, in any order: ${name}`, function () {
+        const list = untitled(example.leftOut);
+        assert.deepEqual(withList(example, list), []);
+        assert.deepEqual(withList(example, [...list].reverse()), []);
+      });
+
+      // Faults: a comparison that believes the list, or that only counts it.
+      it(`finds each entry that is missing, wrong or there twice: ${name}`, function () {
+        const list = untitled(example.leftOut);
+        const unnamed: string[] = [];
+        for (const [index, entry] of list.entries()) {
+          const instead = (...entries: LeftOut[]) => [
+            ...list.slice(0, index),
+            ...entries,
+            ...list.slice(index + 1),
+          ];
+          const changes: Record<string, LeftOut[]> = {
+            missing: instead(),
+            twice: instead(entry, entry),
+            ...Object.fromEntries(
+              REASONS.filter((reason) => reason !== entry.reason).map(
+                (reason) => [`with ${reason}`, instead({ ...entry, reason })],
+              ),
+            ),
+            "another source": instead({ ...entry, source: "syncDocumentId" }),
+            "another kind": instead({
+              ...entry,
+              record: entry.record === "history" ? "coverage" : "history",
+            }),
+            "another work": instead({ ...entry, work: "W9099" }),
+          };
+          for (const [change, changed] of Object.entries(changes)) {
+            const found = withList(example, changed);
+            if (!found.some((text) => text.includes(objectOf(entry))))
+              unnamed.push(`${objectOf(entry)} ${change}: ${String(found)}`);
+          }
+          const moved = { ...entry, key: entry.key.replace(/.$/, "Z") };
+          if (!withList(example, instead(moved)).length)
+            unnamed.push(`${objectOf(entry)}: another key`);
+        }
+        assert.deepEqual(unnamed, []);
+      });
+
+      // The history of the item A is in most of them, with a row.
+      it(`finds an entry for a record that has no reason to be left out: ${name}`, function () {
+        const list = untitled(example.leftOut);
+        for (const path of ["1:CCCC2222", "users/7/items/CCCC2222"])
+          for (const reason of REASONS) {
+            const extra: LeftOut = {
+              source: path.startsWith("1:")
+                ? "citationState"
+                : "syncCanonicalState",
+              record: "history",
+              key: path,
+              work: "W9001",
+              reason,
+            };
+            const found = withList(example, [...list, extra]);
+            assert.isTrue(
+              found.some((text) => text.includes("CCCC2222")),
+              `${path}, ${reason}: ${String(found)}`,
+            );
+          }
+      });
+    }
+
+    it("finds an entry for a record that the ordinary state has, and names no title", function () {
+      const extra: LeftOut = {
+        source: "citationState",
+        record: "history",
+        key: "1:AAAA1111",
+        work: "W9001",
+        reason: "other-work",
+      };
+      assert.match(withList(BOTH, [extra]).join(), /AAAA1111/);
+      for (const example of Object.values(WITH_LEFT_OUT)) {
+        const text = withList(example, []).join();
+        for (const title of [TITLE, ...Object.values(ZOTERO_TITLES)])
+          assert.notInclude(text, title);
+      }
+    });
+
+    // Fault: a list that says more than is true, of a decision that was taken over.
+    it("finds a decision of a backup that is listed although the store has it", function () {
+      const [, second] = Object.keys(SETTING_BACKUPS.state.settingBackups!);
+      const list = untitled(SETTING_BACKUPS.leftOut);
+      for (const [source, record, key] of [
+        [BACKUP_PATH, "paper", "1:BBBB2222"],
+        [BACKUP_PATH, "paper", "1:HHHH8888"],
+        [BACKUP_PATH, "paper", "5:PPPP4444"],
+        [BACKUP_PATH, "collection", "1:CCCC3333"],
+        [BACKUP_PATH, "collection", "5:MMMM3333"],
+        [second, "paper", "1:AAAA1111"],
+      ] as const)
+        assert.include(
+          withList(SETTING_BACKUPS, [
+            ...list,
+            { source, record, key, reason: "not-confirmed" },
+          ]).join(),
+          key.slice(2),
+          key,
+        );
+    });
+
+    // Fault: the number is enough, and the records of the old group are those of the new
+    // one; the comparison makes the same mistake, or the list hides it.
+    it("finds a record of the group that had the number before, under the path of the new one", function () {
+      const { state, rows, leftOut } = NUMBER_REUSED;
+      const list = untitled(leftOut);
+      const wrong: [string, Partial<Rows>][] = [
+        [
+          "GGGG7777",
+          {
+            papers: [
+              ...rows.papers,
+              {
+                path: "groups/43/items/GGGG7777",
+                monitored: { value: true, stamp: dated(day(3)) },
+              },
+            ],
+          },
+        ],
+        [
+          "KKKK2222",
+          {
+            collections: [
+              ...rows.collections,
+              {
+                path: "groups/43/collections/KKKK2222",
+                monitored: { value: true, stamp: dated(day(4)) },
+              },
+            ],
+          },
+        ],
+      ];
+      for (const [key, changed] of wrong)
+        for (const told of [
+          list,
+          list.filter((entry) => !entry.key.endsWith(key)),
+        ])
+          assert.include(
+            compareWithLegacyState(
+              state,
+              storedOf({ ...rows, ...changed }),
+              told,
+            ).join(),
+            key,
+          );
+    });
+
+    for (const [name, names, rows, lists] of WRONG_STORES)
+      // The list may tell the truth about it, or hide it.
+      it(`of a paper with two works, the store has ${name}: a difference`, function () {
+        const stored = storedOf({ ...TWO_WORKS.rows, ...rows });
+        for (const list of [untitled(TWO_WORKS.leftOut), ...lists.map(but)])
+          assert.match(
+            compareWithLegacyState(TWO_WORKS.state, stored, list).join(),
+            names,
+          );
+      });
+
+    it("finds a history without an item that got a paper", function () {
+      const { state, rows, leftOut } =
+        WITH_LEFT_OUT["histories without an item"];
+      const guessed: Example["rows"] = {
+        ...rows,
+        papers: [
+          ...rows.papers,
+          { ...rows.papers[0], path: PAPER_B, seed: "W9006" },
+        ],
+      };
+      for (const list of [
+        untitled(leftOut),
+        untitled(leftOut).filter((entry) => entry.work !== "W9006"),
+      ])
+        assert.match(
+          compareWithLegacyState(state, storedOf(guessed), list).join(),
+          /BBBB2222/,
+        );
+    });
+
+    it("finds a record of a library that is gone, under any path", function () {
+      const { state, rows, leftOut } = WITH_LEFT_OUT["a library that is gone"];
+      for (const library of ["undefined", "groups/42", "users/7"]) {
+        const added: Example["rows"] = {
+          ...rows,
+          papers: [
+            ...rows.papers,
+            {
+              path: `${library}/items/GGGG7777`,
+              monitored: { value: true, stamp: kept(1) },
+            },
+          ],
+        };
+        assert.match(
+          compareWithLegacyState(
+            state,
+            storedOf(added),
+            untitled(leftOut),
+          ).join(),
+          /GGGG7777/,
+          library,
+        );
+      }
     });
   });
 });

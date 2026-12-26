@@ -247,6 +247,7 @@ function filesOf(state, added) {
     generationId: null,
     revision: 1,
     libraries: LIBRARIES,
+    notInZotero: { items: [], collections: [] },
   };
 }
 
@@ -394,7 +395,12 @@ export class Project {
   /** An updated computer imports its old state and links itself. */
   async imports(state, { user = this.user, added } = {}) {
     await user.join();
-    const rows = folded([...convertLegacyState(filesOf(state, added))]);
+    const batches = [...convertLegacyState(filesOf(state, added))];
+    assert.deepEqual(
+      batches.flatMap(({ leftOut = [] }) => leftOut),
+      [],
+    );
+    const rows = folded(batches);
     for (const part of parts(rows)) await user.push(part);
   }
 

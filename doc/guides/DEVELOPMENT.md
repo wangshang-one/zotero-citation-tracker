@@ -112,6 +112,11 @@ the job store, which keeps the logs of a failed run as the artifact store-test-l
 release runs both before it builds and publishes.
 CI does not run npm run test:server, test:old-tables and test:sync.
 
+legacyUpgrade.test.ts takes over the files in test/fixtures/state-0.21.0/, which the
+published 0.21.0 wrote; its README says how. They stand for every user who has not updated
+yet, so they are never written anew or changed, whatever code of the old state goes. Git
+and Prettier leave their bytes alone (.gitattributes, .prettierignore).
+
 npm run test:server applies supabase/sync/citation_tracker_sync.sql to a new local
 cluster in the system temp folder and removes it afterwards. Set
 CITATION_TRACKER_PG_BIN to the bin folder of PostgreSQL 17 first; without it the

@@ -1,0 +1,70 @@
+{
+  "chunks": {
+    "2b880053103e6b3fd00ca3b9029d089f115c901d2d26cba02ee2d8a921dea3f8": {
+      "documentId": "7b374f4a-c1e3-479e-b08c-7a8f576ad033",
+      "format": "citation-tracker-citation-chunk",
+      "paperPath": "users/990000001/items/PAPERQQ2",
+      "schemaVersion": 2,
+      "works": {
+        "W9000001701": {
+          "firstSeenAt": "2026-12-29T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 1
+            },
+            "value": true
+          }
+        }
+      }
+    }
+  },
+  "document": {
+    "citationManifests": {
+      "users/990000001/items/PAPERQQ2": {
+        "chunks": [
+          {
+            "hash": "2b880053103e6b3fd00ca3b9029d089f115c901d2d26cba02ee2d8a921dea3f8",
+            "workCount": 1
+          }
+        ],
+        "initializedAt": "2026-12-29T08:00:00.000Z",
+        "knownWorkCount": 1,
+        "lastCheckedAt": "2026-12-29T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000017",
+        "totalCount": 1
+      }
+    },
+    "coverageRecords": {
+      "users/990000001/items/PAPERQQ2": {
+        "assessedAt": "2026-12-29T08:00:00.000Z",
+        "identifier": "10.5555/made-up.q",
+        "seedOpenAlexId": "W9000000017",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 1
+        },
+        "status": "supported"
+      }
+    },
+    "documentId": "7b374f4a-c1e3-479e-b08c-7a8f576ad033",
+    "format": "citation-tracker-sync",
+    "maxSequence": 1,
+    "schemaVersion": 2,
+    "targets": {
+      "users/990000001/items/PAPERQQ2": {
+        "kind": "paper",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 1
+        }
+      }
+    },
+    "updatedAt": "2026-12-29T08:00:00.000Z",
+    "updatedBy": "0a000000-0000-4000-8000-000000000001"
+  },
+  "format": "citation-tracker-canonical-bundle",
+  "schemaVersion": 2
+}

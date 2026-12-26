@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# Files as an older version wrote them, with checksums over their bytes.
+test/fixtures/state-0.21.0/*/** -text

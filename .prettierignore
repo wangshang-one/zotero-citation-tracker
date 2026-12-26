@@ -5,3 +5,5 @@ node_modules
 package-lock.json
 yarn.lock
 pnpm-lock.yaml
+# Files as an older version wrote them
+test/fixtures/state-0.21.0/*/

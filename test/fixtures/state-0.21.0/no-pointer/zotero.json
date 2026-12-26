@@ -1,0 +1,7 @@
+{
+  "preferences": {
+    "monitoredPapers": "{\"papers\":[{\"libraryID\":1,\"key\":\"PAPERAA2\",\"title\":\"Made-up paper A\",\"addedAt\":\"2026-11-01T08:00:00.000Z\"}]}",
+    "citationState": "{\"version\":1,\"seeds\":{\"W9000000001\":{\"seenWorkIds\":[\"W9000000101\",\"W9000000102\",\"W9000000103\"],\"unreadWorkIds\":[\"W9000000103\"],\"initializedAt\":\"2026-11-01T08:00:00.000Z\",\"lastCheckedAt\":\"2026-11-04T08:00:00.000Z\",\"zoteroItem\":{\"libraryID\":1,\"key\":\"PAPERAA2\",\"title\":\"Made-up paper A\",\"doi\":\"10.5555/made-up.a\"}}}}"
+  },
+  "syncedSettings": []
+}

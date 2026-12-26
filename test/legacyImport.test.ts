@@ -18,20 +18,34 @@ import { convertLegacyState } from "../src/modules/trackerStore/legacyConversion
 import { importLegacyState } from "../src/modules/trackerStore/legacyImport";
 import {
   LegacyStateError,
+  type ImportBatch,
   type ImportEnvironment,
   type ImportOutcome,
   type ImportRefusal,
   type ImportStep,
+  type LeftOut,
+  type LeftOutNotice,
   type LegacyState,
 } from "../src/modules/trackerStore/legacyImportContract";
 import { assertRejects } from "./assertRejects";
 import {
   BOTH,
+  COVERED_PAPER,
   DIFFERENT,
   DIRECT,
   EMPTY,
+  ERASED_BUT_SYNCHRONIZED,
   GONE_PAPER,
+  GONE_LIBRARY,
+  GROUP_PAPER,
+  LEFT_OUT_CASES,
   LOCAL_ONLY,
+  NEW_PAPER,
+  NOT_IN_GROUP,
+  SETTING_BACKUPS,
+  TWO_ENTRIES,
+  TWO_WORKS,
+  WITH_LEFT_OUT,
   assertImported,
   assertNothingInPlace,
   assertOldFiles,
@@ -44,12 +58,16 @@ import {
   importingFolder,
   killedNow,
   largeExample,
+  leftOutOf,
   oldState,
   onePathForTwo,
   pendingRecovery,
   realWorker,
   recordIn,
+  sortedEntries,
   storedOf,
+  untitled,
+  whileUnreadable,
   withoutLocalHistories,
   type Example,
   type ImportTest,
@@ -57,6 +75,7 @@ import {
 import {
   COLLECTION_A,
   PAPER_A,
+  PAPER_B,
   assertCounts,
   assertSame,
   assertUnchanged,
@@ -101,8 +120,19 @@ async function imported(example: Example): Promise<ImportTest> {
   return env;
 }
 
+/** The import or the next call, with something that the user has to be told. */
+async function expectNotice(
+  outcome: Promise<ImportOutcome>,
+  kind: "imported" | "present",
+): Promise<LeftOutNotice> {
+  const result = await outcome;
+  if (result.kind !== kind) throw new Error(`The outcome is ${result.kind}`);
+  assert.exists(result.leftOut, "what the user has to be told");
+  return result.leftOut!;
+}
+
 /** Every row in a batch of its own, so that a kill falls between two rows. */
-async function* oneByOne(state: LegacyState): AsyncIterable<RecordBatch> {
+async function* oneByOne(state: LegacyState): AsyncIterable<ImportBatch> {
   for await (const batch of DIRECT.convert(state))
     for (const [kind, rows] of Object.entries(batch))
       for (const row of rows) yield { [kind]: [row] };
@@ -198,21 +228,6 @@ async function killsOfImport(): Promise<Map<string, ImportTest>> {
 
 /* --------------------------------------------------------------- tests --- */
 
-/** Two works for one item. */
-function seedConflict(): LegacyState {
-  const history = {
-    start: day(1),
-    check: day(2),
-    count: 1,
-    read: [],
-    unread: ["W1"],
-  };
-  return oldState({
-    histories: [{ libraryID: 1, key: "AAAA1111", seed: "W9001", ...history }],
-    canonical: { histories: { [PAPER_A]: { seed: "W9009", ...history } } },
-  });
-}
-
 /** Old states for each reason to refuse one. */
 const REFUSED: Record<ImportRefusal, (() => LegacyState)[]> = {
   "invalid-state": [
@@ -225,17 +240,10 @@ const REFUSED: Record<ImportRefusal, (() => LegacyState)[]> = {
     }),
   ],
   "recovery-pending": [pendingRecovery, beforeUpgrade, withoutLocalHistories],
-  "unbound-history": [
-    () =>
-      oldState({
-        unbound: { W9002: { start: day(1), check: day(2), read: ["W1"] } },
-      }),
-  ],
   "unknown-library": [
-    () => ({ ...BOTH.state, libraries: { "1": "users/7" } }),
+    () => ({ ...BOTH.state, libraries: { "5": "groups/42" } }),
     onePathForTwo,
   ],
-  "seed-conflict": [seedConflict],
 };
 
 describe("import of the old state", function () {
@@ -244,7 +252,12 @@ describe("import of the old state", function () {
   afterEach(cleanUp);
 
   it("brings everything of both sources into a whole store with its copy, and only reads the old state", async function () {
-    for (const example of [BOTH, DIFFERENT, LOCAL_ONLY]) {
+    for (const example of [
+      BOTH,
+      DIFFERENT,
+      LOCAL_ONLY,
+      ERASED_BUT_SYNCHRONIZED,
+    ]) {
       const before = structuredClone(example.state);
       const env = await imported(example);
       assert.deepEqual(example.state, before, "the old state");
@@ -356,6 +369,211 @@ describe("import of the old state", function () {
     await assertImported(env, BOTH);
   });
 
+  // Faults: a list that is made of what the conversion gave, whatever that is; an import
+  // that drops the list on its way.
+  for (const [what, change] of [
+    ["lost", () => []],
+    [
+      "doubled",
+      (entries: LeftOut[]) => entries.flatMap((entry) => [entry, entry]),
+    ],
+  ] as [string, (entries: LeftOut[]) => LeftOut[]][])
+    it(`puts no store in place when the conversion ${what} what is left out`, async function () {
+      const env = await importTest();
+      env.worker = {
+        ...DIRECT,
+        async *convert(state) {
+          for await (const { leftOut, ...batch } of DIRECT.convert(state))
+            yield { ...batch, ...(leftOut && { leftOut: change(leftOut) }) };
+        },
+      };
+      const outcome = await importLegacyState(env, TWO_WORKS.state);
+      assert.equal(outcome.kind, "different");
+      await assertNothingInPlace(env, `a list with entries ${what}`);
+      assert.isFalse(await IOUtils.exists(importingFolder(env)));
+    });
+
+  for (const [name, example] of LEFT_OUT_CASES)
+    // Faults: a list in one of the two files only, without the title or with one that
+    // only the old state has; a note in the record of the store, or before the message;
+    // a second message.
+    it(`imports the rest, lists what is left out in both files, and tells it once: ${name}`, async function () {
+      const before = structuredClone(example.state);
+      const env = await importTest();
+      const notice = await expectNotice(
+        importLegacyState(env, example.state),
+        "imported",
+      );
+      assert.deepEqual(example.state, before, "the old state");
+      await assertImported(env, example);
+      assert.deepEqual<unknown>(
+        notice.record,
+        JSON.parse(await IOUtils.readUTF8(recordIn(env.directory))),
+      );
+      assert.deepEqual(
+        sortedEntries(notice.record.leftOut),
+        sortedEntries(example.leftOut!),
+      );
+      assert.equal(notice.path, env.receipt);
+
+      env.worker = UNUSED;
+      const store = await filesOf(env.directory);
+      await assertWritesNothing(env, async () => {
+        const again = await expectNotice(
+          importLegacyState(env, example.state),
+          "present",
+        );
+        assert.deepEqual(again.record, notice.record);
+        assert.equal(again.path, env.receipt);
+      });
+
+      const importedAt = env.time;
+      env.time += 60_000;
+      const shownAt = env.time;
+      await notice.shown();
+      await assertUnchanged(env.directory, store);
+      await assertWritesNothing(env, () =>
+        expectOutcome(importLegacyState(env, example.state), "present"),
+      );
+      env.time = importedAt;
+      await assertImported(env, example, shownAt);
+    });
+
+  it("ends with one import and one message after a kill between the record, the rename, the receipt and the note", async function () {
+    const env = await importTest();
+    const shots = new Map<ImportStep, ImportTest>();
+    env.onImportStep = async (step) => {
+      assert.isFalse(shots.has(step), `${step} is passed once`);
+      shots.set(step, await killedNow(env));
+    };
+    const { shown } = await expectNotice(
+      importLegacyState(env, TWO_WORKS.state),
+      "imported",
+    );
+    assert.isFalse(shots.has("before-note"), "nobody has been told yet");
+    await shown();
+    assert.deepEqual(
+      [...shots.keys()],
+      [
+        "before-compare",
+        "before-record",
+        "before-rename",
+        "before-receipt",
+        "before-note",
+      ],
+    );
+    for (const [step, killed] of shots) {
+      const placed = step === "before-receipt" || step === "before-note";
+      if (placed) killed.worker = UNUSED;
+      const notice = await expectNotice(
+        importLegacyState(killed, TWO_WORKS.state),
+        placed ? "present" : "imported",
+      );
+      assert.equal(notice.path, killed.receipt);
+      await assertImported(killed, TWO_WORKS);
+      await notice.shown();
+      await assertImported(killed, TWO_WORKS, killed.time);
+      await expectOutcome(
+        importLegacyState(killed, TWO_WORKS.state),
+        "present",
+      );
+    }
+  });
+
+  it("tells it again when the note could not be made", async function () {
+    const env = await importTest();
+    const { shown } = await expectNotice(
+      importLegacyState(env, GONE_LIBRARY.state),
+      "imported",
+    );
+    env.onImportStep = async (step) => {
+      if (step === "before-note") throw new Error("The disk is full.");
+    };
+    await assertWritesNothing(env, async () => {
+      await assertRejects(shown);
+    });
+    env.onImportStep = undefined;
+    const again = await expectNotice(
+      importLegacyState(env, GONE_LIBRARY.state),
+      "present",
+    );
+    await again.shown();
+    await assertImported(env, GONE_LIBRARY, env.time);
+  });
+
+  // Fault: an import that fails, and with it every later start, for the sake of a title.
+  for (const [what, titleOf] of [
+    ["there is nobody to ask for a title", undefined],
+    [
+      "Zotero fails to give a title",
+      async () => {
+        throw new Error("The items are not loaded.");
+      },
+    ],
+  ] as [string, ImportEnvironment["titleOf"]][])
+    it(`imports and lists without titles when ${what}`, async function () {
+      const env = await importTest();
+      env.titleOf = titleOf;
+      await expectNotice(importLegacyState(env, TWO_WORKS.state), "imported");
+      await assertImported(env, {
+        ...TWO_WORKS,
+        leftOut: untitled(TWO_WORKS.leftOut),
+      });
+    });
+
+  it("asks for the title of a paper by its path, and of none that Zotero cannot have", async function () {
+    const asked = new Set<string>();
+    for (const { state } of [
+      TWO_WORKS,
+      TWO_ENTRIES,
+      GONE_LIBRARY,
+      NOT_IN_GROUP,
+      SETTING_BACKUPS,
+    ]) {
+      const env = await importTest();
+      env.titleOf = async (path) => void asked.add(path);
+      await expectNotice(importLegacyState(env, state), "imported");
+    }
+    assert.sameMembers(
+      [...asked],
+      [
+        PAPER_A,
+        PAPER_B,
+        COVERED_PAPER,
+        // Of the backups: a paper of the group too.
+        NEW_PAPER,
+        GROUP_PAPER,
+      ],
+    );
+  });
+
+  // 0.22.0 can be killed between its rename and its receipt, and then be updated.
+  it("takes the record of 0.22.0, which has no list, for a whole store, and tells nothing", async function () {
+    const env = await imported(BOTH);
+    const old = `${JSON.stringify({
+      format: "citation-tracker-import",
+      version: 1,
+      generationId: BOTH.state.generationId,
+      revision: BOTH.state.revision,
+      importedAt: iso(env.time),
+    })}\n`;
+    await IOUtils.writeUTF8(recordIn(env.directory), old);
+    await IOUtils.remove(env.receipt);
+    env.worker = UNUSED;
+    const again = () =>
+      expectOutcome(importLegacyState(env, BOTH.state), "present");
+    await again();
+    assert.equal(await IOUtils.readUTF8(env.receipt), old);
+    assert.equal(await IOUtils.readUTF8(recordIn(env.directory)), old);
+    await assertWritesNothing(env, again);
+    await IOUtils.writeUTF8(env.receipt, "{");
+    await assertWritesNothing(env, again);
+    // Its receipt says enough without the record too.
+    await IOUtils.writeUTF8(env.receipt, old);
+    await IOUtils.remove(recordIn(env.directory));
+    await assertWritesNothing(env, again);
+  });
+
   it("compares what the store holds on disk, its stored unread counts included", async function () {
     for (const damage of [
       `UPDATE papers SET unread = 0 WHERE path = '${PAPER_A}'`,
@@ -435,16 +653,136 @@ describe("import of the old state", function () {
     assert.isFalse(await IOUtils.exists(env.receipt), "no receipt");
   });
 
+  // Fault: a list that is empty, or one that nobody can read, taken for something to tell.
   it("imports nothing a second time, also when the store is gone or the receipt is unreadable", async function () {
     const env = await imported(BOTH);
     env.worker = UNUSED;
     const again = () =>
       expectOutcome(importLegacyState(env, BOTH.state), "present");
     await assertWritesNothing(env, again);
+    await assertWritesNothing(env, () => whileUnreadable(env.receipt, again));
+    const receipt = await IOUtils.readUTF8(env.receipt);
+    await IOUtils.writeUTF8(env.receipt, "{");
+    await assertWritesNothing(env, again);
 
     await IOUtils.remove(env.directory, { recursive: true });
     await assertWritesNothing(env, again);
+    await IOUtils.writeUTF8(env.receipt, receipt);
+    await assertWritesNothing(env, again);
+  });
 
+  // Faults: a notice that is dropped with the receipt, although the store has the list; a
+  // second import; a new receipt before the user was told; a message about a file that
+  // nobody can read.
+  for (const [what, damage] of [
+    ["is cut", (text: string) => text.slice(0, -9)],
+    ["is empty", () => ""],
+    ["is something else", () => "{}"],
+    [
+      "has lost its list",
+      (text: string) =>
+        JSON.stringify({ ...(JSON.parse(text) as object), leftOut: undefined }),
+    ],
+    ["cannot be read for once", undefined],
+  ] as [string, ((text: string) => string) | undefined][])
+    it(`tells what the store's record lists when the receipt ${what}, and puts a whole one in place`, async function () {
+      const env = await importTest();
+      const { shown } = await expectNotice(
+        importLegacyState(env, TWO_WORKS.state),
+        "imported",
+      );
+      // Whether the user has been told is what the receipt does not say then.
+      if (!damage) await shown();
+      else
+        await IOUtils.writeUTF8(
+          env.receipt,
+          damage(await IOUtils.readUTF8(env.receipt)),
+        );
+      env.worker = UNUSED;
+      const store = await filesOf(env.directory);
+      const start = () => importLegacyState(env, TWO_WORKS.state);
+      let notice: LeftOutNotice | undefined;
+      await assertWritesNothing(env, async () => {
+        const outcome = damage ? start() : whileUnreadable(env.receipt, start);
+        notice = await expectNotice(outcome, "present");
+      });
+      assert.equal(notice!.path, recordIn(env.directory));
+      assert.deepEqual<unknown>(
+        notice!.record,
+        JSON.parse(await IOUtils.readUTF8(notice!.path)),
+      );
+      const importedAt = env.time;
+      env.time += 60_000;
+      const shownAt = env.time;
+      await notice!.shown();
+      await assertUnchanged(env.directory, store);
+      await assertWritesNothing(env, () => expectOutcome(start(), "present"));
+      env.time = importedAt;
+      await assertImported(env, TWO_WORKS, shownAt);
+    });
+
+  const CUT = (text: string) => text.slice(0, -9);
+
+  // Faults: a start that knows nothing and says nothing; a new receipt, which hides for good
+  // what a record that can be read again would tell; a second import; a doubt that stays
+  // although the receipt is whole.
+  for (const [receiptIs, cutReceipt] of [
+    ["is cut", true],
+    ["cannot be read for once", false],
+  ] as const)
+    for (const recordIs of [
+      "is missing",
+      "is cut",
+      "cannot be read for once",
+    ] as const)
+      it(`says that nobody knows what was left out when the receipt ${receiptIs} and the store's record ${recordIs}`, async function () {
+        const env = await importTest();
+        await expectNotice(importLegacyState(env, TWO_WORKS.state), "imported");
+        env.worker = UNUSED;
+        const record = recordIn(env.directory);
+        const whole = await IOUtils.readUTF8(env.receipt);
+        assert.equal(await IOUtils.readUTF8(record), whole);
+        const start = () => importLegacyState(env, TWO_WORKS.state);
+        const startWithoutRecord =
+          recordIs === "cannot be read for once"
+            ? () => whileUnreadable(record, start)
+            : start;
+        const startWithoutBoth = cutReceipt
+          ? startWithoutRecord
+          : () => whileUnreadable(env.receipt, startWithoutRecord);
+        if (cutReceipt) await IOUtils.writeUTF8(env.receipt, CUT(whole));
+        if (recordIs === "is missing") await IOUtils.remove(record);
+        if (recordIs === "is cut") await IOUtils.writeUTF8(record, CUT(whole));
+
+        for (const call of ["this start", "the next one"])
+          await assertWritesNothing(env, async () =>
+            assert.deepEqual<unknown>(
+              await startWithoutBoth(),
+              { kind: "present", unknown: true },
+              call,
+            ),
+          );
+
+        await IOUtils.writeUTF8(env.receipt, whole);
+        const notice = await expectNotice(startWithoutRecord(), "present");
+        assert.equal(notice.path, env.receipt);
+        assert.deepEqual<unknown>(notice.record, JSON.parse(whole));
+        await notice.shown();
+        await assertWritesNothing(env, () =>
+          expectOutcome(startWithoutRecord(), "present"),
+        );
+        await IOUtils.writeUTF8(record, whole);
+        await assertImported(env, TWO_WORKS, env.time);
+      });
+
+  it("tells nothing when the receipt cannot be read and the store's folder is gone", async function () {
+    const env = await importTest();
+    await expectNotice(importLegacyState(env, TWO_WORKS.state), "imported");
+    env.worker = UNUSED;
+    await IOUtils.remove(env.directory, { recursive: true });
+    const again = () =>
+      expectOutcome(importLegacyState(env, TWO_WORKS.state), "present");
+    await assertWritesNothing(env, () => whileUnreadable(env.receipt, again));
     await IOUtils.writeUTF8(env.receipt, "{");
     await assertWritesNothing(env, again);
   });
@@ -477,6 +815,19 @@ describe("import of the old state", function () {
         await IOUtils.writeUTF8(
           recordIn(env.directory),
           '{"format":"citation-tracker-import","version":1,',
+        );
+      },
+      "a record without the list of what was left out": async (env) => {
+        await (await openStore(env)).close();
+        await IOUtils.writeUTF8(
+          recordIn(env.directory),
+          JSON.stringify({
+            format: "citation-tracker-import",
+            version: 2,
+            generationId: BOTH.state.generationId,
+            revision: 17,
+            importedAt: iso(env.time),
+          }),
         );
       },
       "a record of something else": async (env) => {
@@ -566,25 +917,103 @@ describe("import of the old state", function () {
           [...convertLegacyState(state)],
           "batches from the worker",
         );
-        assert.deepEqual(await worker.compare(state, storedOf(rows)), []);
+        assert.deepEqual(await worker.compare(state, storedOf(rows), []), []);
 
         const lossy = storedOf({
           ...rows,
           relationships: rows.relationships.filter((row) => !row.alert),
         });
-        const differences = await worker.compare(state, lossy);
+        const differences = await worker.compare(state, lossy, []);
         assert.isNotEmpty(differences);
-        assert.deepEqual(differences, compareWithLegacyState(state, lossy));
+        assert.deepEqual(differences, compareWithLegacyState(state, lossy, []));
       }
+    });
+
+    // Fault: a part of the state or of the list that does not reach the worker.
+    it("converts and compares what is left out as the two functions do", async function () {
+      for (const { state, rows, leftOut } of Object.values(WITH_LEFT_OUT)) {
+        const batches: ImportBatch[] = [];
+        for await (const batch of worker.convert(state)) batches.push(batch);
+        assertSame(batches, [...convertLegacyState(state)], "batches");
+        const list = untitled(leftOut);
+        assert.deepEqual(leftOutOf(batches), list);
+        const stored = storedOf(rows);
+        assert.deepEqual(await worker.compare(state, stored, list), []);
+        for (const wrong of [[], list.slice(1), [...list, list[0]]]) {
+          const differences = await worker.compare(state, stored, wrong);
+          assert.isNotEmpty(differences);
+          assert.deepEqual(
+            differences,
+            compareWithLegacyState(state, stored, wrong),
+          );
+        }
+      }
+    });
+
+    // The state goes to the worker in parts, and the conversion and the comparison get the
+    // same ones. Fault: a key beyond the first part, which both take for one that Zotero
+    // has, so that a record of an old group gets the path of the one with its number.
+    it("lists every record of a group when more are not in Zotero than one part has", async function () {
+      const keys = Array.from({ length: 2100 }, (_, index) =>
+        `GRPP${2000 + index}`.replace(/[01]/g, (digit) => "XY"[Number(digit)]),
+      );
+      const entries = keys.map((key) => ({
+        libraryID: 5,
+        key,
+        addedAt: day(3),
+      }));
+      const numbered = keys.map((key) => `5:${key}`);
+      const state = oldState({
+        papers: entries,
+        collections: entries,
+        notInZotero: { items: numbered, collections: numbered },
+      });
+      const batches: ImportBatch[] = [];
+      for await (const batch of worker.convert(state)) batches.push(batch);
+      const { leftOut: _, ...rows } = Object.assign(
+        {},
+        ...batches,
+      ) as ImportBatch;
+      assert.isEmpty(rows, "nothing is certain");
+      const list = leftOutOf(batches);
+      const expected = numbered.flatMap((key): LeftOut[] => [
+        {
+          source: "monitoredPapers",
+          record: "paper",
+          key,
+          reason: "not-found",
+        },
+        {
+          source: "monitoredCollections",
+          record: "collection",
+          key,
+          reason: "not-found",
+        },
+      ]);
+      assert.isTrue(
+        JSON.stringify(list) === JSON.stringify(sortedEntries(expected)),
+        `${list.length} entries`,
+      );
+      assert.isEmpty(await worker.compare(state, storedOf({}), list));
+    });
+
+    it("imports a state with an older setting, and lists what is left out", async function () {
+      const env = await importTest();
+      env.worker = worker;
+      await expectNotice(
+        importLegacyState(env, SETTING_BACKUPS.state),
+        "imported",
+      );
+      await assertImported(env, SETTING_BACKUPS);
     });
 
     it("imports a history that spans batches, and passes a refusal on", async function () {
       const env = await importTest();
       env.worker = worker;
-      const refused = await importLegacyState(env, seedConflict());
+      const refused = await importLegacyState(env, pendingRecovery());
       if (refused.kind !== "refused")
         throw new Error(`The outcome is ${refused.kind}`);
-      assert.equal(refused.reason, "seed-conflict");
+      assert.equal(refused.reason, "recovery-pending");
       assert.instanceOf(refused.error, LegacyStateError);
       await assertNothingInPlace(env, "a refusal in the worker");
 

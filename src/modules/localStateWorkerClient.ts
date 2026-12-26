@@ -1,10 +1,11 @@
 import {
   LegacyStateError,
+  type ImportBatch,
   type ImportEnvironment,
+  type LeftOut,
   type LegacyState,
   type StoredState,
 } from "./trackerStore/legacyImportContract";
-import type { RecordBatch } from "./trackerStore/contract";
 import { LOCAL_STATE_COMPONENT_KEYS } from "./localStateFiles";
 import { restoreSyncWorkerError } from "./syncWorkerErrors";
 import type {
@@ -273,15 +274,15 @@ export class LocalStateWorkerClient {
       source: { generationId: state.generationId, revision: state.revision },
     });
     // A single component may contain almost the entire old generation.
+    const SIZE = 256 * 1024;
     for (const key of LOCAL_STATE_COMPONENT_KEYS) {
       const text = state.payload[key];
-      const size = 256 * 1024;
-      for (let offset = 0; offset < Math.max(1, text.length); offset += size)
+      for (let offset = 0; offset < Math.max(1, text.length); offset += SIZE)
         await this.request({
           operation: "legacyText",
           session,
           key,
-          text: text.slice(offset, offset + size),
+          text: text.slice(offset, offset + SIZE),
         });
     }
     let libraries: Record<string, string> = {};
@@ -300,6 +301,23 @@ export class LocalStateWorkerClient {
     }
     if (count)
       await this.request({ operation: "legacyLibraries", session, libraries });
+    for (const [path, text] of Object.entries(state.settingBackups ?? {}))
+      for (let offset = 0; offset < Math.max(1, text.length); offset += SIZE)
+        await this.request({
+          operation: "legacyBackup",
+          session,
+          path,
+          text: text.slice(offset, offset + SIZE),
+        });
+    for (const kind of ["items", "collections"] as const) {
+      const keys = state.notInZotero[kind];
+      for (let offset = 0; offset < keys.length; offset += 1000)
+        await this.request({
+          operation: "legacyNotInZotero",
+          session,
+          keys: { [kind]: keys.slice(offset, offset + 1000) },
+        });
+    }
   }
 
   private async sendStoredState(
@@ -353,7 +371,7 @@ export class LocalStateWorkerClient {
       await this.request({ operation: "legacyCounts", session, counts });
   }
 
-  private async *convertLegacy(state: LegacyState): AsyncIterable<RecordBatch> {
+  private async *convertLegacy(state: LegacyState): AsyncIterable<ImportBatch> {
     const session = ++this.legacySequence;
     try {
       await this.sendLegacyState(session, state);
@@ -372,11 +390,18 @@ export class LocalStateWorkerClient {
   private async compareLegacy(
     state: LegacyState,
     stored: StoredState,
+    leftOut: readonly LeftOut[],
   ): Promise<string[]> {
     const session = ++this.legacySequence;
     try {
       await this.sendLegacyState(session, state);
       await this.sendStoredState(session, stored);
+      for (let offset = 0; offset < leftOut.length; offset += 1000)
+        await this.request({
+          operation: "legacyLeftOut",
+          session,
+          entries: leftOut.slice(offset, offset + 1000),
+        });
       const result = await this.request<
         Extract<LocalStateWorkerSuccess, { operation: "legacyCompare" }>
       >({ operation: "legacyCompare", session });
@@ -389,7 +414,8 @@ export class LocalStateWorkerClient {
   legacyImport(): ImportEnvironment["worker"] {
     return {
       convert: (state) => this.convertLegacy(state),
-      compare: (state, stored) => this.compareLegacy(state, stored),
+      compare: (state, stored, leftOut) =>
+        this.compareLegacy(state, stored, leftOut),
     };
   }
 

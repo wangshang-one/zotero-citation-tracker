@@ -7,7 +7,7 @@
  */
 import { config } from "../../../package.json";
 import type { FluentMessageId } from "../../../typings/i10n";
-import { getString } from "../../utils/locale";
+import { getLocaleID, getString } from "../../utils/locale";
 import type {
   CheckOutcome,
   CheckResult,
@@ -28,7 +28,13 @@ import type {
 } from "./contract";
 import { StoreStoppedError } from "./contract";
 import { importLegacyState } from "./legacyImport";
-import type { ImportOutcome, LegacyState } from "./legacyImportContract";
+import {
+  LegacyStateError,
+  type ImportOutcome,
+  type LeftOut,
+  type LegacyState,
+  type NotInZotero,
+} from "./legacyImportContract";
 import { localChanges } from "./localTrackerStore";
 import { openTrackerStore } from "./openTrackerStore";
 import { readDeviceId } from "./deviceMarker";
@@ -74,7 +80,11 @@ import {
   type LocalStatePayload,
 } from "../localStateFiles";
 import { emptyItemCitationState } from "../itemCitationState";
-import { serializeCitationCoverageState } from "../citationCoverageState";
+import {
+  parseCitationCoverageState,
+  serializeCitationCoverageState,
+} from "../citationCoverageState";
+import { parseLocalMonitoringPreference } from "../localStateValidation";
 import { validateLocalStatePayload } from "../localStatePayloadValidation";
 
 type Listener = (paths: readonly ObjectPath[] | "all") => void;
@@ -690,6 +700,7 @@ async function start(
   // 1. The import, with the old state read only when it converts, and the user's
   // answer when it cannot be made.
   let load = () => environment.loadLegacyState();
+  let imported: Extract<ImportOutcome, { kind: "imported" | "present" }>;
   for (;;) {
     let outcome: ImportOutcome | undefined;
     let failure: unknown;
@@ -699,7 +710,8 @@ async function start(
         try {
           return await load();
         } catch (error) {
-          unreadable = true;
+          // A refusal of the loader is the import's `refused`, not a failed read.
+          unreadable = !(error instanceof LegacyStateError);
           throw error;
         }
       });
@@ -707,7 +719,10 @@ async function start(
       Zotero.logError(error as Error);
       failure = error;
     }
-    if (outcome?.kind === "imported" || outcome?.kind === "present") break;
+    if (outcome?.kind === "imported" || outcome?.kind === "present") {
+      imported = outcome;
+      break;
+    }
     if (outcome?.kind === "already-running") return inertStart(outcome.kind);
     const question: ImportQuestion | undefined = unreadable
       ? { kind: "unreadable", error: failure }
@@ -734,6 +749,19 @@ async function start(
     return inertStart(outcome?.kind ?? "import-failed");
   }
   if (current.stopping) return inertStart("stopping");
+
+  // What the import left out, before anything else. Without the message nothing
+  // is opened; only its note may fail, because the user has read it then.
+  if (imported.leftOut || ("unknown" in imported && imported.unknown)) {
+    if (!tellLeftOut(imported, PathUtils.parent(environment.importer.receipt)!))
+      return inertStart("left-out-not-shown");
+    try {
+      await imported.leftOut?.shown();
+    } catch (error) {
+      Zotero.logError(error as Error);
+    }
+    if (current.stopping) return inertStart("stopping");
+  }
 
   // 2. The opening, with the user's answer to a choice. A shutdown asks for no
   // message about it.
@@ -793,6 +821,11 @@ async function start(
     const move = await libraryMove(store);
     if (move) await runtime.moveLibrary(move);
     await runtime.load();
+    // Nothing is lost without this message, so it never ends the start.
+    if (move && !current.stopping)
+      await tellTwoLists(store, move).catch((error: unknown) =>
+        Zotero.logError(error as Error),
+      );
   } catch (error) {
     Zotero.logError(error as Error);
     current.store = undefined;
@@ -874,6 +907,58 @@ async function libraryMove(
     : undefined;
 }
 
+/**
+ * After a sign-in: the papers that have a list under the local path of the own library
+ * and one of another work under the account's path, which is the one in use. The user is
+ * told once of each pair, which is noted after the message; the error console names
+ * each with both works.
+ */
+async function tellTwoLists(
+  store: TrackerStore,
+  move: LibraryMove,
+): Promise<void> {
+  const seeds = new Map(
+    (await store.summaries()).map(({ path, seed }) => [path, seed]),
+  );
+  const pairs: [name: string, path: ObjectPath][] = [];
+  for (const [path, here] of seeds) {
+    if (!path.startsWith(move.from + "/")) continue;
+    const other = move.to + path.slice(move.from.length);
+    const account = seeds.get(other);
+    if (here && account && here !== account)
+      pairs.push([`${other} ${here} ${account}`, other]);
+  }
+  const name = `${config.prefsPrefix}.trackerTwoListsTold`;
+  let told: unknown;
+  try {
+    told = JSON.parse((Zotero.Prefs.get(name, true) as string) || "[]");
+  } catch (error) {
+    // A note that cannot be read says nothing: the user is told once more.
+    Zotero.logError(error as Error);
+  }
+  const known = new Set(Array.isArray(told) ? told : []);
+  const fresh = pairs.filter(([pair]) => !known.has(pair));
+  if (!fresh.length) return;
+  for (const [pair] of fresh)
+    Zotero.logError(
+      new Error(`Two citation lists, the account's is in use: ${pair}`),
+    );
+  const titles: string[] = [];
+  for (const [, path] of fresh) {
+    if (titles.length === 5) break;
+    const title = await titleInZotero(path).catch(() => undefined);
+    if (title && !titles.includes(shortTitle(title)))
+      titles.push(shortTitle(title));
+  }
+  const lines: MessageLine[] = [
+    ["rest", { papers: String(fresh.length) }],
+    ["kept"],
+  ];
+  if (titles.length) lines.push(["titles", { titles: titles.join("; ") }]);
+  if (showLines("tracker-store-two-lists-", lines))
+    Zotero.Prefs.set(name, JSON.stringify(pairs.map(([pair]) => pair)), true);
+}
+
 export function stopTrackerRuntime(): Promise<void> {
   const current = session;
   if (!current) return Promise.resolve();
@@ -910,12 +995,153 @@ export function stopTrackerRuntime(): Promise<void> {
 /**
  * The old state through the read-only worker path, never through the JSON
  * local-state service, which writes. A profile with no old state at all (no
- * folder and no old preference values) gives an empty state.
+ * folder and no old preference values) gives an empty state. While a setting of
+ * the versions before the folder still waits, nothing of the old state is read:
+ * the load is refused as `recovery-pending`, whatever else is there or missing.
  */
 export async function loadTrackerLegacyState(
   root: string,
   worker: LocalStateWorkerLoadClient,
 ): Promise<LegacyState> {
+  if (legacySettingWaits())
+    throw new LegacyStateError(
+      "recovery-pending",
+      "A synced setting of an earlier version has not been taken over.",
+    );
+  const state = await readTrackerLegacyState(root, worker);
+  const settingBackups = settingTakenOver()
+    ? undefined
+    : await readSettingBackups(root);
+  return {
+    ...state,
+    ...(settingBackups && { settingBackups }),
+    notInZotero: keysNotInZotero(state),
+  };
+}
+
+/** 0.21.0 is through with the setting of the versions before the folder. */
+function settingTakenOver(): boolean {
+  const done = Zotero.Prefs.get(
+    `${config.prefsPrefix}.monitoringMigrationVersion`,
+    true,
+  );
+  return typeof done === "number" && done >= 1;
+}
+
+/**
+ * The backups that 0.21.0 made of that setting, by their paths in the old folder.
+ * A folder without `source.json` is none: 0.21.0 was stopped before it had
+ * written the file. One that cannot be read rejects.
+ */
+async function readSettingBackups(
+  root: string,
+): Promise<LegacyState["settingBackups"]> {
+  const parts = ["migration", "legacy-synced-monitoring"];
+  const folder = PathUtils.join(root, ...parts);
+  if (!(await IOUtils.exists(folder))) return undefined;
+  const backups: Record<string, string> = {};
+  for (const child of await IOUtils.getChildren(folder)) {
+    const file = PathUtils.join(child, "source.json");
+    if (await IOUtils.exists(file))
+      backups[[...parts, PathUtils.filename(child), "source.json"].join("/")] =
+        await IOUtils.readUTF8(file);
+  }
+  return Object.keys(backups).length ? backups : undefined;
+}
+
+/**
+ * The keys that the components of this computer name in a group and that Zotero
+ * does not have there. Only the keys are asked for, which Zotero has before it
+ * starts a plugin; nothing is loaded. A look that throws rejects the read.
+ */
+function keysNotInZotero({
+  payload,
+  libraries,
+}: Pick<LegacyState, "payload" | "libraries">): NotInZotero {
+  const missing = {
+    items: new Set<string>(),
+    collections: new Set<string>(),
+  };
+  const look = (
+    kind: "items" | "collections",
+    { libraryID, key }: { libraryID: number; key: string },
+  ) => {
+    const library = libraries[libraryID];
+    if (!library || library.startsWith("users/")) return;
+    const objects = kind === "items" ? Zotero.Items : Zotero.Collections;
+    if (!objects.getIDFromLibraryAndKey(libraryID, key))
+      missing[kind].add(`${libraryID}:${key}`);
+  };
+  for (const entry of parseLocalMonitoringPreference(
+    payload.monitoredPapers,
+    "papers",
+  ))
+    look("items", entry);
+  for (const entry of parseLocalMonitoringPreference(
+    payload.monitoredCollections,
+    "collections",
+  ))
+    look("collections", entry);
+  for (const entry of Object.values(
+    parseCitationCoverageState(payload.citationCoverageState).entries,
+  ))
+    look("items", entry);
+  // Both formats of the histories, without the works that they hold.
+  const histories = (
+    payload.citationState ? JSON.parse(payload.citationState) : {}
+  ) as Record<
+    "seeds" | "items",
+    Record<string, { zoteroItem?: { libraryID: number; key: string } }>
+  >;
+  for (const history of Object.values({
+    ...histories.seeds,
+    ...histories.items,
+  }))
+    if (history.zoteroItem) look("items", history.zoteroItem);
+  return {
+    items: [...missing.items],
+    collections: [...missing.collections],
+  };
+}
+
+/** The title of the item with this path, for the list of what is left out. It
+ * loads this one item and never its library. */
+async function titleInZotero(path: ObjectPath): Promise<string | undefined> {
+  const [, library, key] = /^(.+)\/items\/([^/]+)$/.exec(path) ?? [];
+  const number = Object.entries(libraryPaths()).find(
+    ([, known]) => known === library,
+  )?.[0];
+  if (number === undefined) return undefined;
+  const item = await Zotero.Items.getByLibraryAndKeyAsync(Number(number), key);
+  if (!item) return undefined;
+  await item.loadDataType("itemData");
+  return item.getField("title") || undefined;
+}
+
+/**
+ * Versions before the local folder kept monitoring in this synced setting, one
+ * value for each library; 0.21.0 takes them over and sets the preference only
+ * when all are cleared. With the preference set it reads none again, so a value
+ * that is there then is not waited for. A read that throws rejects the load
+ * with its own error, which is no refusal.
+ */
+function legacySettingWaits(): boolean {
+  if (settingTakenOver()) return false;
+  for (const library of Zotero.Libraries.getAll()) {
+    if (library.libraryType === "feed") continue;
+    const value = Zotero.SyncedSettings.get(
+      library.libraryID,
+      "citationTrackerMonitoring",
+    );
+    if (value !== null && value !== undefined) return true;
+  }
+  return false;
+}
+
+async function readTrackerLegacyState(
+  root: string,
+  worker: LocalStateWorkerLoadClient,
+): Promise<Omit<LegacyState, "notInZotero">> {
   if (
     !(await IOUtils.exists(root)) &&
     !LOCAL_STATE_COMPONENT_KEYS.some((key) =>
@@ -944,6 +1170,7 @@ function withoutLegacyState(): LegacyState {
     generationId: null,
     revision: 0,
     libraries: libraryPaths(),
+    notInZotero: { items: [], collections: [] },
   };
 }
 
@@ -992,6 +1219,7 @@ export function productionRuntimeEnvironment(): {
         ...store,
         receipt: PathUtils.join(root, "imported.json"),
         worker: worker.legacyImport(),
+        titleOf: titleInZotero,
       },
       loadLegacyState: () => loadTrackerLegacyState(root, worker),
       choose: async (opening) => chooseRecovery(opening),
@@ -1067,6 +1295,105 @@ function chooseImport(question: ImportQuestion, folder: string): ImportAnswer {
     askUser(getString("tracker-store-import-confirm"), [without, cancel]) === 0
     ? "without"
     : "cancel";
+}
+
+const LEFT_OUT_REASONS = [
+  "not-found",
+  "not-confirmed",
+  "no-item",
+  "other-work",
+] as const;
+
+/** How many papers these entries are about. An entry of the synchronized document
+ * names its paper by the path; the others of that paper have its number. */
+function papersOf(entries: LeftOut[]): number {
+  const numbered = new Set<string>();
+  const keys = new Set<string>();
+  for (const { key } of entries)
+    if (!key.includes("/")) {
+      numbered.add(key);
+      keys.add(key.replace(/^.*:/, ""));
+    }
+  const byPath = new Set(
+    entries
+      .map(({ key }) => key)
+      .filter(
+        (key) => key.includes("/") && !keys.has(key.replace(/^.*\//, "")),
+      ),
+  );
+  return numbered.size + byPath.size;
+}
+
+/**
+ * The message about what an import left out, or that nobody knows it: one alert,
+ * no question. False when it was not shown: the alert threw, or a line of it
+ * could not be made, for which `getString` gives back the name of the message.
+ */
+function tellLeftOut(
+  outcome: Extract<ImportOutcome, { kind: "imported" | "present" }>,
+  oldFolder: string,
+): boolean {
+  const lines: MessageLine[] = [];
+  if (!outcome.leftOut) lines.push(["unknown", { path: oldFolder }]);
+  else {
+    const entries = outcome.leftOut.record.leftOut;
+    lines.push(["rest"]);
+    for (const reason of LEFT_OUT_REASONS) {
+      const listed = entries.filter((entry) => entry.reason === reason);
+      if (!listed.length) continue;
+      const isCollection = (entry: LeftOut) => entry.record === "collection";
+      lines.push([
+        reason,
+        {
+          papers: String(papersOf(listed.filter((e) => !isCollection(e)))),
+          collections: String(
+            new Set(listed.filter(isCollection).map(({ key }) => key)).size,
+          ),
+        },
+      ]);
+      if (reason === "other-work") lines.push(["new-beginning"]);
+    }
+    const titles = new Set(entries.flatMap(({ title }) => title ?? []));
+    if (titles.size)
+      lines.push([
+        "titles",
+        { titles: [...titles].slice(0, 5).map(shortTitle).join("; ") },
+      ]);
+    lines.push(["kept", { path: outcome.leftOut.path }]);
+  }
+  return showLines("tracker-store-left-out-", lines);
+}
+
+type MessageLine = [name: string, args?: Record<string, string>];
+
+/** Five titles of this length still fit the window of a message. */
+const shortTitle = (title: string): string => {
+  const letters = [...title];
+  return letters.length > 100
+    ? letters.slice(0, 99).join("") + "\u2026"
+    : title;
+};
+
+/** One alert of these messages, with an empty line between them. False when it was
+ * not shown; the error console says why. */
+function showLines(prefix: string, lines: MessageLine[]): boolean {
+  try {
+    const texts = lines.map(([name, args]) => {
+      const id = (prefix + name) as FluentMessageId;
+      const text = getString(id, { args });
+      if (text === getLocaleID(id)) throw new Error(`No text for ${id}.`);
+      return text;
+    });
+    Services.prompt.alert(
+      Zotero.getMainWindow() as unknown as mozIDOMWindowProxy,
+      config.addonName,
+      texts.join("\n\n"),
+    );
+    return true;
+  } catch (error) {
+    Zotero.logError(error as Error);
+    return false;
+  }
 }
 
 type StoppedReason = Extract<

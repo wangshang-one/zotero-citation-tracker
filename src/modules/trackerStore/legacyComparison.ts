@@ -1,6 +1,10 @@
 import { parseCitationCoverageState } from "../citationCoverageState";
 import { parseItemCitationState } from "../itemCitationState";
-import { parseLocalMonitoringPreference } from "../localStateValidation";
+import {
+  parseLocalCitationState,
+  parseLocalMonitoringPreference,
+  type LocalCitationSeedValue,
+} from "../localStateValidation";
 import { parseSyncBundleV2 } from "../syncBundleV2";
 import { sortedJson } from "../syncPrimitives";
 import type {
@@ -11,15 +15,22 @@ import type {
 } from "./contract";
 import {
   IMPORT_WRITER,
+  type LeftOut,
   type LegacyState,
   type StoredState,
 } from "./legacyImportContract";
 
-/** Re-read the sources by path, and check each field and view of the store.
- * Keep this independent of the conversion, including the selection of winners. */
+type Listed = Omit<LeftOut, "title">;
+const entryName = ({ source, record, key, work, reason }: Listed) =>
+  JSON.stringify([key, record, source, work ?? null, reason]);
+
+/** Re-read the sources by path, and check each field and view of the store and
+ * each entry of the list. Keep this independent of the conversion, including the
+ * selection of winners and of what is left out. */
 export function compareWithLegacyState(
   state: LegacyState,
   stored: StoredState,
+  leftOut: readonly LeftOut[],
 ): string[] {
   const differences: string[] = [];
   function difference(message: string) {
@@ -42,42 +53,177 @@ export function compareWithLegacyState(
   const bundle = p.syncCanonicalState
     ? parseSyncBundleV2(p.syncCanonicalState)
     : undefined;
-  const localPath = (libraryID: number, key: string, collection = false) =>
-    `${state.libraries[libraryID]}/${collection ? "collections" : "items"}/${key}`;
-  const histories = new Map(
-    Object.values(parseItemCitationState(p.citationState).items).map((h) => [
-      localPath(h.zoteroItem.libraryID, h.zoteroItem.key),
-      h,
-    ]),
-  );
-  const coverage = new Map<string, Coverage>();
-  for (const entry of Object.values(
-    parseCitationCoverageState(p.citationCoverageState).entries,
-  )) {
-    const { libraryID, key, ...value } = entry;
-    coverage.set(localPath(libraryID, key), value);
-  }
+  const targets = bundle?.document.targets ?? {};
+  const allCanonicalCoverage = bundle?.document.coverageRecords ?? {};
+  const allManifests = bundle?.document.citationManifests ?? {};
+
+  /** What has to be on the list, by the state alone. */
+  const expectedList: Listed[] = [];
+
+  // Every record of this computer, with the path under which it is certain.
+  // Without one it has to be listed: its number has no library, or Zotero does
+  // not have its key there and the document does not name that path either.
+  const absent = new Set([
+    ...state.notInZotero.items.map((key) => `items ${key}`),
+    ...state.notInZotero.collections.map((key) => `collections ${key}`),
+  ]);
+  const certainPath = (
+    libraryID: number,
+    key: string,
+    kind: "items" | "collections",
+    entry: Pick<Listed, "source" | "record" | "work">,
+  ): string | undefined => {
+    const library = state.libraries[libraryID];
+    const path = `${library}/${kind}/${key}`;
+    const named =
+      path in targets || path in allCanonicalCoverage || path in allManifests;
+    if (library && (named || !absent.has(`${kind} ${libraryID}:${key}`)))
+      return path;
+    expectedList.push({
+      ...entry,
+      key: `${libraryID}:${key}`,
+      reason: "not-found",
+    });
+    return undefined;
+  };
+
   const monitored = new Map<string, string>();
   for (const entry of parseLocalMonitoringPreference(
     p.monitoredPapers,
     "papers",
-  ))
-    monitored.set(localPath(entry.libraryID, entry.key), entry.addedAt);
+  )) {
+    const path = certainPath(entry.libraryID, entry.key, "items", {
+      source: "monitoredPapers",
+      record: "paper",
+    });
+    if (path) monitored.set(path, entry.addedAt);
+  }
   for (const entry of parseLocalMonitoringPreference(
     p.monitoredCollections,
     "collections",
-  ))
-    monitored.set(localPath(entry.libraryID, entry.key, true), entry.addedAt);
+  )) {
+    const path = certainPath(entry.libraryID, entry.key, "collections", {
+      source: "monitoredCollections",
+      record: "collection",
+    });
+    if (path) monitored.set(path, entry.addedAt);
+  }
+
+  // The histories, each entry by itself: the first format has them by work, and
+  // can have two of one item.
+  type Local = LocalCitationSeedValue & { seedOpenAlexId: string };
+  const firstFormat =
+    !!p.citationState && JSON.parse(p.citationState).version === 1;
+  const withItem: Local[] = [];
+  const withoutItem: string[] = [];
+  if (firstFormat)
+    for (const [work, seed] of Object.entries(
+      parseLocalCitationState(p.citationState).seeds,
+    ))
+      if (seed.zoteroItem) withItem.push({ ...seed, seedOpenAlexId: work });
+      else withoutItem.push(work);
+  else {
+    const read = parseItemCitationState(p.citationState);
+    withItem.push(...Object.values(read.items));
+    withoutItem.push(...Object.keys(read.unboundLegacySeeds));
+  }
+  for (const work of withoutItem)
+    expectedList.push({
+      source: "citationState",
+      record: "history",
+      key: work,
+      work,
+      reason: "no-item",
+    });
+  const historiesAt = new Map<string, Local[]>();
+  for (const history of withItem) {
+    const { libraryID, key } = history.zoteroItem!;
+    const path = certainPath(libraryID, key, "items", {
+      source: "citationState",
+      record: "history",
+      work: history.seedOpenAlexId,
+    });
+    if (path)
+      historiesAt.set(path, [...(historiesAt.get(path) ?? []), history]);
+  }
+  const coverageAt = new Map<string, { key: string; value: Coverage }>();
+  for (const entry of Object.values(
+    parseCitationCoverageState(p.citationCoverageState).entries,
+  )) {
+    const { libraryID, key, ...value } = entry;
+    const path = certainPath(libraryID, key, "items", {
+      source: "citationCoverageState",
+      record: "coverage",
+      ...(value.seedOpenAlexId && { work: value.seedOpenAlexId }),
+    });
+    if (path) coverageAt.set(path, { key: `${libraryID}:${key}`, value });
+  }
+
+  // A paper whose histories name more than one work has none of them in the
+  // store, and no coverage; all of these are on the list.
+  const histories = new Map<string, Local>();
+  const coverage = new Map<string, Coverage>();
+  const canonicalCoverage = { ...allCanonicalCoverage };
+  const manifests = { ...allManifests };
+  for (const [path, { value }] of coverageAt) coverage.set(path, value);
+  for (const [path, here] of historiesAt) {
+    const there = allManifests[path];
+    const works = [
+      ...here.map((history) => history.seedOpenAlexId),
+      ...(there ? [there.seedOpenAlexId] : []),
+    ];
+    if (works.every((work) => work === works[0])) {
+      histories.set(path, here[0]);
+      continue;
+    }
+    const reason = "other-work";
+    const number = coverageAt.get(path)?.key;
+    for (const { zoteroItem, seedOpenAlexId: work } of here)
+      expectedList.push({
+        source: "citationState",
+        record: "history",
+        key: `${zoteroItem!.libraryID}:${zoteroItem!.key}`,
+        work,
+        reason,
+      });
+    if (there)
+      expectedList.push({
+        source: "syncCanonicalState",
+        record: "history",
+        key: path,
+        work: there.seedOpenAlexId,
+        reason,
+      });
+    if (number !== undefined) {
+      const work = coverage.get(path)!.seedOpenAlexId;
+      expectedList.push({
+        source: "citationCoverageState",
+        record: "coverage",
+        key: number,
+        ...(work && { work }),
+        reason,
+      });
+    }
+    if (path in allCanonicalCoverage) {
+      const work = allCanonicalCoverage[path].seedOpenAlexId;
+      expectedList.push({
+        source: "syncCanonicalState",
+        record: "coverage",
+        key: path,
+        ...(work && { work }),
+        reason,
+      });
+    }
+    coverage.delete(path);
+    delete canonicalCoverage[path];
+    delete manifests[path];
+  }
 
   // The store holds no U+0000 and no half surrogate pair (code points of one unit).
   const storable = (text: string) =>
     [...text]
       .filter((c) => c !== "\0" && !/^[\ud800-\udfff]$/.test(c))
       .join("");
-
-  const targets = bundle?.document.targets ?? {};
-  const canonicalCoverage = bundle?.document.coverageRecords ?? {};
-  const manifests = bundle?.document.citationManifests ?? {};
 
   function flag(path: string): Stamped<boolean> | undefined {
     const local = monitored.get(path);
@@ -256,5 +402,56 @@ export function compareWithLegacyState(
       difference(`${path}: extra stored unread count`);
   for (const row of stored.records.works ?? [])
     difference(`${row.id}: unexpected work record`);
+
+  // The decisions of the backups: listed unless the flag that the store has to
+  // hold is the same. The values are read as 0.21.0 reads them.
+  for (const [source, text] of Object.entries(state.settingBackups ?? {})) {
+    const unconfirmed = new Map<string, Listed>();
+    const { libraries } = JSON.parse(text) as {
+      libraries: { libraryID: number; value: unknown }[];
+    };
+    for (const { libraryID, value } of libraries) {
+      const decided = value as Record<string, unknown> | null;
+      if (typeof decided !== "object" || decided?.version !== 1) continue;
+      for (const kind of ["papers", "collections"] as const) {
+        const entries = decided[kind];
+        if (!entries || typeof entries !== "object") continue;
+        for (const key of Object.keys(entries)) {
+          const wanted = !!(entries as Record<string, { monitored?: unknown }>)[
+            key
+          ]?.monitored;
+          const library = state.libraries[libraryID];
+          const folder = kind === "papers" ? "items" : kind;
+          if (library && flag(`${library}/${folder}/${key}`)?.value === wanted)
+            continue;
+          const record = kind === "papers" ? "paper" : "collection";
+          unconfirmed.set(`${record} ${libraryID}:${key}`, {
+            source,
+            record,
+            key: `${libraryID}:${key}`,
+            reason: "not-confirmed",
+          });
+        }
+      }
+    }
+    expectedList.push(...unconfirmed.values());
+  }
+
+  // The list against what it has to be, entry by entry and in both directions.
+  const given = new Set(leftOut.map(entryName));
+  const wanted = new Set<string>();
+  for (const entry of expectedList) {
+    wanted.add(entryName(entry));
+    if (!given.has(entryName(entry)))
+      difference(`${entry.key}: ${entry.record} not listed as ${entry.reason}`);
+  }
+  const seen = new Set<string>();
+  for (const entry of leftOut) {
+    const name = entryName(entry);
+    const told = `${entry.key}: ${entry.record} listed as ${entry.reason}`;
+    if (!wanted.has(name)) difference(`${told} without a reason in the state`);
+    else if (seen.has(name)) difference(`${told} twice`);
+    seen.add(name);
+  }
   return differences;
 }

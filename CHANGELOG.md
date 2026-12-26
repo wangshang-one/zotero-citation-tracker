@@ -6,6 +6,21 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **The update from 0.21.0 no longer stops at one record that it cannot place.** It takes over
+  everything that is certain and leaves out the rest: records of this computer in a group that
+  Zotero no longer has under the old number, decisions that only a backup of a much older version
+  holds, citation histories without a Zotero item, and the histories of a paper that belongs to two
+  different works at OpenAlex (such a paper stays monitored and begins anew at its next check). One
+  message after the update says how many were left out and why, and names the file that lists each
+  of them. The old files are not changed and keep these records.
+- **The plugin starts again after a sign-in to Zotero when a paper has two citation lists.** When a
+  paper had a list of this computer and one of your account, of different works at OpenAlex, the
+  plugin did not start any more once Zotero was signed in, also in 0.22.0 and 0.23.0. Now it uses
+  the list of your account, keeps the other one in its data without showing it, takes the newer
+  decision about monitoring, and tells you once which papers these are. Known limits: there is no
+  way yet to see the kept list, and when the two works come from a DOI that you corrected in
+  Zotero, the paper has no list in the Citations Center until that is solved for every paper
+  whose DOI changed.
 - **A click on the notice of new citations opens them.** The Citation Tracker opens the first
   paper of the notice on its unread citations, with the other papers in the list on the left. The
   notice says so, and nothing is marked as read by it. A right click only closes the notice, and
@@ -30,6 +45,17 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   numbers and the row of its paper change; the other cards and buttons stay as they are, and you
   can mark several works one after the other, also while a synchronization runs. "Updating…"
   appears only when it takes longer than a second, and moves nothing.
+
+Validation: An update that leaves records out, and the sign-in with two lists (2026-12-26, Zotero
+10.0.11 on Windows, without a window). The counts are the runner's, which counts the loading of
+each test file as one: the conversion and its comparison (59), the import with them (108), the
+update from the files that the real 0.21.0 wrote (118), the message about what was left out (4),
+the move of two lists in the store, its log and its recovery (28), the start after the sign-in
+(20), and all other tests of the store and of the start around them passed: 1,628 in all, 2 left
+out by design; of the synchronization the two lists with a real server (5) and its neighbours
+(19). Lint and both type checks passed. Not
+covered: either message on the screen in either language, macOS and Linux, and an update of a
+real profile.
 
 Validation: The click on the notice (2026-12-26, Zotero 10.0.11 on Windows, without a visible
 window): tests with made-up papers for one and three papers, deleted ones, windows that are open

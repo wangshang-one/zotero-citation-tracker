@@ -1,0 +1,47 @@
+{
+  "preferences": {},
+  "syncedSettings": [
+    {
+      "libraryID": 1,
+      "value": {
+        "version": 1,
+        "papers": {
+          "PAPERAA2": {
+            "key": "PAPERAA2",
+            "monitored": false,
+            "modifiedAt": "2026-11-02T08:00:00.000Z"
+          },
+          "PAPERBB3": {
+            "key": "PAPERBB3",
+            "title": "Made-up paper B",
+            "monitored": true,
+            "modifiedAt": "2026-11-02T08:00:00.000Z"
+          }
+        },
+        "collections": {
+          "SHELFAA2": {
+            "key": "SHELFAA2",
+            "name": "Made-up shelf on",
+            "monitored": true,
+            "modifiedAt": "2026-11-02T08:00:00.000Z"
+          }
+        }
+      }
+    },
+    {
+      "libraryID": 2,
+      "value": {
+        "version": 1,
+        "papers": {
+          "GRPPAPB3": {
+            "key": "GRPPAPB3",
+            "title": "Made-up paper G",
+            "monitored": true,
+            "modifiedAt": "2026-11-02T08:00:00.000Z"
+          }
+        },
+        "collections": {}
+      }
+    }
+  ]
+}

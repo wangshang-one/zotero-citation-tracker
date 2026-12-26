@@ -436,6 +436,23 @@ tracker-store-import-after-without = 选择“不带旧数据启动”后，只�
 tracker-store-import-confirm = 确定永久放弃更新前的数据并启动吗？选择“取消”，以后的版本仍有机会接收这些数据；继续之后不会再次提供。
 tracker-store-import-retry = 重试
 tracker-store-import-without = 不带旧数据启动
+
+# What an import could not take over, told once. The counts come as text.
+tracker-store-left-out-rest = Zotero Citation Tracker 已接收旧版本的当前数据，只有一些无法确定归属的记录没有接收。
+tracker-store-left-out-not-found = 因在所属群组的原编号下找不到对应的条目而未接收：这台电脑上关于 { $papers } 篇文献、{ $collections } 个分类的记录。这里不包括同步数据。如果你退出后又重新加入了该群组，请查看其中哪些内容仍在监控。
+tracker-store-left-out-not-confirmed = 因无法从已接收的数据中得到确认而未接收：更早版本的备份中关于 { $papers } 篇文献、{ $collections } 个分类的决定。请查看其中哪些内容仍在监控。
+tracker-store-left-out-no-item = 因没有写明对应的 Zotero 条目而未接收：{ $papers } 份引用记录。
+tracker-store-left-out-other-work = 因对应 OpenAlex 中不同的文献而未接收：{ $papers } 篇文献的引用记录。这些文献是否监控的设置已接收。
+tracker-store-left-out-new-beginning = 这些文献的列表会在首次检查成功时重新开始：插件中不再有它们以前的提醒；那次检查找到的引用都算已知，不会提醒；那次检查找不到的旧引用只保留在旧文件中。
+tracker-store-left-out-titles = 其中包括：{ $titles }
+tracker-store-left-out-kept = 旧文件没有改变，仍保留这些记录。完整清单在 { $path }
+tracker-store-left-out-unknown = Zotero Citation Tracker 读不出从旧版本接收数据时的记录。当时可能有一些内容没有接收。旧文件没有改变，仍保留这些内容：{ $path }
+
+# Papers with two lists after a sign-in to Zotero, told once. The count comes as text.
+tracker-store-two-lists-rest = Zotero 现在已登录你的账户。有 { $papers } 篇文献存在两份引用列表，对应 OpenAlex 中不同的文献：一份来自这台电脑，一份来自你的账户。Zotero Citation Tracker 现在使用账户中的那份。
+tracker-store-two-lists-kept = Zotero 登录之前存储在这台电脑上的那份列表及其提醒仍保留在插件的数据中，但不显示。
+tracker-store-two-lists-titles = 这些文献是：{ $titles }
+
 tracker-sync-notice = 请打开设置，在那里开始同步：这台电脑目前没有同步。更新到新的数据存储方式后，需要这样做一次。选择“以后”，下次启动时会再次询问。
 tracker-sync-notice-settings = 打开设置
 tracker-sync-notice-later = 以后

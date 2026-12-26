@@ -1,15 +1,19 @@
 import { isCanonicalLocalStateGenerationId } from "../localStateFiles";
 import { canonicalUtcTimestamp } from "../syncPrimitives";
 import { claimKey } from "./claimKey";
-import type { RecordBatch, TrackerStore } from "./contract";
+import type { ObjectPath, TrackerStore } from "./contract";
 import { BATCH_SIZE, yieldThread } from "./database";
 import {
   IMPORT_FOLDER_SUFFIX,
   IMPORT_RECORD_FILE,
   LegacyStateError,
+  type ImportBatch,
   type ImportEnvironment,
   type ImportOutcome,
+  type ImportReceipt,
   type ImportRecord,
+  type LeftOut,
+  type LeftOutNotice,
   type LegacyState,
   type StoredState,
 } from "./legacyImportContract";
@@ -19,30 +23,132 @@ const claims = ((
   Zotero as unknown as { citationTrackerImportClaims?: Set<string> }
 ).citationTrackerImportClaims ??= new Set<string>());
 
-async function readRecord(directory: string): Promise<string | undefined> {
+const RECORDS = ["paper", "collection", "history", "coverage"];
+const REASONS = ["not-found", "not-confirmed", "no-item", "other-work"];
+const isText = (value: unknown) => typeof value === "string";
+
+function wholeEntry(entry: LeftOut | null): boolean {
+  return (
+    !!entry &&
+    typeof entry === "object" &&
+    Object.keys(entry).every((key) =>
+      ["source", "record", "key", "work", "title", "reason"].includes(key),
+    ) &&
+    isText(entry.source) &&
+    RECORDS.includes(entry.record) &&
+    isText(entry.key) &&
+    (entry.work === undefined || isText(entry.work)) &&
+    (entry.title === undefined || isText(entry.title)) &&
+    REASONS.includes(entry.reason)
+  );
+}
+
+/**
+ * A whole import record, or with `receipt` a whole receipt, with its text. One of
+ * 0.22.0 (version 1) has no list: it refused each state that would have had an
+ * entry, so its list is empty and there is nothing to tell. Anything else, and a
+ * read that fails, gives nothing: such a file certifies no folder and says
+ * nothing of what the user was told.
+ */
+async function readRecord(
+  path: string,
+  receipt = false,
+): Promise<{ text: string; record: ImportReceipt } | undefined> {
   try {
-    const text = await IOUtils.readUTF8(
-      PathUtils.join(directory, IMPORT_RECORD_FILE),
-    );
-    const value = JSON.parse(text) as ImportRecord;
+    const text = await IOUtils.readUTF8(path);
+    const value = JSON.parse(text) as Omit<ImportReceipt, "version"> & {
+      version: 1 | 2;
+    };
+    const shown = receipt && value?.version === 2 && "shownAt" in value;
     if (
       value &&
       Object.keys(value).sort().join() ===
-        "format,generationId,importedAt,revision,version" &&
+        (value.version === 2
+          ? `format,generationId,importedAt,leftOut,revision,${shown ? "shownAt," : ""}version`
+          : "format,generationId,importedAt,revision,version") &&
       value.format === "citation-tracker-import" &&
-      value.version === 1 &&
+      (value.version === 1 ||
+        (Array.isArray(value.leftOut) && value.leftOut.every(wholeEntry))) &&
       (value.generationId === null ||
         (typeof value.generationId === "string" &&
           isCanonicalLocalStateGenerationId(value.generationId))) &&
       Number.isSafeInteger(value.revision) &&
       value.revision >= 0 &&
-      canonicalUtcTimestamp(value.importedAt)
+      canonicalUtcTimestamp(value.importedAt) &&
+      (!shown || canonicalUtcTimestamp(value.shownAt!))
     )
-      return text;
+      return {
+        text,
+        record: { ...value, version: 2, leftOut: value.leftOut ?? [] },
+      };
   } catch {
-    // An unreadable or invalid record cannot certify this folder.
+    // An unreadable or invalid record says nothing.
   }
   return undefined;
+}
+
+/** The receipt gets its place in one step: a kill leaves the whole old one or the
+ * whole new one, never a cut one that would hide what the user was not told. */
+async function writeReceipt(env: ImportEnvironment, text: string) {
+  await IOUtils.writeUTF8(env.receipt, text, {
+    flush: true,
+    tmpPath: `${env.receipt}.tmp`,
+  });
+}
+
+/** What the user has to be told of this record, read from `path`; nothing for an
+ * empty list. */
+function noticeOf(
+  env: ImportEnvironment,
+  record: ImportRecord,
+  path: string,
+): { leftOut?: LeftOutNotice } {
+  if (!record.leftOut.length) return {};
+  const shown = async () => {
+    await env.importStep?.("before-note");
+    const receipt: ImportReceipt = {
+      ...record,
+      shownAt: new Date(env.now()).toISOString(),
+    };
+    await writeReceipt(env, JSON.stringify(receipt) + "\n");
+  };
+  return { leftOut: { record, path, shown } };
+}
+
+/** The entries with the titles that Zotero has: of the papers with two works, and
+ * of those of a backup in a library that is there. A title that cannot be had
+ * is missing, and fails nothing. */
+async function withTitles(
+  env: ImportEnvironment,
+  state: LegacyState,
+  entries: LeftOut[],
+): Promise<LeftOut[]> {
+  const titles = new Map<ObjectPath, string | undefined>();
+  const titled: LeftOut[] = [];
+  for (const entry of entries) {
+    const [number, key] = entry.key.split(":");
+    const library = state.libraries[number];
+    const path =
+      entry.reason === "other-work" && entry.key.includes("/")
+        ? entry.key
+        : (entry.reason === "other-work" ||
+              (entry.reason === "not-confirmed" && entry.record === "paper")) &&
+            library
+          ? `${library}/items/${key}`
+          : undefined;
+    if (path !== undefined && env.titleOf && !titles.has(path)) {
+      let title: string | undefined;
+      try {
+        title = await env.titleOf(path);
+      } catch (error) {
+        Zotero.logError(error as Error);
+      }
+      titles.set(path, typeof title === "string" && title ? title : undefined);
+    }
+    const title = path === undefined ? undefined : titles.get(path);
+    titled.push(title === undefined ? entry : { ...entry, title });
+  }
+  return titled;
 }
 
 async function readStored(store: TrackerStore): Promise<StoredState> {
@@ -89,23 +195,44 @@ async function runImport(
   source: LegacySource,
   directory: string,
 ): Promise<ImportOutcome> {
-  if (await IOUtils.exists(env.receipt)) return { kind: "present" };
+  const recordPath = PathUtils.join(directory, IMPORT_RECORD_FILE);
+  if (await IOUtils.exists(env.receipt)) {
+    const receipt = await readRecord(env.receipt, true);
+    if (receipt) {
+      const { shownAt, ...record } = receipt.record;
+      return {
+        kind: "present",
+        ...(shownAt === undefined && noticeOf(env, record, env.receipt)),
+      };
+    }
+    // It still says that the import is done, but not that the user was told:
+    // then the record in the store's folder counts.
+    if (!(await IOUtils.exists(directory))) return { kind: "present" };
+    const stored = await readRecord(recordPath);
+    return stored
+      ? { kind: "present", ...noticeOf(env, stored.record, recordPath) }
+      : { kind: "present", unknown: true };
+  }
   if (await IOUtils.exists(directory)) {
-    const record = await readRecord(directory);
-    if (record === undefined) return { kind: "unrecorded-store" };
-    await IOUtils.writeUTF8(env.receipt, record, {
-      flush: true,
-      mode: "create",
-    });
-    return { kind: "present" };
+    const stored = await readRecord(recordPath);
+    if (!stored) return { kind: "unrecorded-store" };
+    await writeReceipt(env, stored.text);
+    return { kind: "present", ...noticeOf(env, stored.record, env.receipt) };
   }
   // Append the suffix to the destination leaf to keep staging beside it.
   const destination = directory.replace(Zotero.isWin ? /[\\/]+$/ : /\/+$/, "");
   const temporary = destination + IMPORT_FOLDER_SUFFIX;
   await IOUtils.remove(temporary, { recursive: true, ignoreAbsent: true });
-  const state = typeof source === "function" ? await source() : source;
+  let state: LegacyState;
+  try {
+    state = typeof source === "function" ? await source() : source;
+  } catch (error) {
+    if (!(error instanceof LegacyStateError)) throw error;
+    return { kind: "refused", reason: error.reason, error };
+  }
 
-  let iterator: AsyncIterator<RecordBatch> | undefined;
+  let iterator: AsyncIterator<ImportBatch> | undefined;
+  let leftOut: LeftOut[] = [];
   let store: TrackerStore | undefined;
   let differences: string[] = [];
   let refusal: LegacyStateError | undefined;
@@ -121,14 +248,20 @@ async function runImport(
     }
     store = opening.store;
     while (!next.done) {
-      await store.apply(next.value);
+      const { leftOut: entries, ...rows } = next.value;
+      if (entries) leftOut.push(...entries);
+      if (Object.keys(rows).length) await store.apply(rows);
       converting = true;
       next = await iterator.next();
       converting = false;
       await yieldThread();
     }
     await env.importStep?.("before-compare");
-    differences = await env.worker.compare(state, await readStored(store));
+    differences = await env.worker.compare(
+      state,
+      await readStored(store),
+      leftOut,
+    );
     if (!differences.length) await store.renewCopy();
   } catch (error) {
     if (!converting || !(error instanceof LegacyStateError)) throw error;
@@ -149,13 +282,15 @@ async function runImport(
     return { kind: "different", differences };
   }
 
+  leftOut = await withTitles(env, state, leftOut);
   await env.importStep?.("before-record");
   const record: ImportRecord = {
     format: "citation-tracker-import",
-    version: 1,
+    version: 2,
     generationId: state.generationId,
     revision: state.revision,
     importedAt: new Date(env.now()).toISOString(),
+    leftOut,
   };
   const text = JSON.stringify(record) + "\n";
   await IOUtils.writeUTF8(PathUtils.join(temporary, IMPORT_RECORD_FILE), text, {
@@ -165,8 +300,8 @@ async function runImport(
   await env.importStep?.("before-rename");
   placeFolder(temporary, destination);
   await env.importStep?.("before-receipt");
-  await IOUtils.writeUTF8(env.receipt, text, { flush: true, mode: "create" });
-  return { kind: "imported" };
+  await writeReceipt(env, text);
+  return { kind: "imported", ...noticeOf(env, record, env.receipt) };
 }
 
 export async function importLegacyState(

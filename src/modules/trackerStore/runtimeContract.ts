@@ -128,15 +128,29 @@ export type RuntimeNotice =
  *    `unrecorded-store` and any other rejection: `inert`, nothing opened or
  *    written, `notify(import-failed)`. `already-running`: `inert`, quiet
  *    (another load of the plugin is starting).
+ *    For `imported` or `present` with `leftOut` or `unknown`: the message about it
+ *    (`legacyImportContract.ts`), before anything is opened. When it cannot be
+ *    shown: `inert` with the reason `left-out-not-shown`, quiet.
  * 2. For `imported` or `present`: `openTrackerStore(store, { expectExisting:
  *    true })`. `stopped: already-open`: `inert`, quiet. Other `stopped`
  *    and a rejection: `inert` with `notify(store-stopped)`. `choice`: `choose`, then the
  *    matching function, and step 2 continues with its result; `cancel`:
  *    `inert`. `open` with `recovered`: `notify(recovered)`.
  * 3. A confirmed move of a local library to an account path
- *    (`TrackerStore.moveLibrary`) before the projection is exposed.
+ *    (`TrackerStore.moveLibrary`) before the projection is exposed. Papers that it
+ *    leaves under the local path call for it at every start; it writes nothing then.
  * 4. The projection is filled from `summaries()` and `collections()`; then
  *    `running`. Never a fallback to the JSON state.
+ *    Before `running`, while Zotero is signed in: the message about the papers that have a
+ *    history under the local path of the own library too, by `Services.prompt.alert` with
+ *    the texts `tracker-store-two-lists-*` (`rest`, `kept`, and `titles` when a paper has
+ *    a title; an empty line between them). The error console names all of them with both
+ *    works. The preference `trackerTwoListsTold` holds the ones that the user was told
+ *    of, each by its path and both works, and is set after the message; its form is the
+ *    code's own, and without a value nobody was told. The message is only about the
+ *    others, and there is none without them. When it cannot be shown (the alert throws,
+ *    or a line of it has no text), the error console says why, for such a line with the
+ *    name of its text; the preference stays, and the start goes on.
  * 5. `synchronize`, where the environment has it.
  * The cleanup is registered before the first await, so a shutdown during the
  * start waits for it and closes what was opened.

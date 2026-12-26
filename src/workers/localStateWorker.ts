@@ -2,10 +2,11 @@ import { convertLegacyState } from "../modules/trackerStore/legacyConversion";
 import { compareWithLegacyState } from "../modules/trackerStore/legacyComparison";
 import {
   LegacyStateError,
+  type ImportBatch,
+  type LeftOut,
   type LegacyState,
   type StoredState,
 } from "../modules/trackerStore/legacyImportContract";
-import type { RecordBatch } from "../modules/trackerStore/contract";
 import { measureStorageState } from "../modules/storageStateMetrics";
 import { serializeSyncWorkerError } from "../modules/syncWorkerErrors";
 import {
@@ -112,7 +113,8 @@ function respond(response: LocalStateWorkerResponse, transfer?: ArrayBuffer[]) {
 interface LegacySession {
   state: LegacyState;
   stored: StoredState;
-  conversion?: Iterator<RecordBatch>;
+  leftOut: LeftOut[];
+  conversion?: Iterator<ImportBatch>;
 }
 
 const imports = new Map<number, LegacySession>();
@@ -128,8 +130,10 @@ function handleLegacy(
         ...request.source,
         payload: {} as LocalStatePayload,
         libraries: {},
+        notInZotero: { items: [], collections: [] },
       },
       stored: { records: {}, cards: [], unreadCounts: {} },
+      leftOut: [],
     });
     respond({ id, ok: true, operation });
     return;
@@ -148,6 +152,16 @@ function handleLegacy(
       (active.state.payload[key] ?? "") + request.text;
   } else if (operation === "legacyLibraries") {
     Object.assign(active.state.libraries, request.libraries);
+  } else if (operation === "legacyBackup") {
+    const backups = (active.state.settingBackups ??= {});
+    backups[request.path] = (backups[request.path] ?? "") + request.text;
+  } else if (operation === "legacyNotInZotero") {
+    active.state.notInZotero.items.push(...(request.keys.items ?? []));
+    active.state.notInZotero.collections.push(
+      ...(request.keys.collections ?? []),
+    );
+  } else if (operation === "legacyLeftOut") {
+    active.leftOut.push(...request.entries);
   } else if (operation === "legacyRows") {
     for (const kind of [
       "collections",
@@ -184,7 +198,11 @@ function handleLegacy(
       id,
       ok: true,
       operation,
-      differences: compareWithLegacyState(active.state, active.stored),
+      differences: compareWithLegacyState(
+        active.state,
+        active.stored,
+        active.leftOut,
+      ),
     });
     return;
   }

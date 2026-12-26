@@ -2,6 +2,9 @@ import {
   type CursorAdvance,
   type LibraryMove,
   type LogEntry,
+  type LoggedMove,
+  type ObjectPath,
+  type PaperRecord,
   type OutboxEntry,
   type RecordBatch,
   type StoreAccount,
@@ -15,7 +18,7 @@ import {
   yieldThread,
   type Connection,
 } from "./database";
-import { mergeBatch } from "./sqlMerge";
+import { mergeBatch, wins } from "./sqlMerge";
 import { decode, KINDS, recordPages } from "./readStore";
 import { libraryMove } from "./validation";
 
@@ -128,31 +131,79 @@ export async function acknowledge(
     await setMeta(db, "cursor", JSON.stringify(advance.to));
 }
 
-function renamed(batch: RecordBatch, move: LibraryMove): RecordBatch {
+const under = (path: string) => `substr(${path},1,length(:from)+1)=:from||'/'`;
+const KEPT = "(SELECT j.value FROM json_each(:kept) j)";
+
+/** The rows of a page under their new paths, without the papers that stay. */
+function renamed(batch: RecordBatch, move: LoggedMove): RecordBatch {
   const path = (old: string) => move.to + old.slice(move.from.length);
+  const kept = new Set(move.kept);
   return {
     collections: batch.collections?.map((row) => ({
       ...row,
       path: path(row.path),
     })),
-    papers: batch.papers?.map((row) => ({ ...row, path: path(row.path) })),
-    relationships: batch.relationships?.map((row) => ({
-      ...row,
-      paper: path(row.paper),
-    })),
+    papers: batch.papers
+      ?.filter((row) => !kept.has(row.path))
+      .map((row) => ({ ...row, path: path(row.path) })),
+    relationships: batch.relationships
+      ?.filter((row) => !kept.has(row.paper))
+      .map((row) => ({ ...row, paper: path(row.paper) })),
   };
 }
 
-export async function movedBatch(
+/**
+ * The move as the log gets it, or nothing when it would change no row. A paper with a
+ * history under both paths, of different works, stays (`LoggedMove.kept`): of it the
+ * batch has only the monitoring of the local row, under the other path and without a
+ * work, and only where it replaces the monitoring there. So the log and the outbox get
+ * the same rows, and a replay needs nothing but the names.
+ */
+export async function loggedMove(
   db: Connection,
   move: LibraryMove,
-): Promise<RecordBatch> {
+): Promise<{ move: LoggedMove; batch: RecordBatch } | undefined> {
   libraryMove(move);
+  const names = { from: move.from, to: move.to };
+  const other = ":to||substr(l.path,length(:from)+1)";
+  const kept: ObjectPath[] = [];
+  const monitoring: PaperRecord[] = [];
+  for (const row of await db.execute(
+    `SELECT l.path, a.path, CASE WHEN ${wins("monitored", "a.monitored", "l.monitored")}
+      THEN (SELECT json_extract(record,'$.monitored') FROM paper_records WHERE key=l.path) END
+    FROM papers l JOIN papers a ON a.path=${other}
+    WHERE ${under("l.path")} AND l.seed<>a.seed ORDER BY l.path`,
+    names,
+  )) {
+    kept.push(row.getResultByIndex(0) as ObjectPath);
+    const monitored = row.getResultByIndex(2) as string | null;
+    if (monitored)
+      monitoring.push({
+        path: row.getResultByIndex(1) as ObjectPath,
+        monitored: JSON.parse(monitored),
+      });
+  }
+  const logged: LoggedMove = kept.length ? { ...names, kept } : names;
+  const [moves] = await db.execute(
+    `SELECT EXISTS(SELECT 1 FROM collections WHERE ${under("path")}) OR
+      EXISTS(SELECT 1 FROM papers WHERE ${under("path")} AND path NOT IN ${KEPT})`,
+    { from: move.from, kept: JSON.stringify(kept) },
+  );
+  if (!moves.getResultByIndex(0) && !monitoring.length) return undefined;
+  const batch = await movedBatch(db, logged);
+  if (monitoring.length) (batch.papers ??= []).push(...monitoring);
+  return { move: logged, batch };
+}
+
+async function movedBatch(
+  db: Connection,
+  move: LoggedMove,
+): Promise<RecordBatch> {
   const result: RecordBatch = {};
   for await (const page of recordPages(db, move.from)) {
     const moved = renamed(page, move);
     for (const kind of ["collections", "papers", "relationships"] as const) {
-      if (moved[kind])
+      if (moved[kind]?.length)
         ((result[kind] ??= []) as unknown[]).push(...moved[kind]!);
     }
   }
@@ -161,10 +212,11 @@ export async function movedBatch(
   while (true) {
     const rows = await db.execute(
       `SELECT record,key FROM work_records
-      WHERE key>? AND EXISTS(SELECT 1 FROM works w JOIN relationships r ON r.work=w.id
-      JOIN papers p ON p.id=r.paper WHERE w.name=key AND substr(p.path,1,length(?)+1)=?||'/')
+      WHERE key>:after AND EXISTS(SELECT 1 FROM works w JOIN relationships r ON r.work=w.id
+      JOIN papers p ON p.id=r.paper WHERE w.name=key AND ${under("p.path")}
+      AND p.path NOT IN ${KEPT})
       ORDER BY key LIMIT 1000`,
-      [after, move.from, move.from],
+      { after, from: move.from, kept: JSON.stringify(move.kept ?? []) },
     );
     if (!rows.length) break;
     for (const row of rows)
@@ -175,22 +227,20 @@ export async function movedBatch(
   return result;
 }
 
-export async function applyMove(
-  db: Connection,
-  move: LibraryMove,
-): Promise<void> {
+/** Moves every row but those of the papers that the move names: these stay as they are,
+ * whatever the store holds under the other path. */
+async function applyMove(db: Connection, move: LoggedMove): Promise<void> {
   libraryMove(move);
   for await (const page of recordPages(db, move.from))
     await mergeBatch(db, renamed(page, move));
+  const names = { from: move.from, kept: JSON.stringify(move.kept ?? []) };
+  const gone = `${under("path")} AND path NOT IN ${KEPT}`;
   await db.execute(
-    "DELETE FROM relationships WHERE paper IN (SELECT id FROM papers WHERE substr(path,1,length(?)+1)=?||'/')",
-    [move.from, move.from],
+    `DELETE FROM relationships WHERE paper IN (SELECT id FROM papers WHERE ${gone})`,
+    names,
   );
   for (const table of ["papers", "collections"])
-    await db.execute(
-      `DELETE FROM ${table} WHERE substr(path,1,length(?)+1)=?||'/'`,
-      [move.from, move.from],
-    );
+    await db.execute(`DELETE FROM ${table} WHERE ${gone}`, names);
 }
 
 /** Replay never draws a new stamp or operation ID. */

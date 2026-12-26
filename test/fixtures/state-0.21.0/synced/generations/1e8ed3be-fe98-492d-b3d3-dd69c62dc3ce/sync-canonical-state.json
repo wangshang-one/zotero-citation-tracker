@@ -1,0 +1,769 @@
+{
+  "chunks": {
+    "1cdd87ce0c14869170a51a2510c13b7cac0967d422511469dd0d6bf35d14b6fc": {
+      "documentId": "947e1ff6-409d-485f-a1c1-205a43a34c67",
+      "format": "citation-tracker-citation-chunk",
+      "paperPath": "groups/980000001/items/GRPPAPB3",
+      "schemaVersion": 2,
+      "works": {
+        "W9000000701": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": false
+          }
+        },
+        "W9000000702": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 5
+            },
+            "value": false
+          }
+        }
+      }
+    },
+    "20510d20f11c35b067451d80f3cba8770cd7cecc0ed427a8a17b4871e12c745e": {
+      "documentId": "947e1ff6-409d-485f-a1c1-205a43a34c67",
+      "format": "citation-tracker-citation-chunk",
+      "paperPath": "users/990000001/items/PAPERHH8",
+      "schemaVersion": 2,
+      "works": {
+        "W9000000801": {
+          "firstSeenAt": "2026-12-12T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 10
+            },
+            "value": true
+          }
+        },
+        "W9000000802": {
+          "firstSeenAt": "2026-12-12T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 10
+            },
+            "value": true
+          }
+        },
+        "W9000000803": {
+          "firstSeenAt": "2026-12-12T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 17
+            },
+            "value": true
+          }
+        },
+        "W9000000804": {
+          "firstSeenAt": "2026-12-12T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 15
+            },
+            "value": false
+          }
+        },
+        "W9000000805": {
+          "firstSeenAt": "2026-12-12T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 15
+            },
+            "value": false
+          }
+        }
+      }
+    },
+    "4832936146a63079701c51c8afdb68c0240ab058aa9ba41424bf0cc5ac27fcf5": {
+      "documentId": "947e1ff6-409d-485f-a1c1-205a43a34c67",
+      "format": "citation-tracker-citation-chunk",
+      "paperPath": "groups/980000001/items/GRPPAPA2",
+      "schemaVersion": 2,
+      "works": {
+        "W9000000101": {
+          "firstSeenAt": "2026-12-11T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": true
+          }
+        },
+        "W9000000102": {
+          "firstSeenAt": "2026-12-11T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": true
+          }
+        },
+        "W9000000103": {
+          "firstSeenAt": "2026-12-11T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": true
+          }
+        },
+        "W9000000104": {
+          "firstSeenAt": "2026-12-11T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": true
+          }
+        },
+        "W9000000105": {
+          "firstSeenAt": "2026-12-11T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 23
+            },
+            "value": false
+          }
+        }
+      }
+    },
+    "5fdf63244c359222ba3caefc55f3f3d8d685dfb016f7b3f5e218227392c8dac3": {
+      "documentId": "947e1ff6-409d-485f-a1c1-205a43a34c67",
+      "format": "citation-tracker-citation-chunk",
+      "paperPath": "users/990000001/items/PAPERLL2",
+      "schemaVersion": 2,
+      "works": {
+        "W9000001201": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": true
+          }
+        },
+        "W9000001202": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": true
+          }
+        },
+        "W9000001203": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 20
+            },
+            "value": true
+          }
+        },
+        "W9000001204": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 19
+            },
+            "value": false
+          }
+        }
+      }
+    },
+    "5ffe58a2a3f470dfa53529c830fc349b71e83985abf1720a34ffb5a40956d10d": {
+      "documentId": "947e1ff6-409d-485f-a1c1-205a43a34c67",
+      "format": "citation-tracker-citation-chunk",
+      "paperPath": "users/990000001/items/PAPERCC4",
+      "schemaVersion": 2,
+      "works": {
+        "W9000000301": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": true
+          }
+        },
+        "W9000000302": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": false
+          }
+        }
+      }
+    },
+    "611e0431ab3f1832f853b100ab2ee959eb8581a424591aa90465a960692ff4f3": {
+      "documentId": "947e1ff6-409d-485f-a1c1-205a43a34c67",
+      "format": "citation-tracker-citation-chunk",
+      "paperPath": "users/990000001/items/PAPERAA2",
+      "schemaVersion": 2,
+      "works": {
+        "W9000000101": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": true
+          }
+        },
+        "W9000000102": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": true
+          }
+        },
+        "W9000000103": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 5
+            },
+            "value": true
+          }
+        },
+        "W9000000104": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": false
+          }
+        },
+        "W9000000105": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 22
+            },
+            "value": false
+          }
+        }
+      }
+    },
+    "8be775cc545fbd1b9ebafc14306aaf103c19b12d03b0eb1ac0b92b204a276fa2": {
+      "documentId": "947e1ff6-409d-485f-a1c1-205a43a34c67",
+      "format": "citation-tracker-citation-chunk",
+      "paperPath": "groups/980000002/items/GRPPAPK4",
+      "schemaVersion": 2,
+      "works": {
+        "W9000001001": {
+          "firstSeenAt": "2026-12-12T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 14
+            },
+            "value": true
+          }
+        },
+        "W9000001002": {
+          "firstSeenAt": "2026-12-12T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 16
+            },
+            "value": false
+          }
+        }
+      }
+    },
+    "aeb437d489f46b86c9b57d89ae480f41075a23512a75bdb0012e9697ecb5e94b": {
+      "documentId": "947e1ff6-409d-485f-a1c1-205a43a34c67",
+      "format": "citation-tracker-citation-chunk",
+      "paperPath": "users/990000001/items/PAPERBB3",
+      "schemaVersion": 2,
+      "works": {
+        "W9000000103": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 24
+            },
+            "value": false
+          }
+        },
+        "W9000000201": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": true
+          }
+        },
+        "W9000000202": {
+          "firstSeenAt": "2026-12-10T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0a000000-0000-4000-8000-000000000001",
+              "sequence": 1
+            },
+            "value": false
+          }
+        }
+      }
+    },
+    "e5ce988e8180d87ba79e88b8a74053004198eb3396e5b40421dd86f664c27898": {
+      "documentId": "947e1ff6-409d-485f-a1c1-205a43a34c67",
+      "format": "citation-tracker-citation-chunk",
+      "paperPath": "users/990000001/items/PAPERJJ9",
+      "schemaVersion": 2,
+      "works": {
+        "W9000000901": {
+          "firstSeenAt": "2026-12-12T08:00:00.000Z",
+          "read": {
+            "stamp": {
+              "deviceId": "0b000000-0000-4000-8000-000000000002",
+              "sequence": 12
+            },
+            "value": true
+          }
+        }
+      }
+    }
+  },
+  "document": {
+    "citationManifests": {
+      "groups/980000001/items/GRPPAPA2": {
+        "chunks": [
+          {
+            "hash": "4832936146a63079701c51c8afdb68c0240ab058aa9ba41424bf0cc5ac27fcf5",
+            "workCount": 5
+          }
+        ],
+        "initializedAt": "2026-12-11T08:00:00.000Z",
+        "knownWorkCount": 5,
+        "lastCheckedAt": "2026-12-17T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000001",
+        "totalCount": 5
+      },
+      "groups/980000001/items/GRPPAPB3": {
+        "chunks": [
+          {
+            "hash": "1cdd87ce0c14869170a51a2510c13b7cac0967d422511469dd0d6bf35d14b6fc",
+            "workCount": 2
+          }
+        ],
+        "initializedAt": "2026-12-10T08:00:00.000Z",
+        "knownWorkCount": 2,
+        "lastCheckedAt": "2026-12-11T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000007",
+        "totalCount": 2
+      },
+      "groups/980000002/items/GRPPAPK4": {
+        "chunks": [
+          {
+            "hash": "8be775cc545fbd1b9ebafc14306aaf103c19b12d03b0eb1ac0b92b204a276fa2",
+            "workCount": 2
+          }
+        ],
+        "initializedAt": "2026-12-12T08:00:00.000Z",
+        "knownWorkCount": 2,
+        "lastCheckedAt": "2026-12-12T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000010",
+        "totalCount": 2
+      },
+      "users/990000001/items/PAPERAA2": {
+        "chunks": [
+          {
+            "hash": "611e0431ab3f1832f853b100ab2ee959eb8581a424591aa90465a960692ff4f3",
+            "workCount": 5
+          }
+        ],
+        "initializedAt": "2026-12-10T08:00:00.000Z",
+        "knownWorkCount": 5,
+        "lastCheckedAt": "2026-12-17T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000001",
+        "totalCount": 5
+      },
+      "users/990000001/items/PAPERBB3": {
+        "chunks": [
+          {
+            "hash": "aeb437d489f46b86c9b57d89ae480f41075a23512a75bdb0012e9697ecb5e94b",
+            "workCount": 3
+          }
+        ],
+        "initializedAt": "2026-12-10T08:00:00.000Z",
+        "knownWorkCount": 3,
+        "lastCheckedAt": "2026-12-17T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000002",
+        "totalCount": 3
+      },
+      "users/990000001/items/PAPERCC4": {
+        "chunks": [
+          {
+            "hash": "5ffe58a2a3f470dfa53529c830fc349b71e83985abf1720a34ffb5a40956d10d",
+            "workCount": 2
+          }
+        ],
+        "initializedAt": "2026-12-10T08:00:00.000Z",
+        "knownWorkCount": 2,
+        "lastCheckedAt": "2026-12-11T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000003",
+        "totalCount": 2
+      },
+      "users/990000001/items/PAPERHH8": {
+        "chunks": [
+          {
+            "hash": "20510d20f11c35b067451d80f3cba8770cd7cecc0ed427a8a17b4871e12c745e",
+            "workCount": 5
+          }
+        ],
+        "initializedAt": "2026-12-12T08:00:00.000Z",
+        "knownWorkCount": 5,
+        "lastCheckedAt": "2026-12-12T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000008",
+        "totalCount": 5
+      },
+      "users/990000001/items/PAPERJJ9": {
+        "chunks": [
+          {
+            "hash": "e5ce988e8180d87ba79e88b8a74053004198eb3396e5b40421dd86f664c27898",
+            "workCount": 1
+          }
+        ],
+        "initializedAt": "2026-12-12T08:00:00.000Z",
+        "knownWorkCount": 1,
+        "lastCheckedAt": "2026-12-12T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000009",
+        "totalCount": 1
+      },
+      "users/990000001/items/PAPERLL2": {
+        "chunks": [
+          {
+            "hash": "5fdf63244c359222ba3caefc55f3f3d8d685dfb016f7b3f5e218227392c8dac3",
+            "workCount": 4
+          }
+        ],
+        "initializedAt": "2026-12-10T08:00:00.000Z",
+        "knownWorkCount": 4,
+        "lastCheckedAt": "2026-12-12T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000012",
+        "totalCount": 4
+      },
+      "users/990000001/items/PAPERZZ2": {
+        "chunks": [],
+        "initializedAt": "2026-12-10T08:00:00.000Z",
+        "knownWorkCount": 0,
+        "lastCheckedAt": "2026-12-10T08:00:00.000Z",
+        "seedOpenAlexId": "W9000000026",
+        "totalCount": 0
+      }
+    },
+    "coverageRecords": {
+      "groups/980000001/items/GRPPAPA2": {
+        "assessedAt": "2026-12-11T08:00:00.000Z",
+        "identifier": "10.5555/made-up.a",
+        "seedOpenAlexId": "W9000000001",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        },
+        "status": "supported"
+      },
+      "groups/980000001/items/GRPPAPB3": {
+        "assessedAt": "2026-12-10T08:00:00.000Z",
+        "identifier": "10.5555/made-up.g",
+        "seedOpenAlexId": "W9000000007",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        },
+        "status": "supported"
+      },
+      "groups/980000002/items/GRPPAPK4": {
+        "assessedAt": "2026-12-12T08:00:00.000Z",
+        "identifier": "10.5555/made-up.k",
+        "seedOpenAlexId": "W9000000010",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 13
+        },
+        "status": "supported"
+      },
+      "users/990000001/items/PAPERAA2": {
+        "assessedAt": "2026-12-10T08:00:00.000Z",
+        "identifier": "10.5555/made-up.a",
+        "seedOpenAlexId": "W9000000001",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        },
+        "status": "supported"
+      },
+      "users/990000001/items/PAPERBB3": {
+        "assessedAt": "2026-12-10T08:00:00.000Z",
+        "identifier": "10.5555/made-up.b",
+        "seedOpenAlexId": "W9000000002",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        },
+        "status": "supported"
+      },
+      "users/990000001/items/PAPERCC4": {
+        "assessedAt": "2026-12-10T08:00:00.000Z",
+        "identifier": "10.5555/made-up.c",
+        "seedOpenAlexId": "W9000000003",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        },
+        "status": "supported"
+      },
+      "users/990000001/items/PAPERDD5": {
+        "assessedAt": "2026-12-10T08:00:00.000Z",
+        "identifier": "10.5555/made-up.d",
+        "nextRecheckAt": "2027-01-09T08:00:00.000Z",
+        "reason": "openalex-not-found",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        },
+        "status": "temporarily-unavailable"
+      },
+      "users/990000001/items/PAPERHH8": {
+        "assessedAt": "2026-12-12T08:00:00.000Z",
+        "identifier": "10.5555/made-up.h",
+        "seedOpenAlexId": "W9000000008",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 9
+        },
+        "status": "supported"
+      },
+      "users/990000001/items/PAPERJJ9": {
+        "assessedAt": "2026-12-12T08:00:00.000Z",
+        "identifier": "10.5555/made-up.j",
+        "seedOpenAlexId": "W9000000009",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 11
+        },
+        "status": "supported"
+      },
+      "users/990000001/items/PAPERLL2": {
+        "assessedAt": "2026-12-10T08:00:00.000Z",
+        "identifier": "10.5555/made-up.l",
+        "seedOpenAlexId": "W9000000012",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        },
+        "status": "supported"
+      },
+      "users/990000001/items/PAPERMM2": {
+        "assessedAt": "2026-12-12T08:00:00.000Z",
+        "identifier": "10.5555/made-up.m",
+        "nextRecheckAt": "2027-01-11T08:00:00.000Z",
+        "reason": "openalex-not-found",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 21
+        },
+        "status": "temporarily-unavailable"
+      },
+      "users/990000001/items/PAPERZZ2": {
+        "assessedAt": "2026-12-10T08:00:00.000Z",
+        "identifier": "10.5555/made-up.z",
+        "seedOpenAlexId": "W9000000026",
+        "source": "openalex",
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        },
+        "status": "supported"
+      }
+    },
+    "documentId": "947e1ff6-409d-485f-a1c1-205a43a34c67",
+    "format": "citation-tracker-sync",
+    "maxSequence": 24,
+    "schemaVersion": 2,
+    "targets": {
+      "groups/980000001/collections/SHELFCC4": {
+        "kind": "collection",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        }
+      },
+      "groups/980000001/items/GRPPAPA2": {
+        "kind": "paper",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        }
+      },
+      "groups/980000001/items/GRPPAPB3": {
+        "kind": "paper",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        }
+      },
+      "groups/980000002/items/GRPPAPK4": {
+        "kind": "paper",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 8
+        }
+      },
+      "users/990000001/collections/SHELFAA2": {
+        "kind": "collection",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        }
+      },
+      "users/990000001/collections/SHELFBB3": {
+        "kind": "collection",
+        "monitored": false,
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 2
+        }
+      },
+      "users/990000001/collections/SHELFDD5": {
+        "kind": "collection",
+        "monitored": false,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 7
+        }
+      },
+      "users/990000001/items/PAPERAA2": {
+        "kind": "paper",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        }
+      },
+      "users/990000001/items/PAPERBB3": {
+        "kind": "paper",
+        "monitored": false,
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 3
+        }
+      },
+      "users/990000001/items/PAPERCC4": {
+        "kind": "paper",
+        "monitored": false,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 6
+        }
+      },
+      "users/990000001/items/PAPERDD5": {
+        "kind": "paper",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        }
+      },
+      "users/990000001/items/PAPERHH8": {
+        "kind": "paper",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 6
+        }
+      },
+      "users/990000001/items/PAPERJJ9": {
+        "kind": "paper",
+        "monitored": false,
+        "stamp": {
+          "deviceId": "0b000000-0000-4000-8000-000000000002",
+          "sequence": 18
+        }
+      },
+      "users/990000001/items/PAPERLL2": {
+        "kind": "paper",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        }
+      },
+      "users/990000001/items/PAPERMM2": {
+        "kind": "paper",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        }
+      },
+      "users/990000001/items/PAPERZZ2": {
+        "kind": "paper",
+        "monitored": true,
+        "stamp": {
+          "deviceId": "0a000000-0000-4000-8000-000000000001",
+          "sequence": 1
+        }
+      }
+    },
+    "updatedAt": "2026-12-18T08:00:00.000Z",
+    "updatedBy": "0a000000-0000-4000-8000-000000000001"
+  },
+  "format": "citation-tracker-canonical-bundle",
+  "schemaVersion": 2
+}

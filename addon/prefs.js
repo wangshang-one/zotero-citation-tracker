@@ -34,3 +34,5 @@ pref("automaticSyncRecoveryState", "");
 pref("trackerSyncMemory", "");
 pref("trackerSyncAccount", "");
 pref("trackerSyncDeclined", false);
+// The papers with two citation lists of which the user was told after a sign-in.
+pref("trackerTwoListsTold", "");

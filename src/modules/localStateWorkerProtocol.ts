@@ -1,5 +1,8 @@
 import type {
+  ImportBatch,
+  LeftOut,
   LegacyState,
+  NotInZotero,
   StoredState,
   ImportRefusal,
 } from "./trackerStore/legacyImportContract";
@@ -79,6 +82,26 @@ export type LocalStateWorkerRequest =
   | {
       id: number;
       session: number;
+      operation: "legacyBackup";
+      /** As in `LegacyState.settingBackups`; a long text comes in parts. */
+      path: string;
+      text: string;
+    }
+  | {
+      id: number;
+      session: number;
+      operation: "legacyNotInZotero";
+      keys: Partial<NotInZotero>;
+    }
+  | {
+      id: number;
+      session: number;
+      operation: "legacyLeftOut";
+      entries: LeftOut[];
+    }
+  | {
+      id: number;
+      session: number;
       operation: "legacyNext" | "legacyCompare" | "legacyEnd";
     }
   | { id: number; session: number; operation: "legacyRows"; rows: RecordBatch }
@@ -138,12 +161,15 @@ export type LocalStateWorkerSuccess =
         | "legacyBegin"
         | "legacyText"
         | "legacyLibraries"
+        | "legacyBackup"
+        | "legacyNotInZotero"
+        | "legacyLeftOut"
         | "legacyRows"
         | "legacyCards"
         | "legacyCounts"
         | "legacyEnd";
     }
-  | { id: number; ok: true; operation: "legacyNext"; batch?: RecordBatch }
+  | { id: number; ok: true; operation: "legacyNext"; batch?: ImportBatch }
   | { id: number; ok: true; operation: "legacyCompare"; differences: string[] }
   | {
       id: number;

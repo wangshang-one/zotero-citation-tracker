@@ -410,9 +410,14 @@ export class KeptPrefs {
  * where a password must not be. */
 export function watchForSecrets(): {
   holds(secret: string): string[];
+  /** The lines of the error console (`Zotero.logError`) from now on, without those of the
+   * debug log: `holds` also finds these, the preferences, and what the console had
+   * before. Each call gives the ones since the last. */
+  errors(): string[];
   end(): void;
 } {
   const written: string[] = [];
+  let reported: string[] = [];
   const { debug, logError } = Zotero;
   const text = (value: unknown) =>
     value instanceof Error
@@ -425,7 +430,9 @@ export function watchForSecrets(): {
     return Reflect.apply(debug, Zotero, values) as void;
   }) as typeof debug;
   Zotero.logError = ((...values: Parameters<typeof logError>) => {
-    written.push(values.map(text).join(" "));
+    const line = values.map(text).join(" ");
+    written.push(line);
+    reported.push(line);
     return Reflect.apply(logError, Zotero, values) as void;
   }) as typeof logError;
   return {
@@ -443,6 +450,11 @@ export function watchForSecrets(): {
         ...Services.console.getMessageArray().map(({ message }) => message),
       ].filter((message) => message?.includes(secret));
       return [...prefs, ...messages];
+    },
+    errors() {
+      const since = reported;
+      reported = [];
+      return since.flatMap((text) => text.split("\n"));
     },
     end() {
       Object.assign(Zotero, { debug, logError });

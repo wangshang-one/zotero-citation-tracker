@@ -446,14 +446,16 @@ export class LocalTrackerStore implements TrackerStore {
   moveLibrary(move: LibraryMove): Promise<void> {
     return this.run(async () => {
       validate.libraryMove(move);
-      await this.localTransaction(async () => ({
-        result: undefined,
-        entry: await this.logEntry({
-          move,
-          batch: await entries.movedBatch(this.db, move),
-        }),
-      }));
-      await renewCopy(this.db, this.env);
+      const moved = await this.localTransaction(async () => {
+        const logged = await entries.loggedMove(this.db, move);
+        return {
+          result: !!logged,
+          entry: logged && (await this.logEntry(logged)),
+        };
+      });
+      // The papers that stay call for a move at every start: one that changes nothing
+      // writes nothing.
+      if (moved) await renewCopy(this.db, this.env);
     }, true);
   }
 

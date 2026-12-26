@@ -107,10 +107,10 @@ describe("C6.6 an import that cannot be made", function () {
         // Made up: no state is known that the import converts wrongly.
         f.files.worker = {
           ...DIRECT,
-          compare: async (state, stored) =>
+          compare: async (state, stored, leftOut) =>
             JSON.parse(state.payload.monitoredPapers).papers.length
               ? ["one missing"]
-              : DIRECT.compare(state, stored),
+              : DIRECT.compare(state, stored, leftOut),
         };
         return { f, mend: () => void (f.files.worker = DIRECT) };
       },
@@ -315,7 +315,7 @@ describe("C6.6 an import that cannot be made", function () {
     // whose numbers are exchanged; a text that does not say where the old files stay.
     it("gives the old state up only after a second yes, and cancels by default", async function () {
       for (const question of [
-        refused("unbound-history"),
+        refused("unknown-library"),
         { kind: "different", differences: ["one missing"] },
         { kind: "unreadable", error: new Error("The file is damaged") },
       ] satisfies ImportQuestion[]) {

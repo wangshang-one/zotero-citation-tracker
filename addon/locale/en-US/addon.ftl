@@ -486,6 +486,23 @@ tracker-store-import-after-without = After Start Without, monitored papers, list
 tracker-store-import-confirm = Start without your earlier data for good? Choose Cancel to keep the chance that a later version takes it over. It is not offered again after this.
 tracker-store-import-retry = Try Again
 tracker-store-import-without = Start Without
+
+# What an import could not take over, told once. The counts come as text.
+tracker-store-left-out-rest = Zotero Citation Tracker has taken over the current data of its earlier version, except for records that it could not assign with certainty.
+tracker-store-left-out-not-found = Left out because Zotero does not have them under the old number of their group: records of this computer on papers { $papers }, on collections { $collections }. Synchronized data does not count here. If you left the group and joined it again, look at what is monitored there.
+tracker-store-left-out-not-confirmed = Left out because the data taken over does not confirm them: decisions that a backup from an even older version has on papers { $papers }, on collections { $collections }. Look at what is monitored there.
+tracker-store-left-out-no-item = Left out because they name no Zotero item: citation histories { $papers }.
+tracker-store-left-out-other-work = Left out because they belong to different works at OpenAlex: the citation histories of papers { $papers }. Whether these papers are monitored was taken over.
+tracker-store-left-out-new-beginning = The lists of these papers begin anew at the first check that succeeds. Their old reminders are gone from the plugin, what that check finds counts as known and does not remind you, and earlier citations that it does not find are only in the old files.
+tracker-store-left-out-titles = Among them: { $titles }
+tracker-store-left-out-kept = The old files are unchanged and keep these records. Each of them is listed in { $path }
+tracker-store-left-out-unknown = Zotero Citation Tracker cannot read its record of what it took over from its earlier version. Some records may have been left out then. The old files are unchanged and keep them: { $path }
+
+# Papers with two lists after a sign-in to Zotero, told once. The count comes as text.
+tracker-store-two-lists-rest = Zotero is now signed in to your account. For { $papers } of your papers there were two citation lists, of different works at OpenAlex: one of this computer and one of your account. Zotero Citation Tracker now uses that of your account.
+tracker-store-two-lists-kept = The list that was stored on this computer before Zotero was signed in, with its reminders, is kept in the plugin's data but not shown.
+tracker-store-two-lists-titles = These are: { $titles }
+
 tracker-sync-notice = Open the settings and start synchronization there: this computer is not synchronized. After the update to the new way of storing the data this has to be done once. Choose Later to be asked again at the next start.
 tracker-sync-notice-settings = Open Settings
 tracker-sync-notice-later = Later
