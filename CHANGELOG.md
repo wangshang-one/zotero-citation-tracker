@@ -6,11 +6,23 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+## 0.24.0 - 2026-12-27
+
+A new Map shows the references and the citing works of a paper together, Citation Map and Reference Map
+can have several planets, and the window no longer flickers when you mark a work. It needs Zotero 10; Zotero 11 refuses it for now.
+
+**If the old data could not be taken over by 0.22.0 or 0.23.0:** after **Cancel** this version tries again
+at its first start and leaves out only what the first point names. Should it still ask, choose
+**Cancel** again: nothing is changed, and a later version can try once more. After **Start Without** the
+old files are not offered again; what your other computers have synchronized comes back when you
+link the computer.
+
 - **The update from 0.21.0 no longer stops at one record that it cannot place.** It takes over
   everything that is certain and leaves out the rest: records of this computer in a group that
   Zotero no longer has under the old number, decisions that only a backup of a much older version
   holds, citation histories without a Zotero item, and the histories of a paper that belongs to two
-  different works at OpenAlex (such a paper stays monitored and begins anew at its next check). One
+  different works at OpenAlex (such a paper keeps its monitoring setting and begins anew: what its
+  next successful check finds counts as known and does not remind you). One
   message after the update says how many were left out and why, and names the file that lists each
   of them. The old files are not changed and keep these records.
 - **The plugin starts again after a sign-in to Zotero when a paper has two citation lists.** When a
@@ -30,8 +42,8 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   Map in View has the works that the paper cites on the left and those that cite it on the right, in
   Orbits and in Clusters, each side with a heading and its number. The lines of the paper to its
   references are orange and those to its citing works blue, with arrows and with light. A work in
-  both lists stands on the left with both lines. The Map reads one level; when one list fails, the
-  other one goes on.
+  both lists stands on the left with both lines. This Map reads one level and has no planets; when one
+  list fails, the other one goes on.
 - **Pause and Continue in the footer of a Map keep the keyboard's focus.** After Pause it is on
   Continue, and there it stays while the read goes on and when it fails again. When everything is
   read it goes to the star.
@@ -45,14 +57,14 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   before its name, and one that leads nowhere is greyed. Three buttons, Star, Planet and Moon,
   show the position of the work in the Map, and a click on another one moves it there. Each has a
   symbol of the centre and two orbits with its own place in orange, and a tooltip says what it does.
-- **A Map has one star and as many planets as you like.** They replace the First, Second and Third
+- **Citation Map and Reference Map have one star and as many planets as you like.** They replace the First, Second and Third
   Core, which had to follow one another. The star is the paper that the Map is drawn around; any other
-  work, in any layer, can be a planet and then also shows the works around itself. Each goes by itself
-  when you make it a moon again, and the others stay. Make another work the star and later the first
+  work, in any layer of Citation Map and Reference Map, can be a planet and then also shows
+  the works around itself. Each goes by itself when you make it a moon again, and the others stay. Make another work the star and later the first
   one again: its Map has its planets still. The star has four ticks, a planet two, and
   the numbers are gone.
-- **The reads of a Map end and say how far they came.** Level goes up to 3. The works with the most
-  lines are read first, and after 200 requests to OpenAlex a run stops; the footer says how many
+- **The reads of a Map end and say how far they came.** Level goes up to 3 in
+  Citation Map and Reference Map. The works with the most lines are read first, and after 200 requests to OpenAlex a run stops; the footer says how many
   sources are pending and offers Continue, and says nothing once everything is read. The one
   Continue there goes on after every read that stopped or failed, also when the work is hidden or
   there is no Map yet, and Refresh Map can be pressed whenever no read runs.
@@ -75,6 +87,12 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   numbers and the row of its paper change; the other cards and buttons stay as they are, and you
   can mark several works one after the other, also while a synchronization runs. "Updating…"
   appears only when it takes longer than a second, and moves nothing.
+
+Validation: The whole version (2026-12-26, Zotero 10.0.11 on Windows, made-up papers): lint, the build
+with its check of the bundle and all tests side by side passed: 2,803 of the store and of the default
+suite, 2 left out by design, among them the group with real windows (42); 290 of the synchronization
+with a real server on this computer, 47 of the server and 77 of the script for the old tables. The user has
+accepted the pictures. What was looked at for each part, and what was not, follows.
 
 Validation: An update that leaves records out, and the sign-in with two lists (2026-12-26, Zotero
 10.0.11 on Windows, without a window). The counts are the runner's, which counts the loading of
