@@ -6,7 +6,7 @@ import {
 import { notifyCitationUiChanged } from "./citationUiInvalidation";
 import { CitationCenterHost } from "./citationCenterHost";
 import { CenterLayout } from "./centerLayout";
-import { CenterMapView, isMapView, mapDirection } from "./centerMapView";
+import { CenterMapView } from "./centerMapView";
 import { mapLines, mapLinesValue } from "./citationGraphFlow";
 import { mapLayoutChoice } from "./citationGraphLayout";
 import { mapYearsChoice } from "./mapPane";
@@ -135,7 +135,9 @@ import {
   workPublishedLine,
   type CitationCenterPaperBlock,
   MAP_FILTER_CHOICES,
+  isMapView,
   mapFilterLabel,
+  mapKind,
   MAP_FILTER_PREFIX,
   REFERENCE_FILTER_CHOICES,
   REFERENCE_FILTER_PREFIX,
@@ -1549,6 +1551,7 @@ async function openCitationCenterDialog(
           "references",
           "references-map",
           "citations-map",
+          "both-map",
         ] as const)
           viewDropdown.setOptionHidden(choice, true);
       // Map views (doc/archive/MAP_MERGE_PLAN.md): the graph is hosted here. The
@@ -1665,11 +1668,12 @@ async function openCitationCenterDialog(
         if (dialogClosed) return;
         const refresh = toolbar.refresh;
         toolbar.setLocation(locationDestinations());
-        if (isMapView(currentView)) {
+        const kind = mapKind(currentView);
+        if (kind) {
           const state = mapView.toolbar;
           toolbar.filter.disabled = !state;
           toolbar.year.disabled = !state;
-          toolbar.level.disabled = !state;
+          toolbar.level.disabled = !state || kind === "both";
           toolbar.year.value = String(state?.year ?? "all");
           toolbar.level.value = String(state?.level ?? 1);
           toolbar.year.title = state
@@ -1681,23 +1685,26 @@ async function openCitationCenterDialog(
                 },
               })
             : "";
-          toolbar.level.title = state
-            ? getString("map-level-progress", {
-                args: {
-                  complete: state.completeLevel,
-                  target: state.level,
-                  pending: state.pending,
-                  failed: state.failed,
-                },
-              })
-            : "";
+          toolbar.level.title =
+            kind === "both"
+              ? getString("map-one-level")
+              : state
+                ? getString("map-level-progress", {
+                    args: {
+                      complete: state.completeLevel,
+                      target: state.level,
+                      pending: state.pending,
+                      failed: state.failed,
+                    },
+                  })
+                : "";
           const remembered: MapFilter =
             mapScope === "library" ? "local" : "all";
           const filterValue = `${MAP_FILTER_PREFIX}${state?.filter ?? remembered}`;
           if (toolbar.filter.value !== filterValue)
             toolbar.filter.value = filterValue;
           for (const value of MAP_FILTER_CHOICES) {
-            const label = mapFilterLabel(value, mapDirection(currentView));
+            const label = mapFilterLabel(value, kind);
             // Until the cards of every monitored paper in view have been
             // read, the unread count is not confirmed: it says whether it is
             // still arriving or unavailable instead of showing a number.
@@ -1719,13 +1726,13 @@ async function openCitationCenterDialog(
                   }),
             );
           }
-          // Unread Citations is a Citations Map choice; the References
-          // Map has no unread state of its own. It acts only on a current
+          // Unread Citations is a choice of the Maps with citing works; the
+          // References Map has no unread state of its own. It acts only on a current
           // unread state; values kept while it updates are shown, not acted
           // on (design R1, R2).
           toolbar.filter.setOptionHidden(
             `${MAP_FILTER_PREFIX}unread`,
-            currentView !== "citations-map",
+            kind === "references",
           );
           toolbar.filter.setOptionDisabled(
             `${MAP_FILTER_PREFIX}unread`,

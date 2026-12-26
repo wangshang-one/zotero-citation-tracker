@@ -63,6 +63,41 @@ extraction changes no implementation or recorded validation outcome.
       Record paint latency, memory, focus/keyboard and light/dark readability
       before adjusting capacity thresholds.
 
+## Citation & Reference Map acceptance
+
+- [ ] Choose **Citation & Reference Map** in View: the references stand on the left and the
+      citing works on the right, in **Orbits** and in **Clusters**, each under its heading with
+      its number. The left pane offers Recent alone. The two other Maps are as before.
+- [ ] The first works of both sides appear before either list is complete. Pause, go to
+      another view and return, then Continue: both lists go on where they stopped.
+- [ ] Go offline while one list is read: its heading and the footer name the side that failed, the works of
+      both sides stay, and one Continue finishes what is left. A paper without a reference list at
+      OpenAlex says **unavailable** on the left, one with an empty list has 0.
+- [ ] Refresh Map keeps the works of each side until its new list is complete; the numbers
+      are called previously loaded meanwhile.
+- [ ] The star's lines are orange to the left and blue to the right, with **Static** and with
+      **Dynamic**, in both themes, also while another work is selected; without a selection the other lines are neutral.
+- [ ] A work in both lists stands on the left with both lines, and its tooltip and card say
+      so. A reference newer than the star stays on the left, a citing work older than it on the right.
+- [ ] Drag a work across the middle and past the top and the bottom of its half: it stays on its
+      side and clear of the year labels. **Years** set to Hide moves no work.
+- [ ] Level and Planet are greyed with a tooltip that says why; the planets and the Level of the
+      other Maps are still there. **Star** on a card draws this Map around that work.
+- [ ] With 40 references and several thousand citing works all references are drawn and
+      the footer gives the numbers of both sides.
+- [ ] In a narrow window, in fullscreen and with a larger text size of Zotero the headings touch
+      neither each other nor the menus in the corner. After Fit View no work covers a year label when
+      the graph's area is at least about 520px wide and high, also with the larger text.
+- [ ] Tab goes from the star to the references, the shared works and then the works that only cite. When a
+      citing work with the focus becomes shared after Refresh Map, it keeps the focus.
+- [ ] A screen reader hears when a side fails, and once when both are complete; then the footer shows
+      nothing, and the focus stays.
+- [ ] In every Map press **Pause** in the footer with the keyboard while it reads: the focus is on
+      **Continue**, and Enter there goes on.
+- [ ] In every Map go offline, press **Continue** in the footer with the keyboard and let it fail again: the focus
+      is still on it. Online again, press it once more: when all is read the focus is on the star,
+      or where you went meanwhile.
+
 ## Map theme trial acceptance
 
 - [ ] Compare the same sparse/dense graph in both directions and both themes,

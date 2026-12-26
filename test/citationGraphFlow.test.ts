@@ -136,6 +136,89 @@ describe("Citation Map flow", function () {
         flow.dispose();
       });
 
+  for (const style of ["point", "comet"] as const)
+    it(`draws a ${style} in the colour of the star's relation, whatever is selected`, function () {
+      const { document } = Zotero.getMainWindow();
+      /** Red minus blue, over all the light of one frame. */
+      const warmth = (tint?: "up" | "down", selected?: string) => {
+        let next: FrameRequestCallback | undefined;
+        const listeners = {
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        };
+        const flow = new CitationGraphFlow(
+          {
+            ...listeners,
+            document: {
+              ...listeners,
+              createElementNS: (space: string, name: string) =>
+                document.createElementNS(space, name),
+              hasFocus: () => true,
+              hidden: false,
+            },
+            devicePixelRatio: 1,
+            matchMedia: () => ({ ...listeners, matches: false }),
+            requestAnimationFrame: (callback: FrameRequestCallback) => {
+              next = callback;
+              return 1;
+            },
+            cancelAnimationFrame: () => (next = undefined),
+          } as unknown as Window,
+          () => {},
+        );
+        flow.setChoice({ motion: "dynamic", style, color: "aurora" });
+        flow.show({
+          svg: document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            "svg",
+          ) as unknown as SVGSVGElement,
+          flowScene: () => ({
+            width: 400,
+            height: 100,
+            selected,
+            bodies: [],
+            tracks: [
+              {
+                key: "W1->W2",
+                source: "W1",
+                target: "W2",
+                curve: graphEdgeCurve(
+                  { x: 10, y: 50 },
+                  { x: 390, y: 50 },
+                  5,
+                  40,
+                  5,
+                ),
+                length: 380,
+                related: Boolean(selected),
+                tint,
+              },
+            ],
+          }),
+        });
+        for (let now = 0; now <= 1600; now += 16) {
+          const callback = next!;
+          next = undefined;
+          callback(now);
+        }
+        const context = flow.canvas.getContext(
+          "2d",
+        ) as unknown as CanvasRenderingContext2D;
+        const { data } = context.getImageData(0, 0, 400, 100);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 4)
+          sum += ((data[i]! - data[i + 2]!) * data[i + 3]!) / 255;
+        flow.dispose();
+        return sum;
+      };
+      const resting = warmth();
+      assert.isBelow(resting, 0, "Aurora is cold");
+      assert.isAbove(warmth("up"), 0, "to the star's references");
+      assert.isAbove(warmth("up", "W1"), 0, "over the blue of a selection");
+      assert.isBelow(warmth("down", "W2"), 0, "over the orange of one");
+      assert.notEqual(warmth("down"), resting, "not the chosen colour");
+    });
+
   it("takes over the five old Lines values and defaults unknown ones to dynamic, comet, aurora", function () {
     const read = (value: string) => {
       const { motion, style, color } = mapLines(value);

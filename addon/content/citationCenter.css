@@ -879,6 +879,57 @@
   height: 100%;
   overflow: hidden;
 }
+/* What stands left and right of the star, below the menus of the corner. */
+#citation-center-map .map-sides {
+  position: absolute;
+  top: calc(12px + max(24px, var(--ct-font-11) * 2));
+  inset-inline: 12px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  container-type: inline-size;
+  direction: ltr;
+  pointer-events: none;
+  z-index: 1;
+}
+#citation-center-map .map-sides[hidden] {
+  display: none;
+}
+#citation-center-map [data-map-side] {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(50cqi - 6px);
+  color: var(--map-edge-up);
+  text-shadow:
+    0 0 3px var(--map-canvas),
+    0 0 3px var(--map-canvas);
+}
+#citation-center-map [data-map-side="citing"] {
+  color: var(--map-edge-down);
+  text-align: right;
+}
+#citation-center-map [data-map-side] > * {
+  display: block;
+  font-size: min(var(--ct-font-13), 3.2cqi);
+}
+#citation-center-map [data-map-side] > span {
+  color: var(--map-year);
+  font-size: min(var(--ct-font-11), 2.8cqi);
+}
+/* Continue while its read runs: it keeps the focus. */
+#citation-center-map-footer .cc-pane-status button[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.6;
+}
+/* For a screen reader only. */
+#citation-center-map .map-spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 /* The moving light, over the whole graph; it cuts the bodies out itself. */
 #citation-center-map .map-flow {
   position: absolute;
@@ -919,6 +970,14 @@
   paint-order: stroke fill;
   text-anchor: middle;
   font-family: inherit;
+}
+/* On its half line beside the seam. */
+#citation-center-map .map-ring-label:is(.map-half-left, .map-half-right) {
+  dominant-baseline: central;
+  text-anchor: start;
+}
+#citation-center-map .map-ring-label.map-half-left {
+  text-anchor: end;
 }
 #citation-center-map [data-map-years="hide"] .map-ring-label {
   visibility: hidden;
@@ -1157,6 +1216,11 @@
 }
 #citation-center-map .map-edge-down {
   stroke: var(--map-edge-down);
+}
+/* The relation to the star in its colour, stronger than the lines among the
+ * other works. */
+#citation-center-map .map-star-edge {
+  opacity: 0.8;
 }
 #citation-center-map .map-node {
   cursor: pointer;

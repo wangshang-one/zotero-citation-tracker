@@ -4,12 +4,19 @@ import { getString } from "../utils/locale";
 import { citationResultFilterLabel } from "./citationResultList";
 import { htmlElement, markUnreadAvailability } from "./windowDom";
 import type { PaperMapSession, PaperMapState } from "./paperMapSession";
-import type { MapExploration, MapLevel, MapYearRange } from "./mapExploration";
+import type {
+  MapExploration,
+  MapLevel,
+  MapSideState,
+  MapYearRange,
+} from "./mapExploration";
 import {
   expansionParents,
   projectCitationGraph,
+  type GraphDirection,
   type GraphNode,
   type GraphProjection,
+  type GraphState,
 } from "./citationGraph";
 import {
   CitationGraphSvg,
@@ -171,13 +178,13 @@ export interface MapPaneHost {
     doi?: string | null;
   }): void;
   exploration(): MapExploration | undefined;
-  /** Remembers In Library or All for both Maps. */
+  /** Remembers In Library or All for all Maps. */
   setScope(scope: MapScope): void;
-  /** Changes how the lines of both Maps show their direction. */
+  /** Changes how the lines of the Maps show their direction. */
   setLines(lines: MapLines): void;
-  /** Changes how both Maps arrange their works. */
+  /** Changes how the Maps arrange their works. */
   setLayout(layout: MapLayout): void;
-  /** Shows or hides the years on the rings of both Maps. */
+  /** Shows or hides the years on the rings of the Maps. */
   setYears(years: MapYears): void;
   toolbar(state: MapToolbarState): void;
   /** Where a location failure reports: the pane's surface. */
@@ -202,6 +209,8 @@ interface MapView {
   cardOpen?: boolean;
   /** Unread or Not in Library, chosen in this Map over what both remember. */
   narrowing?: Exclude<MapFilter, "all" | "local">;
+  /** In a Map of both relations: one of the two lists was not complete. */
+  incomplete?: boolean;
   /** The first read has ended: from then on Free keeps every place. */
   settled: boolean;
   /** The layout and scope the renderer's camera belongs to, and the cameras of
@@ -210,7 +219,7 @@ interface MapView {
   readonly cameras: Map<string, GraphCamera>;
   /** The camera still has to be fitted, once works are shown. */
   unfitted: boolean;
-  /** The camera was fitted to places of Free that were not final. Unless the
+  /** The camera was fitted to places that were not final. Unless the
    * reader moves it, it is fitted once more when they are. */
   provisional: boolean;
   renderingError?: "limit" | "error";
@@ -249,22 +258,73 @@ function sameMarks(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return a.size === b.size && [...a].every((id) => b.has(id));
 }
 
+/** The accepted lists of a Map of both relations, without the star; one that was
+ * never read is absent. */
+interface MapSideLists {
+  readonly references?: ReadonlySet<string>;
+  readonly citing?: ReadonlySet<string>;
+}
+const MAP_SIDES = ["references", "citing"] as const;
+const MAP_SIDE_NAMES = {
+  references: "map-references",
+  citing: "map-citing",
+} as const;
+
+function mapSideLists(graph: GraphState, root: string): MapSideLists {
+  const list = (key: string) => {
+    const found = graph.neighborhoods.find((n) => n.key === key);
+    return found && new Set(found.ids.filter((id) => id !== root));
+  };
+  return { references: list("base"), citing: list(`expand:${root}:citing`) };
+}
+
+/** Its relation to the star; the star itself has none. */
+function mapRelation(
+  lists: MapSideLists,
+  id: string,
+): "references" | "citing" | "both" | undefined {
+  if (!lists.references?.has(id))
+    return lists.citing?.has(id) ? "citing" : undefined;
+  return lists.citing?.has(id) ? "both" : "references";
+}
+
+function mapRelationLabel(lists: MapSideLists | undefined, id: string): string {
+  const relation = lists && mapRelation(lists, id);
+  return relation ? getString(`map-relation-${relation}`) : "";
+}
+
+/** The order of Tab: the star, what it cites, the works in both lists, then
+ * those that only cite it. */
+function mapSideOrder(lists: MapSideLists, nodes: readonly GraphNode[]) {
+  const rank = ({ id }: GraphNode) =>
+    [undefined, "references", "both", "citing"].indexOf(mapRelation(lists, id));
+  return [...nodes].sort((a, b) => rank(a) - rank(b));
+}
+
 /** Bounded drawing only: the session keeps every accepted fact. The works that
  * the reader chose come first, then those that most of the works already taken
- * have a line to, so that what many of them share stays in the picture. */
+ * have a line to, so that what many of them share stays in the picture. In a
+ * Map of both relations each side has half of the places beside the star, and
+ * those that the other does not need; a work in both takes one of the
+ * references. */
 export function mapDrawingOverview(
   visible: GraphProjection,
   {
     root,
     selected,
+    focused,
     subCores = [],
     parents = new Map(),
+    sides,
   }: {
     root: string;
     selected?: string;
+    /** The work with the keyboard's focus. */
+    focused?: string;
     /** In the order of choice. */
     subCores?: Iterable<string>;
     parents?: ReadonlyMap<string, string>;
+    sides?: MapSideLists;
   },
 ): { visible: GraphProjection; limited: boolean } {
   if (visible.nodes.length <= 200 && visible.edges.length <= 2000)
@@ -277,12 +337,33 @@ export function mapDrawingOverview(
     adjacent.get(citing)!.add(referenced);
     adjacent.get(referenced)!.add(citing);
   }
+  const sideOf = (id: string): GraphDirection | undefined => {
+    const relation = sides && mapRelation(sides, id);
+    return relation === "both" ? "references" : relation;
+  };
+  const places = { references: 0, citing: 0 };
+  for (const id of nodes.keys()) {
+    const side = sideOf(id);
+    if (side) places[side]++;
+  }
+  places.references = Math.min(
+    places.references,
+    Math.max(100, 199 - places.citing),
+  );
+  places.citing = Math.min(places.citing, 199 - places.references);
+  const full = (id: string): boolean => {
+    const side = sideOf(id);
+    return side !== undefined && !places[side];
+  };
   const taken = new Set<string>();
   /** For each work, how many of the works taken it has a line to. */
   const links = new Map<string, number>();
   const take = (id: string): void => {
-    if (taken.size === 200 || taken.has(id) || !nodes.has(id)) return;
+    if (taken.size === 200 || taken.has(id) || !nodes.has(id) || full(id))
+      return;
     taken.add(id);
+    const side = sideOf(id);
+    if (side) places[side]--;
     for (const other of adjacent.get(id)!)
       links.set(other, (links.get(other) ?? 0) + 1);
   };
@@ -291,7 +372,7 @@ export function mapDrawingOverview(
     let best: GraphNode | undefined;
     for (const id of group) {
       const node = nodes.get(id)!;
-      if (taken.has(id)) group.delete(id);
+      if (taken.has(id) || full(id)) group.delete(id);
       else if (
         !best ||
         ((links.get(id) ?? 0) - (links.get(best.id) ?? 0) ||
@@ -309,6 +390,7 @@ export function mapDrawingOverview(
     nodes.has(id),
   );
   chosen.forEach(take);
+  if (focused) take(focused);
   for (const id of chosen) {
     const way: string[] = [];
     for (let next = parents.get(id); next; next = parents.get(next))
@@ -332,13 +414,15 @@ export function mapDrawingOverview(
       nodes.get(id)!.depth === 1 ? parent === root : parents.get(id) === parent;
     const cores = new Set(subCores);
     const rank = ({ citing, referenced }: (typeof edges)[number]) =>
-      citing === selected || referenced === selected
-        ? 0
-        : isParent(citing, referenced) || isParent(referenced, citing)
-          ? 1
-          : cores.has(citing) || cores.has(referenced)
-            ? 2
-            : 3;
+      sides && (citing === root || referenced === root)
+        ? -1
+        : citing === selected || referenced === selected
+          ? 0
+          : isParent(citing, referenced) || isParent(referenced, citing)
+            ? 1
+            : cores.has(citing) || cores.has(referenced)
+              ? 2
+              : 3;
     edges = edges
       .map((edge) => ({ edge, rank: rank(edge) }))
       .sort(
@@ -386,7 +470,7 @@ export class MapPane {
    * which way it travels. */
   private readonly flow: CitationGraphFlow;
   private readonly flowNote: HTMLElement;
-  /** How both Maps show the direction of a citation: travelling light in one
+  /** How the Maps show the direction of a citation: travelling light in one
    * of two looks, or arrows, and the colour of either. */
   private readonly linesMenu: WindowRadioMenu;
   private lines: MapLines = {
@@ -394,10 +478,10 @@ export class MapPane {
     style: "comet",
     color: "aurora",
   };
-  /** Whether the rings of both Maps carry their years. */
+  /** Whether the rings of the Maps carry their years. */
   private readonly yearsMenu: WindowRadioMenu;
   private years: MapYears = "show";
-  /** Orbits (the year rings) or Clusters (Free), in both Maps. */
+  /** Orbits (the year rings) or Clusters (Free), in every Map. */
   private readonly layoutMenu: WindowDropdown;
   private readonly fullscreenButton: HTMLButtonElement;
   private readonly views = new Map<PaperMapSession, MapView>();
@@ -452,6 +536,11 @@ export class MapPane {
   private readonly storeRetryTimers = new Set<number>();
   private unsubscribeStore?: () => void;
   private unreadMarker?: HTMLElement;
+  /** Only in a Map of both relations: what stands left of the star and what
+   * right of it, in the colours of the lines. */
+  private readonly headings: HTMLElement;
+  /** Told to a screen reader only. */
+  private readonly spoken: HTMLElement;
 
   constructor(
     private readonly host: MapPaneHost,
@@ -548,6 +637,21 @@ export class MapPane {
       () => this.host.toggleFullscreen(),
     );
     corner.append(this.fullscreenButton);
+    this.headings = this.element("div");
+    this.headings.className = "map-sides";
+    this.headings.hidden = true;
+    for (const side of MAP_SIDES) {
+      const heading = this.element("div");
+      heading.dataset.mapSide = side;
+      heading.append(
+        this.element("strong"),
+        this.element("span", getString(`map-side-${side}-note`)),
+      );
+      this.headings.append(heading);
+    }
+    this.spoken = this.element("div");
+    this.spoken.className = "map-spoken";
+    this.spoken.setAttribute("role", "status");
     // The scrim: the popup's outside. A click on it closes the card and
     // goes no further (user decision 2026-09-24) — it must not select
     // another node, clear the selection or pan.
@@ -599,6 +703,8 @@ export class MapPane {
     });
     this.surface.append(
       this.graph,
+      this.headings,
+      this.spoken,
       corner,
       this.flowNote,
       this.scale,
@@ -923,7 +1029,7 @@ export class MapPane {
         : `${state}\n${getString(still ? `map-lines-still-${still}` : "map-lines-note")}`;
   }
 
-  /** Arranges both Maps by year or by the relations alone. */
+  /** Arranges the Maps by year or by the relations alone. */
   setLayout(layout: MapLayout): void {
     this.layoutMenu.value = layout;
     this.layoutMenu.title = getString(`map-layout-${layout}-note`);
@@ -983,6 +1089,7 @@ export class MapPane {
       this.flow.release();
       this.graph.replaceChildren();
       this.scale.hidden = true;
+      this.headings.hidden = true;
       this.hideCard();
     }
   }
@@ -1002,10 +1109,12 @@ export class MapPane {
     this.flow.release();
     this.graph.replaceChildren();
     this.scale.hidden = true;
+    this.headings.hidden = true;
     this.hideCard();
     this.footer.setProgress(null);
     this.footer.setStatus("render-error", null);
     this.footer.setStatus("map-level", null);
+    this.spoken.textContent = "";
     this.footer.setStatus("map-scope", null);
     for (const text of this.shownNotices)
       this.footer.announce(`notice:${text}`, null);
@@ -1013,7 +1122,7 @@ export class MapPane {
   }
 
   /** The one choice of the shown works. Unread and Not in Library stay with
-   * this Map; All and In Library are remembered for both. */
+   * this Map; All and In Library are remembered for every Map. */
   setFilter(filter: MapFilter): void {
     const view = this.session && this.views.get(this.session);
     if (!view) return;
@@ -1432,47 +1541,64 @@ export class MapPane {
   }
 
   /** The notices this render collected replace the previous render's: a
-   * condition announces once when it appears and clears when it goes. */
-  private applyNotices(notices: readonly string[], progress?: string): void {
+   * condition announces once when it appears and clears when it goes. True
+   * when Pause went with the focus on it. */
+  private applyNotices(notices: readonly string[], progress?: string): boolean {
     const session = this.session;
     const read = session?.state.readProgress;
-    this.footer.setProgress(
-      progress
-        ? {
-            text: progress,
-            ...(read?.total !== undefined && read.total > 0
-              ? {
-                  value: Math.min(read.completed, read.total),
-                  max: read.total,
-                }
-              : {}),
-            control:
-              session?.state.phase === "loading"
+    const exploration = this.host.exploration();
+    // Between two sources of a run the row stays, and with it the focus.
+    const focusLost =
+      (Boolean(progress) || !exploration?.reading) &&
+      this.footer.setProgress(
+        progress
+          ? {
+              text: progress,
+              ...(read?.total !== undefined && read.total > 0
                 ? {
-                    label: getString("reference-center-pause"),
-                    action: () => {
-                      if (
-                        !this.disposed &&
-                        !this.host.closed &&
-                        this.host.showing?.() !== false &&
-                        this.session === session &&
-                        session.state.phase === "loading"
-                      )
-                        if (this.host.exploration())
-                          this.host.exploration()!.pauseByUser();
-                        else session.cancel();
-                    },
+                    value: Math.min(read.completed, read.total),
+                    max: read.total,
                   }
-                : undefined,
-          }
-        : null,
-    );
+                : {}),
+              control:
+                session?.state.phase === "loading"
+                  ? {
+                      label: getString("reference-center-pause"),
+                      action: () => {
+                        if (
+                          !this.disposed &&
+                          !this.host.closed &&
+                          this.host.showing?.() !== false &&
+                          this.session === session
+                        )
+                          if (!exploration) session.cancel();
+                          else if (exploration.reading)
+                            exploration.pauseByUser();
+                      },
+                    }
+                  : undefined,
+            }
+          : null,
+      );
     const current = new Set(notices);
     for (const text of this.shownNotices)
       if (!current.has(text)) this.footer.announce(`notice:${text}`, null);
     for (const text of current)
       this.footer.announce(`notice:${text}`, { text, role: "status" });
     this.shownNotices = current;
+    return focusLost;
+  }
+
+  /** Pause or Continue went with the focus on it: the reader goes on from
+   * Continue when the read stopped, else from the card or the star. */
+  private passFocus(root: string): void {
+    if (
+      !this.host.window.document.hasFocus() ||
+      this.footer.focusAction("map-level")
+    )
+      return;
+    if (!this.card.hidden) this.card.focus({ preventScroll: true });
+    else if (root) this.focusNode(root);
   }
 
   private readProgressText(state: PaperMapState): string {
@@ -1484,9 +1610,9 @@ export class MapPane {
         args: { loaded: read.completed, total: read.total ?? 0 },
       });
     const direction = getString(
-      this.session?.direction === "references"
-        ? "map-references"
-        : "map-citing",
+      MAP_SIDE_NAMES[
+        state.active?.direction ?? this.session?.direction ?? "citing"
+      ],
     );
     return getString(
       read.total === undefined ? "map-read-works-unknown" : "map-read-works",
@@ -1500,6 +1626,68 @@ export class MapPane {
     );
   }
 
+  /** The headings over the two halves: how many works each has after Filter and
+   * Year, and how far its list has come. */
+  private paintSides(
+    state: PaperMapState,
+    lists: MapSideLists,
+    states: Record<GraphDirection, MapSideState>,
+    visible: GraphProjection | undefined,
+  ): void {
+    for (const side of MAP_SIDES) {
+      const list = lists[side];
+      const key = side === "citing" ? "expand:" : "base";
+      let count: string | number = getString("map-figure-unknown");
+      if (list) {
+        count = visible!.nodes.filter(({ id }) => list.has(id)).length;
+        const { previous } = state.sides![side];
+        if (
+          previous ||
+          state.graph!.neighborhoods.find((n) => n.key.startsWith(key))!
+            .status !== "complete"
+        )
+          count = getString(
+            previous ? "map-side-previous" : "map-side-loaded",
+            { args: { count } },
+          );
+      }
+      const title = getString(`map-side-${side}`, { args: { count } });
+      const text =
+        states[side] === "complete"
+          ? title
+          : `${title} · ${getString(`map-side-${states[side]}`)}`;
+      const element = this.headings.querySelector(
+        `[data-map-side="${side}"] > strong`,
+      )!;
+      if (element.textContent !== text) element.textContent = text;
+    }
+  }
+
+  /** What the footer says of both lists: it names those that are not complete.
+   * When both are, there is nothing to see, and a screen reader is told once. */
+  private describeSides(
+    view: MapView,
+    states: Record<GraphDirection, MapSideState>,
+  ): string {
+    const text = MAP_SIDES.filter((side) => states[side] !== "complete")
+      .map((side) =>
+        getString("map-side-state", {
+          args: {
+            side: getString(MAP_SIDE_NAMES[side]),
+            state: getString(
+              `map-side-${states[side] as Exclude<MapSideState, "complete">}`,
+            ),
+          },
+        }),
+      )
+      .join("; ");
+    if (text) this.spoken.textContent = "";
+    else if (view.incomplete)
+      this.spoken.textContent = getString("map-sides-complete");
+    view.incomplete = Boolean(text);
+    return text;
+  }
+
   render(): void {
     if (this.disposed || this.host.closed) return;
     const session = this.session;
@@ -1511,9 +1699,11 @@ export class MapPane {
     const state: PaperMapState = session.state;
     const exploration = this.host.exploration();
     const notices: string[] = [];
-    if (state.phase === "unavailable")
+    const reads = state.sides ? Object.values(state.sides) : [state];
+    if (reads.some(({ phase }) => phase === "unavailable"))
       notices.push(getString("map-state-unavailable"));
-    if (state.error) notices.push(openAlexErrorMessage(state.error));
+    for (const { error } of reads)
+      if (error) notices.push(openAlexErrorMessage(error));
     const drawing = view.drawing;
     const scope = state.graph
       ? drawing?.graph === state.graph
@@ -1546,10 +1736,14 @@ export class MapPane {
     // pause or an error is not its end: what follows can still bring the
     // relations that make the groups. A later refresh or expansion does not
     // reopen it.
-    view.settled ||= ["ready", "partial", "unavailable"].includes(
-      state.basePhase ?? state.phase,
-    );
-    const settling = this.layout === "free" && !view.settled;
+    const ended = (phase: PaperMapState["phase"]) =>
+      ["ready", "partial", "unavailable"].includes(phase);
+    view.settled ||= state.sides
+      ? reads.every(({ phase }) => ended(phase))
+      : ended(state.basePhase ?? state.phase);
+    // The half rings too grow with the second list.
+    const settling =
+      (this.layout === "free" || Boolean(state.sides)) && !view.settled;
     const reuseDrawing = Boolean(
       drawing &&
       drawing.graph === state.graph &&
@@ -1567,6 +1761,12 @@ export class MapPane {
       state.graph && scope && exploration?.visibleIds(state.graph, scope);
     const root =
       state.graph?.scope.kind === "paper" ? state.graph.scope.root : "";
+    const lists =
+      state.sides && (state.graph ? mapSideLists(state.graph, root) : {});
+    // What is unread is told of the works that cite the star, not of one that
+    // it cites and that cites another monitored paper.
+    const unreadHere = (id: string) =>
+      states.unread.has(id) && (!lists || Boolean(lists.citing?.has(id)));
     const subCores: ReadonlySet<string> = exploration?.subCores ?? new Set();
     const coreContext = new Set(subCores);
     if (root) coreContext.add(root);
@@ -1594,7 +1794,7 @@ export class MapPane {
             (node) => inLevel(node) && inScope(node),
           )
         : undefined;
-    const visible = reuseDrawing
+    let visible = reuseDrawing
       ? drawing!.visible
       : state.graph
         ? projectCitationGraph(
@@ -1611,11 +1811,19 @@ export class MapPane {
                     // graph: its nodes stay, under the unavailable marker
                     // (design R1).
                     !states.ready ||
-                    states.unread.has(node.id) ||
+                    unreadHere(node.id) ||
                     states.unknown.has(node.id)
                   : this.membership(node) === filter),
           )
         : undefined;
+    if (lists && visible && !reuseDrawing)
+      visible = { ...visible, nodes: mapSideOrder(lists, visible.nodes) };
+    this.headings.hidden = !lists;
+    const sideStates = lists && {
+      references: exploration!.sideState(state, "references"),
+      citing: exploration!.sideState(state, "citing"),
+    };
+    if (sideStates) this.paintSides(state, lists, sideStates, visible);
     if (
       scope &&
       view.selected &&
@@ -1651,25 +1859,50 @@ export class MapPane {
         mapDrawingOverview(visible, {
           root,
           selected: view.selected,
+          // A work that becomes shared goes to the side that may be full.
+          focused:
+            (lists &&
+              this.host.window.document.activeElement?.getAttribute(
+                "data-map-node",
+              )) ||
+            undefined,
           subCores,
           parents,
+          sides: lists,
         });
-    if (overview?.limited)
-      notices.push(
-        getString(
-          visible!.nodes.length > overview.visible.nodes.length
-            ? "map-overview-limit"
-            : "map-overview-limit-lines",
-          {
-            args: {
-              shown: overview.visible.nodes.length,
-              total: visible!.nodes.length,
-              edges: overview.visible.edges.length,
-              totalEdges: visible!.edges.length,
-            },
-          },
-        ),
-      );
+    if (overview?.limited) {
+      const drawn = overview.visible;
+      const fewer = visible!.nodes.length > drawn.nodes.length;
+      const among = ({ nodes }: GraphProjection, side: GraphDirection) =>
+        nodes.filter(({ id }) => lists?.[side]?.has(id)).length;
+      const shown = new Set(drawn.nodes.map(({ id }) => id));
+      const args = {
+        shown: drawn.nodes.length,
+        total: visible!.nodes.length,
+        edges: drawn.edges.length,
+        totalEdges: visible!.edges.length,
+        references: among(drawn, "references"),
+        allReferences: among(visible!, "references"),
+        citing: among(drawn, "citing"),
+        allCiting: among(visible!, "citing"),
+      };
+      if (fewer)
+        notices.push(
+          getString(lists ? "map-overview-limit-both" : "map-overview-limit", {
+            args,
+          }),
+        );
+      // The numbers of both sides leave the lines to a notice of their own.
+      if (
+        !fewer ||
+        (lists &&
+          visible!.edges.filter(
+            ({ citing, referenced }) =>
+              shown.has(citing) && shown.has(referenced),
+          ).length > args.edges)
+      )
+        notices.push(getString("map-overview-limit-lines", { args }));
+    }
     // The counts are the citations or references at the current Level and
     // Year, not the core paper (user review 2026-09-24: the List said 4, the
     // Map said 5).
@@ -1684,7 +1917,7 @@ export class MapPane {
       if (node.id === root || !inLevel(node) || !inYear(node)) continue;
       const membership = this.membership(node);
       counts.all += 1;
-      if (states.unread.has(node.id)) counts.unread += 1;
+      if (unreadHere(node.id)) counts.unread += 1;
       if (membership !== "unknown") counts[membership] += 1;
       else if (this.doi(node)) unchecked += 1;
     }
@@ -1713,7 +1946,7 @@ export class MapPane {
       filter,
       counts,
       refreshEnabled: state.phase !== "loading" && state.phase !== "disposed",
-      attention: Boolean(state.error),
+      attention: reads.some(({ error }) => Boolean(error)),
       year: exploration?.year ?? "all",
       level: exploration?.level ?? 1,
       ...(levelProgress ?? {
@@ -1739,39 +1972,42 @@ export class MapPane {
           ? "updating"
           : "unavailable",
     );
-    this.footer.setStatus(
+    if (!sideStates) this.spoken.textContent = "";
+    const reading = sideStates
+      ? this.describeSides(view, sideStates)
+      : exploration &&
+          levelProgress &&
+          (levelProgress.pending || levelProgress.failed)
+        ? getString("map-level-state", {
+            args: {
+              complete: levelProgress.completeLevel,
+              target: exploration.level,
+              pending: levelProgress.pending,
+              failed: levelProgress.failed,
+            },
+          })
+        : "";
+    const continueLost = this.footer.setStatus(
       "map-level",
       // Nothing to say when all is read: the row lies over the legend.
-      exploration &&
-        levelProgress &&
-        (levelProgress.pending || levelProgress.failed)
-        ? [
-            this.host.window.document.createTextNode(
-              getString("map-level-state", {
-                args: {
-                  complete: levelProgress.completeLevel,
-                  target: exploration.level,
-                  pending: levelProgress.pending,
-                  failed: levelProgress.failed,
-                },
-              }) + " ",
-            ),
-            ...(exploration.canContinue(state, scope)
-              ? [
-                  this.button(getString("reference-center-continue"), () => {
-                    void exploration.continueByUser();
-                  }),
-                ]
-              : []),
-          ]
-        : null,
+      reading || null,
+      exploration?.canContinue(state, scope)
+        ? {
+            label: getString("reference-center-continue"),
+            run: () => {
+              if (!this.disposed && !this.host.closed)
+                void this.host.exploration()?.continueByUser();
+            },
+          }
+        : undefined,
     );
     if (!scope || !visible || !displayScope) {
-      this.applyNotices(
+      const pauseLost = this.applyNotices(
         notices,
         state.phase === "loading" ? this.readProgressText(state) : undefined,
       );
       this.hideCard();
+      if (continueLost || pauseLost) this.passFocus(root);
       return;
     }
     const labels = new Map(
@@ -1818,6 +2054,7 @@ export class MapPane {
         states.monitored.has(id) ? getString("map-node-monitored") : "",
         unreadLabel(id),
         coreName(id),
+        mapRelationLabel(lists, id),
       ];
       return lines.filter(Boolean).join("\n");
     };
@@ -1838,6 +2075,16 @@ export class MapPane {
               settling,
               layoutScope: scope,
               parents,
+              sides:
+                lists &&
+                new Map(
+                  scope.nodes.flatMap(({ id }) => {
+                    const relation = mapRelation(lists, id);
+                    return relation
+                      ? [[id, relation === "citing" ? "right" : "left"]]
+                      : [];
+                  }),
+                ),
               memberships: new Map(
                 scope.nodes.map((n) => [n.id, this.membership(n)]),
               ),
@@ -1866,6 +2113,7 @@ export class MapPane {
                     : "",
                   unreadLabel(id),
                   coreName(id),
+                  mapRelationLabel(lists, id),
                 ]
                   .filter(Boolean)
                   .join("; "),
@@ -1922,19 +2170,21 @@ export class MapPane {
     // The stream's graph card is retired (user decision 2026-09-24): the
     // operation in progress is the footer's progress row, and the two
     // lasting conditions are footer statuses carrying their own remedy.
-    const activeBranch = state.active
-      ? getString("map-active-expansion", {
-          args: {
-            source: this.workTitle(state, state.active.source),
-            direction: getString(
-              state.active.direction === "references"
-                ? "map-references"
-                : "map-citing",
-            ),
-          },
-        })
-      : "";
-    this.applyNotices(
+    // In a Map of both relations the list being read is named already.
+    const activeBranch =
+      state.active && !lists
+        ? getString("map-active-expansion", {
+            args: {
+              source: this.workTitle(state, state.active.source),
+              direction: getString(
+                state.active.direction === "references"
+                  ? "map-references"
+                  : "map-citing",
+              ),
+            },
+          })
+        : "";
+    const pauseLost = this.applyNotices(
       notices,
       state.phase === "loading"
         ? [
@@ -1957,6 +2207,15 @@ export class MapPane {
       root,
       parents,
     );
+    if (continueLost || pauseLost) this.passFocus(root);
+  }
+
+  /** Gecko's typings omit focus on an SVG element although chrome supports it;
+   * the node groups are focusable (tabindex, role). */
+  private focusNode(id: string): void {
+    const group = this.graph.querySelector(`[data-map-node="${id}"]`) as
+      (Element & { focus?: (options?: FocusOptions) => void }) | null;
+    group?.focus?.({ preventScroll: true });
   }
 
   /** The work's title in this graph, falling back to its identity. */
@@ -2003,14 +2262,7 @@ export class MapPane {
     this.openCardSession = selected ? this.session : undefined;
     if (!selected) {
       // The card had the focus and is gone: hand it back to its node.
-      if (hadFocus && previous && document.hasFocus()) {
-        // Gecko's typings omit focus on an SVG element although chrome
-        // supports it; the node groups are focusable (tabindex, role).
-        const group = this.graph.querySelector(
-          `[data-map-node="${previous}"]`,
-        ) as (Element & { focus?: (options?: FocusOptions) => void }) | null;
-        group?.focus?.({ preventScroll: true });
-      }
+      if (hadFocus && previous && document.hasFocus()) this.focusNode(previous);
       return;
     }
     const card = this.card;
@@ -2048,6 +2300,15 @@ export class MapPane {
     const doi = this.doi(selected) || data?.doi || "";
     if (doi) {
       const line = this.element("div", `DOI: ${doi}`);
+      line.className = "cc-detail-sub";
+      heading.append(line);
+    }
+    const relation = mapRelationLabel(
+      state.sides && state.graph && mapSideLists(state.graph, root),
+      selected.id,
+    );
+    if (relation) {
+      const line = this.element("div", relation);
       line.className = "cc-detail-sub";
       heading.append(line);
     }
@@ -2098,7 +2359,7 @@ export class MapPane {
         hiddenByScope
           ? getString("map-hidden-scope", {
               args: {
-                choice: mapFilterLabel("all", this.session!.direction),
+                choice: mapFilterLabel("all", this.session!.kind),
               },
             })
           : getString(hiddenByLevel ? "map-hidden-level" : "map-hidden"),
@@ -2258,15 +2519,20 @@ export class MapPane {
     );
     if (!localOnly || selected.id === root)
       rows.append(this.positionRow(selected, root));
-    const branch = state.expansions.find(
-      (b) =>
-        b.source === selected.id && b.direction === this.session?.direction,
-    );
-    if (
-      !localOnly &&
-      branch &&
-      ["error", "unavailable", "partial", "paused"].includes(branch.phase)
-    ) {
+    // The star's own read is the base, which is no expansion.
+    const phase =
+      selected.id === root
+        ? state.basePhase
+        : state.expansions.find(
+            (b) =>
+              b.source === selected.id &&
+              b.direction === this.session?.direction,
+          )?.phase;
+    // In a Map of both relations the star has two, and both go on.
+    const stopped = state.sides
+      ? selected.id === root && this.host.exploration()?.canContinue(state)
+      : phase && ["error", "unavailable", "partial", "paused"].includes(phase);
+    if (!localOnly && stopped) {
       const retry = this.button(getString("reference-center-continue"), () => {
         void this.host.exploration()?.continueByUser(selected.id);
       });
@@ -2409,7 +2675,9 @@ export class MapPane {
     const buttons = (["main", "sub", "none"] as const).map((part) => {
       const [text, take] = parts[part];
       const present = part === position;
-      const open = !present && position !== "main";
+      // A Map of both relations has no planets.
+      const flat = part === "sub" && this.session?.kind === "both";
+      const open = !present && position !== "main" && !flat;
       const button = this.button("", () => {
         if (open) take();
       });
@@ -2422,11 +2690,13 @@ export class MapPane {
       if (open) button.dataset.mapDetailAction = `position-${part}`;
       else button.setAttribute("aria-disabled", "true");
       button.title = getString(
-        present
-          ? `map-position-is-${part}`
-          : open
-            ? text
-            : "map-position-needs-main",
+        flat
+          ? "map-one-level"
+          : present
+            ? `map-position-is-${part}`
+            : open
+              ? text
+              : "map-position-needs-main",
       );
       return button;
     });

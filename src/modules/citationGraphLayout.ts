@@ -34,12 +34,31 @@ export interface GraphLayoutNode {
   readonly parent?: string;
   /** The publication date as text (`YYYY-MM-DD`); the year picks the ring. */
   readonly date?: string;
+  /** The half it stands in, in a Map of both relations. */
+  readonly side?: GraphSide;
 }
+
+/** In a Map of both relations the references stand left of the star and the
+ * citing works right of it, whatever their years. */
+export type GraphSide = "left" | "right";
 
 /** One ring: a publication year, or "?" for undated works (outermost). */
 export interface GraphRing {
   readonly key: string;
   readonly radius: number;
+  /** In a Map of both relations a ring is half a circle with a year of its
+   * own. */
+  readonly half?: GraphHalfRing;
+}
+
+export interface GraphHalfRing {
+  readonly side: GraphSide;
+  /** Where works may stand: angles from the top on the ring's own side, clear
+   * of the years and of the other half. */
+  readonly from: number;
+  readonly to: number;
+  /** The largest size of the year's text, in graph units. */
+  readonly label: number;
 }
 
 /** How years order outward when the root's own year is unknown. */
@@ -87,7 +106,10 @@ export function graphRings(
   root: string,
   rootYear?: number,
   order: GraphYearOrder = "asc",
+  labelScale = 1,
 ): GraphRing[] {
+  if (nodes.some((node) => node.side))
+    return halfRings(nodes, root, rootYear, labelScale);
   const counts = new Map<string, number>();
   for (const node of nodes) {
     const key = ringKey(node, root);
@@ -119,6 +141,176 @@ export function graphRings(
   return rings;
 }
 
+/** Screen pixels around the seam of the two halves: the size of a year, the
+ * room it keeps from the seam, the reach of a body, the smallest first ring
+ * that leaves the star free, and the room of the further rings, each and all. */
+const HALF = { label: 10, seam: 6, body: 24, first: 52, ring: 11, rings: 120 };
+/** Where the text of a year begins and ends, from the seam in graph units, at
+ * a size of its text and with `unit` graph units to a screen pixel. */
+export const halfLabelSpan = (key: string, size: number, unit: number) => {
+  const from = HALF.seam * unit;
+  return { from, to: from + size * (key === "?" ? 4.2 : 2.4) };
+};
+/** The scale at which a graph of this radius fits a pane of 520 pixels, and the
+ * scale of the smallest graphs. */
+const halfScale = (radius: number) => Math.min(1.3, 440 / (2 * radius + 72));
+
+/**
+ * The rings of the two halves on common radii: ring k carries the k-th year of
+ * each, nearest to the root's year first. At the same distance the left takes
+ * the older year first and the right the newer one, and without a root's year
+ * the left goes back in time and the right forward. The years stand at the top
+ * beside the seam. Bodies and years keep their size on the screen, so the arc
+ * they leave to each other depends on the scale at which the graph fits, and
+ * that on the radii: they are found in turns.
+ */
+function halfRings(
+  nodes: readonly GraphLayoutNode[],
+  root: string,
+  rootYear: number | undefined,
+  labelScale: number,
+): GraphRing[] {
+  const halves = (["left", "right"] as const).map((side) => {
+    const counts = new Map<string, number>();
+    for (const node of nodes) {
+      const key = node.side === side ? ringKey(node, root) : undefined;
+      if (key !== undefined) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const older = side === "left" ? 1 : -1;
+    const keys = [...counts.keys()]
+      .filter((key) => key !== "?")
+      .map(Number)
+      .sort((a, b) =>
+        rootYear === undefined
+          ? (b - a) * older
+          : Math.abs(a - rootYear) - Math.abs(b - rootYear) || (a - b) * older,
+      )
+      .map(String);
+    if (counts.has("?")) keys.push("?");
+    return { side, keys, counts };
+  });
+  const depth = Math.max(...halves.map(({ keys }) => keys.length));
+  if (!depth) return [];
+  const step = Math.min(HALF.ring * labelScale, HALF.rings / (depth - 1 || 1));
+  let radii: number[] = [];
+  let scale = halfScale(RING_FIRST);
+  let label = 0;
+  const arc = (radius: number, key: string) => {
+    // Beside all years up to its own, or below the first one.
+    const beside =
+      (halfLabelSpan(key, label, 1 / scale).to + HALF.body / scale) / radius;
+    const below =
+      ((radii[0] ?? radius) - label / 2 - HALF.body / scale) / radius;
+    return {
+      from: Math.min(
+        beside < 1 ? Math.asin(beside) : Infinity,
+        Math.acos(below),
+      ),
+      to: Math.PI - Math.asin(Math.min(1, HALF.body / scale / radius)),
+    };
+  };
+  for (let turn = 0; turn < 60; turn++) {
+    const gap = Math.max(RING_GAP, step / scale);
+    label = Math.min((HALF.label * labelScale) / scale, 0.9 * gap);
+    radii = [];
+    for (let k = 0; k < depth; k++) {
+      let radius = k
+        ? radii[k - 1]! + gap
+        : Math.max(RING_FIRST, HALF.first / scale);
+      const crowded = () =>
+        halves.some(({ keys, counts }) => {
+          const key = keys[k];
+          if (key === undefined) return false;
+          const { from, to } = arc(radius, key);
+          return (to - from) * radius < counts.get(key)! * RING_MIN_ARC;
+        });
+      while (crowded()) radius *= 1.02;
+      radii.push(radius);
+    }
+    const next = halfScale(radii.at(-1)!);
+    if (next > scale * 0.9999) break;
+    scale = next;
+  }
+  return halves.flatMap(({ side, keys }) =>
+    keys.map((key, k) => ({
+      key,
+      radius: radii[k]!,
+      half: {
+        side,
+        ...arc(radii[k]!, key),
+        label,
+      },
+    })),
+  );
+}
+
+/** The angle of a point from the top on this side, within the ends of the arc.
+ * Beyond the seam it is the end that is nearer to the angle `now`, by default
+ * that of the point's own height. */
+export function halfAngle(
+  { side, from, to }: GraphHalfRing,
+  dx: number,
+  dy: number,
+  now = Math.atan2(Math.abs(dx), -dy),
+): number {
+  const angle = Math.atan2(side === "left" ? -dx : dx, -dy);
+  if (angle < 0) return now - from < to - now ? from : to;
+  return Math.min(to, Math.max(from, angle));
+}
+
+/** The point of a half ring at an angle from the top. */
+export function halfPoint(
+  origin: GraphPoint,
+  radius: number,
+  side: GraphSide,
+  angle: number,
+): GraphPoint {
+  const x = radius * Math.sin(angle);
+  return Object.freeze({
+    x: origin.x + (side === "left" ? -x : x),
+    y: origin.y - radius * Math.cos(angle),
+  });
+}
+
+/** The works of each half ring: at their dates where these keep them apart,
+ * January at the top, otherwise evenly by date. The places follow from the
+ * works alone; those of `kept`, which the reader dragged, keep their angle. */
+function placeHalves(
+  nodes: readonly GraphLayoutNode[],
+  root: string,
+  kept: ReadonlyMap<string, GraphPoint>,
+  rings: readonly GraphRing[],
+): Map<string, GraphPoint> {
+  const origin = kept.get(root) ?? Object.freeze({ x: 0, y: 0 });
+  const points = new Map([[root, origin]]);
+  for (const { key, radius, half } of rings) {
+    const { side, from, to } = half!;
+    const members = nodes
+      .filter((node) => node.side === side && ringKey(node, root) === key)
+      .sort(
+        (a, b) =>
+          (a.date ?? "").localeCompare(b.date ?? "") ||
+          a.id.localeCompare(b.id),
+      );
+    const share = members.map(({ date }) => {
+      const angle = dateAngle(date);
+      return angle === undefined ? NaN : (angle + Math.PI / 2) / (2 * Math.PI);
+    });
+    const room = RING_MIN_ARC / radius / (to - from);
+    const dated = share.every(
+      (value, i) => value - (i ? share[i - 1]! : -Infinity) >= room,
+    );
+    members.forEach(({ id }, i) => {
+      const point = kept.get(id);
+      const angle = point
+        ? halfAngle(half!, point.x - origin.x, point.y - origin.y)
+        : from + (to - from) * (dated ? share[i]! : (i + 0.5) / members.length);
+      points.set(id, halfPoint(origin, radius, side, angle));
+    });
+  }
+  return points;
+}
+
 /**
  * Initial placement on the year rings: the root at the centre; on each ring
  * the root's own neighbourhood is spread from the top clockwise by date,
@@ -137,6 +329,8 @@ export function placeGraphNodes(
   order: GraphYearOrder = "asc",
   rings = graphRings(nodes, root, rootYear, order),
 ): Map<string, GraphPoint> {
+  if (rings.some((ring) => ring.half))
+    return placeHalves(nodes, root, previous, rings);
   const radii = new Map(rings.map((ring) => [ring.key, ring.radius]));
   const membersByRing = new Map<string, GraphLayoutNode[]>();
   for (const node of nodes) {
@@ -298,6 +492,9 @@ const FREE_PULL = 5;
  * only when the root does not gather them all. It grows faster with the
  * distance, which bounds the graph. */
 const FREE_ROOT_PULL = 0.04;
+/** How far a work of a half stays from the middle: the more works, the smaller
+ * the scale at which they fit, and the wider the gap has to be. */
+export const freeGap = (count: number) => RING_MIN_ARC + 3.5 * Math.sqrt(count);
 
 /**
  * Places works by their relations alone: works that cite each other stand
@@ -309,17 +506,22 @@ const FREE_ROOT_PULL = 0.04;
  * they share: that tells a relation within a group from one between two. The
  * order and the directions come from the ids, so the same graph always gives
  * the same picture. No work placed here ends closer than `RING_MIN_ARC` to
- * another one.
+ * another one. A work with a side never leaves it, nor does a fixed one; those
+ * that a wider gap pushes onto each other part along it.
  */
 export function placeFreeNodes(
-  nodes: readonly { readonly id: string; readonly parent?: string }[],
+  nodes: readonly {
+    readonly id: string;
+    readonly parent?: string;
+    readonly side?: GraphSide;
+  }[],
   edges: readonly { readonly citing: string; readonly referenced: string }[],
   root: string,
   fixed: ReadonlyMap<string, GraphPoint>,
 ): Map<string, GraphPoint> {
   const stays = (id: string) => id === root || fixed.has(id);
   const ranked = nodes
-    .map(({ id, parent }) => ({ id, parent, hash: graphHash(id) }))
+    .map(({ id, parent, side }) => ({ id, parent, side, hash: graphHash(id) }))
     .sort((a, b) => a.hash - b.hash || (a.id < b.id ? -1 : 1));
   // The works to place come first, so the loops below can stop at `moving`.
   const works = [
@@ -332,14 +534,43 @@ export function placeFreeNodes(
   const rootIndex = index.get(root);
   const x = new Float64Array(count),
     y = new Float64Array(count);
+  const gap = freeGap(count);
+  const keepSide = (i: number): void => {
+    const { side } = works[i]!;
+    if (side === "left") x[i] = Math.min(-gap, x[i]!);
+    else if (side === "right") x[i] = Math.max(gap, x[i]!);
+  };
+  const pushed: number[] = [];
   const placed = works.map(({ id }, i) => {
     const point = fixed.get(id);
     if (point) {
       x[i] = point.x;
       y[i] = point.y;
+      keepSide(i);
+      if (x[i] !== point.x) pushed.push(i);
     }
     return i >= moving;
   });
+  const tooClose = (i: number, j: number) =>
+    (x[i]! - x[j]!) ** 2 + (y[i]! - y[j]!) ** 2 < RING_MIN_ARC ** 2;
+  // All that were pushed stand at the edge of the gap: each goes to the
+  // nearest free height there. The others that are fixed do not move.
+  const settled = works.map((_, i) => i).filter((i) => i >= moving);
+  for (const [k, i] of pushed.entries()) {
+    const near = settled.filter((j) => !pushed.includes(j, k));
+    const from = y[i]!;
+    const heights = near.flatMap((j) => {
+      const room = (RING_MIN_ARC + 1e-6) ** 2 - (x[i]! - x[j]!) ** 2;
+      return room > 0 ? [y[j]! - Math.sqrt(room), y[j]! + Math.sqrt(room)] : [];
+    });
+    for (const height of [
+      from,
+      ...heights.sort((a, b) => Math.abs(a - from) - Math.abs(b - from)),
+    ]) {
+      y[i] = height;
+      if (!near.some((j) => tooClose(i, j))) break;
+    }
+  }
 
   // Each related pair once, in an order that does not depend on the input.
   const related = works.map(() => new Set<number>());
@@ -393,6 +624,7 @@ export function placeFreeNodes(
       from.reduce((sum, j) => sum + values[j]!, 0) / (from.length || 1);
     x[i] = mean(x) + distance * Math.cos(angle);
     y[i] = mean(y) + distance * Math.sin(angle);
+    keepSide(i);
   };
   for (let i = 0; i < moving; i++) start(i);
 
@@ -435,10 +667,13 @@ export function placeFreeNodes(
       const dx = x[a]! - x[b]!,
         dy = y[a]! - y[b]!;
       const force = root ? pull * Math.sqrt(dx * dx + dy * dy) : pull;
-      forceX[a]! -= dx * force;
       forceY[a]! -= dy * force;
-      forceX[b]! += dx * force;
       forceY[b]! += dy * force;
+      // A relation between the halves brings its works to one height; pulled
+      // to each other as well, they would all stand in a row along the gap.
+      if (!root && works[a]!.side !== works[b]!.side) continue;
+      forceX[a]! -= dx * force;
+      forceX[b]! += dx * force;
     }
     const longest =
       FREE_FIRST_MOVE *
@@ -452,13 +687,12 @@ export function placeFreeNodes(
       );
       x[i]! += fx * share + apartX[i]!;
       y[i]! += fy * share + apartY[i]!;
+      keepSide(i);
     }
   }
 
   // The steps leave hardly a pair too close; what they leave goes to the
   // nearest free spot on a spiral around its place.
-  const tooClose = (i: number, j: number) =>
-    (x[i]! - x[j]!) ** 2 + (y[i]! - y[j]!) ** 2 < RING_MIN_ARC ** 2;
   for (let i = moving - 1; i >= 0; i--) {
     const fromX = x[i]!,
       fromY = y[i]!;
@@ -469,12 +703,14 @@ export function placeFreeNodes(
       const distance = (RING_MIN_ARC / 4) * Math.sqrt(turn);
       x[i] = fromX + distance * Math.cos(turn * 2.4);
       y[i] = fromY + distance * Math.sin(turn * 2.4);
+      keepSide(i);
     }
   }
   return new Map(
     works.map(({ id }, i): [string, GraphPoint] => [
       id,
-      fixed.get(id) ?? Object.freeze({ x: x[i]!, y: y[i]! }),
+      (!works[i]!.side && fixed.get(id)) ||
+        Object.freeze({ x: x[i]!, y: y[i]! }),
     ]),
   );
 }

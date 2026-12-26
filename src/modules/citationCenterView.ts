@@ -40,6 +40,7 @@ import {
 } from "./citationResultList";
 import { createWindowDropdown, type WindowDropdown } from "./windowDropdown";
 import { getString } from "../utils/locale";
+import type { MapKind } from "./paperMapSession";
 import { libraryTitleFor, titleText, RICH_TITLE_ATTRIBUTE } from "./richTitle";
 import { openNativePopupMenuAtAnchor } from "./nativePopupMenu";
 import {
@@ -567,9 +568,29 @@ export function showPaperLocation(
 /** The two list views the right pane hosts today. */
 export type CitationCenterView = "citations" | "references";
 /** The window's global view (doc/archive/MAP_MERGE_PLAN.md): the two lists and the
- * two graphs. */
+ * three graphs. */
 export type CenterViewChoice =
-  CitationCenterView | "citations-map" | "references-map";
+  CitationCenterView | "citations-map" | "references-map" | "both-map";
+/** What each view that is a graph shows around its core paper; a list view
+ * shows no graph. */
+const MAP_KINDS: Readonly<Record<CenterViewChoice, MapKind | undefined>> = {
+  citations: undefined,
+  "citations-map": "citing",
+  references: undefined,
+  "references-map": "references",
+  "both-map": "both",
+};
+
+export function mapKind(choice: CenterViewChoice): MapKind | undefined {
+  return MAP_KINDS[choice];
+}
+
+/** Whether a view of the window is a graph. */
+export function isMapView(choice: CenterViewChoice): boolean {
+  return mapKind(choice) !== undefined;
+}
+
+/** The views that the menus of a paper offer. */
 export const CENTER_VIEW_CHOICES: readonly CenterViewChoice[] = [
   "citations",
   "citations-map",
@@ -577,8 +598,9 @@ export const CENTER_VIEW_CHOICES: readonly CenterViewChoice[] = [
   "references-map",
 ];
 
-/** How a menu offers a view: the same four, in the same order as the View
- * dropdown, with a verb (user decision 2026-09-24). */
+/** How a menu offers a view: these four, in the order of the View dropdown,
+ * with a verb (user decision 2026-09-24). The Map of both relations is chosen
+ * in the window. */
 export function centerViewMenuLabel(choice: CenterViewChoice): string {
   return getString(
     choice === "citations"
@@ -593,19 +615,11 @@ export function centerViewMenuLabel(choice: CenterViewChoice): string {
 
 /** Whether opening a view needs the paper's own DOI: only a graph does. */
 export function centerViewNeedsDoi(choice: CenterViewChoice): boolean {
-  return choice === "citations-map" || choice === "references-map";
+  return isMapView(choice);
 }
 
 export function centerViewLabel(choice: CenterViewChoice): string {
-  return getString(
-    choice === "citations"
-      ? "center-view-citations"
-      : choice === "citations-map"
-        ? "center-view-citations-map"
-        : choice === "references"
-          ? "center-view-references"
-          : "center-view-references-map",
-  );
+  return getString(`center-view-${choice}`);
 }
 
 /** The View dropdown, first in the left pane's header row: the window's
@@ -617,7 +631,7 @@ export function buildCenterViewDropdown(
   return createWindowDropdown(document, {
     data: "data-center-view",
     label: getString("center-view-label"),
-    choices: CENTER_VIEW_CHOICES.map((value) => ({
+    choices: ([...CENTER_VIEW_CHOICES, "both-map"] as const).map((value) => ({
       value,
       label: centerViewLabel(value),
     })),
@@ -625,7 +639,7 @@ export function buildCenterViewDropdown(
   });
 }
 
-/** What both Maps remember of the works they show: every one around the paper,
+/** What the Maps remember of the works they show: every one around the paper,
  * or only those saved in a Zotero library. */
 export type MapScope = "all" | "library";
 
@@ -658,31 +672,32 @@ export type ReferenceFilterChoice = (typeof REFERENCE_FILTER_CHOICES)[number];
 
 /** What the Maps' one menu offers, as dropdown values, in the order of the
  * Citations List (user decision 2026-12-25). In Library and Not in Library are
- * named like the membership they show; both Maps remember All and In Library
+ * named like the membership they show; the Maps remember All and In Library
  * (`MapScope`), and each Map keeps the other two for itself. */
 export const MAP_FILTER_PREFIX = "map-";
 export type MapFilter = "all" | "unread" | "local" | "absent";
 export const MAP_FILTER_CHOICES: readonly MapFilter[] = [
   "all",
   // Unread Citations follows the List's choice (user decision 2026-09-24);
-  // the controller hides it outside the Citations Map.
+  // the controller hides it in the References Map.
   "unread",
   "local",
   "absent",
 ];
 
-export function mapFilterLabel(
-  filter: MapFilter,
-  direction: "citing" | "references",
-): string {
+const MAP_FILTER_ALL = {
+  citing: "result-filter-all-citations",
+  references: "reference-center-filter-all-references",
+  both: "map-filter-all-works",
+} as const satisfies Record<MapKind, string>;
+
+export function mapFilterLabel(filter: MapFilter, kind: MapKind): string {
   return getString(
     filter === "unread"
       ? "result-filter-new-citations"
       : filter !== "all"
         ? `reference-center-filter-${filter}`
-        : direction === "citing"
-          ? "result-filter-all-citations"
-          : "reference-center-filter-all-references",
+        : MAP_FILTER_ALL[kind],
   );
 }
 
@@ -796,7 +811,7 @@ export function buildCitationCenterDetailToolbar(
   year.hidden = true;
   level.hidden = true;
   const setView = (current: CenterViewChoice) => {
-    const map = current === "citations-map" || current === "references-map";
+    const map = isMapView(current);
     year.hidden = !map;
     level.hidden = !map;
     for (const value of CITATION_RESULT_FILTER_CHOICES)

@@ -1,6 +1,7 @@
 import {
   expansionParents,
   projectCitationGraph,
+  type GraphDirection,
   type GraphProjection,
   type GraphState,
 } from "./citationGraph";
@@ -16,6 +17,14 @@ export const MAP_RUN_REQUESTS = 200;
 /** What OpenAlex says it does not have (`unavailable`) is an answer: asking again
  * is left to Refresh. */
 type SourceStatus = "complete" | "failed" | "unavailable" | "pending";
+
+/** How far one list of a Map of both relations has come. An incomplete one
+ * still lacks details of its works. */
+export type MapSideState =
+  "complete" | "incomplete" | "loading" | "paused" | "failed" | "unavailable";
+
+/** The two lists of a Map of both as sources: the base and this one. */
+const CITING = "citing";
 
 /** The Level and the sub-cores of one Map are view state. It decides what is
  * read, in which order and when a run stops; the reads, one source at a time,
@@ -90,6 +99,10 @@ export class MapExploration {
   /** Goes on where the reading stopped and repeats once what failed or stopped
    * short; from a card this source comes first and alone is repeated. */
   continueByUser(source?: string): Promise<void> {
+    const scope = this.session.state.graph?.scope;
+    // The star's own read is the base; in a Map of both it has two.
+    if (scope?.kind === "paper" && scope.root === source)
+      source = this.session.kind === "both" ? undefined : "base";
     this.manualPaused = false;
     this.asked = source;
     const status = this.statusOf(this.session.state);
@@ -117,7 +130,8 @@ export class MapExploration {
   }
 
   setLevel(level: MapLevel): void {
-    if (this.level === level) return;
+    // A Map of both has one Level.
+    if (this.level === level || this.session.kind === "both") return;
     const higher = level > this.level;
     this.level = level;
     this.act(higher);
@@ -133,6 +147,7 @@ export class MapExploration {
   addSubCore(id: string): boolean {
     const graph = this.session.state.graph;
     if (
+      this.session.kind === "both" ||
       graph?.scope.kind !== "paper" ||
       id === graph.scope.root ||
       id.startsWith("local:") ||
@@ -186,7 +201,10 @@ export class MapExploration {
   } {
     const status = this.statusOf(state);
     const statuses = this.statuses(state, projection);
-    let completeLevel: number = status("base") === "complete" ? this.level : 0;
+    const base = state.sides
+      ? statuses.every((value) => value === "complete")
+      : status("base") === "complete";
+    let completeLevel: number = base ? this.level : 0;
     for (const { id, depth } of projection?.nodes ?? [])
       if (
         depth > 0 &&
@@ -202,6 +220,14 @@ export class MapExploration {
         (value) => value === "failed" || value === "unavailable",
       ).length,
     };
+  }
+
+  sideState(state: PaperMapState, side: GraphDirection): MapSideState {
+    const status = this.statusOf(state)(side === "citing" ? CITING : "base");
+    if (status === "pending") return this.reading ? "loading" : "paused";
+    return status === "failed" && state.sides![side].phase === "partial"
+      ? "incomplete"
+      : status;
   }
 
   /** Whether a read has stopped that Continue can bring further. It depends on
@@ -221,6 +247,7 @@ export class MapExploration {
     state = this.session.state,
     projection = state.graph && projectCitationGraph(state.graph),
   ): ReadonlySet<string> {
+    if (state.sides) return new Set([CITING]);
     return projection
       ? this.sources(projection.nodes, projection.edges)
       : this.chosen;
@@ -264,6 +291,14 @@ export class MapExploration {
 
   /** How far the read of a source, or of the base (`"base"`), has come. */
   private statusOf(state: PaperMapState): (source: string) => SourceStatus {
+    const { sides } = state;
+    if (sides)
+      return (source) => {
+        const { phase } = sides[source === CITING ? "citing" : "references"];
+        if (phase === "ready") return "complete";
+        if (phase === "unavailable") return phase;
+        return phase === "error" || phase === "partial" ? "failed" : "pending";
+      };
     const complete = new Set(
       state.graph?.neighborhoods
         .filter((neighborhood) => neighborhood.status === "complete")
@@ -357,10 +392,12 @@ export class MapExploration {
     const { session } = this;
     if (this.refreshDue) {
       this.refreshDue = false;
+      if (session.kind === "both") return session.refreshBase(() => true, 1);
       const required = this.requiredSources();
       return session.refreshBase((source) => required.has(source));
     }
     const { state } = session;
+    if (state.sides) return this.nextSide(state.sides);
     if (state.phase === "idle" || state.phase === "loading")
       return session.load();
     if (this.again.delete("base") || state.basePhase === "paused")
@@ -386,5 +423,35 @@ export class MapExploration {
     if (!source) return undefined;
     this.again.delete(source);
     return session.expand(source, session.direction);
+  }
+
+  /** In a Map of both: the star, then the first request of each list, so that
+   * both halves show something soon, then the rest of the references and of
+   * the citing works. A list that failed leaves the other its turn. */
+  private nextSide(
+    sides: NonNullable<PaperMapState["sides"]>,
+  ): Promise<void> | undefined {
+    const { session } = this;
+    if (session.state.phase === "idle") return session.load(1);
+    const status = this.statusOf(session.state);
+    const wanted = (["references", "citing"] as const).filter((side) => {
+      const source = side === "citing" ? CITING : "base";
+      return (
+        (sides[side].found || side === "references") &&
+        (status(source) === "pending" ||
+          (status(source) !== "complete" && this.again.has(source)))
+      );
+    });
+    const side = wanted.find((one) => !sides[one].begun) ?? wanted[0];
+    if (!side) return undefined;
+    this.again.delete(side === "citing" ? CITING : "base");
+    const budget = sides[side].begun ? undefined : 1;
+    if (side === "references") return session.resumeBase(budget);
+    const { scope } = session.state.graph!;
+    return session.expand(
+      scope.kind === "paper" ? scope.root : "",
+      "citing",
+      budget,
+    );
   }
 }

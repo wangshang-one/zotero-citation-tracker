@@ -25,6 +25,12 @@ export interface PaneFooterMessage {
   readonly role?: "alert" | "status";
 }
 
+/** The one control of a status row. */
+export interface PaneFooterAction {
+  readonly label: string;
+  readonly run: () => void;
+}
+
 export const PANE_FOOTER_MESSAGE_LIMIT = 3;
 /** How long a transient notice stays (user decision 2026-09-23: the footer
  * is a passing reminder; lasting conditions show on the controls). */
@@ -53,6 +59,8 @@ export class PaneFooter {
   private controlAction?: () => void;
   private readonly statusHost: HTMLElement;
   private readonly statuses = new Map<string, HTMLElement>();
+  /** What the control of a status row does now; none while it is greyed. */
+  private readonly actions = new Map<string, () => void>();
   private readonly messages: HTMLElement;
   private readonly notices = new Map<
     string,
@@ -109,14 +117,16 @@ export class PaneFooter {
     if (options.scope) registry.set(options.scope, this);
   }
 
-  /** The run in progress, or null when none. */
-  setProgress(progress: PaneFooterProgress | null): void {
+  /** The run in progress, or null when none. True when its control went with
+   * the focus on it. */
+  setProgress(progress: PaneFooterProgress | null): boolean {
+    const focused = this.control === this.document.activeElement;
     if (!progress) {
       this.progressRow.style.display = "none";
       this.controlAction = undefined;
       this.control.hidden = true;
       this.refresh();
-      return;
+      return focused;
     }
     this.progressRow.style.display = "grid";
     this.text.textContent = progress.text;
@@ -135,22 +145,33 @@ export class PaneFooter {
       this.control.hidden = true;
     }
     this.refresh();
+    return focused && this.control.hidden;
   }
 
-  /** A persistent condition (text or rich content); null removes it. */
-  setStatus(key: string, text: string | readonly Node[] | null): void {
+  /** A persistent condition (text or rich content); null removes it. A text
+   * can have an action. Its button is one and the same over all changes of the
+   * row, so that it keeps the focus; without an action it stays, greyed, until
+   * the focus leaves it. True when the row went with the focus in it. */
+  setStatus(
+    key: string,
+    text: string | readonly Node[] | null,
+    action?: PaneFooterAction,
+  ): boolean {
     const existing = this.statuses.get(key);
+    if (action) this.actions.set(key, action.run);
+    else this.actions.delete(key);
     if (!text || (Array.isArray(text) && !text.length)) {
+      const focused = Boolean(existing?.contains(this.document.activeElement));
       existing?.remove();
       this.statuses.delete(key);
       this.refresh();
-      return;
+      return focused;
     }
     if (existing) {
-      if (typeof text === "string") {
-        if (existing.textContent !== text) existing.textContent = text;
-      } else existing.replaceChildren(...text);
-      return;
+      if (typeof text === "string")
+        this.writeStatus(existing, key, text, action);
+      else existing.replaceChildren(...text);
+      return false;
     }
     const row = this.document.createElementNS(
       "http://www.w3.org/1999/xhtml",
@@ -159,16 +180,64 @@ export class PaneFooter {
     row.className = "cc-pane-status";
     row.setAttribute("role", "status");
     row.dataset.paneStatus = key;
-    if (typeof text === "string") row.textContent = text;
+    if (typeof text === "string") this.writeStatus(row, key, text, action);
     else row.replaceChildren(...text);
     this.statuses.set(key, row);
     this.statusHost.append(row);
     this.refresh();
+    return false;
+  }
+
+  private writeStatus(
+    row: HTMLElement,
+    key: string,
+    text: string,
+    action: PaneFooterAction | undefined,
+  ): void {
+    let button = row.querySelector("button");
+    if (!button && !action) {
+      if (row.textContent !== text) row.textContent = text;
+      return;
+    }
+    if (!button) {
+      button = this.document.createElementNS(
+        "http://www.w3.org/1999/xhtml",
+        "button",
+      ) as HTMLButtonElement;
+      const own = button;
+      own.type = "button";
+      own.addEventListener("click", () => this.actions.get(key)?.());
+      own.addEventListener("blur", () => {
+        // Also when the window goes to the back; the focus is then still here.
+        if (!this.actions.has(key) && this.document.activeElement !== own)
+          own.remove();
+      });
+      row.replaceChildren(this.document.createTextNode(""), own);
+    }
+    if (row.firstChild!.nodeValue !== `${text} `)
+      row.firstChild!.nodeValue = `${text} `;
+    if (action) {
+      if (button.textContent !== action.label)
+        button.textContent = action.label;
+      button.removeAttribute("aria-disabled");
+    } else if (button === this.document.activeElement)
+      button.setAttribute("aria-disabled", "true");
+    else button.remove();
+  }
+
+  /** Focuses the action of a condition; false when it has none. */
+  focusAction(key: string): boolean {
+    const button = this.actions.has(key)
+      ? this.statuses.get(key)?.querySelector("button")
+      : undefined;
+    button?.focus({ preventScroll: true });
+    return Boolean(button);
   }
 
   clearStatuses(): void {
     for (const row of this.statuses.values()) row.remove();
     this.statuses.clear();
+    this.actions.clear();
     this.refresh();
   }
 

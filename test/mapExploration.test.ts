@@ -3,13 +3,12 @@ import {
   MAP_RUN_REQUESTS,
   MapExploration,
 } from "../src/modules/mapExploration";
-import { PaperMapSession } from "../src/modules/paperMapSession";
+import { PaperMapSession, type MapKind } from "../src/modules/paperMapSession";
 import { RelationshipService } from "../src/modules/relationshipService";
 import { OpenAlexRelationshipReader } from "../src/modules/openAlexRelationships";
 import type { RelationshipQuery } from "../src/modules/relationshipData";
 import {
   projectCitationGraph,
-  type GraphDirection,
   type GraphProjection,
 } from "../src/modules/citationGraph";
 import {
@@ -22,10 +21,12 @@ import {
  * `pageSize` of them. */
 function explore(
   works: Record<string, string[] | null>,
-  direction: GraphDirection = "references",
+  direction: MapKind = "references",
   pageSize = 100,
 ) {
   const requests: string[] = [];
+  /** Works that OpenAlex does not know. */
+  const missing = new Set<string>();
   const hooks: { before?: (request: string) => unknown } = {};
   const work = (id: string) => ({
     id,
@@ -35,7 +36,10 @@ function explore(
   });
   const answer = (query: RelationshipQuery) => {
     if (query.kind === "work") return work(query.target.value);
-    if (query.kind === "batch") return { results: query.ids.map(work) };
+    if (query.kind === "batch")
+      return {
+        results: query.ids.filter((id) => !missing.has(id)).map(work),
+      };
     const citing = Object.keys(works).filter((id) =>
       works[id]?.includes(query.id),
     );
@@ -81,6 +85,7 @@ function explore(
     requests,
     hooks,
     works,
+    missing,
     shown: () => [...exploration.visibleIds(session.state.graph!)].sort(),
     progress: () => exploration.progress(session.state),
     subCores: () => [...exploration.subCores],
@@ -795,6 +800,21 @@ describe("Map multi-hop exploration", function () {
       );
     });
 
+    it("asks again from the star's own card for a list that OpenAlex did not have, as from another card", async function () {
+      await exploring(explore({ W1: null, W2: [] }), async (map) => {
+        const { exploration, session, requests } = map;
+        await exploration.start();
+        assert.equal(session.state.basePhase, "unavailable");
+        requests.splice(0);
+        await exploration.continueByUser("W1");
+        assert.deepEqual(requests, ["work W1"], "once");
+        map.works.W1 = ["W2"];
+        await exploration.continueByUser("W1");
+        assert.equal(session.state.basePhase, "ready");
+        assert.deepEqual(map.shown(), ["W1", "W2"]);
+      });
+    });
+
     it("does not ask again at Continue for a list that OpenAlex does not have; Refresh does", async function () {
       await exploring(
         explore({ W1: ["W2", "W3"], W2: null, W3: ["W4"], W4: [] }),
@@ -942,6 +962,248 @@ describe("Map multi-hop exploration", function () {
         failed: 0,
       });
       assert.isFalse(more(), "nothing is left");
+    });
+  });
+
+  describe("both relations of the star", function () {
+    const ids = (from: number, count: number) =>
+      Array.from({ length: count }, (_, index) => `W${from + index}`);
+    /** W1 cites `references` and is cited by `citing`, a page of 100 each. */
+    const both = (
+      references: string[] | null,
+      citing: string[],
+      pageSize = 100,
+    ) => {
+      const works: Record<string, string[] | null> = {
+        ...Object.fromEntries((references ?? []).map((id) => [id, []])),
+        ...Object.fromEntries(citing.map((id) => [id, ["W1"]])),
+        W1: references,
+      };
+      return explore(works, "both", pageSize);
+    };
+    const kinds = (map: Explored) =>
+      map.requests
+        .splice(0)
+        .map((request) =>
+          request.startsWith("batch")
+            ? `batch ${request.split(" ").length - 1}`
+            : request,
+        );
+    const sides = (map: Explored) =>
+      (["references", "citing"] as const).map((side) =>
+        map.exploration.sideState(map.session.state, side),
+      );
+    const listed = (map: Explored, key: "base" | "expand:W1:citing") =>
+      map.session.state.graph?.neighborhoods.find((n) => n.key === key)?.ids;
+    const fail = (map: Explored, text: string) => {
+      map.hooks.before = (request) => {
+        if (request.startsWith(text)) throw new Error("offline");
+      };
+    };
+
+    it("shows the first batch of references and the first page of citing works before the rest of either, and looks the star up once", async function () {
+      await exploring(both(ids(1000, 250), ids(5000, 250)), async (map) => {
+        await map.exploration.start();
+        const order = [
+          "work W1",
+          "batch 100",
+          "citing W1 *",
+          "batch 100",
+          "batch 50",
+          "citing W1 100",
+          "citing W1 200",
+        ];
+        assert.deepEqual(kinds(map), order);
+        assert.lengthOf(map.shown(), 501);
+        assert.deepEqual(sides(map), ["complete", "complete"]);
+        assert.deepEqual(map.progress(), {
+          completeLevel: 1,
+          pending: 0,
+          failed: 0,
+        });
+        await map.exploration.refresh();
+        assert.deepEqual(kinds(map), order, "a Refresh looks it up once too");
+        assert.deepEqual(sides(map), ["complete", "complete"]);
+      });
+    });
+
+    it("spends one allowance on both lists", async function () {
+      await exploring(both(ids(1000, 1), ids(5000, 250), 1), async (map) => {
+        await map.exploration.start();
+        assert.lengthOf(map.requests, 200);
+        assert.deepEqual(sides(map), ["complete", "paused"]);
+        assert.isTrue(map.exploration.canContinue(map.session.state));
+        map.requests.splice(0);
+        await map.exploration.continueByUser();
+        assert.equal(map.requests[0], "citing W1 198", "where it stopped");
+        assert.lengthOf(map.requests, 52);
+        assert.deepEqual(sides(map), ["complete", "complete"]);
+      });
+    });
+
+    for (const [side, text, again, states] of [
+      ["references", "batch", ["batch 2"], ["failed", "complete"]],
+      ["citing", "citing", ["citing W1 *"], ["complete", "failed"]],
+    ] as const)
+      it(`finishes the other list when the ${side} fail, and repeats these alone at Continue`, async function () {
+        await exploring(both(["W2", "W3"], ["W4", "W5"]), async (map) => {
+          fail(map, text);
+          await map.exploration.start();
+          assert.deepEqual(sides(map), [...states]);
+          assert.deepEqual(map.progress(), {
+            completeLevel: 0,
+            pending: 0,
+            failed: 1,
+          });
+          assert.includeMembers(
+            map.shown(),
+            side === "references" ? ["W2", "W3", "W4", "W5"] : ["W2", "W3"],
+            "what was accepted stays",
+          );
+          kinds(map);
+          await map.exploration.continueByUser();
+          assert.deepEqual(kinds(map), [...again], "once for each press");
+          map.hooks.before = undefined;
+          await map.exploration.continueByUser("W1");
+          assert.deepEqual(
+            kinds(map),
+            [...again],
+            "the star's card does the same",
+          );
+          assert.deepEqual(sides(map), ["complete", "complete"]);
+          assert.deepEqual(map.shown(), ["W1", "W2", "W3", "W4", "W5"]);
+        });
+      });
+
+    it("goes on with both lists from the star's card", async function () {
+      await exploring(both(["W2"], ["W3"]), async (map) => {
+        map.hooks.before = (request) => {
+          if (!request.startsWith("work")) throw new Error("offline");
+        };
+        await map.exploration.start();
+        assert.deepEqual(sides(map), ["failed", "failed"]);
+        map.hooks.before = undefined;
+        kinds(map);
+        await map.exploration.continueByUser("W1");
+        assert.deepEqual(kinds(map), ["batch 1", "citing W1 *"]);
+        assert.deepEqual(sides(map), ["complete", "complete"]);
+      });
+    });
+
+    it("stops both lists when the star is not found, and continues both", async function () {
+      await exploring(both(["W2"], ["W3"]), async (map) => {
+        fail(map, "work");
+        await map.exploration.start();
+        assert.deepEqual(kinds(map), ["work W1"]);
+        assert.deepEqual(sides(map), ["failed", "failed"]);
+        map.hooks.before = undefined;
+        await map.exploration.continueByUser();
+        assert.deepEqual(kinds(map), ["work W1", "batch 1", "citing W1 *"]);
+        assert.deepEqual(sides(map), ["complete", "complete"]);
+      });
+    });
+
+    it("goes on after a Pause between the lists with what is pending alone", async function () {
+      await exploring(both(["W2"], ["W3", "W4"], 1), async (map) => {
+        const page = hold(map, "citing W1 1");
+        const reading = map.exploration.start();
+        await page.started;
+        assert.deepEqual(sides(map), ["complete", "loading"]);
+        map.exploration.pauseByUser();
+        page.release();
+        await reading;
+        assert.deepEqual(sides(map), ["complete", "paused"]);
+        assert.deepEqual(map.shown(), ["W1", "W2", "W3"]);
+        kinds(map);
+        await map.exploration.continueByUser();
+        assert.deepEqual(kinds(map), ["citing W1 1"]);
+        assert.deepEqual(map.shown(), ["W1", "W2", "W3", "W4"]);
+      });
+    });
+
+    it("tells an empty list from one that OpenAlex does not have, which Refresh alone asks for", async function () {
+      await exploring(both([], []), async (map) => {
+        await map.exploration.start();
+        assert.deepEqual(sides(map), ["complete", "complete"]);
+        assert.deepEqual(map.shown(), ["W1"]);
+      });
+      await exploring(both(null, ["W3"]), async (map) => {
+        await map.exploration.start();
+        assert.deepEqual(sides(map), ["unavailable", "complete"]);
+        assert.deepEqual(map.shown(), ["W1", "W3"]);
+        assert.isFalse(map.exploration.canContinue(map.session.state));
+        kinds(map);
+        await map.exploration.continueByUser("W1");
+        assert.isEmpty(kinds(map));
+        map.works.W1 = ["W2"];
+        await map.exploration.refresh();
+        assert.deepEqual(sides(map), ["complete", "complete"]);
+        assert.deepEqual(map.shown(), ["W1", "W2", "W3"]);
+        map.works.W1 = null;
+        map.works.W4 = ["W1"];
+        await map.exploration.refresh();
+        assert.deepEqual(sides(map), ["unavailable", "complete"]);
+        assert.deepEqual(listed(map, "base"), ["W2"], "the last list stands");
+        assert.deepEqual(map.shown(), ["W1", "W2", "W3", "W4"]);
+      });
+    });
+
+    it("keeps each list until its replacement is complete, and uses no late answer", async function () {
+      await exploring(both(["W2"], ["W3", "W4"], 1), async (map) => {
+        await map.exploration.start();
+        delete map.works.W3;
+        delete map.works.W4;
+        map.works.W1 = ["W6"];
+        map.works.W7 = ["W1"];
+        map.works.W8 = ["W1"];
+        const late = hold(map, "citing W1 1");
+        const first = map.exploration.refresh();
+        await late.started;
+        assert.deepEqual(listed(map, "base"), ["W6"]);
+        assert.deepEqual(listed(map, "expand:W1:citing"), ["W3", "W4"]);
+        assert.deepEqual(sides(map), ["complete", "loading"]);
+        map.works.W1 = ["W9"];
+        delete map.works.W7;
+        const second = map.exploration.refresh();
+        late.release();
+        await Promise.all([first, second]);
+        assert.deepEqual(listed(map, "base"), ["W9"]);
+        assert.deepEqual(listed(map, "expand:W1:citing"), ["W8"]);
+        fail(map, "citing W1");
+        await map.exploration.refresh();
+        assert.deepEqual(sides(map), ["complete", "failed"]);
+        assert.deepEqual(listed(map, "expand:W1:citing"), ["W8"]);
+      });
+    });
+
+    it("shows accepted works without their details and asks for these alone", async function () {
+      await exploring(both(["W2", "W3"], ["W4"]), async (map) => {
+        map.missing.add("W3");
+        await map.exploration.start();
+        assert.deepEqual(sides(map), ["incomplete", "complete"]);
+        assert.deepEqual(map.shown(), ["W1", "W2", "W3", "W4"]);
+        assert.isTrue(map.exploration.canContinue(map.session.state));
+        map.missing.clear();
+        map.requests.splice(0);
+        await map.exploration.continueByUser();
+        assert.deepEqual(map.requests, ["batch W3"]);
+        assert.deepEqual(sides(map), ["complete", "complete"]);
+      });
+    });
+
+    it("keeps to one level and has no planets", async function () {
+      await exploring(both(["W2"], ["W3"]), async (map) => {
+        map.works.W2 = ["W8"];
+        await map.exploration.start();
+        kinds(map);
+        map.exploration.setLevel(2);
+        assert.isFalse(map.exploration.addSubCore("W2"));
+        await map.exploration.start();
+        assert.equal(map.exploration.level, 1);
+        assert.isEmpty(map.subCores());
+        assert.isEmpty(kinds(map));
+        assert.deepEqual(map.shown(), ["W1", "W2", "W3"]);
+      });
     });
   });
 
@@ -1348,6 +1610,85 @@ describe("Map multi-hop exploration", function () {
       assert.isTrue(pairs.has("a040>a039"));
       assert.isFalse(pairs.has("a197>a196"));
       assert.lengthOf(all.edges, 19801, "the accepted graph is unchanged");
+    });
+
+    /** `left` works that the star cites, `right` that cite it. */
+    const halves = (
+      left: number,
+      right: number,
+      shared: number,
+      lines: readonly (readonly [string, string])[] = [],
+    ) => {
+      const l = named("l", left),
+        s = named("s", shared),
+        r = named("r", right);
+      const visible = graph(
+        [["R", 0], ...[...l, ...s, ...r].map((id) => [id, 1] as const)],
+        [
+          ...[...l, ...s].map((id) => ["R", id] as const),
+          ...[...s, ...r].map((id) => [id, "R"] as const),
+          ...lines,
+        ],
+      );
+      return {
+        visible,
+        options: {
+          root: "R",
+          sides: {
+            references: new Set([...l, ...s]),
+            citing: new Set([...s, ...r]),
+          },
+        },
+      };
+    };
+    const shares = (overview: ReturnType<typeof mapDrawingOverview>) =>
+      ["R", "l", "s", "r"].map(
+        (prefix) => starting(drawn(overview), prefix).length,
+      );
+
+    for (const [left, right, shared, expected] of [
+      [40, 3000, 0, [1, 40, 0, 159]],
+      [3000, 40, 0, [1, 159, 0, 40]],
+      [500, 500, 0, [1, 100, 0, 99]],
+      [150, 60, 0, [1, 139, 0, 60]],
+    ] as const)
+      it(`shares the 200 places among ${left} references and ${right} citing works`, function () {
+        const { visible, options } = halves(left, right, shared);
+        assert.deepEqual(shares(mapDrawingOverview(visible, options)), [
+          ...expected,
+        ]);
+      });
+
+    it("charges a shared work to the references alone, and the selected work to its own side", function () {
+      const { visible, options } = halves(60, 300, 60);
+      const overview = mapDrawingOverview(visible, {
+        ...options,
+        selected: "r299",
+      });
+      const [star, left, shared, right] = shares(overview);
+      assert.deepEqual([star, left, shared, right], [1, 60, 40, 99]);
+      assert.include(drawn(overview), "r299");
+    });
+
+    it("draws the star's own lines before all others", function () {
+      const l = named("l", 99),
+        r = named("r", 99);
+      const others = r.flatMap((citing, i) =>
+        Array.from(
+          { length: 22 },
+          (_, j) => [citing, l[(i + j) % 99]] as const,
+        ),
+      );
+      const { visible, options } = halves(99, 99, 0, others);
+      const { edges } = mapDrawingOverview(visible, {
+        ...options,
+        selected: "r000",
+      }).visible;
+      assert.lengthOf(edges, 2000);
+      const star = (edge: { citing: string; referenced: string }) =>
+        edge.citing === "R" || edge.referenced === "R";
+      assert.lengthOf(edges.filter(star), 198);
+      assert.isTrue(edges.slice(0, 198).every(star));
     });
   });
 });

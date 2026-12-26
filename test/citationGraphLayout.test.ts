@@ -528,4 +528,282 @@ describe("Citation graph initial geometry", function () {
       apart(points);
     });
   });
+
+  describe("two halves around the star", function () {
+    type Side = "left" | "right";
+    const half = (side: Side, id: string, date?: string): GraphLayoutNode => ({
+      id,
+      depth: 1,
+      date,
+      side,
+    });
+    const star: GraphLayoutNode = { id: "W1", depth: 0, date: "2015-06-01" };
+    const works = (side: Side, year: number, count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        half(side, `${side}-${year}-${i}`, `${year}-03-15`),
+      );
+    const keys = (
+      nodes: readonly GraphLayoutNode[],
+      side: Side,
+      rootYear?: number,
+    ) =>
+      graphRings(nodes, "W1", rootYear)
+        .filter((ring) => ring.half?.side === side)
+        .map((ring) => ring.key);
+    /** The angle from the top on the work's own side: negative beyond it. */
+    const turn = (point: GraphPoint, side: Side) =>
+      Math.atan2(side === "left" ? -point.x : point.x, -point.y);
+    const crowd = () => [
+      star,
+      ...[2015, 2014, 2009, 1998].flatMap((year, i) =>
+        works("left", year, 4 + 9 * i),
+      ),
+      half("left", "left-undated"),
+      ...[2015, 2016, 2017, 2018, 2019, 2020, 2024].flatMap((year, i) =>
+        works("right", year, 2 + 7 * i),
+      ),
+    ];
+
+    it("gives each half its own years on common radii, nearest to the star first", function () {
+      const nodes = [
+        star,
+        // A reference newer than the star and a citing work older than it.
+        ...["2014", "2016", "2015", "2009"].map((year) =>
+          half("left", `l${year}`, `${year}-01-01`),
+        ),
+        half("left", "undated"),
+        ...["2014", "2016", "2020"].map((year) =>
+          half("right", `r${year}`, `${year}-01-01`),
+        ),
+      ];
+      assert.deepEqual(keys(nodes, "left", 2015), [
+        "2015",
+        "2014",
+        "2016",
+        "2009",
+        "?",
+      ]);
+      assert.deepEqual(keys(nodes, "right", 2015), ["2016", "2014", "2020"]);
+      const radii = (side: Side) =>
+        graphRings(nodes, "W1", 2015)
+          .filter((ring) => ring.half?.side === side)
+          .map((ring) => ring.radius);
+      assert.deepEqual(radii("right"), radii("left").slice(0, 3));
+      assert.isTrue(
+        radii("left").every((radius, i, all) => !i || radius > all[i - 1]),
+      );
+    });
+
+    it("orders the years outward from now, and from the past, when the star has none", function () {
+      const nodes = [
+        node("W1", 0),
+        ...(["left", "right"] as const).flatMap((side) =>
+          ["2012", "2019", "2016"].map((year) =>
+            half(side, `${side}${year}`, `${year}-01-01`),
+          ),
+        ),
+      ];
+      assert.deepEqual(keys(nodes, "left"), ["2019", "2016", "2012"]);
+      assert.deepEqual(keys(nodes, "right"), ["2012", "2016", "2019"]);
+    });
+
+    it("keeps each work on its own half of its year's ring, apart from the others and clear of both ends", function () {
+      const nodes = crowd();
+      const rings = graphRings(nodes, "W1", 2015);
+      const points = placeGraphNodes(nodes, "W1", new Map(), 2015);
+      for (const { id, side, date } of nodes.slice(1)) {
+        const ring = rings.find(
+          (one) =>
+            one.half?.side === side && one.key === (date?.slice(0, 4) ?? "?"),
+        )!;
+        const point = points.get(id)!;
+        assert.closeTo(distance(point, { x: 0, y: 0 }), ring.radius, 1e-6, id);
+        assert.isAtLeast(turn(point, side!), ring.half!.from - 1e-9, id);
+        assert.isAtMost(turn(point, side!), ring.half!.to + 1e-9, id);
+        for (const other of nodes.slice(1))
+          if (other.id < id && other.side === side && other.date === date)
+            assert.isAtLeast(
+              distance(point, points.get(other.id)!),
+              35,
+              `${id} and ${other.id}`,
+            );
+      }
+      // The more crowded half decides the radius of both.
+      const widest = (extra: number) =>
+        graphRings(
+          [star, ...works("left", 2014, 3), ...works("right", 2016, extra)],
+          "W1",
+          2015,
+        )[0].radius;
+      assert.isAbove(widest(60), widest(3));
+    });
+
+    it("places a sparse year by its dates, from the top of the half to its foot", function () {
+      const nodes = [
+        star,
+        half("left", "late", "2014-12-20"),
+        half("left", "early", "2014-01-10"),
+        half("right", "middle", "2016-07-01"),
+      ];
+      const points = placeGraphNodes(nodes, "W1", new Map(), 2015);
+      const [ring] = graphRings(nodes, "W1", 2015);
+      const { from, to } = ring.half!;
+      assert.closeTo(turn(points.get("early")!, "left"), from, 0.1);
+      assert.closeTo(turn(points.get("late")!, "left"), to, 0.1);
+      assert.closeTo(
+        turn(points.get("middle")!, "right"),
+        (from + to) / 2,
+        0.05,
+      );
+    });
+
+    it("keeps a dragged angle when its ring changes radius, within the ends of its half", function () {
+      const nodes = [
+        star,
+        ...works("left", 2010, 3),
+        ...works("right", 2016, 3),
+      ];
+      const dragged = new Map([
+        ["left-2010-1", { x: -80, y: 40 }],
+        // Straight above the star, where the years stand, and beyond the foot.
+        ["left-2010-2", { x: 0, y: -90 }],
+        ["right-2016-0", { x: -1, y: 90 }],
+      ]);
+      const more = [...nodes, ...works("left", 2014, 30)];
+      const ring = graphRings(more, "W1", 2015).find(
+        ({ key }) => key === "2010",
+      )!;
+      const points = placeGraphNodes(more, "W1", dragged, 2015);
+      const at = (id: string) => points.get(id)!;
+      assert.closeTo(
+        turn(at("left-2010-1"), "left"),
+        turn({ x: -80, y: 40 }, "left"),
+        1e-9,
+      );
+      assert.closeTo(
+        distance(at("left-2010-1"), { x: 0, y: 0 }),
+        ring.radius,
+        1e-6,
+      );
+      assert.closeTo(turn(at("left-2010-2"), "left"), ring.half!.from, 1e-9);
+      const right = graphRings(more, "W1", 2015).find(
+        ({ half: one }) => one?.side === "right",
+      )!;
+      assert.closeTo(turn(at("right-2016-0"), "right"), right.half!.to, 1e-9);
+    });
+
+    it("does not line the works of Clusters up along the gap when many relations cross it", function () {
+      const name = (side: Side, i: number) =>
+        `W${side === "left" ? 2 : 100}${i}`;
+      const nodes = (["left", "right"] as const).flatMap((side) =>
+        Array.from({ length: 24 }, (_, i) => ({ id: name(side, i), side })),
+      );
+      const edges = nodes.flatMap(({ id, side }, i) =>
+        side === "left"
+          ? [{ citing: "W1", referenced: id }]
+          : [
+              { citing: id, referenced: "W1" },
+              { citing: id, referenced: name("left", (i * 5) % 24) },
+              { citing: id, referenced: name("left", (i * 7 + 3) % 24) },
+            ],
+      );
+      const points = placeFreeNodes(
+        [{ id: "W1" }, ...nodes],
+        edges,
+        "W1",
+        new Map(),
+      );
+      const away = nodes.map(({ id }) => Math.abs(points.get(id)!.x));
+      const gap = Math.min(...away);
+      assert.isBelow(away.filter((x) => x < gap + 1).length, 48 / 3);
+    });
+
+    it("parts the works that the growing gap of Clusters pushes together, and moves them no more than that needs", function () {
+      const nodes = [
+        { id: "W1" },
+        ...Array.from({ length: 199 }, (_, i) => ({
+          id: `W${i + 2}`,
+          side: (i % 2 ? "right" : "left") as Side,
+        })),
+      ];
+      // Three on the right and two on the left, where the gap of a small
+      // graph let them stand, and two that the new gap does not reach.
+      const kept = new Map<string, GraphPoint>([
+        ["W3", { x: 43, y: 100 }],
+        ["W5", { x: 79, y: 100 }],
+        ["W7", { x: 60, y: 132 }],
+        ["W2", { x: -43, y: -20 }],
+        ["W4", { x: -50, y: 17 }],
+        ["W9", { x: 130, y: 100 }],
+        ["W6", { x: -140, y: 0 }],
+      ]);
+      const points = placeFreeNodes(nodes, [], "W1", kept);
+      const gap = Math.min(
+        ...nodes.slice(1).map(({ id }) => Math.abs(points.get(id)!.x)),
+      );
+      assert.isAbove(gap, 79);
+      const all = [...points];
+      for (const [i, [id, a]] of all.entries())
+        for (const [other, b] of all.slice(i + 1))
+          assert.isAtLeast(distance(a, b), 36 - 1e-6, `${id} and ${other}`);
+      for (const [id, from] of kept) {
+        const { x, y } = points.get(id)!;
+        assert.equal(Math.sign(x), Math.sign(from.x), id);
+        assert.closeTo(Math.abs(x), Math.max(gap, Math.abs(from.x)), 1e-9, id);
+        if (id === "W9" || id === "W6" || id === "W2" || id === "W4")
+          assert.closeTo(y, from.y, 1e-9, `${id} had room`);
+      }
+      const moved = ["W3", "W5", "W7"]
+        .map((id) => points.get(id)!.y - kept.get(id)!.y)
+        .map(Math.abs);
+      // W7 stands 32 below the two others, which stand on one spot.
+      assert.isAtMost(
+        moved.reduce((sum, by) => sum + by, 0),
+        36 + 40,
+      );
+      // The next drawing leaves them where they are.
+      const again = placeFreeNodes(nodes, [], "W1", points);
+      for (const [id, point] of points)
+        assert.deepEqual({ ...again.get(id)! }, { ...point }, id);
+    });
+
+    it("keeps each work of Clusters on its side of the gap, apart from the others along it too", function () {
+      const nodes = [
+        { id: "W1" },
+        ...Array.from({ length: 100 }, (_, i) => ({
+          id: `W${i + 2}`,
+          side: (i % 5 ? "right" : "left") as Side,
+        })),
+      ];
+      // Lines across the gap pull the works of both sides together.
+      const edges = nodes
+        .slice(1)
+        .flatMap(({ id }, i) => [
+          i % 5
+            ? { citing: id, referenced: "W1" }
+            : { citing: "W1", referenced: id },
+          { citing: id, referenced: `W${2 + ((i * 7) % 100)}` },
+          { citing: id, referenced: `W${2 + ((i * 3) % 20) * 5}` },
+        ]);
+      const fixed = new Map([["W2", { x: 40, y: 10 }]]);
+      const points = placeFreeNodes(nodes, edges, "W1", fixed);
+      assert.deepEqual(points.get("W1"), { x: 0, y: 0 });
+      const gap = Math.min(
+        ...nodes.slice(1).map(({ id }) => Math.abs(points.get(id)!.x)),
+      );
+      assert.isAtLeast(gap, 36);
+      for (const { id, side } of nodes.slice(1) as {
+        id: string;
+        side: Side;
+      }[]) {
+        const { x } = points.get(id)!;
+        assert.isAbove(side === "left" ? -x : x, 0, id);
+      }
+      assert.closeTo(points.get("W2")!.y, 10, 1e-9, "a fixed one too");
+      const all = [...points];
+      for (const [i, [id, a]] of all.entries())
+        for (const [other, b] of all.slice(i + 1))
+          assert.isAtLeast(distance(a, b), 36 - 1e-6, `${id} and ${other}`);
+    });
+  });
 });

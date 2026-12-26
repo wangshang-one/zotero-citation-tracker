@@ -190,12 +190,14 @@ export class CenterSidebar<P extends SidebarPaper> {
   }
 
   /**
-   * The References views have no monitoring of their own, so the pane shows
-   * the viewing history alone while one of them is open.
+   * The References views and the Map of both relations have no monitoring of
+   * their own, so the pane shows the viewing history alone while one of them
+   * is open.
    */
   applyView(next: CenterViewChoice): void {
     if (this.disposed || this.host.closed) return;
-    const references = next === "references" || next === "references-map";
+    const references =
+      next === "references" || next === "references-map" || next === "both-map";
     for (const id of [
       "citation-center-filter-all",
       "citation-center-filter-unread",

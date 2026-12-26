@@ -30,7 +30,7 @@ Map transforms and actual Center focus/manual split retention. See
 not physical-monitor or macOS acceptance.
 
 - [ ] On Windows and macOS separately, verify default and enlarged interface
-      text in overview/per-paper windows, both lists, both Maps and the chooser.
+      text in overview/per-paper windows, both lists, all Maps and the chooser.
       Include mixed Chinese/Latin, accented names, Greek/math symbols, rich/long
       titles, long paths and unread labels 1, 7, 8, 11, 88 and 99+.
 - [ ] Check light/dark and forced colors, Windows 100/125/150/200% display scaling,
@@ -552,8 +552,8 @@ server failure separately; it must not be confused with source coverage.
       nothing else. Right-clicking the same node reopens the card; clicking
       the empty canvas clears the selection. Tab reaches the card's
       controls after it opens, and closing it returns the focus to the node.
-- [ ] Focus each Map card action, including both expansion directions and
-      Continue/Collapse, then update the same node: focus follows the corresponding
+- [ ] Focus each Map card action, including the buttons of Position and the
+      Continue of Reading, then update the same node: focus follows the corresponding
       enabled action. Removed/disabled actions fall back to the card; container,
       outside and background-window focus are not stolen.
 - [ ] Pan and zoom a Map, hide it, resize another view and return; repeat with
@@ -586,7 +586,7 @@ server failure separately; it must not be confused with source coverage.
       where it was left through Refresh Map and a filter change; dragging
       the centre paper pans the graph, and clicking it still selects it.
 - [ ] One menu after View says which works a Map shows: **All Citations**
-      (**All References**), **Unread Citations** (Citation Map only), **In
+      (**All References**, **All Works**), **Unread Citations** (not in the Reference Map), **In
       Library**, **Not in Library**, and no buttons beside it. Every entry has its
       number, which follows Level and Year and not the choice; a work without a
       DOI counts under All only. At a window 1,300px wide no control of the row is cut
@@ -594,7 +594,7 @@ server failure separately; it must not be confused with source coverage.
 - [ ] Choose **In Library** on a Map with some works in your library: only the
       paper and those works stay, each in its place. Zoom, go to All and back:
       each keeps its view, and Fit View under In Library fits the shown works.
-      The choice holds for both Maps and in a new window. **Unread Citations** and
+      The choice holds for all Maps and in a new window. **Unread Citations** and
       **Not in Library** have the view of All, last for that Map only, and a new
       window shows the last of All and In Library again.
 - [ ] A saved work of Level 2 without a line under In Library names in its card the
@@ -609,13 +609,13 @@ server failure separately; it must not be confused with source coverage.
       the works not checked yet. In a Map with works of which none is saved the
       footer says that none was found; for a paper without works it says
       nothing.
-- [ ] The layout menu stands first in the corner of both Maps, before **Lines**,
+- [ ] The layout menu stands first in the corner of every Map, before **Lines**,
       in fullscreen too, and shows the present layout with its symbol; both
       symbols can be read in the light and the dark theme, in the menu and in the
       corner. **Clusters** leaves the rings and their years out and puts works that
       cite each other together; **Orbits** brings the rings back with every work in
       its place. Selection, the shown works, Year and Level stay, the menu keeps the
-      keyboard focus, and the choice holds for both Maps and in a new window.
+      keyboard focus, and the choice holds for all Maps and in a new window.
 - [ ] In **Clusters** the groups can be told apart at the opening view
       (with 200 works some bodies overlap there; zooming in parts them). Drag a
       work anywhere, switch to Orbits and back, change the shown works, Year and Level, and use Refresh Map: it stays
@@ -627,7 +627,7 @@ server failure separately; it must not be confused with source coverage.
       read ends the whole graph is fitted to the frame, but not if you panned or
       zoomed before. Raising
       Level afterwards adds works and moves none.
-- [ ] **Lines** stands after the layout in the corner of both Maps, in
+- [ ] **Lines** stands after the layout in the corner of every Map, in
       fullscreen too, and in no list. Its menu has the groups Motion, Style and
       Color; Dynamic, Comet, Aurora is the first choice. It stays open after a
       choice and closes by Escape, a click outside or its button. Light Point and Comet
@@ -636,9 +636,9 @@ server failure separately; it must not be confused with source coverage.
       least one line is drawn, a sentence above the colour bar states that
       direction; it is absent in an empty or loading Map and with **Static**.
       Static disables Light Point and Comet and has Arrows; back to Dynamic, the style
-      and the colour are those from before. Every choice holds for both Maps and in
+      and the colour are those from before. Every choice holds for all Maps and in
       a new window.
-- [ ] **Years** stands after **Lines** in the corner of both Maps, in fullscreen too, and
+- [ ] **Years** stands after **Lines** in the corner of every Map, in fullscreen too, and
       looks like it. **Hide** takes away the years on the rings alone, at once; the rings, the works and
       the view do not move. A change of star, Level, Year, layout or Map and a new window
       follow the choice without a year flashing up. In **Clusters** the menu is greyed and its

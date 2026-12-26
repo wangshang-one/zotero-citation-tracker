@@ -26,6 +26,17 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   notice says so, and nothing is marked as read by it. A right click only closes the notice, and
   without a click it goes by itself, as before. Every notice of the plugin now has round corners
   and a thin edge.
+- **One Map shows the references and the citing works of a paper together.** Citation & Reference
+  Map in View has the works that the paper cites on the left and those that cite it on the right, in
+  Orbits and in Clusters, each side with a heading and its number. The lines of the paper to its
+  references are orange and those to its citing works blue, with arrows and with light. A work in
+  both lists stands on the left with both lines. The Map reads one level; when one list fails, the
+  other one goes on.
+- **Pause and Continue in the footer of a Map keep the keyboard's focus.** After Pause it is on
+  Continue, and there it stays while the read goes on and when it fails again. When everything is
+  read it goes to the star.
+- **The card of the star offers Continue for its own read,** as the cards of the other works do, when
+  that read was paused, failed or stopped short.
 - **The unread entry of the item menu always shows the unread citations.** A window of the paper
   that was open on its references or on a Map stayed there.
 - **The card of a work in the Map says what its buttons do.** A line, Library,
@@ -46,7 +57,7 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   Continue there goes on after every read that stopped or failed, also when the work is hidden or
   there is no Map yet, and Refresh Map can be pressed whenever no read runs.
 - **The years on the rings of a Map can be hidden.** The menu Years in the corner, after Lines, has
-  Show and Hide. The rings and the works stay where they are, and the choice holds for both Maps and
+  Show and Hide. The rings and the works stay where they are, and the choice holds for all Maps and
   is remembered on this computer.
 - **The overview of a large Map shows the works that the others share.** Of more than 200 works it
   draws your own choices with their neighbours and then those with the most lines, no longer an
@@ -93,6 +104,17 @@ the colours of a contrast theme by Zotero's own switch for them. Pictures of the
 position, of a Map with three planets and of the rings with and without their years were looked at in
 the light or the dark theme, in English and Chinese. Not covered: a large Map read from OpenAlex itself,
 a contrast theme of Windows itself, a screen reader, macOS and Linux.
+
+Validation: The Map with references and citing works, and Continue on the card of the star and in the
+footer (2026-12-26): 419 tests of the Map, of the Center's windows and of their footers passed in an
+isolated Zotero 10 on Windows, without a window on the screen and with made-up papers: the order of
+the reads, a list that fails, is paused, is empty or is missing, Refresh, late answers, works in both
+lists, the places in both layouts and after a drag, the colours, also with Zotero's own switch for a
+contrast theme, 3,000 works, the menus, the card, a larger text size, and the focus with real keys. Each of 48
+faults put into the code on purpose made a test of its rule fail. Pictures were looked at: both layouts,
+with arrows and with light, in the dark theme, Orbits in the light theme, in Chinese and English, several
+hundred works, a narrow window, the card and a failed side. Not covered: lists read from OpenAlex
+itself, a contrast theme of Windows itself, a screen reader, macOS and Linux.
 
 Validation: 77 tests of the script on PostgreSQL 17.12 with the roles and rights of a Supabase
 project, among them 400 papers with 100,000 citations, refusals for everything that is missing,

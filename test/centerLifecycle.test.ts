@@ -408,6 +408,32 @@ describe("Center owner lifecycle", function () {
     assert.equal(geometryReads, 2, "late observer callback does not read DOM");
   });
 
+  it("shows the Map of both relations from a session of its own, and releases it with the paper's identity", function () {
+    const f = mapFixture(),
+      both = f.retain("W1:both", "ready"),
+      other = f.retain("W2:both", "ready");
+    f.retain("W1:references", "ready");
+    let identified = true;
+    (
+      f.internal as unknown as { host: { selectedPaper(): unknown } }
+    ).host.selectedPaper = () => ({
+      key: "W1",
+      remote: { id: identified ? "W1" : "", doi: "" },
+    });
+    try {
+      const shown = () => (f.owner as unknown as { shown?: object }).shown;
+      f.owner.show("both-map");
+      assert.strictEqual(shown(), both.session);
+      identified = false;
+      f.owner.show("both-map");
+      assert.isUndefined(shown());
+      assert.deepEqual([...f.internal.sessions.keys()], ["W2:both"]);
+      assert.strictEqual(f.internal.sessions.get("W2:both"), other.session);
+    } finally {
+      f.owner.dispose();
+    }
+  });
+
   it("resumes navigation-paused Map reads across papers, directions and repeated view returns", async function () {
     const f = mapFixture(),
       first = f.retain("W1:citing");

@@ -2294,5 +2294,276 @@ describe("Citation Map SVG in the native document environment", function () {
         renderer.dispose();
       }
     });
+
+    describe("the two relations of the star", function () {
+      /** W1 cites W2 to W4 and is cited by W5 to W8; W5 cites W2 as well. */
+      const LEFT = ["W2", "W3", "W4"];
+      const RIGHT = ["W5", "W6", "W7", "W8"];
+      const both = (
+        left = LEFT,
+        right = RIGHT,
+      ): { graph: GraphProjection; sides: Map<string, "left" | "right"> } => ({
+        graph: graphOf(
+          ["W1", ...left, ...right],
+          [
+            ...left.map((id): [string, string] => ["W1", id]),
+            ...right.map((id): [string, string] => [id, "W1"]),
+            ["W5", "W2"],
+          ],
+        ),
+        sides: new Map([
+          ...right.map((id) => [id, "right"] as const),
+          ...left.map((id) => [id, "left"] as const),
+        ]),
+      });
+      const drawBoth = (
+        renderer: CitationGraphSvg,
+        layout: "rings" | "free",
+        { graph, sides } = both(),
+        selected?: string,
+      ) =>
+        renderer.render(
+          graph,
+          graph,
+          "W1",
+          selected,
+          new Map(),
+          new Set(),
+          new Map(),
+          { layoutScope: graph, layout, sides },
+        );
+      const colours = (renderer: CitationGraphSvg) =>
+        Object.fromEntries(
+          [...renderer.svg.querySelectorAll("path.map-edge")].map((line) => [
+            line.querySelector("title")!.textContent!.split("\n")[0],
+            `${line.classList.contains("map-edge-up") ? "up" : ""}${line.classList.contains("map-edge-down") ? "down" : ""} ${line.getAttribute("marker-end")}`,
+          ]),
+        );
+      const rest = () => ({
+        ...Object.fromEntries(
+          LEFT.map((id) => [`${id} → W1`, "up url(#map-arrow-up)"]),
+        ),
+        ...Object.fromEntries(
+          RIGHT.map((id) => [`W1 → ${id}`, "down url(#map-arrow-down)"]),
+        ),
+        "W2 → W5": " url(#map-arrow)",
+      });
+
+      it("gives the star's lines the colour of their relation, through every selection, and the light with them", function () {
+        const { renderer } = fixture();
+        try {
+          drawBoth(renderer, "rings");
+          assert.deepEqual(colours(renderer), rest());
+          const tints = () =>
+            Object.fromEntries(
+              renderer
+                .flowScene()
+                .tracks.map(({ key, tint }) => [key, tint ?? ""]),
+            );
+          const lights = {
+            "W2->W1": "up",
+            "W3->W1": "up",
+            "W4->W1": "up",
+            "W1->W5": "down",
+            "W1->W6": "down",
+            "W1->W7": "down",
+            "W1->W8": "down",
+            "W2->W5": "",
+          };
+          assert.deepEqual(tints(), lights);
+          // W2 cites nothing here: a selection alone would draw both blue.
+          renderer.setSelection("W2");
+          assert.deepEqual(colours(renderer), {
+            ...rest(),
+            "W2 → W5": "down url(#map-arrow-down)",
+          });
+          assert.isTrue(
+            renderer.svg
+              .querySelector(".map-foreground-edges")!
+              .textContent!.includes("W2 → W1"),
+            "emphasised with the others of the selected work",
+          );
+          renderer.setSelection("W5");
+          assert.deepEqual(colours(renderer), {
+            ...rest(),
+            "W2 → W5": "up url(#map-arrow-up)",
+          });
+          assert.deepEqual(tints(), lights);
+          renderer.setSelection("W1");
+          assert.deepEqual(colours(renderer), rest());
+          renderer.setSelection(undefined);
+          assert.deepEqual(colours(renderer), rest());
+        } finally {
+          renderer.dispose();
+        }
+      });
+
+      it("keeps a dragged work on its half, at the end beyond which the pointer is", function () {
+        const { renderer, places, drag, send } = fixture();
+        const root = () => places().get("W1")!;
+        const top = (id: string) => {
+          const { x, y } = places().get(id)!;
+          return Math.atan2(Math.abs(x - root().x), root().y - y);
+        };
+        try {
+          drawBoth(renderer, "rings");
+          const others = () =>
+            [...places()].filter(([id]) => id !== "W3" && id !== "W6");
+          const before = others();
+          for (const [id, sign] of [
+            ["W3", -1],
+            ["W6", 1],
+          ] as const) {
+            const radius = distance(places().get(id)!, root());
+            const to = (x: number, y: number) => {
+              const from = places().get(id)!;
+              drag(id, {
+                x: root().x + x - from.x,
+                y: root().y + y - from.y,
+              });
+              assert.closeTo(
+                distance(places().get(id)!, root()),
+                radius,
+                1e-6,
+                "its year",
+              );
+              assert.isAbove(sign * (places().get(id)!.x - root().x), 0, id);
+              return top(id);
+            };
+            assert.closeTo(to(sign * 50, 0), Math.PI / 2, 1e-6);
+            const high = to(sign, -200);
+            assert.isAbove(high, 0.2, "clear of the years");
+            assert.closeTo(to(-sign * 30, -200), high, 1e-6, "past the top");
+            assert.closeTo(to(-sign * 30, 50), high, 1e-6, "and stays there");
+            to(sign * 50, 50);
+            const low = to(sign, 200);
+            assert.isAbove(low, Math.PI / 2);
+            assert.isBelow(low, Math.PI, "clear of the seam");
+            assert.closeTo(to(-sign * 30, 200), low, 1e-6, "past the foot");
+          }
+          assert.deepEqual(others(), before, "the others stay");
+          const kept = places().get("W3")!;
+          drawBoth(renderer, "rings");
+          assert.deepEqual(places().get("W3"), kept, "over a redraw");
+          drawBoth(renderer, "free");
+          const y = places().get("W6")!.y;
+          drag("W6", { x: -1000, y: 25 });
+          assert.isAtLeast(places().get("W6")!.x - root().x, 36);
+          assert.closeTo(places().get("W6")!.y, y + 25, 1e-6);
+          void send;
+        } finally {
+          renderer.dispose();
+        }
+      });
+
+      it("parts two dragged works of Clusters when more works widen the gap", function () {
+        const { renderer, places, drag } = fixture();
+        try {
+          drawBoth(renderer, "free");
+          const put = (id: string, x: number, y: number) => {
+            const from = places().get(id)!;
+            drag(id, { x: x - from.x, y: y - from.y });
+          };
+          put("W5", 50, 300);
+          put("W6", 86.5, 300);
+          const y = places().get("W5")!.y;
+          assert.closeTo(
+            distance(places().get("W5")!, places().get("W6")!),
+            36,
+            2,
+          );
+          drawBoth(
+            renderer,
+            "free",
+            both(LEFT, [
+              ...RIGHT,
+              ...Array.from({ length: 190 }, (_, i) => `W${i + 100}`),
+            ]),
+          );
+          const [a, b] = ["W5", "W6"].map((id) => places().get(id)!);
+          assert.isAbove(a.x, 80, "the gap is wider");
+          assert.isAtLeast(distance(a, b), 36 - 1e-6);
+          assert.isAtMost(Math.abs(a.y - y) + Math.abs(b.y - y), 40);
+        } finally {
+          renderer.dispose();
+        }
+      });
+
+      it("moves a work that becomes shared to the left, without the place it was dragged to, and keeps its selection", function () {
+        const { renderer, places, drag } = fixture();
+        try {
+          for (const layout of ["rings", "free"] as const) {
+            drawBoth(renderer, layout, both(), "W6");
+            drag("W6", { x: 40, y: 90 });
+            drag("W7", { x: 30, y: 60 });
+            const dragged = places().get("W7")!;
+            const old = places().get("W6")!;
+            const next = both(
+              [...LEFT, "W6"],
+              RIGHT.filter((id) => id !== "W6"),
+            );
+            drawBoth(renderer, layout, next, "W6");
+            assert.isBelow(
+              places().get("W6")!.x,
+              places().get("W1")!.x,
+              layout,
+            );
+            assert.isAbove(
+              Math.abs(places().get("W6")!.y - old.y),
+              1,
+              "its old place is gone",
+            );
+            const angle = ({ x, y }: GraphPoint) => Math.atan2(y, x);
+            assert.closeTo(
+              angle(places().get("W7")!),
+              angle(dragged),
+              1e-6,
+              "the other drag holds",
+            );
+            assert.isTrue(
+              renderer.svg
+                .querySelector('[data-map-node="W6"]')!
+                .classList.contains("map-selected"),
+            );
+          }
+        } finally {
+          renderer.dispose();
+        }
+      });
+
+      it("draws half circles with their own years beside the seam", function () {
+        const { renderer, labels } = fixture();
+        try {
+          drawBoth(renderer, "rings");
+          const halves = [...renderer.svg.querySelectorAll("[data-map-ring]")];
+          assert.deepEqual(
+            halves.map((ring) => [
+              ring.localName,
+              ring.getAttribute("data-map-half"),
+              ring.getAttribute("data-map-ring"),
+            ]),
+            [
+              ["path", "left", "2017"],
+              ["path", "left", "2018"],
+              ["path", "left", "2019"],
+              ["path", "right", "2015"],
+              ["path", "right", "2016"],
+              ["path", "right", "2017"],
+              ["path", "right", "2020"],
+            ],
+          );
+          assert.deepEqual(
+            labels(),
+            halves.map((ring) => ring.getAttribute("data-map-ring")),
+          );
+          const x = (label: Element) => Number(label.getAttribute("x"));
+          const texts = [...renderer.svg.querySelectorAll(".map-ring-label")];
+          assert.isTrue(texts.slice(0, 3).every((label) => x(label) < 0));
+          assert.isTrue(texts.slice(3).every((label) => x(label) > 0));
+        } finally {
+          renderer.dispose();
+        }
+      });
+    });
   });
 });

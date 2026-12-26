@@ -18,6 +18,25 @@ import {
 import { RelationshipCapacityError } from "./relationshipQueue";
 import { isOpenAlexRequestCancelled } from "./openalex";
 
+/** What a paper Map shows: the works that cite the star, those it cites, or
+ * both. The graph itself has two directions only: with "both" the references
+ * are the base and the citing works an expansion of the star. */
+export type MapKind = GraphDirection | "both";
+
+/** The read of one list of a Map of both. */
+export interface MapSide {
+  readonly phase: PaperMapState["phase"];
+  /** The star has been looked up. */
+  readonly found: boolean;
+  /** Something of the list can be shown: details of the first references, or
+   * the first page of citing works. */
+  readonly begun: boolean;
+  /** What is shown of the list belongs to an earlier read, which a Refresh has
+   * not replaced yet. */
+  readonly previous: boolean;
+  readonly error?: unknown;
+}
+
 export interface PaperMapState {
   readonly graph?: GraphState;
   readonly source?: WorkSnapshot;
@@ -53,6 +72,8 @@ export interface PaperMapState {
     readonly direction: GraphDirection;
     readonly phase: PaperMapState["phase"];
   }[];
+  /** Only in a Map of both. */
+  readonly sides?: Readonly<Record<GraphDirection, MapSide>>;
 }
 
 interface Progress {
@@ -69,10 +90,13 @@ interface Progress {
   missing: readonly string[];
   unavailable: readonly string[];
   refresh: boolean;
+  /** This read replaces a list that was there when it began. */
+  replaces?: boolean;
   bypassHydration: boolean;
   total?: number;
   received: number;
   hydrationTotal: number;
+  error?: unknown;
 }
 const fresh = (
   refresh: boolean,
@@ -95,6 +119,18 @@ const fresh = (
   received: 0,
   hydrationTotal: 0,
 });
+const sideOf = (p: Progress, found: boolean): MapSide =>
+  Object.freeze({
+    phase: p.phase,
+    found,
+    begun:
+      !p.needsSource &&
+      (p.direction === "references"
+        ? !p.hydrate.length || p.hydrate.length < p.hydrationTotal
+        : p.done || p.received > 0),
+    previous: Boolean(p.replaces) && (!p.done || p.phase === "unavailable"),
+    error: p.error,
+  });
 
 /** Map reads own no monitoring DTOs or writes. A collection can supply an external
  * base with no paper identity and reuse this engine for branch paging/ownership. */
@@ -128,11 +164,14 @@ export class PaperMapSession {
     return admitted;
   };
   readonly identity?: RelationshipIdentity;
+  /** The direction of the base and, except in a Map of both, of every
+   * expansion that the Map reads. */
+  readonly direction: GraphDirection;
 
   constructor(
     private readonly service: RelationshipService,
     identity: RelationshipIdentity | GraphState,
-    readonly direction: GraphDirection,
+    readonly kind: MapKind,
     private readonly changed: () => void = () => undefined,
     private readonly requestBudget = 4,
     private readonly retainedView: () => unknown = () => undefined,
@@ -149,7 +188,8 @@ export class PaperMapSession {
                 ? relationshipWorkId(identity.value)
                 : relationshipDoi(identity.value),
           });
-    this.progress = fresh(false, this.identity, direction);
+    this.direction = kind === "both" ? "references" : kind;
+    this.progress = fresh(false, this.identity, this.direction);
     if ("scope" in identity) {
       if (identity.scope.kind !== "collection")
         throw new Error("Expected a collection base.");
@@ -163,6 +203,7 @@ export class PaperMapSession {
       };
     }
     this.jobs.set("base", this.progress);
+    this.current = Object.freeze({ ...this.current, sides: this.sides() });
     this.unregister = service.register(
       this,
       () => this.dispose(),
@@ -254,14 +295,14 @@ export class PaperMapSession {
       view: this.retainedView(),
     };
   }
-  load(): Promise<void> {
+  load(budget = this.requestBudget): Promise<void> {
     return this.current.phase === "idle"
-      ? this.run(false)
+      ? this.run(false, budget)
       : (this.operation ?? Promise.resolve());
   }
-  resume(): Promise<void> {
+  resume(budget = this.requestBudget): Promise<void> {
     return ["paused", "partial", "error"].includes(this.current.phase)
-      ? this.run(false)
+      ? this.run(false, budget)
       : (this.operation ?? Promise.resolve());
   }
   refresh(
@@ -277,13 +318,20 @@ export class PaperMapSession {
 
   /** Like refresh, but reads the base only: the branches wait to be read anew
    * in the order of the caller. */
-  refreshBase(includeExpansion: (source: string) => boolean): Promise<void> {
-    const reading = this.run(true, this.requestBudget, includeExpansion);
+  refreshBase(
+    includeExpansion: (source: string) => boolean,
+    budget = this.requestBudget,
+  ): Promise<void> {
+    const reading = this.run(true, budget, includeExpansion);
     this.refreshQueue = [];
     return reading;
   }
 
-  expand(source: string, direction: GraphDirection): Promise<void> {
+  expand(
+    source: string,
+    direction: GraphDirection,
+    budget = this.requestBudget,
+  ): Promise<void> {
     source = relationshipWorkId(source);
     if (
       this.disposed ||
@@ -299,7 +347,7 @@ export class PaperMapSession {
       scope.root === source &&
       scope.direction === direction
     )
-      return this.resumeBase();
+      return this.resumeBase(budget);
     const key = `expand:${source}:${direction}`;
     if (this.operation && this.activeKey === key) return this.operation;
     let progress =
@@ -307,6 +355,10 @@ export class PaperMapSession {
       fresh(false, { kind: "id", value: source }, direction);
     if (progress.phase === "unavailable")
       progress = fresh(true, progress.identity, direction);
+    const base = this.jobs.get("base")!;
+    if (this.kind === "both" && progress.needsSource && base.source)
+      // The star has been looked up for its other list.
+      progress = { ...progress, source: base.source, needsSource: false };
     const jobs = new Map(this.jobs).set(key, progress);
     // Admit operation bookkeeping before stopping the previously active read.
     this.service.reserve(this, this.retained(this.model, jobs));
@@ -319,18 +371,23 @@ export class PaperMapSession {
       this.status("ready");
       return Promise.resolve();
     }
-    return this.run(false);
+    return this.run(false, budget);
   }
 
-  resumeBase(): Promise<void> {
+  resumeBase(budget = this.requestBudget): Promise<void> {
     if (this.disposed) return Promise.resolve();
     if (this.operation && this.activeKey === "base") return this.operation;
     this.cancel();
     this.refreshQueue = [];
     this.activeKey = "base";
     this.progress = this.jobs.get("base")!;
+    if (this.progress.phase === "unavailable") {
+      // Asked for again, as by `expand`.
+      this.progress = fresh(true, this.identity, this.direction);
+      return this.run(false, budget);
+    }
     this.status(this.progress.phase);
-    return this.resume();
+    return this.resume(budget);
   }
 
   collapse(source: string, direction: GraphDirection): void {
@@ -418,7 +475,12 @@ export class PaperMapSession {
         .map(([key]) => key);
       for (const key of ["base", ...this.refreshQueue]) {
         const p = this.jobs.get(key)!;
-        this.jobs.set(key, fresh(true, p.identity, p.direction));
+        this.jobs.set(key, {
+          ...fresh(true, p.identity, p.direction),
+          replaces: this.model
+            ?.snapshot()
+            .neighborhoods.some((n) => n.key === key),
+        });
       }
       this.activeKey = "base";
       this.progress = this.jobs.get("base")!;
@@ -566,7 +628,9 @@ export class PaperMapSession {
       if (this.progress.direction === "references") {
         const references = source.value.references;
         if (references.status !== "complete") {
+          // A Map of both reads on: its other list does not depend on this one.
           if (
+            this.kind !== "both" &&
             this.current.graph?.neighborhoods.some(
               (n) => n.key === this.activeKey,
             )
@@ -643,7 +707,16 @@ export class PaperMapSession {
           ...p.stagedWorks,
           ...pageWorks,
         ]);
-      const nodes = projectCitationGraph(trial.snapshot()).nodes;
+      // Each list of a Map of both asks for the details of its own works.
+      const own =
+        this.kind === "both" &&
+        new Set(
+          trial.snapshot().neighborhoods.find((n) => n.key === this.activeKey)
+            ?.ids,
+        );
+      const nodes = projectCitationGraph(trial.snapshot()).nodes.filter(
+        (n) => !own || own.has(n.id),
+      );
       const hydrate = done
         ? nodes
             .filter((n) => !n.metadata && !n.id.startsWith("local:"))
@@ -733,9 +806,25 @@ export class PaperMapSession {
     this.status(phase);
   }
 
+  private sides(): PaperMapState["sides"] {
+    if (this.kind !== "both") return undefined;
+    const base = this.jobs.get("base")!;
+    const found = !base.needsSource;
+    // Without the star neither list can be read.
+    const citing = found
+      ? ([...this.jobs.values()].find((job) => job.direction === "citing") ??
+        fresh(false, this.identity, "citing"))
+      : base;
+    return Object.freeze({
+      references: sideOf(base, found),
+      citing: sideOf(citing, found),
+    });
+  }
+
   private status(phase: PaperMapState["phase"], error?: unknown): void {
     const p = this.progress;
     p.phase = phase;
+    p.error = error;
     this.jobs.set(this.activeKey, p);
     const base = this.jobs.get("base")!;
     // Keep the old source time during staged incoming replacement.
@@ -790,6 +879,7 @@ export class PaperMapSession {
             }),
           ),
       ),
+      sides: this.sides(),
     });
     const current = this.current;
     void Promise.resolve().then(() => {

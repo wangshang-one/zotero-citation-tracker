@@ -17,6 +17,7 @@ import { recordRecentPaper } from "../src/modules/recentPapers";
 import { getCitationStateItemIndex } from "../src/modules/citationState";
 import { notifyCitationUiChanged } from "../src/modules/citationUiInvalidation";
 import { CenterMapView } from "../src/modules/centerMapView";
+import { CENTER_VIEW_CHOICES } from "../src/modules/citationCenterView";
 import type { WindowDropdown } from "../src/modules/windowDropdown";
 import {
   citationImportOperations,
@@ -36,18 +37,27 @@ async function until(check: () => boolean, label: string): Promise<void> {
 }
 
 /** Presses real keys in the window, as the keyboard does. */
-function keyboard(win: Window): (key: string, keyCode: number) => void {
+function keyboard(
+  win: Window,
+): (key: string, keyCode: number, shift?: boolean) => void {
   const typing = Cc["@mozilla.org/text-input-processor;1"].createInstance(
     Ci.nsITextInputProcessor,
   );
   assert.isTrue(
     typing.beginInputTransactionForTests(win as unknown as mozIDOMWindow),
   );
-  return (key, keyCode) => {
+  return (key, keyCode, shift = false) => {
     const code = key === " " ? "Space" : key;
     const event = new win.KeyboardEvent("", { key, code, keyCode });
+    const held = new win.KeyboardEvent("", {
+      key: "Shift",
+      code: "ShiftLeft",
+      keyCode: win.KeyEvent.DOM_VK_SHIFT,
+    });
+    if (shift) typing.keydown(held);
     typing.keydown(event);
     typing.keyup(event);
+    if (shift) typing.keyup(held);
   };
 }
 
@@ -3691,6 +3701,325 @@ describe("Citations & References Center native window integration", function () 
               }
             });
 
+        for (const view of [
+          "citations-map",
+          "references-map",
+          "both-map",
+        ] as const)
+          for (const moves of [false, true])
+            it(`${moves ? "leaves the focus where the reader went after" : "keeps the focus through"} Continue by the keyboard, ${view}`, async function () {
+              await fixture();
+              const fails = (query: RelationshipQuery) =>
+                query.kind === (view === "references-map" ? "batch" : "citing");
+              const answer = read;
+              read = async (query) => {
+                if (fails(query)) throw new Error("offline");
+                return answer(query);
+              };
+              openWorkView({ id: "W1", title: "Fixture W1" }, view);
+              await until(() => centers().length === 1, "the window");
+              const win = centers()[0];
+              const button = await proceed(win);
+              await until(() => Boolean(node(win, "W1")), "the star");
+              win.focus();
+              await until(() => win.document.hasFocus(), "foreground");
+              const press = keyboard(win);
+              const enter = () => press("Enter", win.KeyEvent.DOM_VK_RETURN);
+              const active = () => win.document.activeElement;
+              /** Presses Enter on Continue; the answer waits for `end`. */
+              let end = () => undefined as void;
+              const goOn = async (succeeds: boolean) => {
+                const held = new Promise<void>((resolve) => (end = resolve));
+                let asked = false;
+                read = async (query) => {
+                  if (fails(query)) {
+                    asked = true;
+                    await held;
+                    if (!succeeds) throw new Error("offline");
+                  }
+                  return answer(query);
+                };
+                enter();
+                await until(() => asked, "Enter asks again");
+                await settled(win);
+              };
+              try {
+                button.focus();
+                await goOn(false);
+                assert.strictEqual(active(), button, "while it is read");
+                assert.equal(button.getAttribute("aria-disabled"), "true");
+                const before = requests.length;
+                enter();
+                await settled(win);
+                assert.equal(requests.length, before, "nothing to press now");
+                end();
+                await until(
+                  () => !button.hasAttribute("aria-disabled"),
+                  "it failed again",
+                );
+                assert.strictEqual(
+                  active(),
+                  button,
+                  "after the second failure",
+                );
+                await goOn(true);
+                const other = win.document.querySelector<HTMLElement>(
+                  "[data-map-fullscreen]",
+                )!;
+                if (moves) {
+                  other.focus();
+                  await until(
+                    () => !status(win)?.querySelector("button"),
+                    "nothing to press, nothing to see",
+                  );
+                }
+                end();
+                await until(() => !status(win), "everything is read");
+                await settled(win);
+                if (moves) assert.strictEqual(active(), other);
+                else
+                  assert.equal(active()?.getAttribute("data-map-node"), "W1");
+              } finally {
+                end();
+              }
+            });
+
+        /** The Pause of the footer, with the focus on it. */
+        const onPause = async (win: Window) => {
+          const button = win.document.querySelector<HTMLButtonElement>(
+            "#citation-center-map-footer .cc-pane-progress button",
+          )!;
+          await until(() => !button.hidden, "Pause");
+          win.focus();
+          await until(() => win.document.hasFocus(), "foreground");
+          button.focus();
+          assert.strictEqual(win.document.activeElement, button);
+          return button;
+        };
+
+        for (const view of [
+          "citations-map",
+          "references-map",
+          "both-map",
+        ] as const) {
+          const lists = (query: RelationshipQuery) =>
+            query.kind === (view === "references-map" ? "batch" : "citing");
+          for (const [when, matches] of [
+            ["the first lookup", () => true],
+            ["a list", lists],
+          ] as const)
+            it(`hands the focus from Pause to Continue by the keyboard, ${when}, ${view}`, async function () {
+              await fixture();
+              const held = stop("paused", matches);
+              try {
+                openWorkView({ id: "W1", title: "Fixture W1" }, view);
+                await until(() => centers().length === 1, "the window");
+                const win = centers()[0];
+                await until(() => held.reached, "a read that is held");
+                await onPause(win);
+                const active = () => win.document.activeElement;
+                const press = keyboard(win);
+                press("Enter", win.KeyEvent.DOM_VK_RETURN);
+                const button = await proceed(win);
+                await settled(win);
+                assert.strictEqual(active(), button, "on Continue");
+                assert.isFalse(button.hasAttribute("aria-disabled"));
+                press("Enter", win.KeyEvent.DOM_VK_RETURN);
+                await until(
+                  () => button.getAttribute("aria-disabled") === "true",
+                  "the read goes on",
+                );
+                assert.strictEqual(active(), button, "while it is read");
+                held.end();
+                await until(() => !status(win), "everything is read");
+                await settled(win);
+                assert.equal(active()?.getAttribute("data-map-node"), "W1");
+              } finally {
+                held.end();
+              }
+            });
+
+          it(`leaves a reader where they are when Pause is clicked, ${view}`, async function () {
+            await fixture();
+            const held = stop("paused", lists);
+            try {
+              openWorkView({ id: "W1", title: "Fixture W1" }, view);
+              await until(() => centers().length === 1, "the window");
+              const win = centers()[0];
+              await until(() => held.reached, "a read that is held");
+              const button = await onPause(win);
+              const other = win.document.querySelector<HTMLElement>(
+                "[data-map-fullscreen]",
+              )!;
+              other.focus();
+              button.click();
+              await proceed(win);
+              await settled(win);
+              assert.strictEqual(win.document.activeElement, other);
+            } finally {
+              held.end();
+            }
+          });
+        }
+
+        for (const [what, over] of [
+          ["star", false],
+          ["card over it", true],
+        ] as const)
+          it(`keeps the focus on Pause from one list to the next, and hands it to the ${what} when all is read`, async function () {
+            await fixture();
+            // The end of the one that was set last leaves the other.
+            const second = stop("paused", (query) => query.kind === "citing");
+            const first = stop("paused", (query) => query.kind === "batch");
+            try {
+              openWorkView({ id: "W1", title: "Fixture W1" }, "both-map");
+              await until(() => centers().length === 1, "the window");
+              const win = centers()[0];
+              await until(() => first.reached, "the references");
+              await until(() => Boolean(node(win, "W1")), "the star");
+              if (over) await openCard(win, "W1");
+              const button = await onPause(win);
+              let left = 0;
+              button.addEventListener("blur", () => left++);
+              first.end();
+              await until(() => second.reached, "the citing works");
+              await settled(win);
+              assert.strictEqual(win.document.activeElement, button);
+              assert.equal(left, 0, "it never left");
+              second.end();
+              await until(
+                () => win.document.activeElement !== button,
+                "everything is read",
+              );
+              await settled(win);
+              assert.isNotOk(status(win));
+              if (over)
+                assert.strictEqual(win.document.activeElement, card(win));
+              else
+                assert.equal(
+                  win.document.activeElement?.getAttribute("data-map-node"),
+                  "W1",
+                );
+            } finally {
+              first.end();
+              second.end();
+            }
+          });
+
+        it("takes Pause by the keyboard also between two lists", async function () {
+          await fixture();
+          const citing = stop("paused", (query) => query.kind === "citing");
+          const batch = stop("paused", (query) => query.kind === "batch");
+          const later = globalThis.setTimeout;
+          try {
+            openWorkView({ id: "W1", title: "Fixture W1" }, "both-map");
+            await until(() => centers().length === 1, "the window");
+            const win = centers()[0];
+            await until(() => batch.reached, "the references");
+            const button = await onPause(win);
+            // The scan of the library uses the same timer.
+            await until(
+              () =>
+                !win.document.querySelector(
+                  '[data-pane-status="library-index"]',
+                ),
+              "the library",
+            );
+            // The turn that a run gives the window before its next source.
+            globalThis.setTimeout = ((run: () => void, ms?: number) =>
+              later(run, ms || 1000)) as typeof setTimeout;
+            batch.end();
+            await settled(win);
+            assert.isFalse(citing.reached, "between the two");
+            assert.strictEqual(win.document.activeElement, button);
+            keyboard(win)("Enter", win.KeyEvent.DOM_VK_RETURN);
+            const next = await proceed(win);
+            await settled(win);
+            assert.strictEqual(win.document.activeElement, next);
+          } finally {
+            globalThis.setTimeout = later;
+            batch.end();
+            citing.end();
+          }
+        });
+
+        /** The star is no source of `expansions`: its own read is the base. */
+        for (const how of ["paused", "failed", "stopped short"] as const)
+          it(`continues the star's own read that ${how === "paused" ? "was paused" : how} from its card, once for each press`, async function () {
+            const short = how === "stopped short";
+            // Without its details W5 cannot be found in the library.
+            const { remote } = await fixture(undefined, short ? [] : undefined);
+            const answer = read;
+            const asked: string[] = [];
+            read = async (query) => {
+              if (query.kind === "batch")
+                asked.push(`batch ${query.ids.join(" ")}`);
+              if (query.kind === "citing") {
+                asked.push(`citing ${query.cursor}`);
+                const first = query.cursor === "*";
+                return {
+                  results: (first ? ["W2", "W3"] : ["W4", "W5"]).map((id) =>
+                    remote(id, ["W1"]),
+                  ),
+                  meta: { count: 4, next_cursor: first ? "second" : null },
+                };
+              }
+              if (query.kind === "batch" && short)
+                return {
+                  results: query.ids
+                    .filter((id) => id !== "W5")
+                    .map((id) => remote(id)),
+                };
+              return answer(query);
+            };
+            const win = await openMap(
+              short ? "references-map" : "citations-map",
+            );
+            const again = short ? "batch W5" : "citing second";
+            const last = stop(
+              how === "paused" ? "paused" : "failed",
+              (query) => query.kind === "citing" && query.cursor === "second",
+            );
+            try {
+              if (!short) {
+                refresh(win).click();
+                await until(() => last.reached, "the last page");
+                if (how === "paused") await pause(win);
+              }
+              await proceed(win);
+              await openCard(win, "W1");
+              const resume = async () => {
+                await until(() => Boolean(row(win, "read")), "Reading");
+                assert.deepEqual(keys(row(win, "read")!), ["continue-core"]);
+                return action(win, "continue-core");
+              };
+              if (how !== "paused") {
+                // The answer is still the same.
+                asked.length = 0;
+                last.reached = false;
+                (await resume()).click();
+                await until(() => last.reached || asked.length > 0, "a try");
+                await proceed(win);
+                await settled(win);
+                assert.deepEqual(asked, short ? [again] : []);
+              }
+              const button = await resume();
+              last.end();
+              if (short) read = answer;
+              // The answer that Pause gave up comes now and is not used.
+              await Zotero.Promise.delay(20);
+              asked.length = 0;
+              const before = requests.length;
+              button.click();
+              await until(() => !row(win, "read") && !status(win), "all read");
+              assert.equal(requests.length, before + 1, "one request");
+              if (!short) assert.deepEqual(asked, [again], "where it stopped");
+              assert.equal(nodes(win).sort().join(), "W1,W2,W3,W4,W5");
+            } finally {
+              last.end();
+            }
+          });
+
         for (const how of ["failed", "stopped short"] as const)
           it(`repeats a source that ${how} by Continue when a filter hides its work`, async function () {
             const { remote } = await fixture(undefined, undefined, {
@@ -4260,6 +4589,1048 @@ describe("Citations & References Center native window integration", function () 
     // choices "rings" (default) and "free", the preference `mapLayout`, and for
     // each a name and a sentence (`map-layout-rings`, `map-layout-rings-note`).
     // A work's accessible label names its publication year in both layouts.
+    describe("Citation & Reference Map", function () {
+      const defaults = () => {
+        for (const name of ["mapLayout", "mapYears"])
+          Services.prefs.clearUserPref(
+            `extensions.zotero.citationtracker.${name}`,
+          );
+        Services.prefs.clearUserPref("extensions.zotero.fontSize");
+      };
+
+      beforeEach(defaults);
+
+      afterEach(defaults);
+
+      type Side = "references" | "citing";
+      /** The height of a year on the screen for each text size. */
+      const heights: Record<string, number> = {};
+      const heading = (win: Window, side: Side) =>
+        win.document.querySelector<HTMLElement>(`[data-map-side="${side}"]`)!;
+      const title = (win: Window, side: Side) =>
+        heading(win, side).firstElementChild!.textContent;
+      /** The heading of a side: its number and, while it is not complete, its
+       * state. */
+      const titled = (
+        side: Side,
+        count: number | string,
+        state?: "loading" | "paused" | "failed" | "unavailable" | "incomplete",
+      ) => {
+        const text = getString(`map-side-${side}`, { args: { count } });
+        return state ? `${text} · ${getString(`map-side-${state}`)}` : text;
+      };
+      const row = (win: Window) =>
+        win.document.querySelector('[data-pane-status="map-level"]');
+      /** What only a screen reader is told. */
+      const spoken = (win: Window) =>
+        win.document.querySelector<HTMLElement>(
+          "#citation-center-map .map-spoken",
+        )!;
+      const refresh = (win: Window) =>
+        win.document.getElementById(
+          "citation-center-refresh-selected",
+        ) as HTMLButtonElement;
+      const place = (win: Window, id: string) => {
+        const [x, y] = node(win, id)!
+          .getAttribute("transform")!
+          .match(/-?[\d.]+(?:e-?\d+)?/g)!
+          .map(Number);
+        return { x, y };
+      };
+      const position = (win: Window, id: string) =>
+        node(win, id)!.getAttribute("transform")!.split(" scale(")[0];
+      const lines = (win: Window) =>
+        Object.fromEntries(
+          [...svg(win).querySelectorAll("path.map-edge")].map((line) => [
+            line.querySelector("title")!.textContent!.split("\n")[0],
+            [
+              ["up", "down"].filter((way) =>
+                line.classList.contains(`map-edge-${way}`),
+              )[0] ?? "",
+              line.getAttribute("marker-end"),
+            ].join(" "),
+          ]),
+        );
+
+      /** W1 cites W2, W3 and W4 and is cited by W4, W5 and W6. */
+      async function relations(
+        references: string[] | null = ["W2", "W3", "W4"],
+        citing = ["W4", "W5", "W6"],
+        links: Record<string, string[]> = {},
+      ) {
+        const { remote } = await fixture(references ?? [], ["W2", "W5"], {});
+        const page = 100;
+        read = async (query) => {
+          if (query.kind === "work")
+            return {
+              // A work of the library is asked for by its DOI, which ends in
+              // its id.
+              ...remote(
+                query.target.value.replace(/^.*-(?=w\d+$)/, "").toUpperCase(),
+              ),
+              referenced_works: references,
+            };
+          if (query.kind === "batch")
+            return {
+              results: query.ids.map((id) =>
+                remote(id, [
+                  ...(citing.includes(id) ? ["W1"] : []),
+                  ...(links[id] ?? []),
+                ]),
+              ),
+            };
+          const start = query.cursor === "*" ? 0 : Number(query.cursor);
+          return {
+            results: citing
+              .slice(start, start + page)
+              .map((id) => remote(id, ["W1", ...(links[id] ?? [])])),
+            meta: {
+              count: citing.length,
+              next_cursor:
+                start + page < citing.length ? String(start + page) : null,
+            },
+          };
+        };
+        return { remote };
+      }
+      const front = async (win: Window) => {
+        win.focus();
+        await until(() => win.document.hasFocus(), "foreground");
+      };
+      const openBoth = async (settledDown = true) => {
+        openWorkView({ id: "W1", title: "Fixture W1" }, "both-map");
+        await until(
+          () =>
+            centers().length === 1 &&
+            Boolean(node(centers()[0], "W1")) &&
+            (!settledDown ||
+              (!refresh(centers()[0]).disabled &&
+                !centers()[0].document.querySelector(
+                  '[data-pane-status="library-index"]',
+                ))),
+          "the Citation & Reference Map",
+        );
+        return centers()[0];
+      };
+
+      it("is the fifth view, after the two Maps, and leaves the menus of a paper at four", async function () {
+        await relations();
+        const win = await openBoth();
+        const view =
+          win.document.querySelector<CenterDropdown>("[data-center-view]")!;
+        assert.deepEqual(
+          [...view.querySelectorAll("menuitem")].map((item) => [
+            item.getAttribute("value"),
+            item.getAttribute("label"),
+          ]),
+          [
+            ["citations", getString("center-view-citations")],
+            ["citations-map", getString("center-view-citations-map")],
+            ["references", getString("center-view-references")],
+            ["references-map", getString("center-view-references-map")],
+            ["both-map", getString("center-view-both-map")],
+          ],
+        );
+        assert.equal(view.value, "both-map");
+        assert.notInclude(CENTER_VIEW_CHOICES, "both-map");
+        assert.lengthOf(CENTER_VIEW_CHOICES, 4);
+        for (const id of ["all", "unread"])
+          assert.isTrue(
+            (
+              win.document.getElementById(
+                `citation-center-filter-${id}`,
+              ) as HTMLElement
+            ).hidden,
+            "the sidebar shows Recent alone",
+          );
+        assert.sameMembers(nodes(win), ["W1", "W2", "W3", "W4", "W5", "W6"]);
+        // Three Maps of one paper, each with its own reading; a return reads
+        // nothing.
+        pick(win, "[data-center-view]", "citations-map");
+        await until(
+          () => nodes(win).sort().join() === "W1,W4,W5,W6",
+          "the Citation Map",
+        );
+        assert.isTrue(heading(win, "references").closest("[hidden]") !== null);
+        pick(win, "[data-center-view]", "references-map");
+        await until(
+          () => nodes(win).sort().join() === "W1,W2,W3,W4",
+          "the Reference Map",
+        );
+        const before = requests.length;
+        pick(win, "[data-center-view]", "both-map");
+        await until(() => nodes(win).length === 6, "both again");
+        assert.equal(requests.length, before);
+      });
+
+      it("puts the references left and the citing works right, in both layouts, and a shared work left with both lines", async function () {
+        await relations();
+        const win = await openBoth();
+        for (const layout of ["rings", "free"]) {
+          if (layout === "free") pick(win, "[data-map-layout]", "free");
+          await until(
+            () =>
+              layout === "rings" || !svg(win).querySelector("[data-map-ring]"),
+            layout,
+          );
+          const star = place(win, "W1").x;
+          for (const id of ["W2", "W3", "W4"])
+            assert.isBelow(place(win, id).x, star, `${id} in ${layout}`);
+          for (const id of ["W5", "W6"])
+            assert.isAbove(place(win, id).x, star, `${id} in ${layout}`);
+          assert.deepEqual(lines(win), {
+            "W2 → W1": "up url(#map-arrow-up)",
+            "W3 → W1": "up url(#map-arrow-up)",
+            "W4 → W1": "up url(#map-arrow-up)",
+            "W1 → W4": "down url(#map-arrow-down)",
+            "W1 → W5": "down url(#map-arrow-down)",
+            "W1 → W6": "down url(#map-arrow-down)",
+          });
+        }
+        assert.deepEqual(
+          nodes(win),
+          ["W1", "W2", "W3", "W4", "W5", "W6"],
+          "the order of Tab",
+        );
+        for (const [id, relation] of [
+          ["W3", "references"],
+          ["W4", "both"],
+          ["W6", "citing"],
+        ] as const) {
+          const text = getString(`map-relation-${relation}`);
+          assert.include(node(win, id)!.getAttribute("aria-label")!, text);
+          assert.include(
+            node(win, id)!.querySelector("title")!.textContent!,
+            text,
+          );
+          await openCard(win, id);
+          assert.include(
+            card(win).querySelector(".cc-detail-heading")!.textContent!,
+            text,
+          );
+        }
+        assert.notInclude(
+          node(win, "W1")!.getAttribute("aria-label")!,
+          getString("map-relation-both"),
+        );
+      });
+
+      it("orders the shared works after the other references for Tab", async function () {
+        await relations(["W4", "W2", "W3"]);
+        const win = await openBoth();
+        assert.deepEqual(nodes(win), ["W1", "W2", "W3", "W4", "W5", "W6"]);
+        await front(win);
+        const press = keyboard(win);
+        const focused = () =>
+          win.document.activeElement?.getAttribute("data-map-node");
+        (node(win, "W1") as unknown as HTMLElement).focus();
+        const walk = (back: boolean) => {
+          const seen = [focused()];
+          for (let i = 0; i < 5; i++) {
+            press("Tab", win.KeyEvent.DOM_VK_TAB, back);
+            seen.push(focused());
+          }
+          return seen;
+        };
+        const order = ["W1", "W2", "W3", "W4", "W5", "W6"];
+        assert.deepEqual(walk(false), order);
+        assert.deepEqual(walk(true), order.reverse());
+      });
+
+      // The large one exceeds the 200 places, and W999 would be the last to
+      // get one of the references'.
+      for (const large of [false, true])
+        for (const selected of [undefined, "W999", "W998"])
+          it(`keeps the focus on a citing work that becomes shared${large ? " in an overview" : ""}, with ${selected ? (selected === "W999" ? "it" : "another one") : "none"} selected`, async function () {
+            const references = Array.from(
+              { length: large ? 120 : 3 },
+              (_, i) => `W${i + 100}`,
+            );
+            const citing = [
+              ...Array.from(
+                { length: large ? 97 : 3 },
+                (_, i) => `W${i + 1000}`,
+              ),
+              "W998",
+              "W999",
+            ];
+            await relations(references, citing);
+            const win = await openBoth();
+            await until(() => !row(win), "both complete");
+            assert.include(nodes(win), "W999");
+            await front(win);
+            if (selected) {
+              await openCard(win, selected);
+              card(win)
+                .querySelector<HTMLButtonElement>(
+                  '[data-map-focus-action="close"]',
+                )!
+                .click();
+              await until(() => Boolean(card(win).hidden), "the card closes");
+            }
+            (node(win, "W999") as unknown as HTMLElement).focus();
+            const focused = () =>
+              win.document.activeElement?.getAttribute("data-map-node") ?? "";
+            assert.equal(focused(), "W999");
+            const shared = selected === "W998" ? ["W998", "W999"] : ["W999"];
+            await relations([...references, ...shared], citing);
+            refresh(win).click();
+            await until(
+              () =>
+                title(win, "references") ===
+                  titled("references", references.length + shared.length) &&
+                !refresh(win).disabled &&
+                !row(win),
+              "it is in both lists",
+            );
+            assert.equal(focused(), "W999", "the focus");
+            const drawn = nodes(win);
+            assert.includeMembers(drawn, shared);
+            assert.lengthOf(drawn, large ? 200 : 9);
+            assert.isBelow(place(win, "W999").x, place(win, "W1").x);
+            if (selected)
+              assert.isTrue(
+                node(win, selected)!.classList.contains("map-selected"),
+              );
+            const press = keyboard(win);
+            const tab = (back: boolean) => {
+              press("Tab", win.KeyEvent.DOM_VK_TAB, back);
+              return focused();
+            };
+            const seen = [focused()];
+            while (shared.includes(seen.at(-1)!) && seen.length < 5)
+              seen.push(tab(false));
+            assert.match(seen.at(-1)!, /^W1\d{3}$/, "then who only cites");
+            while (!/^W1\d\d$/.test(seen.at(-1)!) && seen.length < 9)
+              seen.push(tab(true));
+            assert.includeMembers(seen, shared, "the shared works between");
+            assert.match(seen.at(-1)!, /^W1\d\d$/, "before, who is only cited");
+          });
+
+      it("counts each side after Filter and Year in the colour of its relation, a shared work in both", async function () {
+        await relations();
+        const win = await openBoth();
+        assert.equal(title(win, "references"), titled("references", 3));
+        assert.equal(title(win, "citing"), titled("citing", 3));
+        for (const [side, colour] of [
+          ["references", "--map-edge-up"],
+          ["citing", "--map-edge-down"],
+        ] as const) {
+          const probe = win.document.createElementNS(
+            "http://www.w3.org/1999/xhtml",
+            "i",
+          ) as HTMLElement;
+          probe.style.color = `var(${colour})`;
+          heading(win, side).append(probe);
+          assert.equal(
+            win.getComputedStyle(heading(win, side).firstElementChild!)!.color,
+            win.getComputedStyle(probe)!.color,
+          );
+          probe.remove();
+          assert.include(
+            heading(win, side).textContent!,
+            getString(`map-side-${side}-note`),
+          );
+        }
+        assert.equal(
+          entry(win, "all").getAttribute("label"),
+          getString("result-filter-count", {
+            args: { label: getString("map-filter-all-works"), count: 5 },
+          }),
+          "a shared work once",
+        );
+        await show(win, "local", ["W1", "W2", "W5"]);
+        assert.equal(title(win, "references"), titled("references", 1));
+        assert.equal(title(win, "citing"), titled("citing", 1));
+        const kept = position(win, "W2");
+        await show(win, "all", ["W1", "W2", "W3", "W4", "W5", "W6"]);
+        pick(win, "[data-map-year]", "3");
+        await until(() => !node(win, "W5"), "Year hides W5");
+        assert.isOk(node(win, "W1"), "the star stays");
+        assert.equal(title(win, "references"), titled("references", 3));
+        assert.equal(title(win, "citing"), titled("citing", 2));
+        assert.equal(position(win, "W2"), kept, "no filter moves a work");
+      });
+
+      it("offers the unread citing works, a shared one too, and not a reference that is unread elsewhere", async function () {
+        const prototype = MapPane.prototype as unknown as {
+          nodeStates(scope: unknown): { unread: Set<string> };
+        };
+        const original = prototype.nodeStates;
+        prototype.nodeStates = function (scope) {
+          return {
+            ...original.call(this, scope),
+            ready: true,
+            unread: new Set(["W2", "W4", "W6"]),
+          };
+        };
+        try {
+          await relations();
+          const win = await openBoth();
+          assert.isFalse(entry(win, "unread").hidden);
+          assert.equal(
+            entry(win, "unread").getAttribute("label"),
+            named("unread", 2),
+          );
+          await show(win, "unread", ["W1", "W4", "W6"]);
+          assert.isBelow(place(win, "W4").x, place(win, "W1").x);
+        } finally {
+          prototype.nodeStates = original;
+        }
+      });
+
+      it("has one level and no planets, and leaves those of the other Maps", async function () {
+        await relations();
+        const win = await openMap("references-map").catch(async () => {
+          // The count of the fixture is that of the references.
+          await until(() => nodes(centers()[0]).length === 4, "references");
+          return centers()[0];
+        });
+        const level =
+          win.document.querySelector<CenterDropdown>("[data-map-level]")!;
+        pick(win, "[data-map-level]", "2");
+        await openCard(win, "W3");
+        card(win)
+          .querySelector<HTMLButtonElement>(
+            '[data-map-detail-action="position-sub"]',
+          )!
+          .click();
+        const planet = () =>
+          svg(win).querySelector('[data-map-core-role="sub"]');
+        await until(() => Boolean(planet()), "a planet of the Reference Map");
+        pick(win, "[data-center-view]", "both-map");
+        await until(() => nodes(win).length === 6, "both");
+        assert.isNull(planet());
+        assert.isTrue(level.disabled);
+        assert.equal(level.value, "1");
+        assert.equal(
+          level.getAttribute("tooltiptext"),
+          getString("map-one-level"),
+        );
+        for (const id of ["W1", "W2", "W4", "W6"]) {
+          await openCard(win, id);
+          const button = card(win).querySelector<HTMLButtonElement>(
+            '[data-map-focus-action="position-sub"]',
+          )!;
+          assert.equal(button.getAttribute("aria-disabled"), "true", id);
+          assert.equal(button.title, getString("map-one-level"), id);
+          const before = requests.length;
+          button.click();
+          assert.equal(requests.length, before);
+          assert.equal(
+            card(win)
+              .querySelector('[data-map-focus-action="position-none"]')!
+              .getAttribute("aria-pressed"),
+            String(id !== "W1"),
+          );
+        }
+        pick(win, "[data-center-view]", "references-map");
+        await until(() => Boolean(planet()), "its planet");
+        assert.isFalse(level.disabled);
+        assert.equal(level.value, "2");
+        pick(win, "[data-center-view]", "both-map");
+        await until(() => nodes(win).length === 6, "both once more");
+        await openCard(win, "W6");
+        card(win)
+          .querySelector<HTMLButtonElement>(
+            '[data-map-detail-action="position-main"]',
+          )!
+          .click();
+        await until(
+          () =>
+            svg(win)
+              ?.querySelector('[data-map-core-role="main"]')
+              ?.getAttribute("data-map-node") === "W6",
+          "W6 is the star",
+        );
+        assert.equal(
+          win.document.querySelector<CenterDropdown>("[data-center-view]")!
+            .value,
+          "both-map",
+        );
+      });
+
+      for (const failing of ["references", "citing"] as const)
+        it(`names a failed read of the ${failing} in its heading and in the one row of the footer, and says so when both are complete`, async function () {
+          await relations();
+          const answer = read;
+          read = async (query) => {
+            if (query.kind === (failing === "citing" ? "citing" : "batch"))
+              throw new Error("offline");
+            return answer(query);
+          };
+          const other = failing === "citing" ? "references" : "citing";
+          const win = await openBoth();
+          await until(() => Boolean(row(win)?.querySelector("button")), "row");
+          assert.equal(
+            title(win, failing),
+            titled(failing, failing === "citing" ? "—" : 3, "failed"),
+          );
+          assert.equal(title(win, other), titled(other, 3));
+          const name = { references: "map-references", citing: "map-citing" };
+          const text = (side: Side) => getString(name[side] as "map-citing");
+          assert.include(
+            row(win)!.textContent!,
+            getString("map-side-state", {
+              args: {
+                side: text(failing),
+                state: getString("map-side-failed"),
+              },
+            }),
+          );
+          assert.notInclude(row(win)!.textContent!, text(other));
+          assert.notInclude(footer(win), getString("map-sides-complete"));
+          const buttons = [
+            ...win.document.querySelectorAll<HTMLButtonElement>(
+              "#citation-center-map-footer [data-pane-status] button",
+            ),
+          ];
+          assert.deepEqual(
+            buttons.map((button) => button.textContent),
+            [getString("reference-center-continue")],
+          );
+          assert.equal(row(win)!.getAttribute("role"), "status");
+          assert.equal(refresh(win).dataset.attention, "true");
+          await openCard(win, "W1");
+          const goOn = '[data-map-focus-action="continue-core"]';
+          assert.isOk(card(win).querySelector(goOn), "on the star's card too");
+          card(win)
+            .querySelector<HTMLButtonElement>(
+              '[data-map-focus-action="close"]',
+            )!
+            .click();
+          await until(() => Boolean(card(win).hidden), "the card closes");
+          read = answer;
+          const held = node(win, "W1") as unknown as HTMLElement;
+          held.focus();
+          const active = win.document.activeElement;
+          const complete = getString("map-sides-complete");
+          const said: string[] = [];
+          const listener = new win.MutationObserver(
+            (changes: MutationRecord[]) => {
+              const own = spoken(win);
+              for (const { target } of changes)
+                if (own && (target === own || target!.parentNode === own))
+                  said.push(own.textContent!);
+            },
+          );
+          listener.observe(
+            win.document.getElementById("citation-center-map")!,
+            {
+              childList: true,
+              characterData: true,
+              subtree: true,
+            },
+          );
+          buttons[0].click();
+          await until(() => !row(win), "both complete");
+          assert.notInclude(footer(win), complete);
+          await until(() => said.length > 0, "said to a screen reader");
+          assert.isTrue(
+            win.document.querySelector<HTMLElement>(
+              "#citation-center-map-footer .cc-pane-footer",
+            )!.hidden,
+            "nothing is to be seen",
+          );
+          assert.equal(spoken(win).getAttribute("role"), "status");
+          assert.isNull(spoken(win).closest("[hidden]"));
+          const shown = win.getComputedStyle(spoken(win))!;
+          assert.notEqual(shown.display, "none");
+          assert.equal(shown.visibility, "visible");
+          assert.isAtMost(spoken(win).getBoundingClientRect().width, 1);
+          pick(win, "[data-map-layout]", "free");
+          await until(
+            () => !svg(win).querySelector("[data-map-ring]"),
+            "drawn anew",
+          );
+          listener.disconnect();
+          assert.deepEqual(said, [complete], "once");
+          assert.equal(title(win, failing), titled(failing, 3));
+          assert.equal(
+            win.document.activeElement?.getAttribute("data-map-node"),
+            active?.getAttribute("data-map-node"),
+            "the focus stays",
+          );
+        });
+
+      it("calls the number of a first read loaded and that of a replaced list previously loaded", async function () {
+        const citing = Array.from({ length: 150 }, (_, i) => `W${i + 100}`);
+        await relations(["W2", "W3"], citing);
+        const answer = read;
+        let release!: () => void;
+        let waiting = false;
+        const gate = () => {
+          waiting = false;
+          const held = new Promise<void>((resolve) => (release = resolve));
+          read = async (query) => {
+            if (query.kind === "citing" && query.cursor !== "*") {
+              waiting = true;
+              await held;
+            }
+            return answer(query);
+          };
+        };
+        gate();
+        const win = await openBoth(false);
+        try {
+          const loaded = (key: "loaded" | "previous", count: number) =>
+            getString(`map-side-${key}`, { args: { count } });
+          await until(
+            () =>
+              title(win, "citing") ===
+              titled("citing", loaded("loaded", 100), "loading"),
+            "the first page",
+          );
+          assert.equal(title(win, "references"), titled("references", 2));
+          release();
+          await until(
+            () => title(win, "citing") === titled("citing", 150),
+            "all pages",
+          );
+          await until(() => !refresh(win).disabled, "Refresh");
+          const camera = () => svg(win).getAttribute("viewBox");
+          const own = camera();
+          win.document.querySelector<HTMLElement>("[data-map-fit]")!.click();
+          assert.equal(own, camera(), "fitted again when both had come");
+          gate();
+          refresh(win).click();
+          await until(
+            () =>
+              waiting &&
+              title(win, "citing") ===
+                titled("citing", loaded("previous", 150), "loading"),
+            "the replacement under way",
+          );
+          win.document
+            .querySelector<HTMLButtonElement>(
+              "#citation-center-map-footer .cc-pane-progress button",
+            )!
+            .click();
+          await until(
+            () =>
+              title(win, "citing") ===
+              titled("citing", loaded("previous", 150), "paused"),
+            "paused",
+          );
+        } finally {
+          release();
+        }
+      });
+
+      it("calls the first page of a paused read previously loaded once Refresh replaces it, and loaded when nothing was there", async function () {
+        const citing = Array.from({ length: 150 }, (_, i) => `W${i + 100}`);
+        await relations(["W2", "W3"], citing);
+        const answer = read;
+        const loaded = (key: "loaded" | "previous") =>
+          getString(`map-side-${key}`, { args: { count: 100 } });
+        const is = (
+          win: Window,
+          key: "loaded" | "previous",
+          state: "loading" | "paused" | "failed",
+        ) => title(win, "citing") === titled("citing", loaded(key), state);
+        /** Citing pages from this cursor on wait for `end`. */
+        const hold = (from: string) => {
+          let end!: () => void;
+          const held = new Promise<void>((resolve) => (end = resolve));
+          read = async (query) => {
+            if (query.kind === "citing" && query.cursor === from) await held;
+            return answer(query);
+          };
+          return end;
+        };
+        const offline = async (query: RelationshipQuery) => {
+          if (query.kind === "citing") throw new Error("offline");
+          return answer(query);
+        };
+        let end = hold("100");
+        const win = await openBoth(false);
+        try {
+          await until(() => is(win, "loaded", "loading"), "the first page");
+          win.document
+            .querySelector<HTMLButtonElement>(
+              "#citation-center-map-footer .cc-pane-progress button",
+            )!
+            .click();
+          await until(() => is(win, "loaded", "paused"), "paused");
+          end();
+          end = hold("*");
+          refresh(win).click();
+          await until(
+            () => is(win, "previous", "loading"),
+            "the replacement under way",
+          );
+          read = offline;
+          end();
+          await until(() => refresh(win).disabled === false, "read");
+          // The held page came; the next one fails.
+          await until(() => is(win, "previous", "failed"), "it failed");
+        } finally {
+          end();
+        }
+        disposeCitationCenter();
+        await until(() => live.size === 0, "closed");
+        read = offline;
+        openWorkView({ id: "W3", title: "Fixture W3" }, "both-map");
+        await until(
+          () =>
+            centers().length === 1 &&
+            title(centers()[0], "citing") === titled("citing", "—", "failed"),
+          "nothing of the list",
+        );
+        const next = centers()[0];
+        end = hold("100");
+        try {
+          refresh(next).click();
+          await until(() => is(next, "loaded", "loading"), "its first page");
+        } finally {
+          end();
+        }
+      });
+
+      for (const changed of ["star", "view", "layout"] as const)
+        it(`uses no answer that comes after a change of the ${changed}${changed === "layout" ? " for the former layout" : ""}`, async function () {
+          const citing = Array.from({ length: 150 }, (_, i) => `W${i + 100}`);
+          const { remote } = await relations(["W2", "W3"], citing);
+          const answer = read;
+          let end!: () => void;
+          const held = new Promise<void>((resolve) => (end = resolve));
+          let waiting = false;
+          read = async (query) => {
+            if (query.kind === "citing" && query.cursor !== "*" && !waiting) {
+              waiting = true;
+              await held;
+              return {
+                results: [remote("W8000", ["W1"])],
+                meta: { count: 101, next_cursor: null },
+              };
+            }
+            return answer(query);
+          };
+          const win = await openBoth(false);
+          try {
+            await until(() => waiting, "the second page");
+            if (changed === "star") {
+              await openCard(win, "W2");
+              card(win)
+                .querySelector<HTMLButtonElement>(
+                  '[data-map-detail-action="position-main"]',
+                )!
+                .click();
+            } else if (changed === "view")
+              pick(win, "[data-center-view]", "references-map");
+            else pick(win, "[data-map-layout]", "free");
+            await until(
+              () =>
+                changed === "view"
+                  ? nodes(win).length === 3
+                  : changed === "layout"
+                    ? !svg(win).querySelector("[data-map-ring]")
+                    : !node(win, "W1"),
+              "the change",
+            );
+            end();
+            await Zotero.Promise.delay(100);
+            if (changed === "layout") {
+              // The read goes on: its answer lands in the layout shown.
+              await until(() => Boolean(node(win, "W8000")), "the answer");
+              assert.isAbove(place(win, "W8000").x, place(win, "W1").x);
+              assert.isNull(svg(win).querySelector("[data-map-ring]"));
+              return;
+            }
+            if (changed === "star")
+              await until(
+                () =>
+                  Boolean(node(win, "W2")) &&
+                  title(win, "citing") === titled("citing", 150),
+                "the Map of W2",
+              );
+            assert.isNotOk(node(win, "W8000"), "in what is shown now");
+            if (changed === "star") openWorkView({ id: "W1" }, "both-map");
+            else pick(win, "[data-center-view]", "both-map");
+            await until(
+              () =>
+                Boolean(node(win, "W1")) &&
+                !row(win) &&
+                title(win, "citing") === titled("citing", 150),
+              "the first Map, read to its end",
+            );
+            assert.isNotOk(node(win, "W8000"), "nor in the first Map");
+          } finally {
+            end();
+          }
+        });
+
+      it("goes on with both lists by Continue on the star's card", async function () {
+        await relations();
+        const answer = read;
+        read = async (query) => {
+          if (query.kind !== "work") throw new Error("offline");
+          return answer(query);
+        };
+        const win = await openBoth();
+        await until(() => Boolean(row(win)?.querySelector("button")), "row");
+        assert.equal(
+          title(win, "references"),
+          titled("references", 3, "failed"),
+        );
+        assert.equal(title(win, "citing"), titled("citing", "—", "failed"));
+        read = answer;
+        await openCard(win, "W1");
+        card(win)
+          .querySelector<HTMLButtonElement>(
+            '[data-map-focus-action="continue-core"]',
+          )!
+          .click();
+        await until(() => !row(win), "both complete");
+        assert.equal(title(win, "references"), titled("references", 3));
+        assert.equal(title(win, "citing"), titled("citing", 3));
+        assert.isNull(
+          card(win).querySelector('[data-map-focus-action="continue-core"]'),
+        );
+      });
+
+      it("asks again from the star's card of a Reference Map for a list that OpenAlex did not have", async function () {
+        await relations(null);
+        openWorkView({ id: "W1", title: "Fixture W1" }, "references-map");
+        await until(
+          () => centers().length === 1 && Boolean(node(centers()[0], "W1")),
+          "the star alone",
+        );
+        const win = centers()[0];
+        await until(() => !refresh(win).disabled, "read");
+        assert.deepEqual(nodes(win), ["W1"]);
+        await relations(["W2", "W3"]);
+        await openCard(win, "W1");
+        card(win)
+          .querySelector<HTMLButtonElement>(
+            '[data-map-focus-action="continue-core"]',
+          )!
+          .click();
+        await until(() => nodes(win).length === 3, "the list");
+      });
+
+      it("tells the relations apart in forced colours by the halves, the headings and the arrows", async function () {
+        await relations();
+        const win = await openBoth();
+        const context = win.browsingContext as unknown as {
+          forcedColorsOverride: "none" | "active";
+        };
+        context.forcedColorsOverride = "active";
+        try {
+          await until(
+            () => svg(win).getAttribute("data-map-lines") === "arrows",
+            "arrows",
+          );
+          assert.isTrue(win.matchMedia("(forced-colors: active)")!.matches);
+          const star = place(win, "W1").x;
+          for (const [side, own, mark] of [
+            ["references", ["W2", "W3", "W4"], "←"],
+            ["citing", ["W5", "W6"], "→"],
+          ] as const) {
+            for (const id of own)
+              assert.equal(
+                place(win, id).x < star,
+                side === "references",
+                `${id} on its half`,
+              );
+            assert.include(title(win, side)!, mark);
+            const style = win.getComputedStyle(
+              heading(win, side).firstElementChild!,
+            )!;
+            assert.notEqual(
+              style.color,
+              win.getComputedStyle(
+                win.document.querySelector(
+                  "#citation-center-map .map-surface",
+                )!,
+              )!.backgroundColor,
+              "the heading can be read",
+            );
+          }
+          for (const path of svg(win).querySelectorAll("path.map-star-edge")) {
+            const style = win.getComputedStyle(path)!;
+            assert.match(style.markerEnd, /map-arrow-(up|down)/);
+            assert.notEqual(style.stroke, "none");
+          }
+          assert.lengthOf(svg(win).querySelectorAll("path.map-star-edge"), 6);
+        } finally {
+          context.forcedColorsOverride = "none";
+        }
+      });
+
+      it("shows a list that OpenAlex does not have as unavailable, not as empty", async function () {
+        await relations(null, ["W5"]);
+        const win = await openBoth();
+        assert.equal(
+          title(win, "references"),
+          titled("references", "—", "unavailable"),
+        );
+        assert.equal(title(win, "citing"), titled("citing", 1));
+        assert.include(footer(win), getString("map-state-unavailable"));
+        assert.isNull(row(win)!.querySelector("button"), "Refresh alone asks");
+        await relations([], ["W5"]);
+        refresh(win).click();
+        await until(
+          () => title(win, "references") === titled("references", 0),
+          "an empty list",
+        );
+        await until(() => !row(win), "complete");
+      });
+
+      it("shares the 200 places and counts both sides in its notice", async function () {
+        const references = Array.from({ length: 40 }, (_, i) => `W${i + 100}`);
+        const citing = Array.from({ length: 300 }, (_, i) => `W${i + 1000}`);
+        await relations(references, citing);
+        const win = await openBoth();
+        await until(
+          () => title(win, "citing") === titled("citing", 300),
+          "all",
+        );
+        await until(() => nodes(win).length === 200, "the overview");
+        assert.include(
+          footer(win),
+          "Overview: 200 of 341 works. References 40 of 40, cited by 159 of 300.",
+        );
+        assert.equal(title(win, "references"), titled("references", 40));
+      });
+
+      for (const text of ["1.00", "1.50"])
+        it(`lets no work stand on a year at the size that fits, from 520 pixels on, and moves none when the years are hidden, text ${text}`, async function () {
+          Services.prefs.setStringPref("extensions.zotero.fontSize", text);
+          // Works in every year of the fixture on both sides.
+          const references = Array.from(
+            { length: 40 },
+            (_, i) => `W${i + 100}`,
+          );
+          const citing = Array.from({ length: 150 }, (_, i) => `W${i + 1000}`);
+          await relations(references, citing);
+          const win = await openBoth();
+          await until(
+            () => title(win, "citing") === titled("citing", 150),
+            "all",
+          );
+          await until(() => !row(win), "complete");
+          const surface = win.document.querySelector<HTMLElement>(
+            "#citation-center-map .map-surface",
+          )!;
+          surface.style.flex = "none";
+          surface.style.boxSizing = "border-box";
+          surface.style.width = surface.style.height = "520px";
+          await until(
+            () =>
+              surface.getBoundingClientRect().width === 520 &&
+              surface.getBoundingClientRect().height === 520,
+            "the smallest area for which it holds",
+          );
+          await Zotero.Promise.delay(50);
+          const fit =
+            win.document.querySelector<HTMLElement>("[data-map-fit]")!;
+          fit.click();
+          const labels = [...svg(win).querySelectorAll(".map-ring-label")];
+          heights[text] = labels[0].getBoundingClientRect().height;
+          const middle = place(win, "W1").x;
+          const sides = labels.map((label) =>
+            Math.sign(Number(label.getAttribute("x")) - middle),
+          );
+          assert.lengthOf(
+            sides.filter((side) => side < 0),
+            12,
+          );
+          assert.lengthOf(
+            sides.filter((side) => side > 0),
+            12,
+          );
+          assert.lengthOf(
+            svg(win).querySelectorAll('[data-map-half="left"]'),
+            12,
+            "half circles",
+          );
+          const bodies = [...svg(win).querySelectorAll(".map-node-body")].map(
+            (body) => {
+              const { left, top, width } = body.getBoundingClientRect();
+              return { x: left + width / 2, y: top + width / 2, r: width / 2 };
+            },
+          );
+          assert.isAbove(bodies[0].r, 5, "it is laid out");
+          for (const label of labels) {
+            const box = label.getBoundingClientRect();
+            for (const { x, y, r } of bodies)
+              assert.isAtLeast(
+                Math.hypot(
+                  Math.max(box.left - x, 0, x - box.right),
+                  Math.max(box.top - y, 0, y - box.bottom),
+                ),
+                r - 0.5,
+                `${label.textContent} is free`,
+              );
+          }
+          const all = nodes(win).map((id) => position(win, id!));
+          const years = win.document.querySelector(
+            '[data-map-years-choice] menuitem[value="hide"]',
+          )!;
+          change(win, years, "command");
+          await until(
+            () => win.getComputedStyle(labels[0])!.visibility === "hidden",
+            "years hidden",
+          );
+          assert.deepEqual(
+            nodes(win).map((id) => position(win, id!)),
+            all,
+          );
+          if (text !== "1.00")
+            assert.isAbove(
+              heights[text] / heights["1.00"],
+              1.05,
+              "the years follow the text size, as far as twelve rings let them",
+            );
+        });
+
+      it("keeps the headings clear of each other and of the menus, also in a narrow pane and in fullscreen", async function () {
+        await relations();
+        const win = await openBoth();
+        const surface = win.document.querySelector<HTMLElement>(
+          "#citation-center-map .map-surface",
+        )!;
+        const box = (selector: string) =>
+          surface.querySelector(selector)!.getBoundingClientRect();
+        const clear = (label: string) => {
+          const left = box('[data-map-side="references"]'),
+            right = box('[data-map-side="citing"]'),
+            corner = box(".map-corner"),
+            frame = surface.getBoundingClientRect();
+          assert.isAbove(left.width, 0, label);
+          assert.isAtMost(left.right, right.left, label);
+          assert.isAtLeast(left.left, frame.left, label);
+          assert.isAtMost(right.right, frame.right, label);
+          assert.isAtLeast(right.top, corner.bottom, label);
+          assert.isTrue(
+            left.top >= corner.bottom || left.right <= corner.left,
+            label,
+          );
+        };
+        const size = () =>
+          parseFloat(
+            win.getComputedStyle(
+              surface.querySelector('[data-map-side="citing"] > *')!,
+            )!.fontSize,
+          );
+        clear("wide");
+        const wide = size();
+        surface.style.maxWidth = "300px";
+        clear("narrow");
+        assert.isBelow(size(), wide, "they shrink");
+        surface.style.maxWidth = "";
+        win.document
+          .querySelector<HTMLElement>("[data-map-fullscreen]")!
+          .click();
+        clear("fullscreen");
+        assert.equal(
+          win.getComputedStyle(heading(win, "citing"))!.pointerEvents,
+          "none",
+        );
+      });
+    });
+
     describe("Map layout", function () {
       const preference = "extensions.zotero.citationtracker.mapLayout";
       let savedLayout: string | undefined;

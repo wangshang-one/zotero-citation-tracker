@@ -1,8 +1,7 @@
 import { getString } from "../utils/locale";
-import type { GraphDirection } from "./citationGraph";
 import { MapPane, type MapToolbarState, type MapYears } from "./mapPane";
 import { PaneFooter } from "./paneFooter";
-import { PaperMapSession } from "./paperMapSession";
+import { PaperMapSession, type MapKind } from "./paperMapSession";
 import {
   MAP_RUN_REQUESTS,
   MapExploration,
@@ -18,10 +17,12 @@ import {
   type RelationshipIdentity,
 } from "./relationshipData";
 import type { RelationshipService } from "./relationshipService";
-import type {
-  CenterViewChoice,
-  MapFilter,
-  MapScope,
+import {
+  isMapView,
+  mapKind,
+  type CenterViewChoice,
+  type MapFilter,
+  type MapScope,
 } from "./citationCenterView";
 
 /**
@@ -33,16 +34,6 @@ export interface MapCorePaper {
   readonly key: string;
   readonly item?: Zotero.Item;
   readonly remote?: { id: string; doi: string };
-}
-
-/** Whether a view of the window is one of the two graphs. */
-export function isMapView(choice: CenterViewChoice): boolean {
-  return choice === "citations-map" || choice === "references-map";
-}
-
-/** Which way a graph reads from its core paper. */
-export function mapDirection(choice: CenterViewChoice): GraphDirection {
-  return choice === "citations-map" ? "citing" : "references";
 }
 
 /** What the Map views need from the window around them. */
@@ -64,13 +55,13 @@ export interface CenterMapViewHost {
     title?: string | null;
     doi?: string | null;
   }): void;
-  /** Remembers In Library or All for both Maps. */
+  /** Remembers In Library or All for all Maps. */
   setScope?(scope: MapScope): void;
-  /** Changes how the lines of both Maps show their direction. */
+  /** Changes how the lines of the Maps show their direction. */
   setLines?(lines: MapLines): void;
-  /** Changes how both Maps arrange their works. */
+  /** Changes how the Maps arrange their works. */
   setLayout?(layout: MapLayout): void;
-  /** Shows or hides the years on the rings of both Maps. */
+  /** Shows or hides the years on the rings of the Maps. */
   setYears?(years: MapYears): void;
   /** The button row's state changed and the window redraws it. */
   toolbarChanged(): void;
@@ -80,7 +71,7 @@ export interface CenterMapViewHost {
 
 /**
  * The Map views of one Citation Tracker window: the region they draw in,
- * the session behind each paper and direction, and the fullscreen the
+ * the session behind each paper and kind of Map, and the fullscreen the
  * region can take.
  *
  * Extracted from `openCitationCenterDialog` as step 3 of
@@ -219,13 +210,12 @@ export class CenterMapView {
     this.host.relayout();
   }
 
-  /** Shows the selected paper's graph in the view's direction. */
+  /** Shows the selected paper's graph of the view's kind. */
   show(choice: CenterViewChoice): void {
     if (this.disposed || this.host.closed) return;
     const paper = this.host.selectedPaper();
-    const session = paper
-      ? this.sessionFor(paper, mapDirection(choice))
-      : undefined;
+    const kind = mapKind(choice);
+    const session = paper && kind ? this.sessionFor(paper, kind) : undefined;
     if (this.shown && this.shown !== session)
       this.explorations.get(this.shown)?.pause();
     this.shown = session;
@@ -289,19 +279,19 @@ export class CenterMapView {
     if (this.shown) this.explorations.get(this.shown)?.setLevel(level);
   }
 
-  /** How both Maps show the direction of a citation. */
+  /** How the Maps show the direction of a citation. */
   setLines(lines: MapLines): void {
     if (this.disposed || this.host.closed) return;
     this.pane.setLines(lines);
   }
 
-  /** How both Maps arrange their works. */
+  /** How the Maps arrange their works. */
   setLayout(layout: MapLayout): void {
     if (this.disposed || this.host.closed) return;
     this.pane.setLayout(layout);
   }
 
-  /** Whether both Maps show the years on their rings. */
+  /** Whether the Maps show the years on their rings. */
   setYears(years: MapYears): void {
     if (this.disposed || this.host.closed) return;
     this.pane.setYears(years);
@@ -424,25 +414,25 @@ export class CenterMapView {
 
   private sessionFor(
     paper: MapCorePaper,
-    direction: GraphDirection,
+    kind: MapKind,
   ): PaperMapSession | undefined {
     const identity = this.identityFor(paper);
-    // Invalidate both directions immediately, including sessions hidden in the
-    // registry. Removing a DOI must release its old graph too.
-    for (const direction of ["citing", "references"] as const) {
-      const key = `${paper.key}:${direction}`;
+    // Invalidate every Map of the paper immediately, including sessions hidden
+    // in the registry. Removing a DOI must release its old graph too.
+    for (const other of ["citing", "references", "both"] as const) {
+      const key = `${paper.key}:${other}`;
       const old = this.sessions.get(key);
       if (old && (!identity || !this.sameIdentity(old.identity, identity)))
         this.forget(key, old);
     }
     if (!this.relationships || !identity) return undefined;
-    const key = `${paper.key}:${direction}`;
+    const key = `${paper.key}:${kind}`;
     const existing = this.sessions.get(key);
     if (existing && existing.state.phase !== "disposed") return existing;
     const session: PaperMapSession = new PaperMapSession(
       this.relationships,
       identity,
-      direction,
+      kind,
       () => {
         this.scheduleRender();
         if (this.shown === session)

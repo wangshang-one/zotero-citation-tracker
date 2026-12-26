@@ -49,6 +49,9 @@ export interface FlowCurveTrack extends FlowTrack {
   readonly source: string;
   /** In screen pixels of the frame; absent for an edge that is not drawn. */
   readonly curve: GraphEdgeCurve | undefined;
+  /** The colour of its relation to the star, in a Map of both relations;
+   * otherwise a selection colours its links and the reader the others. */
+  readonly tint?: "up" | "down";
 }
 
 export interface FlowSignal {
@@ -543,7 +546,7 @@ export class CitationGraphFlow {
   /** Draws one light and answers a circle that holds it. */
   private drawSignal(
     context: CanvasRenderingContext2D,
-    { source, target, length, curve }: FlowCurveTrack,
+    { source, target, length, curve, tint }: FlowCurveTrack,
     t: number,
   ): GraphPoint & { readonly radius: number } {
     const { selected } = this.scene!;
@@ -551,7 +554,8 @@ export class CitationGraphFlow {
     const { style: look, color: resting } = this.choice;
     const [core, near, far] =
       TINTS[this.media!.dark.matches ? "dark" : "light"][
-        target === selected ? "up" : source === selected ? "down" : resting
+        tint ??
+          (target === selected ? "up" : source === selected ? "down" : resting)
       ];
     const { x, y } = at(curve!, t);
     const r = mine ? 2.5 : 2;

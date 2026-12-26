@@ -138,11 +138,12 @@ hidden and a brief footer notice says so).
 
 The graph is a view of the same window (2026-09-23): the **View** dropdown
 that leads the right pane's button row offers **Citation List**,
-**Citation Map**, **Reference List** and **Reference Map**. The view is
+**Citation Map**, **Reference List**, **Reference Map** and **Citation & Reference
+Map**, which shows both relations [in one Map](#one-map-with-references-and-citing-works). The view is
 global — switching it keeps the selected paper, selecting a paper keeps the
 view — and both panes follow it: under the Citations views the left pane's
 header row offers Recent, Monitoring, Unread and Check All, under the
-References views Recent alone.
+References views and the Citation & Reference Map Recent alone.
 Right-click one regular paper and choose **Zotero Citation Tracker > Open in
 Citation Map** or **Open in Reference Map** to open the Center on that
 graph directly; either entry needs a valid DOI (a missing or invalid DOI
@@ -151,8 +152,9 @@ In an open Map, changing the selected paper's DOI replaces its old graph;
 removing the DOI clears it. Equivalent normalized DOI forms retain the read.
 
 In a Map view one menu of the right pane's button row says which works are
-shown: **All Citations** (**All References** in the Reference Map), **Unread
-Citations** (Citation Map only), **In Library** or **Not in Library**, each with
+shown: **All Citations** (**All References** in the Reference Map, **All Works** in the
+Citation & Reference Map), **Unread
+Citations** (not in the Reference Map), **In Library** or **Not in Library**, each with
 its number of works at the present Level and Year. A work that cannot be checked,
 one without a DOI for example, is counted under All only. **In Library** shows
 only the works around the paper that are saved in one of your Zotero libraries;
@@ -160,7 +162,7 @@ every work stays in its place, and In Library keeps a zoom of its own. Where the
 works that lead to a saved one are hidden, its card names them. Until your
 library has been checked for the first time the footer says how many works are
 not checked yet; a later check keeps the shown works until it ends. All and In
-Library hold for both Maps and are remembered; Unread Citations and Not in
+Library hold for all Maps and are remembered; Unread Citations and Not in
 Library last for that Map while the window is open.
 The row goes on with separate **Year** (All, Recent 3/5/10 publication
 years) and **Level** (1-3) menus, the paper's **Show in
@@ -186,11 +188,11 @@ references or citing works sit at their dates' angles within the year (1
 January at the top, clockwise) when there is room, and run evenly from the
 top clockwise by date when there is not. **Years** in the corner hides the years written on
 the rings and shows them again; the rings and the works stay where they are, and the choice
-holds for both Maps and is remembered.
+holds for all Maps and is remembered.
 The layout **Clusters** puts works that cite each other
 together instead, whatever their year, so that the groups around the paper
 show; there are no rings then, so **Years** is greyed, and a work's year is in its tooltip and card. The same
-graph always opens the same way. The choice holds for both Maps and
+graph always opens the same way. The choice holds for all Maps and
 is remembered, and each layout keeps its own places and its own view.
 A work has one of three positions in a Map. The **star** is the paper that the Map is
 drawn around. Every other work is a **moon**, and you can make as many of them
@@ -238,7 +240,7 @@ the cited work to the work that cites it. The menu **Lines** has three groups:
 **Motion** (Dynamic, or Static with arrows instead of light), **Style** (Light
 Point or Comet; Arrows when Static) and **Color** (Aurora or Ice, for the light
 and for the arrowheads). It stays open so that you can set more than one; the
-choices hold for both Maps and are remembered. With a work selected only its own
+choices hold for all Maps and are remembered. With a work selected only its own
 lines carry light. The light rests while the window is inactive. When the system
 asks for reduced motion or uses forced colours, the Map shows arrows, and the
 tooltip of **Lines** says why. For a still image in which the direction must be
@@ -301,9 +303,10 @@ selected**, so its colouring stays readable. Clicking the empty canvas
 clears the selection.
 While sources are pending or unresolved, the star's own among them, the footer counts them
 and says up to which Level everything has been read. As soon as no read runs, its one
-**Continue** goes on with all of them, whatever the Map shows, also before the first Map is
-there. Only when OpenAlex has no reference list of a work does Continue not ask again;
-**Refresh Map** does. Shared nodes are drawn once; a planet that becomes a moon
+**Continue** goes on with all that can be read on, whatever the Map shows, also before the
+first Map is there. A reference list that OpenAlex does not have is not among them: when
+nothing else is left there is no **Continue** in the footer, and **Refresh Map** or the
+**Continue** on the card of that work asks for it again. Shared nodes are drawn once; a planet that becomes a moon
 does not discard facts still used by Level. The canvas supports pan, zoom,
 node drag and keyboard selection. A Map of more than 200 works or 2,000 lines
 is drawn as an overview, and the footer says of how many: the star, the selected
@@ -315,6 +318,32 @@ accepted fact is kept; a drawing failure keeps
 the window releases every graph. There is no separate Map window, no
 collection map, no Graph/List toggle and no Back history any more: the left
 list and Recent are the history.
+
+#### One Map with references and citing works
+
+**Citation & Reference Map** in **View** draws the star between its two lists: on the left
+the works that it cites, on the right the works that cite it, in both layouts. A heading in
+the frame names each side with its number of works after the chosen list and Year. The lines
+between the star and its references are orange and those between the star and its citing works
+blue, with their arrows or their light, and the headings have the same colours; the lines
+among the other works stay neutral, and their light keeps the chosen colour. A work in both
+lists is drawn once, on the left, with both its lines, and its tooltip and card say **In both
+lists**; it counts in both headings.
+
+In **Orbits** each half has years of its own, the one nearest to the star's year innermost,
+older years first on the left and newer ones first on the right. A half runs from January at
+the top to December at the bottom. In **Clusters** a gap in the middle parts the two sides.
+Dragging a work keeps it on its side.
+
+This Map reads one level, so **Level** and **Planet** are greyed; the levels and planets of
+the other Maps stay as they are. The first works of both lists come first, then the rest of
+the references and the rest of the citing works. When one list fails or does not exist at
+OpenAlex, the other one goes on; **Pause** stops both. The heading and the footer say which
+side is not complete, and why. **Continue** goes on with what is left and repeats what failed. A list of references that
+OpenAlex does not have is asked for again by **Refresh Map** only. During a Refresh each side
+keeps its works until its new list is complete. Of more than 200 works each side gets half of
+the places, and what one side does not need goes to the other; the footer gives the numbers of
+both.
 
 ### Configure and monitor
 
@@ -358,7 +387,7 @@ days (the `recentPapersLimit` and `recentPapersDays` preferences; a limit of
 entries, otherwise on Monitoring. **View n Unread Citations** from a Zotero item
 opens both the left Unread list and the right Unread Citations filter. The right pane's button row holds the
 **View** dropdown (Citation List, Reference List, Citation Map,
-Reference Map), the **Filter** dropdown
+Reference Map, Citation & Reference Map), the **Filter** dropdown
 (**All Citations**, **Unread Citations**, **In Library**, **Not in Library**,
 each with its count; the dropdown looks pressed while a narrowing choice
 is active), **Open in Citation Map**, **Show in Collection / Library** and

@@ -5,17 +5,22 @@ import {
 } from "./nativeTypography";
 import type { FlowScene, FlowSource } from "./citationGraphFlow";
 import {
+  freeGap,
   graphEdgeCurve,
   graphEdgePathData,
   graphHash,
   graphRings,
   graphYear,
+  halfAngle,
+  halfLabelSpan,
+  halfPoint,
   placeFreeNodes,
   placeGraphNodes,
   type GraphEdgeCurve,
   type GraphLayoutNode,
   type GraphPoint,
   type GraphRing,
+  type GraphSide,
   type GraphYearOrder,
   type MapLayout,
 } from "./citationGraphLayout";
@@ -43,6 +48,8 @@ export interface GraphRenderOptions {
   readonly layoutScope?: GraphProjection;
   /** Who admitted each node: the ring wedges group by it. */
   readonly parents?: ReadonlyMap<string, string>;
+  /** Only in a Map of both relations: the half each work stands in. */
+  readonly sides?: ReadonlyMap<string, GraphSide>;
   /** Library membership: a local node carries an atmosphere. */
   readonly memberships?: ReadonlyMap<string, GraphMembership>;
   /** Monitored papers: each carries the bright step of the atmosphere. */
@@ -288,6 +295,11 @@ export class CitationGraphSvg implements FlowSource {
   private freePoints = new Map<string, GraphPoint>();
   /** The works dragged in Free while its places are not final. */
   private readonly freeDragged = new Set<string>();
+  /** The works dragged on the half rings, whose other places follow from the
+   * accepted lists alone. */
+  private readonly ringDragged = new Set<string>();
+  /** The halves of the last drawing. */
+  private sides?: ReadonlyMap<string, GraphSide>;
   /** Free's places were made after the first read ended, and stay. */
   private freeSettled = false;
   private layout: MapLayout = "rings";
@@ -314,6 +326,8 @@ export class CitationGraphSvg implements FlowSource {
     readonly hit: SVGElement;
     readonly citing: string;
     readonly referenced: string;
+    /** Its relation to the star, in a Map of both relations: its colour. */
+    readonly star?: "up" | "down";
     /** What the path draws, in graph units. */
     curve?: GraphEdgeCurve;
   }[] = [];
@@ -338,7 +352,11 @@ export class CitationGraphSvg implements FlowSource {
   private typographyScale = 1;
   private readonly stopTypography: () => void;
   private geometryDirty = true;
-  private ringTexts: { label: SVGElement; ring: GraphRing }[] = [];
+  private ringTexts: {
+    label: SVGElement;
+    guide: SVGElement;
+    ring: GraphRing;
+  }[] = [];
   private fitted = false;
   /** The reader has panned or zoomed since the last fit. */
   readerView = false;
@@ -475,7 +493,19 @@ export class CitationGraphSvg implements FlowSource {
         // On the rings a node's distance from the root is its year: a drag
         // slides it along its ring (user review 2026-09-23), never off it.
         const rootPoint = this.points.get(this.root);
-        if (this.layout === "rings" && rootPoint && drag.id !== this.root) {
+        const side = this.sides?.get(drag.id);
+        if (this.layout === "rings" && rootPoint && side) {
+          this.dragOnHalf(
+            drag.id,
+            side,
+            rootPoint,
+            this.point(event.clientX, event.clientY),
+          );
+        } else if (
+          this.layout === "rings" &&
+          rootPoint &&
+          drag.id !== this.root
+        ) {
           const radius = Math.hypot(
             drag.start.x - rootPoint.x,
             drag.start.y - rootPoint.y,
@@ -490,8 +520,14 @@ export class CitationGraphSvg implements FlowSource {
             y: rootPoint.y + radius * Math.sin(angle),
           });
         } else {
+          const x = drag.start.x + dx;
+          const gap = side && freeGap(this.places.size);
           this.places.set(drag.id, {
-            x: drag.start.x + dx,
+            x: !gap
+              ? x
+              : side === "left"
+                ? Math.min(-gap, x)
+                : Math.max(gap, x),
             y: drag.start.y + dy,
           });
           if (this.layout === "free") this.freeDragged.add(drag.id);
@@ -631,6 +667,7 @@ export class CitationGraphSvg implements FlowSource {
     if (scope.nodes.length > MAX_DRAWN_NODES || visible.edges.length > 2000)
       throw new GraphRenderingLimit();
     const layout = options.layout ?? "rings";
+    this.changeSides(options.sides);
     if (
       this.drag?.id &&
       (layout !== this.layout ||
@@ -645,6 +682,7 @@ export class CitationGraphSvg implements FlowSource {
       depth: n.depth,
       parent: parents.get(n.id),
       date: n.metadata?.publicationDate ?? undefined,
+      side: options.sides?.get(n.id),
     }));
     const rootYear =
       options.rootYear ??
@@ -664,11 +702,23 @@ export class CitationGraphSvg implements FlowSource {
       this.rings = [];
       this.placeFree();
     } else {
-      this.rings = graphRings(layoutNodes, root, rootYear, options.yearOrder);
+      this.rings = graphRings(
+        layoutNodes,
+        root,
+        rootYear,
+        options.yearOrder,
+        this.typographyScale,
+      );
       this.points = placeGraphNodes(
         layoutNodes,
         root,
-        this.points,
+        options.sides
+          ? new Map(
+              [...this.points].filter(
+                ([id]) => id === root || this.ringDragged.has(id),
+              ),
+            )
+          : this.points,
         rootYear,
         options.yearOrder,
         this.rings,
@@ -683,6 +733,43 @@ export class CitationGraphSvg implements FlowSource {
       this.fitted = true;
     }
     this.draw();
+  }
+
+  /** A work that changes halves has no place yet in the new one. */
+  private changeSides(sides: GraphRenderOptions["sides"]): void {
+    for (const [id, side] of this.sides ?? []) {
+      if (sides?.get(id) === side) continue;
+      if (this.drag?.id === id) this.endDrag();
+      this.ringDragged.delete(id);
+      this.freeDragged.delete(id);
+      this.points.delete(id);
+      this.freePoints.delete(id);
+    }
+    this.sides = sides;
+  }
+
+  /** Slides a work along its half ring; beyond an end it stays there. */
+  private dragOnHalf(
+    id: string,
+    side: GraphSide,
+    root: GraphPoint,
+    to: GraphPoint,
+  ): void {
+    const from = this.points.get(id)!;
+    const radius = Math.hypot(from.x - root.x, from.y - root.y);
+    const ring = this.rings.find(
+      ({ half, radius: own }) =>
+        half?.side === side && Math.abs(own - radius) < 1e-3,
+    );
+    if (!ring) return;
+    const angle = halfAngle(
+      ring.half!,
+      to.x - root.x,
+      to.y - root.y,
+      halfAngle(ring.half!, from.x - root.x, from.y - root.y),
+    );
+    this.points.set(id, halfPoint(root, radius, side, angle));
+    this.ringDragged.add(id);
   }
 
   /**
@@ -700,13 +787,17 @@ export class CitationGraphSvg implements FlowSource {
     const keep = this.freeSettled || large || Boolean(this.drag?.id);
     const shown = new Set(this.projection!.nodes.map((node) => node.id));
     const fixed = new Map<string, GraphPoint>();
-    const nodes: { id: string; parent?: string }[] = [];
+    const nodes: { id: string; parent?: string; side?: GraphSide }[] = [];
     for (const { id } of loaded.nodes) {
       const point = this.freePoints.get(id);
       const kept = point && (keep || this.freeDragged.has(id));
       if (kept) fixed.set(id, point);
       if (kept || !large || shown.has(id) || id === root)
-        nodes.push({ id, parent: options.parents?.get(id) });
+        nodes.push({
+          id,
+          parent: options.parents?.get(id),
+          side: options.sides?.get(id),
+        });
     }
     this.freePoints = placeFreeNodes(nodes, loaded.edges, root, fixed);
     if (!options.settling && !this.drag?.id) this.freeSettled = true;
@@ -780,10 +871,28 @@ export class CitationGraphSvg implements FlowSource {
 
   private applyRingTypography(k: number): void {
     const rootPoint = this.points.get(this.root);
-    for (const { label, ring } of this.ringTexts) {
-      (label as unknown as HTMLElement).style.fontSize =
-        `${RING_LABEL_SIZE * this.typographyScale * k}px`;
+    for (const { label, guide, ring } of this.ringTexts) {
+      const { half } = ring;
+      const size = Math.min(
+        RING_LABEL_SIZE * this.typographyScale * k,
+        half?.label ?? Infinity,
+      );
+      (label as unknown as HTMLElement).style.fontSize = `${size}px`;
       if (!rootPoint) continue;
+      if (half) {
+        // On its line, which begins past it.
+        const { from, to } = halfLabelSpan(ring.key, size, k);
+        const sign = half.side === "left" ? -1 : 1;
+        label.setAttribute("x", String(rootPoint.x + sign * from));
+        label.setAttribute("y", String(rootPoint.y - ring.radius));
+        const past = Math.asin(Math.min(1, to / ring.radius));
+        const start = halfPoint(rootPoint, ring.radius, half.side, past);
+        guide.setAttribute(
+          "d",
+          `M ${start.x} ${start.y} A ${ring.radius} ${ring.radius} 0 0 ${half.side === "left" ? 0 : 1} ${rootPoint.x} ${rootPoint.y + ring.radius}`,
+        );
+        continue;
+      }
       label.setAttribute(
         "y",
         String(
@@ -846,6 +955,8 @@ export class CitationGraphSvg implements FlowSource {
     if (this.drag?.id && resolve(this.drag.id) !== this.drag.id) this.endDrag();
     const transfer = (points: ReadonlyMap<string, GraphPoint>) => {
       const next = new Map<string, GraphPoint>();
+      const dragged =
+        points === this.freePoints ? this.freeDragged : this.ringDragged;
       // A surviving remote identity keeps its own position before merged copies.
       for (const [id, point] of points)
         if (resolve(id) === id) next.set(id, point);
@@ -853,8 +964,7 @@ export class CitationGraphSvg implements FlowSource {
         const successor = resolve(id);
         if (successor && !next.has(successor)) {
           next.set(successor, point);
-          if (points === this.freePoints && this.freeDragged.has(id))
-            this.freeDragged.add(successor);
+          if (dragged.has(id)) dragged.add(successor);
         }
       }
       return next;
@@ -893,6 +1003,8 @@ export class CitationGraphSvg implements FlowSource {
     this.points.clear();
     this.freePoints.clear();
     this.freeDragged.clear();
+    this.ringDragged.clear();
+    this.sides = undefined;
     this.selected = undefined;
     this.root = "";
   }
@@ -947,7 +1059,7 @@ export class CitationGraphSvg implements FlowSource {
       width,
       height,
       selected,
-      tracks: this.edgeLines.map(({ citing, referenced, curve }) => {
+      tracks: this.edgeLines.map(({ citing, referenced, curve, star }) => {
         const drawn = curve && {
           start: place(curve.start),
           control: place(curve.control),
@@ -966,6 +1078,7 @@ export class CitationGraphSvg implements FlowSource {
               3
             : 0,
           related: citing === selected || referenced === selected,
+          tint: star,
         };
       }),
       bodies: [...this.nodeGroups.keys()].flatMap((id) => {
@@ -1068,8 +1181,8 @@ export class CitationGraphSvg implements FlowSource {
     );
     for (const line of this.relatedEdges) {
       if (nextEdges.has(line)) continue;
-      line.path.setAttribute("marker-end", "url(#map-arrow)");
-      line.path.classList.remove("map-related", "map-edge-up", "map-edge-down");
+      line.path.classList.remove("map-related");
+      this.colourLine(line, line.star);
       layers.backgroundEdges.append(line.path);
     }
     for (const line of nextEdges) {
@@ -1077,13 +1190,8 @@ export class CitationGraphSvg implements FlowSource {
       const down = line.referenced === selected;
       if (up) neighbors.add(line.referenced);
       if (down) neighbors.add(line.citing);
-      line.path.setAttribute(
-        "marker-end",
-        `url(#map-arrow${up ? "-up" : down ? "-down" : ""})`,
-      );
       line.path.classList.add("map-related");
-      line.path.classList.toggle("map-edge-up", up);
-      line.path.classList.toggle("map-edge-down", down);
+      this.colourLine(line, line.star ?? (up ? "up" : "down"));
       if (!this.relatedEdges.has(line))
         layers.foregroundEdges.append(line.path);
     }
@@ -1131,6 +1239,17 @@ export class CitationGraphSvg implements FlowSource {
       this.svg.contains(active)
     )
       (active as unknown as SVGElement).focus({ preventScroll: true });
+  }
+  private colourLine(
+    { path }: (typeof this.edgeLines)[number],
+    colour: "up" | "down" | undefined,
+  ): void {
+    path.setAttribute(
+      "marker-end",
+      `url(#map-arrow${colour ? `-${colour}` : ""})`,
+    );
+    path.classList.toggle("map-edge-up", colour === "up");
+    path.classList.toggle("map-edge-down", colour === "down");
   }
   /** The phase of a breath, carried across redraws: an unread work's own, or
    * the one the core ticks share. */
@@ -1278,17 +1397,21 @@ export class CitationGraphSvg implements FlowSource {
     this.ringTexts = [];
     if (rootPoint)
       for (const ring of this.rings) {
-        const guide = this.create("circle");
+        const guide = this.create(ring.half ? "path" : "circle");
         guide.setAttribute("class", "map-ring");
-        guide.setAttribute("cx", String(rootPoint.x));
-        guide.setAttribute("cy", String(rootPoint.y));
-        guide.setAttribute("r", String(ring.radius));
+        if (ring.half) guide.setAttribute("data-map-half", ring.half.side);
+        else {
+          guide.setAttribute("cx", String(rootPoint.x));
+          guide.setAttribute("cy", String(rootPoint.y));
+          guide.setAttribute("r", String(ring.radius));
+        }
         guide.setAttribute("data-map-ring", ring.key);
         guide.setAttribute("vector-effect", "non-scaling-stroke");
         this.svg.append(guide);
         const label = this.create("text");
         label.setAttribute("class", "map-ring-label");
-        label.setAttribute("x", String(rootPoint.x));
+        if (ring.half) label.classList.add(`map-half-${ring.half.side}`);
+        else label.setAttribute("x", String(rootPoint.x));
         label.textContent =
           ring.key === "?" ? (this.options.undatedLabel ?? "?") : ring.key;
         // Drawn here, under the bodies, so a year can never cover a work
@@ -1297,7 +1420,7 @@ export class CitationGraphSvg implements FlowSource {
         // sky-coloured outline keeps it readable over the edges and the
         // guides it does cross.
         this.svg.append(label);
-        this.ringTexts.push({ label, ring });
+        this.ringTexts.push({ label, guide, ring });
       }
     const layers = {
       hits: this.create("g"),
@@ -1367,6 +1490,13 @@ export class CitationGraphSvg implements FlowSource {
         hit,
         citing: edge.citing,
         referenced: edge.referenced,
+        star:
+          this.sides &&
+          (edge.citing === this.root
+            ? ("up" as const)
+            : edge.referenced === this.root
+              ? ("down" as const)
+              : undefined),
       };
       this.edgeLines.push(line);
       for (const id of new Set([edge.citing, edge.referenced])) {
@@ -1375,7 +1505,8 @@ export class CitationGraphSvg implements FlowSource {
         this.incidentEdges.set(id, incident);
       }
       path.setAttribute("class", "map-edge");
-      path.setAttribute("marker-end", "url(#map-arrow)");
+      path.classList.toggle("map-star-edge", Boolean(line.star));
+      this.colourLine(line, line.star);
       path.setAttribute("vector-effect", "non-scaling-stroke");
       path.classList.toggle("map-disputed", edge.disputed);
       const title = this.create("title");

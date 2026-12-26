@@ -165,7 +165,8 @@ the base and all other sources together, whenever no run goes on and one of them
 pending, failed or stopped short; so a read that stopped can always go on, whatever is
 drawn. Refresh can be pressed whenever no read runs, also after a Refresh that was paused or
 failed; the graph from before stands until the new one is accepted. The progress row is
-visible only during a live read. Source lookup is indeterminate until a count
+visible only while a run goes on, also in the short turn between two of its sources, so that Pause
+stays under the reader's hand. Source lookup is indeterminate until a count
 is known, then citation/reference and metadata stages display their own true
 completed/total counts. A completed branch cannot leave an animated bar or a
 nonfunctional Pause behind.
@@ -482,7 +483,7 @@ only. Bigger nodes crowd a busy ring more at the opening fit, and widening
 the rings would not help: they are measured in graph units and Fit cancels
 any increase, so zooming in is the remedy. The marks are named where a node is asked about: the hover
 text and the node card say Monitored and New Citation in the cards'
-words, the Citation Map's filter offers Unread Citations (hidden in the
+words, the filter offers Unread Citations (hidden in the
 Reference Map), and a citation or monitoring state change re-renders the
 shown graph. A drawn key of the marks was tried inside the frame and
 withdrawn the same day (2026-09-24) for crowding the graph.
@@ -514,7 +515,7 @@ accessible name and the tooltip give the present choice. Hide takes away the tex
 style sheet does it by an attribute of the region, so the drawing, the places and the camera stand
 and a new drawing follows from its first moment. The years in the tooltip, the card and the
 accessible name of a work stay. The preference `mapYears` (`show` by default, `hide`; anything
-else is Show) is read when a window opens and holds for both Maps. In Clusters, which has no
+else is Show) is read when a window opens and holds for all Maps. In Clusters, which has no
 years, the button is disabled in its place, its tooltip says so, and the choice is kept.
 
 [`citationGraphFlow.ts`](../../src/modules/citationGraphFlow.ts) owns the light.
@@ -630,7 +631,7 @@ same day (rings or grid) are withdrawn; the drawing guards are unchanged.
 **Free Layout** (user decision 2026-12-22) arranges the works by their
 citations alone, so that works that cite each other stand together and the
 groups around a paper show. A dropdown, first in the corner, chooses it (**Clusters**)
-or the year rings (**Orbits**) for both Maps and shows the present one with its symbol
+or the year rings (**Orbits**) for all Maps and shows the present one with its symbol
 (names and place: user decision 2026-12-25). The preference `mapLayout`
 (`rings` by default, `free`) is read when a window opens. Selection, focus,
 the shown works, Year and Level stay as they are at a switch. Free has no year
@@ -671,8 +672,69 @@ year stands in the tooltip, the card and the accessible name.
   canvas as on the rings. Each layout keeps its own places and, for each scope, its own
   camera, for the window's session.
 
+### One Map with references and citing works
+
+**Citation & Reference Map** (user decision 2026-12-26; view key `both-map`) shows at once which works
+the star builds on and which build on it. The reader must never take one for the other; everything
+below serves that. The two Maps of one direction do not change.
+
+- _Reading._ One `PaperMapSession` of the kind `both`: its base is the star with its references, and
+  the citing list is the expansion of the star in that direction. There is no third direction, no
+  second session and no other queue. The star is looked up once per read and once per Refresh, and
+  that record serves both lists. The order is the star, the first request of each list, the rest of
+  the references, the rest of the citing works, in one run of at most 200 requests. The Map has one level and no
+  planets, so Level and Planet are greyed; those of the other Maps are kept.
+- _One side's trouble leaves the other._ Each side has a state of its own: loading, complete, paused,
+  failed or unavailable. An empty list is complete, not unavailable. A failed lookup of the star stops
+  both. Continue, in the footer and on the star's card, goes on with both sides, repeats what failed and
+  skips what is complete; missing details are asked for without reading the list again. An unavailable list
+  is asked for again by Refresh alone. Refresh keeps the accepted list of a side until its
+  replacement is complete.
+- _Halves._ The side goes by the accepted lists, never by the year. A work in both stands on the left with
+  both lines. When it becomes shared late, it moves there, loses its place on the right and keeps
+  selection and focus.
+- _Orbits._ Ring k carries the k-th year of the left and the k-th of the right, nearest to the star's
+  year first; at the same distance the older one first on the left, the newer one on the right. For a
+  star without a year the left descends and the right ascends. Undated works take the last ring of
+  their half. The radius fits the more crowded half, and a half with fewer years has no arc further
+  out. The years come from all accepted works of the half, so Year and the chosen list move nothing.
+  Each half runs from January at the top to December at the bottom. Two labels stand at the top beside the seam, and no work stands where a
+  label is, also when Years hides them. This holds at Fit when the smaller side of the drawing area is
+  about 520px or more, and at every closer zoom; in a smaller area the works keep their size on the
+  screen, as in the other Maps.
+- _Clusters._ The forces of the other Maps, with every work kept on its side of the gap at every step.
+  A relation between two works on opposite sides, neither of them the star, pulls along the gap only:
+  pulling towards it pressed the works into a column at the edge of the gap. The gap grows with the
+  number of works. Kept works that it pushes onto each other part along its edge, each to the nearest
+  free height.
+- _Dragging._ A work stays on its half arc, clear of the labels, or on its side of the gap; beyond the
+  end it stays at that end. The bounds hold for kept places and for the pass that removes collisions.
+- _Headings._ They belong to the frame and count the accepted works of a side after the chosen
+  list and Year, before the bound of the drawing; a shared work counts in both. A side that is not complete adds its state, and the
+  number is called loaded during a first read and previously loaded while a replacement is under way
+  or has failed, also when the earlier read was not complete. They shrink before they meet and stay clear of the corner menus.
+- _Colours._ The star's lines to its references are orange (`--map-edge-up`), those to its citing works
+  blue (`--map-edge-down`), with arrow or light, whatever is selected. All other lines and their
+  light are as in the other Maps, and so is the number of lights.
+- _Overview._ The star, then up to half of the 199 other places for each side. Places that one side does
+  not need go to the other, the odd one to the references. A shared work takes one place, of the references, and
+  counts in the numbers of both. The star's own lines come first under the bound of 2,000 lines.
+  The selected work and the one with the focus are always drawn: a citing work that becomes shared
+  moves to a side that may be full.
+- _Footer and keyboard._ Tab goes from the star to the references, the shared works and then the works that
+  only cite. The footer names the side that is not complete, and announces a change without moving the
+  focus. When both are complete it shows nothing, and a screen reader is told once.
+
+In every Map the focus goes from **Pause** in the footer to **Continue** when the read stops there or
+fails. **Continue** is one button over all changes of its row. While its read runs it
+stays there, greyed, as long as it has the focus, so that after another failure it can be pressed
+again. When everything is read the focus goes from either of them to the star, or to the card over it;
+a reader who has moved on keeps their place.
+
+### Sessions and the pane
+
 The Map owner (`centerMapView.ts`) owns one `PaperMapSession`
-per paper and direction, created when a Map view first shows the paper,
+per paper and kind of Map, created when a Map view first shows the paper,
 retained under the shared capacity budget with the Center's other sessions
 (an evicted session announces it in the footer and reloads a fresh base
 when shown again, without replaying expansions), paused when another paper
