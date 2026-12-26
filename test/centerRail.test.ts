@@ -256,13 +256,46 @@ describe("The rail of the main window", function () {
 
     const layout = window.document.getElementById("citation-center-layout")!;
     const windows = [...Services.wm.getEnumerator(null as never)].length;
-    const before = layout.outerHTML;
+    // What a press could change. The rest of a window that has just opened
+    // still changes by itself: the notice of the scan of the library goes.
+    const state = () => ({
+      view: window.document.documentElement!.getAttribute(
+        "data-citation-center-view",
+      ),
+      entries: [...rail(window).querySelectorAll("button")].map((button) =>
+        ["aria-current", "aria-pressed", "aria-expanded", "aria-disabled"].map(
+          (name) => button.getAttribute(name),
+        ),
+      ),
+      selected: [...layout.querySelectorAll('[aria-selected="true"]')].map(
+        ({ textContent }) => textContent,
+      ),
+      content: window.document.getElementById("citation-center-detail")!
+        .textContent,
+      // Text can stay in a pane that is hidden.
+      panes: [
+        rail(window),
+        ...[
+          ".cc-sidebar",
+          "#citation-center-paper-list",
+          ".cc-detail-pane",
+          "#citation-center-detail-toolbar",
+          "#citation-center-detail",
+        ].map((name) => window.document.querySelector(name)!),
+      ].map((pane) => {
+        const { width, height } = pane.getBoundingClientRect();
+        return width > 0 && height > 0 && css(pane).visibility === "visible";
+      }),
+      focus: window.document.activeElement?.id,
+    });
+    const before = state();
+    assert.notInclude(before.panes, false, "every pane is in view");
     data.click();
     entry(window, "citations").click();
     await Zotero.Promise.delay(100);
     assert.isEmpty(opened);
     assert.lengthOf([...Services.wm.getEnumerator(null as never)], windows);
-    assert.equal(layout.outerHTML, before);
+    assert.deepEqual(state(), before);
   });
 
   it("opens the plugin's settings, and from the state of synchronization the part that explains it", async function () {
@@ -515,12 +548,13 @@ describe("The rail of the main window", function () {
           () =>
             window.matchMedia("(prefers-color-scheme: dark)")!.matches ===
               dark &&
-            window.matchMedia("(prefers-reduced-transparency)")!.matches,
-          "the tone",
+            window.matchMedia("(prefers-reduced-transparency)")!.matches &&
+            // The colours can come a moment after the query has changed.
+            light(rgba(role(window, "var(--ct-ground)"))) < 0.2 === dark,
+          "the tone, also of the ground",
         );
         const ground = rgba(role(window, "var(--ct-ground)"));
         assert.equal(ground[3], 1, "opaque");
-        assert.equal(light(ground) < 0.2, dark, "the tone of the ground");
         for (const [name, state] of [
           ["citations", ""],
           ["settings", ""],

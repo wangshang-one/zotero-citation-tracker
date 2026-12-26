@@ -10,7 +10,6 @@ import {
   disposeCitationDestinations,
 } from "../src/modules/citationDestination";
 import { CitationCenterHost } from "../src/modules/citationCenterHost";
-import { citationStatusBadges } from "../src/modules/citationPresentation";
 import {
   identityPlatform,
   setWindowIdentity,
@@ -735,40 +734,6 @@ describe("Language of the main window", function () {
           value("--ct-green"),
           4.5,
         );
-        // The badges as they are today: those that code colours, and those
-        // that the style files colour.
-        const card = stand(
-          window.document.getElementById("citation-center-host")!,
-          "div",
-          { class: "cc-card" },
-        );
-        for (const [temporal, kind] of [
-          ["unread", "in-target-library"],
-          ["known", "in-other-library"],
-          ["known", "not-in-library"],
-          ["known", "no-doi"],
-        ])
-          for (const badge of citationStatusBadges(
-            temporal as never,
-            {
-              kind,
-              targetLibraryLocations: [],
-              otherLibraryLocations: [],
-            } as never,
-          ))
-            ztoolkit.UI.appendElement(badge, card);
-        for (const [name, kinds] of [
-          ["data-reference-membership", ["local", "unknown", "absent"]],
-          ["data-map-state", ["monitored", "unread"]],
-        ] as const)
-          for (const kind of kinds)
-            stand(card, "span", { class: "cc-badge", [name]: kind });
-        assert.lengthOf(card.children, 13);
-        for (const [n, badge] of [...card.children].entries()) {
-          const { color, backgroundColor } = css(badge);
-          assert.equal(rgba(backgroundColor)[3], 1);
-          ask(`badge ${n}`, rgba(backgroundColor), rgba(color), 4.5);
-        }
         for (const halo of ["--ct-halo", "--ct-halo-tint"])
           ask(`years, ${halo}`, value(halo), value("--map-year"), 4.5);
         for (const state of ["", "-pointer", "-pressed"]) {
@@ -909,19 +874,12 @@ describe("Language of the main window", function () {
       assert.equal(css(chosen).backgroundColor, system("Highlight"));
       assert.equal(css(chosen).color, system("HighlightText"));
       const row = paperRow(window, { "aria-current": "true" });
-      const block = stand(
-        window.document.getElementById("citation-center-detail")!,
-        "section",
-        { class: "cc-detail-info" },
-      );
-      for (const selected of [row, block]) {
-        assert.equal(css(selected).backgroundColor, system("Highlight"));
-        assert.equal(css(selected).color, system("HighlightText"));
-        // White beside a white ground would read as a gap. Real forced
-        // colours leave the shadow of a chrome window as it is styled.
-        selected.style.setProperty("forced-color-adjust", "none");
-        assert.match(css(selected).boxShadow, /^rgba\(0, 0, 0, 0\) /);
-      }
+      assert.equal(css(row).backgroundColor, system("Highlight"));
+      assert.equal(css(row).color, system("HighlightText"));
+      // White beside a white ground would read as a gap. Real forced
+      // colours leave the shadow of a chrome window as it is styled.
+      row.style.setProperty("forced-color-adjust", "none");
+      assert.match(css(row).boxShadow, /^rgba\(0, 0, 0, 0\) /);
       assert.equal(
         under(row, [":active"], () => css(row).backgroundColor),
         system("Highlight"),

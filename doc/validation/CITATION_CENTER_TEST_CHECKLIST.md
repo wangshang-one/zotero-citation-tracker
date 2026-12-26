@@ -39,8 +39,8 @@ not physical-monitor or macOS acceptance.
 - [ ] Change Zotero text size before and after opening two windows; repeat with
       hidden Maps, fullscreen, the list at its floor, narrow window and user split.
       Preserve reading anchor, selection, focus, camera and explicit read state.
-      Toolbar clipping remains intentional; look for vertical glyph clipping,
-      badge/footer collisions or inaccessible actions rather than forcing wrap.
+      The toolbar goes on to further lines and is never cut; look for vertical glyph clipping,
+      footer collisions or inaccessible actions.
 - [ ] Exercise late font loading and close/reopen/disable/re-enable, checking for
       stale digits, late callbacks or cumulative listeners. Automated synthetic
       invalidation does not establish every platform's installed font fallback.
@@ -76,13 +76,12 @@ selection must follow its own native text/background rather than forcing white.
 Forced colors use system foregrounds and retain the direct-monitoring outer ring.
 
 The review covers all related surfaces but does not prescribe one hex value for
-every role. Citation cards use dark green `#287e4f` fills and white text for Unread
-and Mark as Read; shared membership badges and Map state badges carry other
-meanings. Map node unread glows use their own theme-aware materials. Retain
+every role. The words of a state have
+[the colours of the window](../design/MAIN_WINDOW_DESIGN.md#4-colour), without a fill. Map node unread glows use their own theme-aware materials. Retain
 these meanings; do not globally replace green or recolor graph bodies. Group
 future tokens by semantic role and surface (bare glyph, badge fill, selected
 foreground), reusing the existing shared presentation/CSS rather than adding a
-new theme framework. Shared badge arithmetic tests do not cover native tree
+new theme framework. Arithmetic tests of the values do not cover native tree
 markers or composed parent opacity.
 
 - [x] User confirms the current display, including ordinary unselected green,
@@ -102,8 +101,8 @@ markers or composed parent opacity.
 - [ ] Exercise collection direct/aggregate scope crossed with unread/current;
       item unread counts 1/5/88/99+, current, checking, failed and unavailable.
       Unavailable icons must retain their existing hover-only behavior.
-- [ ] Compare citation/reference cards, selected Center sidebar/paper block,
-      read-state dimming, Mark as Read/Unread buttons and Map node-card badges;
+- [ ] Compare the results of both lists, the selected row of the sidebar, Paper Info,
+      the Mark as Read/Unread buttons and the states in a card of the Map;
       scope fixes to demonstrated contrast failures, not unrelated map styling.
 - [ ] Extend the foreground-inheritance and state-distinction regressions with
       composed native contrast measurements. Verify focus transfer between both trees,
@@ -192,27 +191,35 @@ server failure separately; it must not be confused with source coverage.
 
 ## Sidebar, unread state, and native Zotero surfaces
 
-- [ ] In every window the **View** dropdown leads the right pane's button
-      row, before Filter; the head of the list holds **All**, **Unread** and
-      **Check All** in every view, the Maps included; both rows stay one line,
+- [ ] In every window the toolbar leads the right pane: List | Map, Citations |
+      References | Both, the filters, Paper Info and the read button. The head of the list holds **All**, **Unread** and
+      **Check All** in every view, the Maps included. With room for one line both are
       48 high, with one rule below them.
+- [ ] Both is greyed over a list and says Map only; every other choice of the switches leads to
+      its view with the filters of that view, and a filter chosen before is still chosen.
+- [ ] Make the window narrower step by step, in English and Chinese and with larger type: groups of the
+      toolbar go on to the next line whole, the actions stay at the end, nothing is cut, and the window
+      scrolls sideways only below 480px of content with the list at its floor.
+- [ ] **Paper Info** says of a monitored paper, one that is not monitored, one without a DOI
+      and a work in no library what there is, without empty lines, and the same in every view. After a change of the DOI it
+      has no page, figures or dates of the earlier work until the next lookup. Open it with the
+      mouse and with Enter; close it by Escape, a second press, a click outside, Tab and by
+      choosing another paper: the focus is where you expect it. In a Map it and the card of a
+      node never stand together.
+- [ ] In full view of the Map the title of the star stands at the left of the controls, whole under the pointer.
 - [ ] **Open in Citation List** and **Open in Reference List** open the
       one Citation Tracker on the named view. With several
       papers selected the four entries that open a paper are disabled and say Select one paper;
-      the commands for monitoring still take all of them. The View
-      dropdown switches the right pane for the selected paper and the view
-      is global (selecting another paper keeps it); the Filter, Show in
-      Collection / Library and Refresh buttons follow the view (All
+      the commands for monitoring still take all of them. The view
+      is global (selecting another paper keeps it); the Filter
+      and Refresh follow the view (All
       Citations / Unread Citations / In Library / Not in Library against All
       References / In Library / Not in Library / Unresolved; Refresh
       Citations / Refresh References, Continue / Retry, Reload Source), and
-      a Map view shows the menu of its shown works, Year, Level,
-      Show in Collection / Library and Refresh Map. The paper block below the row shows the same title,
-      date · venue line, DOI and (for a monitored paper) monitoring dates in
-      both views, so a view
-      switch does not redraw it. A remote work opened from a card and an
+      a Map view shows the menu of its shown works, Year, Level
+      and Refresh Map. A remote work opened from a card and an
       unmonitored paper have no row; the footer of the list names them with Not monitored. They open a read-only Citation
-      List: the block keeps to title and DOI, the read-only status sits in the
+      List: the read-only status sits in the
       footer, no Unread choice, nothing recorded.
 - [ ] Sidebar titles wrap to at most two lines; long library paths ellipsize.
       Switching Unread → All with a paper of the list selected scrolls
@@ -222,14 +229,13 @@ server failure separately; it must not be confused with source coverage.
       opened. The right pane keeps the paper all the while. The last rows can be scrolled out
       from under the footer, also while Check All runs.
 - [ ] Change the DOI of an open monitored paper: its row goes, All and Unread count
-      their rows, and the footer says that the DOI changed.
+      their rows, the footer says that the DOI changed, and the right pane says what to do.
 - [ ] The heads of both panes end on one line; the
-      button row, the cards and any footer row share the right pane's left
-      edge; the block shows title, date · venue, DOI, then Monitoring since
-      and Last checked on separate lines; the block-to-card and card-to-card
-      spacing and the lines inside a card look the same in the Citation
-      List and the Reference List.
-- [ ] A citing-work card with a DOI shows its normalized DOI beneath the date.
+      toolbar, the results and any footer row share the right pane's left
+      edge. The results of the Citation List and the Reference List are built alike: title with
+      the count at its end, details, then states and actions; the places and each action stand
+      below each other in all rows, in both languages.
+- [ ] A citing-work card with a DOI shows its normalized DOI after date and venue.
       Prefer the primary OpenAlex venue; if only a best open-access source is
       present, label it as Source. Do not invent a journal when neither source
       is present. Check the same metadata after refresh and paper switching.
@@ -251,7 +257,7 @@ server failure separately; it must not be confused with source coverage.
       jump. Trigger a sidebar rerender meanwhile and confirm the wrapper
       remains in place until it is closed.
       Reduced motion skips this. In the right pane the marked card stays under Unread
-      Citations with a gray Read badge and Mark as Unread available until the
+      Citations, says Read in gray and has Mark as Unread until the
       filter is chosen again. Clicking it restores the cleared alert, count,
       sidebar emphasis and Map mark; a previously read relationship stays read.
 - [ ] Mark one citation as read, then as unread, then four different ones in
@@ -259,11 +265,11 @@ server failure separately; it must not be confused with source coverage.
       cards, the counts and the paper's row change: nothing moves, no other
       button turns gray, no card disappears, and "Updating…" does not flash at
       the top left. After the last one the counts are right.
-- [ ] Monitored citing cards always have one read-state badge: green Unread
+- [ ] Monitored citing works always say their read state, with a dot: green Unread
       before marking, gray Read after marking, green again after reversal.
-      Mark as Read and Mark as Unread are as quiet as OpenAlex. A read-only citing list
-      has no fabricated read state. In Library and In Another Library badges
-      are blue with a visible library/collection path; Not in Library is gray.
+      Mark as Read and Mark as Unread are as quiet as the other buttons of the row. A read-only citing list
+      has no fabricated read state. The library/collection path of a work in any library
+      is blue; Not in Library is gray.
 - [ ] Every monitored paper shows its My Library/group-library and collection
       location without changing Zotero item metadata, tags, or collection names.
 - [ ] The Citation Status column, item context menu, Citations Center sidebar,
@@ -280,10 +286,9 @@ server failure separately; it must not be confused with source coverage.
       or language.
 - [ ] Global Monitoring/Unread navigation, paper-specific entry paths, and Check All
       omit unavailable papers without a focused-paper exception.
-- [ ] In Library, Not in Library, and any available Zotero location use the same
-      single status row and vertical alignment. The badge never shrinks; a long
-      location ellipsizes in the remaining width without wrapping or moving the
-      card actions, including after an import updates the card in place.
+- [ ] In Library, Not in Library, and any available Zotero location begin at one line in all rows, each with its dot. A long
+      location wraps for itself without moving the
+      actions, including after an import updates the row in place.
 - [ ] A citing work with one destination opens its library root or collection
       directly through **Show in Library** or **Show in Collection**. Multiple
       collection destinations use **Show in Collections…**; mixed library-root
@@ -367,8 +372,8 @@ server failure separately; it must not be confused with source coverage.
 ## Titles
 
 - [ ] A paper whose Zotero title contains `<sub>` or `<sup>` shows real
-      subscripts and superscripts in the sidebar, the paper block, the
-      Citations cards, the References cards and the Map's node card, with
+      subscripts and superscripts in the sidebar, Paper Info, the
+      results of both lists and the Map's node card, with
       no tags printed as text. Its hover tooltip and the Map's hover text
       show the words without the tags.
 - [ ] A citation or reference you hold shows your own copy's title, the
@@ -382,7 +387,7 @@ server failure separately; it must not be confused with source coverage.
       whenever a choice other than All is active, in every view. Unread
       Citations includes newly discovered and previously unread
       works. In Library includes both target and other libraries; a work
-      without a usable DOI appears under All with its No DOI badge. Do not
+      without a usable DOI appears under All and says No DOI. Do not
       expect a text-search field.
 - [ ] Use more than 50 results. Additional batches load on request; changing a
       filter resets its visible batch without changing citation/read state.
@@ -403,14 +408,12 @@ server failure separately; it must not be confused with source coverage.
 
 ## Layout, accessibility, and themes
 
-- [ ] The list, its head and its footer have an inset of 12px and the right pane one of 14px with
-      symmetric native scrollbar reservation. Changing list/Map views keeps the insets;
+- [ ] The list, its head and its footer have an inset of 12px and the right pane one of 16px; a scrollbar moves no
+      column. Changing list/Map views keeps the insets;
       fullscreen shows the graph alone. The rows of the list reach its edges with a rule below each,
-      the selected one tinted over its whole width. Result cards are 8px apart, and
-      the last one has no extra margin, leaving 14px bottom padding. Long sidebar titles expose the full plain title on hover;
+      the selected one tinted over its whole width. Results are rows with a rule below each, too. Long sidebar titles expose the full plain title on hover;
       assistive labels contain no title markup and retain unread information.
-      In both themes, idle sidebar cards have transparent fill and the same
-      subtle outline/corners as results; selection fill, hover and keyboard
+      In both themes selection fill, hover and keyboard
       focus remain visible without native button gradients covering them.
 
 - [ ] Citation Status unread counts `1`, `8`, `10`, `88`, `99`, and `99+` keep
@@ -476,7 +479,7 @@ server failure separately; it must not be confused with source coverage.
       a descendant command must not select its ancestor. Native save failures
       must show their actual error message, not an unrelated invalid-target error.
 
-- [ ] Dragging the divider respects the right pane's 620px minimum and the list's
+- [ ] Dragging the divider respects the right pane's 480px minimum and the list's
       320px. Where the head has too little room, with long counts or larger type, Check All
       shows its sign alone, with name and tooltip; where that has no room either it stands on a
       second line. Nothing is cut. Press within either edge of the divider: starting
@@ -499,20 +502,20 @@ server failure separately; it must not be confused with source coverage.
       the default. Existing pixel widths migrate without a jump. New paper
       windows use the overview's layout defaults; changing their layouts does
       not overwrite the overview's saved ratio or geometry.
-- [ ] The right pane retains its 620px minimum and the list its 320px. Manual width changes do
+- [ ] The right pane retains its 480px minimum and the list its 320px. Manual width changes do
       not fit the header again. The adaptive default fits All, Unread and Check All with its
       word even when their combined width exceeds 320px. The
       window itself has no minimum: dragged narrower than the layout's current
-      minimum, horizontal scrolling reaches the full layout. Toolbar rows never
-      wrap: buttons keep one-line labels, in the right pane the menus shorten
-      first, and a row that still does not fit is clipped at its end; it never
-      widens the view under it. List rows and card actions still wrap.
+      minimum, horizontal scrolling reaches the full layout. Buttons and menus of the
+      toolbar keep whole one-line labels and go on to the next line; the toolbar never
+      widens the view under it. Where its actions leave the place of a result less than a third
+      of the row, they go below it.
 - [ ] Windows snap layouts (half and quarter screen) tile every Center
       window; none refuses the snap size. The Center scrolls sideways below
       its current layout minimum, and a Map view's canvas and floating node card shrink
       with the pane.
 - [ ] In a Map view the left pane is the same paper list as in the List
-      views; the right pane is the graph alone, from the button row to
+      views; the right pane is the graph alone, from the toolbar to
       the pane's edges without a frame, and nothing scrolls. The wheel zooms anywhere in
       the frame, and nothing is drawn over the graph but the corner
       controls — no key, no summary line.
@@ -697,7 +700,7 @@ server failure separately; it must not be confused with source coverage.
 
 - [ ] Under Unread Citations, mark the selected paper's last citation read.
       Both its card and selected sidebar row stay, with unread state cleared and
-      counts updated. Rebuild the detail by updating the paper's header; the card
+      counts updated. Rebuild the detail by changing the paper's title; the card
       still stays. Navigate to another paper: the read row leaves Unread, and
       revisiting the first paper does not restore the retained card.
 - [ ] Restore an unread ID with no corresponding cached work metadata. Its
@@ -710,8 +713,8 @@ server failure separately; it must not be confused with source coverage.
 
 Use an existing disposable fixture with two distinct Zotero items referring to
 the same OpenAlex work. Keep their unread sets different and give them equal
-cache timestamps to expose accidental seed-only matching. Citing-work
-cards have no More… menu; References cards retain their own menu.
+cache timestamps to expose accidental seed-only matching. The menu
+Open of a citation has Official Page and OpenAlex; in References it has four more entries.
 
 - [ ] Open each item and confirm details, cache contents and check histories
       belong to that item. Mark a citing work shared with another monitored

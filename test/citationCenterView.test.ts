@@ -3,7 +3,6 @@ import {
   citationCenterPaperDetail,
   citationCenterWorkCard,
   citationCenterShell,
-  type CitationCenterPaperDetailLabels,
   type CitationCenterShellLabels,
 } from "../src/modules/citationCenterView";
 
@@ -14,10 +13,6 @@ const shellLabels: CitationCenterShellLabels = {
   refreshAll: "Check All",
   checking: "Checking",
   resizeSidebar: "Resize sidebar",
-};
-
-const detailLabels: CitationCenterPaperDetailLabels = {
-  loadMore: "Load More",
 };
 
 interface ViewNode {
@@ -41,6 +36,12 @@ function viewNodes(value: unknown): ViewNode[] {
   if (!value || typeof value !== "object") return [];
   const node = value as ViewNode;
   return [node, ...(node.children || []).flatMap((child) => viewNodes(child))];
+}
+
+function words(root: unknown): string {
+  return viewNodes(root)
+    .map((node) => node.properties?.textContent ?? "")
+    .join("");
 }
 
 function nodeByID(root: unknown, id: string): ViewNode {
@@ -105,12 +106,10 @@ describe("Citation Center view contract", function () {
       const card = citationCenterWorkCard(work, "baseline", status, 1, "W456");
       const metadata = viewNodes(card)
         .filter((node) => node.classList?.includes("cc-card-meta"))
-        .map((node) => node.properties?.textContent);
+        .map(words);
       assert.deepEqual(metadata, [
-        "2021-10-18 · Source: Thesis repository",
-        "DOI: 10.1000/example",
+        "2021-10-18 · Source: Thesis repository · 10.1000/example",
       ]);
-      assert.notInclude(JSON.stringify(card), "reference-center-more");
 
       const primary = citationCenterWorkCard(
         {
@@ -126,8 +125,8 @@ describe("Citation Center view contract", function () {
         1,
         "W456",
       );
-      assert.include(JSON.stringify(primary), "2021-10-18 · Journal of Optics");
-      assert.notInclude(JSON.stringify(primary), "Source: Thesis repository");
+      assert.include(words(primary), "2021-10-18 · Journal of Optics");
+      assert.notInclude(words(primary), "Source: Thesis repository");
 
       const unknown = citationCenterWorkCard(
         { ...work, doi: null, best_oa_location: null },
@@ -136,7 +135,7 @@ describe("Citation Center view contract", function () {
         1,
         "W456",
       );
-      assert.notInclude(JSON.stringify(unknown), "DOI:");
+      assert.notInclude(words(unknown), "10.1000");
       assert.notInclude(JSON.stringify(unknown), "Source:");
 
       const unreadCard = citationCenterWorkCard(
@@ -150,16 +149,13 @@ describe("Citation Center view contract", function () {
       const markRead = viewNodes(unreadCard).find(
         (node) => node.attributes?.["data-citation-read-action"] === "read",
       );
-      assert.match(
-        String(markRead?.properties?.textContent),
-        /action-mark-read$/,
-      );
+      assert.match(words(markRead), /action-mark-read$/);
       assert.deepEqual(
         viewNodes(unreadCard)
           .filter((node) => node.tag === "button")
           .map((node) => node.attributes?.["data-card-action"]),
-        ["add", "official-page", "openalex", "read"],
-        "each button of a card says its action",
+        ["read", "add", "open"],
+        "each button of a row says its action, in the order of the columns",
       );
       const readOnlyCard = citationCenterWorkCard(
         work,
@@ -178,7 +174,7 @@ describe("Citation Center view contract", function () {
       );
       assert.lengthOf(
         viewNodes(readOnlyCard).filter((node) =>
-          node.classList?.includes("cc-badge"),
+          node.classList?.includes("cc-state"),
         ),
         1,
         "an unmonitored read-only paper has no read status",
@@ -257,61 +253,17 @@ describe("Citation Center view contract", function () {
     );
   });
 
-  it("puts the paper information block first and keeps view actions out of the scrolling detail", function () {
-    const detail = citationCenterPaperDetail(
-      {
-        title: "A monitored paper",
-        published: "2026-04-27 · Optics Letters",
-        doi: "10.1000/example",
-        meta: ["Monitoring since: 2026-08-15", "Last checked: 2026-09-02"],
-      },
-      detailLabels,
-    );
-
-    const children = (detail.children ?? []) as ViewNode[];
-    assert.include(children[0].classList ?? [], "cc-detail-info");
+  it("keeps the toolbar and the card of the open work out of the scrolling detail", function () {
+    const detail = citationCenterPaperDetail("Load More");
     assert.deepEqual(
-      children.slice(1).map((node) => node.attributes?.id),
+      ((detail.children ?? []) as ViewNode[]).map(
+        (node) => node.attributes?.id,
+      ),
       [
         "citation-paper-results-status",
         "citation-paper-results-items",
         "citation-paper-results-more",
       ],
-    );
-    const serialized = JSON.stringify(detail);
-    // Title, then "date · venue", then the DOI, then the monitoring dates.
-    assert.isBelow(
-      serialized.indexOf("A monitored paper"),
-      serialized.indexOf("2026-04-27 · Optics Letters"),
-    );
-    assert.isBelow(
-      serialized.indexOf("2026-04-27 · Optics Letters"),
-      serialized.indexOf("DOI: 10.1000/example"),
-    );
-    assert.include(serialized, "Monitoring since: 2026-08-15");
-    assert.include(serialized, "cc-detail-meta");
-    // An unmonitored paper's block keeps to the core lines: no meta row.
-    const core = JSON.stringify(
-      citationCenterPaperDetail(
-        {
-          title: "A remote paper",
-          published: "",
-          doi: "10.1000/remote",
-          meta: [],
-        },
-        detailLabels,
-      ),
-    );
-    assert.include(core, "DOI: 10.1000/remote");
-    assert.notInclude(core, "cc-detail-meta");
-    assert.notInclude(serialized, "citation-center-mark-all-read");
-    assert.notInclude(serialized, "citation-center-refresh-selected");
-    assert.notInclude(serialized, "data-citation-result-filter");
-    assert.include(serialized, "A monitored paper");
-    assert.include(JSON.stringify(detail), "DOI: 10.1000/example");
-    assert.notProperty(
-      nodeByID(detail, "citation-center-paper-detail").styles || {},
-      "maxWidth",
     );
   });
 });

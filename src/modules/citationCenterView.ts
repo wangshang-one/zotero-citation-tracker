@@ -1,10 +1,11 @@
+import type { FluentMessageId } from "../../typings/i10n";
 import type { TagElementProps } from "zotero-plugin-toolkit";
 import { htmlElement } from "./windowDom";
 import type { OpenAlexCitingWork } from "./openalex";
 import type { CitationTemporalStatus } from "./citationClassification";
 import type { CitationLibraryStatus } from "./citationLibrary";
 import { normalizeCitationDoi } from "./citationIdentifiers";
-import { citationStatusBadges } from "./citationPresentation";
+import { citationLibraryPlace } from "./citationPresentation";
 import { citationWorkActionButtons } from "./citationWorkActions";
 import {
   canUndoCitationRead,
@@ -16,11 +17,13 @@ import {
   reportCitationWindowNotice,
 } from "./citationWindowFeedback";
 import { runAsyncUiAction } from "./asyncUiAction";
+import { focusReader } from "./citationReadingPosition";
 import {
-  CARD_ACTION_ATTRIBUTE,
-  focusReader,
-  type CardAction,
-} from "./citationReadingPosition";
+  openRowButton,
+  resultRow,
+  rowMarkPress,
+  type ResultRow,
+} from "./resultRow";
 import {
   registerUnreadView,
   trackerRuntimeEpoch,
@@ -41,7 +44,7 @@ import {
 import { createWindowDropdown, type WindowDropdown } from "./windowDropdown";
 import { getString } from "../utils/locale";
 import type { MapKind } from "./paperMapSession";
-import { libraryTitleFor, titleText, RICH_TITLE_ATTRIBUTE } from "./richTitle";
+import { libraryTitleFor, titleText } from "./richTitle";
 import { openNativePopupMenuAtAnchor } from "./nativePopupMenu";
 import {
   CITATION_CENTER_MIN_WIDTH,
@@ -55,31 +58,15 @@ export function citationCenterButton(
   onClick: (event: Event) => void,
   options: {
     id?: string;
-    quiet?: boolean;
     disabled?: boolean;
-    write?: boolean;
-    readAction?: "read" | "unread";
-    cardAction?: CardAction;
-    title?: string;
   } = {},
 ): TagElementProps {
   return {
     tag: "button",
     namespace: "html",
-    ...(options.quiet ? { classList: ["cc-quiet"] } : {}),
     attributes: {
       type: "button",
       ...(options.id ? { id: options.id } : {}),
-      ...(options.write ? { "data-citation-write": "true" } : {}),
-      ...(options.readAction
-        ? { "data-citation-read-action": options.readAction }
-        : {}),
-      ...(options.cardAction
-        ? { [CARD_ACTION_ATTRIBUTE]: options.cardAction }
-        : {}),
-      ...(options.title
-        ? { title: options.title, "aria-label": `${text}. ${options.title}` }
-        : {}),
     },
     properties: { textContent: text, disabled: options.disabled || false },
     listeners: [{ type: "click", listener: onClick }],
@@ -98,6 +85,62 @@ export interface StoreCitationCardState {
    * nothing. */
   paper: string;
   versions: { work: string; label: string }[];
+}
+
+/** What a card says of the read state of its work: the word and the button that
+ * changes it. A read-only list has neither. */
+export function citationCenterWorkRead(
+  work: OpenAlexCitingWork,
+  temporalStatus: CitationTemporalStatus,
+  libraryID: number,
+  seedOpenAlexId: string,
+  itemKey?: string,
+  retainedRead = false,
+  store?: StoreCitationCardState,
+): NonNullable<ResultRow["read"]> {
+  const unread = temporalStatus === "new" || temporalStatus === "unread";
+  const canMarkRead = Boolean(itemKey) && (store ? store.unread : unread);
+  const canMarkUnread =
+    Boolean(itemKey) &&
+    !canMarkRead &&
+    (store
+      ? store.canMarkUnread
+      : retainedRead &&
+        canUndoCitationRead(work.id, { libraryID, key: itemKey! }));
+  if (!canMarkRead && !canMarkUnread) return { unread };
+  const press = (button: HTMLButtonElement) => {
+    const document = button.ownerDocument;
+    const run = () =>
+      (canMarkRead ? markCitationRead : markCitationUnread)(
+        seedOpenAlexId,
+        work.id,
+        { libraryID, key: itemKey! },
+      );
+    if (store) markStoreCard(button, store, run);
+    else
+      void runAsyncUiAction(run, (error) =>
+        reportCitationWindowError(document, error),
+      );
+  };
+  const label = getString(
+    canMarkRead ? "action-mark-read" : "action-mark-unread",
+  );
+  const scope = getString(
+    canMarkRead ? "action-mark-read-scope" : "action-mark-unread-scope",
+  );
+  return {
+    unread,
+    mark: {
+      label,
+      attributes: {
+        "data-citation-write": "true",
+        "data-citation-read-action": canMarkRead ? "read" : "unread",
+        title: scope,
+        "aria-label": `${label}. ${scope}`,
+      },
+      press,
+    },
+  };
 }
 
 export function citationCenterWorkCard(
@@ -127,171 +170,65 @@ export function citationCenterWorkCard(
           args: { source: alternateSource },
         })
       : "");
-  const canMarkRead =
-    !readOnly &&
-    Boolean(itemKey) &&
-    (store
-      ? store.unread
-      : temporalStatus === "new" || temporalStatus === "unread");
-  const canMarkUnread =
-    !readOnly &&
-    Boolean(itemKey) &&
-    !canMarkRead &&
-    (store
-      ? store.canMarkUnread
-      : retainedRead &&
-        canUndoCitationRead(work.id, { libraryID, key: itemKey! }));
-  return {
-    tag: "article",
-    namespace: "html",
-    classList: ["cc-card"],
-    attributes: {
-      "data-citation-work-card": "true",
-      "data-citation-parent": itemKey ? `${libraryID}:${itemKey}` : "",
-      "data-citation-library-location-layout": "row",
-      "data-citation-library-location-before-badge": "false",
-    },
-    children: [
-      {
-        tag: "h3",
-        namespace: "html",
-        // A title carries Zotero's own markup, so it is written twice:
-        // its words here, and its markup for `renderTitlesIn` to render
-        // once the card exists (user report 2026-09-24, on a sidebar row
-        // that read `GaAs<sub>0.51</sub>Sb<sub>0.49</sub>/InP`). Under the
-        // tracker store switch a card without a title carries no markup, so
-        // that rendering it cannot erase the "Untitled work" fallback.
-        attributes:
-          shownTitle || !store ? { [RICH_TITLE_ATTRIBUTE]: shownTitle } : {},
-        properties: {
-          textContent:
-            titleText(shownTitle) || getString("result-untitled-work"),
-        },
-      },
-      {
-        tag: "div",
-        namespace: "html",
-        classList: ["cc-card-meta"],
-        properties: {
-          textContent: [
-            work.publication_date || getString("result-unknown-date"),
-            source,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        },
-      },
-      ...(doi
+  return resultRow(
+    {
+      title: shownTitle,
+      citedBy: work.cited_by_count,
+      authors: (work.authorships ?? []).flatMap(
+        (entry) => entry.author?.display_name?.trim() || [],
+      ),
+      details: [
+        work.publication_date || getString("result-unknown-date"),
+        source,
+        doi,
+      ],
+      notes: store?.versions.length
         ? [
             {
-              tag: "div" as const,
-              namespace: "html" as const,
-              classList: ["cc-card-meta", "cc-card-doi"],
-              properties: { textContent: `DOI: ${doi}` },
-            },
-          ]
-        : []),
-      ...(store?.versions.length
-        ? [
-            {
-              tag: "div" as const,
-              namespace: "html" as const,
-              classList: ["cc-card-meta", "cc-card-versions"],
+              tag: "div",
+              namespace: "html",
+              classList: ["cc-card-versions"],
               children: store.versions.map((version) => ({
-                tag: "div" as const,
-                namespace: "html" as const,
+                tag: "div",
+                namespace: "html",
                 attributes: { "data-citation-version-work": version.work },
                 properties: { textContent: version.label },
               })),
             },
           ]
-        : []),
-      {
-        tag: "div",
-        namespace: "html",
-        classList: ["cc-card-status"],
-        children: citationStatusBadges(temporalStatus, libraryStatus, {
-          locationLayout: "row",
-          locationBeforeLibraryBadge: false,
-          showReadState: !readOnly,
-        }),
+        : [],
+      read: readOnly
+        ? undefined
+        : citationCenterWorkRead(
+            work,
+            temporalStatus,
+            libraryID,
+            seedOpenAlexId,
+            itemKey,
+            retainedRead,
+            store,
+          ),
+      place: {
+        ...citationLibraryPlace(libraryStatus),
+        actions: citationWorkActionButtons(work, libraryID, libraryStatus),
       },
-      {
-        tag: "div",
-        namespace: "html",
-        classList: ["cc-card-actions"],
-        children: [
-          ...citationWorkActionButtons(work, libraryID, libraryStatus),
-          ...(officialUrl
-            ? [
-                citationCenterButton(
-                  getString("action-official-page"),
-                  () => Zotero.launchURL(officialUrl),
-                  { cardAction: "official-page" },
-                ),
-              ]
-            : []),
-          citationCenterButton("OpenAlex", () => Zotero.launchURL(work.id), {
-            quiet: true,
-            cardAction: "openalex",
-          }),
-          ...(canMarkRead || canMarkUnread
-            ? [
-                citationCenterButton(
-                  getString(
-                    canMarkRead ? "action-mark-read" : "action-mark-unread",
-                  ),
-                  (event) => {
-                    const document = (event.currentTarget as Element)
-                      .ownerDocument;
-                    if (store) {
-                      markStoreCard(
-                        event.currentTarget as HTMLButtonElement,
-                        store,
-                        () =>
-                          canMarkRead
-                            ? markCitationRead(seedOpenAlexId, work.id, {
-                                libraryID,
-                                key: itemKey!,
-                              })
-                            : markCitationUnread(seedOpenAlexId, work.id, {
-                                libraryID,
-                                key: itemKey!,
-                              }),
-                      );
-                      return;
-                    }
-                    void runAsyncUiAction(
-                      () =>
-                        canMarkRead
-                          ? markCitationRead(seedOpenAlexId, work.id, {
-                              libraryID,
-                              key: itemKey!,
-                            })
-                          : markCitationUnread(seedOpenAlexId, work.id, {
-                              libraryID,
-                              key: itemKey!,
-                            }),
-                      (error) => reportCitationWindowError(document, error),
-                    );
-                  },
-                  {
-                    write: true,
-                    readAction: canMarkRead ? "read" : "unread",
-                    cardAction: "read",
-                    title: getString(
-                      canMarkRead
-                        ? "action-mark-read-scope"
-                        : "action-mark-unread-scope",
-                    ),
-                  },
-                ),
-              ]
-            : []),
-        ],
-      },
-    ],
-  };
+      open: openRowButton([
+        ...(officialUrl
+          ? [
+              {
+                label: getString("action-official-page"),
+                command: () => Zotero.launchURL(officialUrl),
+              },
+            ]
+          : []),
+        { label: "OpenAlex", command: () => Zotero.launchURL(work.id) },
+      ]),
+    },
+    {
+      "data-citation-work-card": "true",
+      "data-citation-parent": itemKey ? `${libraryID}:${itemKey}` : "",
+    },
+  );
 }
 
 /**
@@ -318,6 +255,8 @@ function markStoreCard(
   button.setAttribute("aria-busy", "true");
   const ticket = publicationTicket(
     () => button.isConnected,
+    // The row stays when its work is marked, with a new meaning of its button.
+    () => rowMarkPress(button),
     () => document?.defaultView?.closed ?? true,
     trackerRuntimeEpoch,
   );
@@ -339,21 +278,6 @@ function markStoreCard(
         Zotero.logError(error as Error);
     },
   );
-}
-
-/**
- * What the paper block shows, identical in both views (user decision
- * 2026-09-23: the paper does not change with the view, so the block must not
- * either, and switching views cannot flicker): the title, the DOI and, for a
- * monitored paper only, its monitoring dates. An unmonitored paper keeps to
- * the core lines.
- */
-export interface CitationCenterPaperBlock {
-  title: string;
-  /** "date · venue" as the cards show it; empty when neither is known. */
-  published: string;
-  doi: string;
-  meta: string[];
 }
 
 /** The "date · venue" line a local item yields: its date and the journal,
@@ -386,128 +310,19 @@ export function workPublishedLine(work: {
   return [work.publicationDate, work.venue].filter(Boolean).join(" · ");
 }
 
-export interface CitationCenterPaperDetailLabels {
-  loadMore: string;
-}
-
-function defaultPaperDetailLabels(): CitationCenterPaperDetailLabels {
-  return { loadMore: getString("result-load-more") };
-}
-
-/** The monitoring dates a monitored paper's block shows; nothing without a
- * recorded check. */
-export function citationCenterPaperMeta(
-  status: { initializedAt: string; lastCheckedAt: string } | undefined,
-): string[] {
-  if (!status?.initializedAt || !status.lastCheckedAt) return [];
-  return [
-    getString("result-baseline-established-at", {
-      args: { time: new Date(status.initializedAt).toLocaleString() },
-    }),
-    getString("result-last-successful-check-at", {
-      args: { time: new Date(status.lastCheckedAt).toLocaleString() },
-    }),
-  ];
-}
-
-/** The highlighted paper block, one markup for both views' scrollers. */
-export function citationCenterPaperBlock(
-  block: CitationCenterPaperBlock,
-): TagElementProps {
-  return {
-    tag: "section",
-    namespace: "html",
-    classList: ["cc-detail-info"],
-    attributes: { "data-citation-paper-info": "true" },
-    children: [
-      {
-        tag: "div",
-        namespace: "html",
-        classList: ["cc-detail-heading"],
-        children: [
-          {
-            tag: "div",
-            namespace: "html",
-            classList: ["cc-detail-title"],
-            attributes: { [RICH_TITLE_ATTRIBUTE]: block.title },
-            properties: { textContent: titleText(block.title) },
-          },
-          ...(block.published
-            ? [
-                {
-                  tag: "div",
-                  namespace: "html",
-                  classList: ["cc-detail-sub"],
-                  properties: { textContent: block.published },
-                },
-              ]
-            : []),
-          ...(block.doi
-            ? [
-                {
-                  tag: "div",
-                  namespace: "html",
-                  classList: ["cc-detail-sub"],
-                  properties: { textContent: `DOI: ${block.doi}` },
-                },
-              ]
-            : []),
-        ],
-      },
-      ...(block.meta.length
-        ? [
-            {
-              tag: "div",
-              namespace: "html",
-              classList: ["cc-detail-meta"],
-              children: block.meta.map((textContent) => ({
-                tag: "span",
-                namespace: "html",
-                properties: { textContent },
-              })),
-            },
-          ]
-        : []),
-    ],
-  };
-}
-
-/** The scrolling part of the Citations View: the paper block, then the
- * citing list. The view-level actions live in the pane's fixed button row. */
+/** The scrolling part of the Citation List: the citing works, with the line
+ * that says how many of them are shown. */
 export function citationCenterPaperDetail(
-  block: CitationCenterPaperBlock,
-  labels: CitationCenterPaperDetailLabels = defaultPaperDetailLabels(),
+  loadMore = getString("result-load-more"),
 ): TagElementProps {
   return {
     tag: "div",
     namespace: "html",
     attributes: { id: "citation-center-paper-detail" },
-    children: [
-      citationCenterPaperBlock(block),
-      ...citationResultListElements("citation-paper-results", {
-        loadMore: labels.loadMore,
-      }),
-    ],
+    children: citationResultListElements("citation-paper-results", {
+      loadMore,
+    }),
   };
-}
-
-/** The button row's location action label: one destination navigates
- * directly, several open the native chooser. */
-export function paperLocationLabel(
-  destinations: readonly ZoteroNavigationDestination[],
-): string {
-  const kind = destinations.length
-    ? zoteroNavigationMenuKind(destinations)
-    : "direct-collection";
-  return getString(
-    kind === "direct-collection"
-      ? "citation-action-show-in-collection"
-      : kind === "collections"
-        ? "citation-action-show-in-collections"
-        : kind === "locations"
-          ? "citation-action-show-in-locations"
-          : "citation-action-show-in-library",
-  );
 }
 
 /** Navigates to the paper's location: directly for one destination, through
@@ -584,6 +399,29 @@ export function isMapView(choice: CenterViewChoice): boolean {
   return mapKind(choice) !== undefined;
 }
 
+/** What a view shows: a list or a Map, and of which relation. */
+export type CenterDisplay = "list" | "map";
+export type CenterRelation = "citations" | "references" | "both";
+
+export function centerDisplay(choice: CenterViewChoice): CenterDisplay {
+  return isMapView(choice) ? "map" : "list";
+}
+
+export function centerRelation(choice: CenterViewChoice): CenterRelation {
+  if (choice === "both-map") return "both";
+  return choice.startsWith("references") ? "references" : "citations";
+}
+
+/** The view of a display and a relation. Both relations together are a Map
+ * only: their list is that of the citations. */
+export function centerView(
+  display: CenterDisplay,
+  relation: CenterRelation,
+): CenterViewChoice {
+  if (display === "map") return `${relation}-map`;
+  return relation === "both" ? "citations" : relation;
+}
+
 /** The views that the menus of a paper offer. */
 export const CENTER_VIEW_CHOICES: readonly CenterViewChoice[] = [
   "citations",
@@ -592,8 +430,7 @@ export const CENTER_VIEW_CHOICES: readonly CenterViewChoice[] = [
   "references-map",
 ];
 
-/** How a menu offers a view: these four, in the order of the View dropdown,
- * with a verb (user decision 2026-09-24). The Map of both relations is chosen
+/** How a menu offers a view: these four, with a verb (user decision 2026-09-24). The Map of both relations is chosen
  * in the window. */
 export function centerViewMenuLabel(choice: CenterViewChoice): string {
   return getString(
@@ -612,27 +449,6 @@ export function centerViewNeedsDoi(choice: CenterViewChoice): boolean {
   return isMapView(choice);
 }
 
-export function centerViewLabel(choice: CenterViewChoice): string {
-  return getString(`center-view-${choice}`);
-}
-
-/** The View dropdown, first in the left pane's header row: the window's
- * highest-level state (user decision 2026-09-23). */
-export function buildCenterViewDropdown(
-  document: Document,
-  onCommand: (choice: CenterViewChoice) => void,
-): WindowDropdown {
-  return createWindowDropdown(document, {
-    data: "data-center-view",
-    label: getString("center-view-label"),
-    choices: ([...CENTER_VIEW_CHOICES, "both-map"] as const).map((value) => ({
-      value,
-      label: centerViewLabel(value),
-    })),
-    onCommand: (value) => onCommand(value as CenterViewChoice),
-  });
-}
-
 /** What the Maps remember of the works they show: every one around the paper,
  * or only those saved in a Zotero library. */
 export type MapScope = "all" | "library";
@@ -642,13 +458,16 @@ export interface CitationCenterDetailToolbar {
   readonly filter: WindowDropdown;
   readonly year: WindowDropdown;
   readonly level: WindowDropdown;
-  /** The selected paper's Show in Collection / Library action. */
-  readonly location: HTMLButtonElement;
+  /** Opens the card of the open work. */
+  readonly info: HTMLButtonElement;
   readonly refresh: HTMLButtonElement;
-  /** Shows the view's filter choices. */
+  /** Shows a view in the switches, and its filters. */
   setView(view: CenterViewChoice): void;
-  /** Labels and enables the location action for these destinations. */
-  setLocation(destinations: readonly ZoteroNavigationDestination[]): void;
+  /** Without the reader of relations there is the Citation List alone. */
+  setOnlyList(): void;
+  setRefreshLabel(text: string): void;
+  /** Names the open work to a screen reader. */
+  setTitle(title: string): void;
 }
 
 /** The References View's filter choices as dropdown values; the pane's
@@ -722,36 +541,90 @@ export function referenceFilterLabel(filter: ReferenceFilterChoice): string {
 }
 
 /**
- * The right pane's fixed button row (doc/archive/CENTER_MERGE_PLAN.md, "Right
- * pane"): the View and Filter dropdowns, the Map button and the Refresh
- * button, each following the view. Built once per window from the live
- * document because the dropdowns need the window's popupset; the controller
- * keeps values, counts and disabled states current. The References View
- * choice stays hidden until that view is hosted in this window.
+ * The toolbar, the first row of the content (doc/design/MAIN_WINDOW_DESIGN.md,
+ * "The toolbar"): four groups that go on to the next line whole, displays,
+ * relations, filters and actions. Built once per window from the live document,
+ * because the dropdowns need the window's popupset; the controller keeps
+ * values, counts and disabled states current.
  */
 export function buildCitationCenterDetailToolbar(
   document: Document,
   actions: {
+    setView(view: CenterViewChoice): void;
     /** A citations filter, or a references choice carrying the prefix. */
     setFilter(value: string): void;
     setYear(value: string): void;
     setLevel(value: string): void;
-    /** The selected paper's current locations, revalidated on click. */
-    locationDestinations(): ZoteroNavigationDestination[];
-    /** Where a location failure reports: the visible view's scroller. */
-    feedbackAnchor(): Element | null;
     refresh(): void;
   },
 ): CitationCenterDetailToolbar {
   const html = <K extends keyof HTMLElementTagNameMap>(tag: K) =>
     htmlElement(document, tag);
-  const element = html("div");
-  element.className = "cc-detail-toolbar";
-  // The View dropdown (the window's global view) is built by the controller
-  // into this host, first in the row (user decision 2026-09-23, after the
-  // Map merge: the view belongs with the pane it switches).
-  const viewHost = html("div");
-  viewHost.id = "citation-center-view-host";
+  const group = (name: string, label: FluentMessageId | "", className = "") => {
+    const element = html("div");
+    element.className = `cc-toolbar-group ${className}`.trim();
+    element.dataset.toolbarGroup = name;
+    if (label) {
+      element.setAttribute("role", "group");
+      element.setAttribute("aria-label", getString(label));
+    }
+    return element;
+  };
+  const sign = (name: string) => {
+    const element = html("span");
+    element.className = "cc-sign";
+    element.dataset.sign = name;
+    element.setAttribute("aria-hidden", "true");
+    return element;
+  };
+
+  // The switches: the shown view is one entry of each.
+  let view: CenterViewChoice = "citations";
+  const entries: { button: HTMLButtonElement; target(): CenterViewChoice }[] =
+    [];
+  const entry = (
+    name: "display" | "relation",
+    value: CenterDisplay | CenterRelation,
+    label: FluentMessageId,
+    target: () => CenterViewChoice,
+  ) => {
+    const button = html("button");
+    button.type = "button";
+    button.setAttribute(`data-center-${name}`, value);
+    const word = html("span");
+    word.className = "cc-part";
+    word.textContent = word.dataset.label = getString(label);
+    if (name === "display") button.append(sign(`view-${value}`));
+    button.append(word);
+    button.addEventListener("click", () => {
+      if (button.getAttribute("aria-disabled") !== "true" && target() !== view)
+        actions.setView(target());
+    });
+    entries.push({ button, target });
+    return button;
+  };
+  const displays = group("displays", "center-display-label", "cc-switch");
+  for (const display of ["list", "map"] as const)
+    displays.append(
+      entry("display", display, `center-display-${display}`, () =>
+        centerView(display, centerRelation(view)),
+      ),
+    );
+  const relations = group("relations", "center-relation-label", "cc-switch");
+  for (const relation of ["citations", "references", "both"] as const)
+    relations.append(
+      entry("relation", relation, `center-relation-${relation}`, () =>
+        centerView(centerDisplay(view), relation),
+      ),
+    );
+  const both = entries.at(-1)!.button;
+  // Why Both cannot be chosen in a list, in sight and for a screen reader.
+  const mapOnly = html("span");
+  mapOnly.id = "citation-center-map-only";
+  mapOnly.className = "cc-switch-note";
+  mapOnly.textContent = getString("center-relation-map-only");
+  relations.append(mapOnly);
+
   const filter = createWindowDropdown(document, {
     data: "data-center-filter",
     label: getString("center-filter-label"),
@@ -802,59 +675,118 @@ export function buildCitationCenterDetailToolbar(
     onCommand: actions.setLevel,
     pressedWhen: (value) => value !== "1",
   });
-  year.hidden = true;
-  level.hidden = true;
-  const setView = (current: CenterViewChoice) => {
-    const map = isMapView(current);
-    year.hidden = !map;
-    level.hidden = !map;
-    for (const value of CITATION_RESULT_FILTER_CHOICES)
-      filter.setOptionHidden(value, current !== "citations");
-    for (const value of REFERENCE_FILTER_CHOICES)
-      filter.setOptionHidden(
-        `${REFERENCE_FILTER_PREFIX}${value}`,
-        current !== "references",
-      );
-    for (const value of MAP_FILTER_CHOICES)
-      filter.setOptionHidden(`${MAP_FILTER_PREFIX}${value}`, !map);
-  };
-  setView("citations");
-  // The paper's own location action sits between the view actions and
-  // Refresh (user decision 2026-09-23), out of the scrolling paper block.
-  const location = html("button");
-  location.type = "button";
-  location.setAttribute("data-center-location", "true");
-  location.addEventListener("click", () =>
-    showPaperLocation(
-      location,
-      actions.locationDestinations(),
-      actions.feedbackAnchor(),
-    ),
-  );
-  const setLocation = (
-    destinations: readonly ZoteroNavigationDestination[],
-  ) => {
-    location.disabled = !destinations.length;
-    location.textContent = paperLocationLabel(destinations);
-  };
-  setLocation([]);
+  const filters = group("filters", "");
+  filters.append(filter, year, level);
+
+  const info = html("button");
+  info.type = "button";
+  info.id = "citation-center-paper-info-button";
+  info.className = "cc-plain";
+  info.disabled = true;
+  const infoWord = html("span");
+  infoWord.textContent = getString("center-paper-info");
+  info.append(sign("info"), infoWord);
   const refresh = html("button");
   refresh.type = "button";
   refresh.id = "citation-center-refresh-selected";
   refresh.setAttribute("data-center-refresh", "true");
-  refresh.textContent = getString("action-refresh-citations");
+  const refreshWord = html("span");
+  refresh.append(sign("refresh"), refreshWord);
   refresh.addEventListener("click", () => actions.refresh());
-  element.append(viewHost, filter, year, level, location, refresh);
-  return {
+  const trailing = group("actions", "");
+  trailing.append(info, refresh);
+
+  const element = html("div");
+  element.className = "cc-detail-toolbar";
+  element.setAttribute("role", "group");
+  element.append(displays, relations, filters, trailing);
+
+  // Refresh and a filter are turned off while what they started runs. Then
+  // the focus would be lost with them; it comes back with the control.
+  let left: Element | undefined;
+  element.addEventListener("focusin", () => (left = undefined));
+  element.addEventListener("focusout", (event: FocusEvent) => {
+    const control = event.target as HTMLButtonElement;
+    if (!event.relatedTarget && control.disabled) left = control;
+  });
+  const Observer = (
+    document.defaultView as unknown as {
+      MutationObserver: typeof MutationObserver;
+    }
+  ).MutationObserver;
+  new Observer(() => {
+    const control = left as HTMLButtonElement | undefined;
+    if (!control || control.disabled) return;
+    left = undefined;
+    const active = document.activeElement;
+    if (
+      document.hasFocus() &&
+      (!active ||
+        active === document.body ||
+        active === document.documentElement)
+    )
+      control.focus({ preventScroll: true });
+  }).observe(element, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["disabled"],
+  });
+
+  const toolbar: CitationCenterDetailToolbar = {
     element,
     filter,
     year,
     level,
-    location,
+    info,
     refresh,
-    setView,
-    setLocation,
+    setView: (current) => {
+      view = current;
+      for (const { button, target } of entries)
+        button.setAttribute("aria-pressed", String(target() === current));
+      const map = isMapView(current);
+      mapOnly.hidden = map;
+      both.toggleAttribute("data-map-only", !map);
+      if (map) {
+        both.removeAttribute("aria-disabled");
+        both.removeAttribute("aria-describedby");
+      } else {
+        both.setAttribute("aria-pressed", "false");
+        both.setAttribute("aria-disabled", "true");
+        both.setAttribute("aria-describedby", mapOnly.id);
+      }
+      year.hidden = !map;
+      level.hidden = !map;
+      for (const value of CITATION_RESULT_FILTER_CHOICES)
+        filter.setOptionHidden(value, current !== "citations");
+      for (const value of REFERENCE_FILTER_CHOICES)
+        filter.setOptionHidden(
+          `${REFERENCE_FILTER_PREFIX}${value}`,
+          current !== "references",
+        );
+      for (const value of MAP_FILTER_CHOICES)
+        filter.setOptionHidden(`${MAP_FILTER_PREFIX}${value}`, !map);
+    },
+    setOnlyList: () => {
+      displays.hidden = true;
+      relations.hidden = true;
+    },
+    setRefreshLabel: (text) => {
+      if (refreshWord.textContent !== text) refreshWord.textContent = text;
+    },
+    setTitle: (title) => {
+      const label = title
+        ? getString("center-toolbar-label-paper", {
+            args: { title: titleText(title) },
+          })
+        : getString("center-toolbar-label");
+      if (element.getAttribute("aria-label") !== label)
+        element.setAttribute("aria-label", label);
+    },
   };
+  toolbar.setView("citations");
+  toolbar.setRefreshLabel(getString("action-refresh-citations"));
+  toolbar.setTitle("");
+  return toolbar;
 }
 
 interface CitationCenterShellActions {
@@ -1020,7 +952,7 @@ export function citationCenterShell(
         // mounts below the scrolling detail.
         attributes: { "data-feedback-scope": "detail" },
         children: [
-          // The fixed button row (view, filter, Map, Refresh) the controller
+          // The toolbar (switches, filters, Paper Info, Refresh) the controller
           // builds from the live document; only the detail below scrolls.
           {
             tag: "div",

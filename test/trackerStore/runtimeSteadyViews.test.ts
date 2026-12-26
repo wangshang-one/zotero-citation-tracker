@@ -233,7 +233,7 @@ describe("the list and the Map stay while single items change", function () {
 
   const inLibrary = (win: Window, id: string) =>
     Boolean(
-      cards(win).get(id)?.querySelector("[data-citation-library-location]"),
+      cards(win).get(id)?.querySelector('[data-reference-membership="local"]'),
     );
 
   async function setDoi({ item }: Paper, doi: string) {

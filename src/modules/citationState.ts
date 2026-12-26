@@ -55,6 +55,7 @@ export interface CitationStateSyncSnapshot {
   unreadWorkIds: string[];
   initializedAt: string;
   lastCheckedAt: string;
+  /** What the last check that succeeded has told, if it has. */
   totalCount?: number;
   zoteroItem?: {
     libraryID: number;
@@ -784,7 +785,7 @@ function buildStoreItemIndex(
         unreadWorkIds: [],
         initializedAt: status.initializedAt,
         lastCheckedAt: status.lastCheckedAt,
-        totalCount: status.totalCount,
+        totalCount: summary.lastCheck?.totalCount,
         zoteroItem: { libraryID: target.libraryID, key: target.key },
       },
     });

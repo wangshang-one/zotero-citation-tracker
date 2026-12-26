@@ -1,3 +1,4 @@
+import { shownView } from "../centerToolbar";
 import { assert } from "chai";
 import {
   disposeCitationNotifications,
@@ -117,10 +118,7 @@ describe("a click on the notice of new citations", function () {
       "[data-center-filter]",
     )?.value;
 
-  const view = (window: Window) =>
-    window.document.querySelector<HTMLElement & { value: string }>(
-      "[data-center-view]",
-    )?.value;
+  const view = (window: Window) => shownView(window.document);
 
   async function assertShowsUnread(window: Window, paper: typeof a) {
     await until(() => selected(window) === identity(paper), "its paper");

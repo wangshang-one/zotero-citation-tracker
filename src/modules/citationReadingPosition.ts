@@ -1,13 +1,8 @@
 /** What a button of a card does, for the focus: it goes to the button that does
  * the same, wherever it stands in a card painted anew. The read button is one
  * action, whichever way it marks. */
-export type CardAction =
-  "show" | "add" | "official-page" | "openalex" | "read" | "more";
+export type CardAction = "show" | "add" | "open" | "read";
 export const CARD_ACTION_ATTRIBUTE = "data-card-action";
-
-export function markCardAction(button: Element, action: CardAction): void {
-  button.setAttribute(CARD_ACTION_ATTRIBUTE, action);
-}
 
 export interface CitationReadingPosition {
   scrollTop: number;

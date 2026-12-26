@@ -87,24 +87,28 @@ scrolls its row to the top of the list, so the papers around it are a
 wheel-turn away. A work without a row there stays open, and the footer of the list names it
 and says why: it is not monitored, not among the unread, or its citations are not
 confirmed, as after a change of its DOI. Such a monitored paper is not in the
-list and not in its numbers. The right pane's fixed button row starts
-with the **View** dropdown, then a **Filter** dropdown that follows the view,
-the paper's **Show in Collection / Library** action and a read button
-(**Refresh References**). References are listed newest first by
+list and not in its numbers.
+
+A toolbar leads the right pane. The switch **List | Map** and the switch **Citations |
+References | Both** choose the view; Both is a Map only. Then come the filters of the view, and at
+the end **Paper Info** and the read button (**Refresh References**). In a narrow window
+what has no room goes on to a second line. References are listed newest first by
 publication date, with unresolved entries last. **In Library** covers all
 accessible libraries; missing metadata or DOI appears as **Unresolved**, not
-**Not in Library**. The highlighted paper block at the top of the view is the
-same in every view — title, publication date and journal or conference,
-DOI, plus monitoring since and last checked for a monitored paper — so
-switching views never redraws it; a DOI-less
+**Not in Library**.
+
+**Paper Info** opens a card about the open work, the same in every view: title, authors,
+publication date and journal or conference, DOI, how often it is cited, its place in your library with **Show in
+Library**, **Official Page** and **OpenAlex**, and for a monitored paper since when and the last
+check. Escape, a second press or a click elsewhere closes it. A DOI-less
 source still supports local navigation.
 
 **Refresh References** rereads the source list, resuming through retained
 facts. While a read runs the button is disabled and the pane's bottom footer
 shows a progress bar with **Pause** — the reference list being read, then
 resolved / total references; after a pause, the per-run batch limit or a
-failure the button reads **Continue / Retry**, turns the Unresolved badge's
-orange, and a brief footer notice says how many references remain; the
+failure the button reads **Continue / Retry**, turns
+amber, and a brief footer notice says how many references remain; the
 **Unresolved** filter choice lists them. **Reload Source** replaces the button
 after a changed DOI. Leaving References for another view pauses its read and
 retains accepted data; returning waits for **Continue / Retry**. Confirmed imports
@@ -122,7 +126,8 @@ failure preserves the saved item and offers its actual location.
 Disabling the plugin cancels subsequent import steps; already saved items remain.
 Re-enabling it does not automatically resume an old request.
 
-In the Reference List, a card's **More…** menu has four entries about that work:
+The last button of a result, **Open**, is a menu with **Official Page** and **OpenAlex**. In the
+Reference List it has four more entries about that work:
 **View This Work's Citations** and **View This Work's References** open the
 work in this window on the named list (a
 work with a copy in your library opens as that local paper), and **Open This
@@ -135,10 +140,9 @@ hidden and a brief footer notice says so).
 
 ### Browse a paper's Map
 
-The graph is a view of the same window (2026-09-23): the **View** dropdown
-that leads the right pane's button row offers **Citation List**,
-**Citation Map**, **Reference List**, **Reference Map** and **Citation & Reference
-Map**, which shows both relations [in one Map](#one-map-with-references-and-citing-works). The view is
+The graph is a view of the same window: **Map** in the first switch of the toolbar shows it, and
+the second switch says of what, **Citations**, **References** or **Both**, which shows both relations
+[in one Map](#one-map-with-references-and-citing-works). The view is
 global — switching it keeps the selected paper, selecting a paper keeps the
 view — and the left list is the same in all of them.
 Right-click one regular paper and choose **Zotero Citation Tracker > Open in
@@ -148,7 +152,7 @@ disables it with an explanation) and enrolls nothing.
 In an open Map, changing the selected paper's DOI replaces its old graph;
 removing the DOI clears it. Equivalent normalized DOI forms retain the read.
 
-In a Map view one menu of the right pane's button row says which works are
+In a Map the first menu of the toolbar says which works are
 shown: **All Citations** (**All References** in the Reference Map, **All Works** in the
 Citation & Reference Map), **Unread
 Citations** (not in the Reference Map), **In Library** or **Not in Library**, each with
@@ -161,11 +165,9 @@ library has been checked for the first time the footer says how many works are
 not checked yet; a later check keeps the shown works until it ends. All and In
 Library hold for all Maps and are remembered; Unread Citations and Not in
 Library last for that Map while the window is open.
-The row goes on with separate **Year** (All, Recent 3/5/10 publication
-years) and **Level** (1-3) menus, the paper's **Show in
-Collection / Library** action and **Refresh Map**. Below the row the
-graph is drawn in a framed region that fills the pane (the paper's block is
-not repeated here; its top is level with the left list's first row) and
+The toolbar goes on with separate **Year** (All, Recent 3/5/10 publication
+years) and **Level** (1-3) menus, then **Paper Info** and **Refresh Map**. Below it the
+graph fills the pane. It
 follows the divider and the window's size without moving the
 graph. Returning after resizing another view preserves that Map's centre and
 zoom. The region's top-right corner holds three menus, the layout (**Orbits** or
@@ -174,7 +176,7 @@ show the direction of a citation, see below) and **Years** (**Show** or **Hide**
 years on the rings), and two icon buttons: **Fit View** (a ring with
 a dot: the whole graph, or with In Library the shown works, centred in the
 frame at a fitting size, the view a graph opens with) and **Fullscreen** (a single square, the window's own maximize glyph),
-which shows the pane alone in the window until the same button (two
+which shows the pane alone in the window, with the title of the star, until the same button (two
 overlapping squares, the restore glyph) or Escape restores the layout.
 
 The graph is meant to be read as structure and trend, so nodes carry no
@@ -257,7 +259,7 @@ the selected paper itself pans the graph, since it is the centre.
 its own relationship facts without changing monitored baselines or unread
 status; the button is disabled only while a read runs, and the pane's footer then shows
 the progress with **Pause**. The Map from before stays until the new one is complete. A
-failed read turns Refresh Map orange until it succeeds. The bar shows actual works read once the source reports a total;
+failed read turns Refresh Map amber until it succeeds. The bar shows actual works read once the source reports a total;
 before that it shows an indeterminate source lookup. Metadata resolution has
 its own count, and the bar disappears when the read ends. Switching views,
 directions or papers pauses a running Map read;
@@ -280,7 +282,7 @@ Clearing selection restores the ordinary presentation.
 the frame dimmed (the context-menu key does the same on a focused node).
 The card gives the work's title, authors, date · venue and
 DOI; four figures — **Cited By** on OpenAlex, **Cites in Map**, **Cited in
-Map** and **Published**; its Monitored and New Citation badges; and below them
+Map** and **Published**; whether it is monitored or a new citation; and below them
 what you can do with the work. **Library** names its places in your library, or says
 that it is not there or, without a DOI or during a check of the library, **Unresolved**. **Open** has **Show in Library** (with ▾ a choice of several places),
 **Official Page** and **OpenAlex**; one that leads nowhere is greyed. **Position**
@@ -379,25 +381,21 @@ greyed until a later version brings it. At its foot stand the state of the
 synchronization, whose button opens the sync settings, and **Settings**.
 The list beside it offers **All** and **Unread**. An ordinary window opens on All.
 **View n Unread Citations** from a Zotero item
-opens both the left Unread list and the right Unread Citations filter. The right pane's button row holds the
-**View** dropdown (Citation List, Reference List, Citation Map,
-Reference Map, Citation & Reference Map), the **Filter** dropdown
+opens both the left Unread list and the right Unread Citations filter. The toolbar of the right pane holds the
+two switches for the view, the **Filter** dropdown
 (**All Citations**, **Unread Citations**, **In Library**, **Not in Library**,
 each with its count; the dropdown looks pressed while a narrowing choice
-is active), **Open in Citation Map**, **Show in Collection / Library** and
+is active), **Paper Info** and
 **Refresh Citations**. A work without a usable DOI stays under All Citations
-with its No DOI badge. Below the button row the highlighted paper block
-(title, publication date and venue, DOI, and monitoring since / last checked
-for a monitored paper) and
-the result cards scroll together. Citing-work cards show a DOI when OpenAlex
-provides one, and identify an alternate source when no primary venue is given.
-Results show library and collection locations and links to OpenAlex and official
-pages. On monitored results, Unread is green and Read is gray; In Library is blue
-with the library/collection path, and Not in Library is gray. Citing-work cards
-have no **More…** menu. The green **Mark as Read** button on a citing work marks it as read
+and says No DOI. A result is one row: its title, bold while unread, with how often it is cited; authors,
+date, venue and DOI; then whether you have read it, where it is in your library, and its buttons.
+Authors and count appear with the next check of a paper. An alternate source is named as such when no primary venue is given.
+On monitored results, Unread is green and Read is gray; the library/collection path of a work
+in your library is blue, and Not in Library is gray. **Open** leads to its official page and to
+OpenAlex. The **Mark as Read** button on a citing work marks it as read
 in the list of every paper it cites, also in one where it is found later. Two versions of
-one work, such as a preprint and the article, count as one. A card whose alert counts as
-read has the gray **Mark as Unread**, which brings the alerts back, also after a restart;
+one work, such as a preprint and the article, count as one. A result whose alert counts as
+read has **Mark as Unread**, which brings the alerts back, also after a restart;
 the count, sidebar, status indicators and Map follow. The
 selected card and paper's sidebar row stay in place, with their unread state
 shown as Read, until you select another paper or choose the filter again. Under

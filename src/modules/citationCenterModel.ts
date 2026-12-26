@@ -36,7 +36,10 @@ export const CITATION_CENTER_RAIL_WIDTH = 64;
 export const CITATION_CENTER_SIDEBAR_MIN_WIDTH = 320;
 export const CITATION_CENTER_SPLITTER_WIDTH = 8;
 const CITATION_CENTER_SIDEBAR_DEFAULT_MAX_WIDTH = 480;
-export const CITATION_CENTER_DETAIL_MIN_WIDTH = 620;
+/** The content keeps this width while the list can still give way, and has the
+ * least width once the list stands at its floor. */
+export const CITATION_CENTER_DETAIL_WIDTH = 620;
+export const CITATION_CENTER_DETAIL_MIN_WIDTH = 480;
 export const CITATION_CENTER_MIN_WIDTH =
   CITATION_CENTER_SIDEBAR_MIN_WIDTH +
   CITATION_CENTER_SPLITTER_WIDTH +
@@ -99,9 +102,7 @@ export function defaultCitationCenterSidebarWidth(
 export function maximumCitationCenterSidebarWidth(layoutWidth: number): number {
   return Math.max(
     CITATION_CENTER_SIDEBAR_MIN_WIDTH,
-    layoutWidth -
-      CITATION_CENTER_DETAIL_MIN_WIDTH -
-      CITATION_CENTER_SPLITTER_WIDTH,
+    layoutWidth - CITATION_CENTER_DETAIL_WIDTH - CITATION_CENTER_SPLITTER_WIDTH,
   );
 }
 

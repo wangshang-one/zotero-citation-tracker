@@ -82,14 +82,16 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 Fluent UI System Icons, commit acc9fdaa5aa2 of 2026-12-14 (MIT)
 https://github.com/microsoft/fluentui-system-icons
 
-Signs of size 20 in content/icons, with their colour changed to that of the
-text beside them:
+Signs in content/icons, of size 20 and, for the two views, 16, with their colour
+changed to that of the text beside them:
 
   data.svg            table, regular
   sync-synced.svg     cloud checkmark, regular
   sync-syncing.svg    cloud sync, regular
   sync-attention.svg  cloud error, regular
   sync-off.svg        cloud off, regular
+  view-list.svg       text bullet list, regular, 16
+  view-map.svg        connected, regular, 16
 
 MIT License
 

@@ -513,3 +513,17 @@ export function citationCoverageUnavailableMessage(
       return getString("citation-coverage-openalex-not-found");
   }
 }
+
+/** Why the citations of a monitored paper are not shown. */
+export function citationCoverageMissingMessage(item: Zotero.Item): string {
+  const availability = getCitationAvailability(item);
+  if (availability.kind === "not-found")
+    return citationCoverageUnavailableMessage("openalex-not-found");
+  if ("reason" in availability)
+    return citationCoverageUnavailableMessage(availability.reason);
+  return getString(
+    citationCoverageDoiChanged(item)
+      ? "citation-coverage-doi-changed"
+      : "citation-coverage-not-confirmed",
+  );
+}

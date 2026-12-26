@@ -192,10 +192,10 @@ with their independently captured base described above.
 Since 2026-09-23 the graph is drawn by the Citation Tracker's
 two Map views ([merge record](../archive/MAP_MERGE_PLAN.md)). The
 [Map pane](../../src/modules/mapPane.ts) renders one session — the selected
-paper in the view's direction — into the right pane below the fixed button
-row ([region plan](../archive/MAP_REGION_PLAN.md), stage 1, 2026-09-23): a region
+paper in the view's direction — into the right pane below the
+toolbar ([region plan](../archive/MAP_REGION_PLAN.md), stage 1, 2026-09-23): a region
 without a frame or a ground of its own ([rule 3](MAIN_WINDOW_DESIGN.md#3-one-translucent-ground)),
-at least 240px tall, filling the pane from the button row to its edges, that holds the canvas and a corner
+at least 240px tall, filling the pane from the toolbar to its edges, that holds the canvas and a corner
 cluster: the layout dropdown and the menus **Lines** and **Years** (all below), then two icon
 buttons, the camera and window actions (user decision
 2026-09-24, folding Center on Paper into one action): Fit to View — a ring with a dot; the whole graph,
@@ -207,10 +207,9 @@ put a small graph in the left third of the frame, user review
 2026-09-24) — and
 Expand Graph / Restore Layout, using Zotero universal maximize/minimize
 arrow resources (outward/inward). These expand content inside the window,
-not the operating-system window. The paper block is not shown in the Map views (user
-decision 2026-09-23, after a day with it: it repeated the list and took the
-graph's room), so the region's top is level with the left pane's first row;
-the left list or its footer names the current paper. A `ResizeObserver` on the region keeps the world point at
+not the operating-system window. Nothing stands between toolbar and region (user
+decision 2026-09-23);
+the left list or its footer names the current paper, and Paper Info opens its card. A `ResizeObserver` on the region keeps the world point at
 its centre and the scale when the divider moves or
 the window resizes, so the graph neither jumps nor re-fits on its own.
 Node dragging updates its transform and incident edge paths in place. Selection
@@ -224,8 +223,9 @@ progress and card updates do not recompute either.
 While the tracker store writes, the Map keeps its unread marks and says so only after a second,
 as the rest of the window does ([A mark disturbs nothing else](CITATION_CENTER_DESIGN.md)).
 Fullscreen is in-window: the layout's `data-map-fullscreen` hides the rail, the left
-pane, the splitter, the button row, the block and the strip, the columns
-collapse to the region, the Map footer stays for progress and notices, and
+pane, the splitter and the toolbar, the columns
+collapse to the region, the title of the star stands at the leading end of the row of controls
+([full view](MAIN_WINDOW_DESIGN.md#9-content)), the Map footer stays for progress and notices, and
 the corner button or an unconsumed Escape (a node card's Escape closes the
 card first) restores the layout; leaving the Map views exits it; nothing is
 remembered.
@@ -420,9 +420,8 @@ painting order changes, with native focus movement at graph boundaries.
 Node accessible names include the year and localized membership, monitoring and unread
 words. Disputed edges include localized conflict wording before their existing
 identity and supporting evidence timestamps in the tooltip; no new permanent
-line style or colour encoding is added. Shared badge fills retain their hue
-and state meaning but use darker local/unread/neutral backgrounds for white
-text; the base computed colour contrast does not certify dimmed states.
+line style or colour encoding is added. The words of a state
+have [the colours of the window](MAIN_WINDOW_DESIGN.md#4-colour); the base computed colour contrast does not certify dimmed states.
 
 In forced colours, nodes and state strokes use system colours, the unread glow has
 a distinct dashed outline, shading/animation stop and the colour key is hidden
@@ -756,17 +755,11 @@ Zotero metadata, and the Center ignores the initial `about:blank` unload
 emitted by `openDialog`; only its owned chrome document initializes or
 disposes its controller.
 
-The Map views' button row is View, the menu of the shown works, Year, Level,
-the paper's Show in Collection / Library action and Refresh Map (the layout,
-Lines, Years and Fit View are in the region's corner cluster). In a window 1,300px wide
-every label of the row is whole in the font of Windows at Zotero's default size,
-also "Unread Citations (12,345)" beside "Recent 10 Years". In a font 16 % wider, as
-on some Linux systems or with a larger font size in Zotero, that holds beside All
-Years for a paper in one Collection; beside "Recent 10 Years" up to 40px are missing,
-and some more with the longer "Show in Collections…". The menus of the works, Year
-and Level then each give way in proportion and lose the end of their labels, View
-and the buttons do not. The open menu shows every label whole, and so does a wider
-window or a narrower left pane. Refresh Map rereads
+The toolbar of the Map views has, after its two switches, the menu of the shown works, Year and Level, then
+Paper Info and Refresh Map (the layout,
+Lines, Years and Fit View are in the region's corner cluster). Every label is whole at every
+width: what has no room goes on to the next line ([a narrow
+toolbar](MAIN_WINDOW_DESIGN.md#9-content)). Refresh Map rereads
 the base before still-reachable enabled branches within one run
 and is disabled while a read runs; the Map footer carries the run's
 progress with Pause, the brief scope and budget notices, and a drawing
@@ -795,14 +788,14 @@ a drag.
 
 The right-click opens the node's **popup card**, centred over the graph
 behind a scrim ([mapPane.ts](../../src/modules/mapPane.ts)). It is a `role="dialog"`
-and not `aria-modal`, because the button row, the sidebar and the footer
+and not `aria-modal`, because the toolbar, the sidebar and the footer
 stay reachable. It carries the work's title, up to six authors,
 "date · venue" and DOI; four figures, each number meaning one thing —
 OpenAlex's Cited By, Cites in Map and Cited in Map from the visible edges,
-and Published; the Monitored / New Citation badges the graph draws. When a filter
+and Published; Monitored and New Citation, as the graph draws them, each in the colour of its word. When a filter
 hides the work, a sentence says so with **Show in Map** beside it.
 
-Below the badges stand rows with a label level with the first line beside it (user
+Below them stand rows with a label level with the first line beside it (user
 decision 2026-12-26, in place of like buttons for unlike things and a "Core N"
 badge):
 
@@ -815,6 +808,7 @@ badge):
   order. One without a target is disabled and keeps its place. With several places
   Show in Library has ▾ behind its name and opens the chooser. Each has a symbol of
   Zotero's own set before its name: the folder, and the open link for the browser.
+- **Monitoring**, for the star when it is monitored and has been checked: since when, and the last check that succeeded.
 - **Position**, not for a local-only work unless it is the star: three buttons, Star,
   Planet and Moon, like those of Open (user decision 2026-12-26). Exactly one is marked, the present
   position, and does nothing; a click on another one takes that position. Star opens the
@@ -833,6 +827,10 @@ badge):
   stopped short, whatever its position.
 
 The old root session stays retained under the budget.
+
+The card of the open work below **Paper Info** is this card in another place
+([Paper Info](MAIN_WINDOW_DESIGN.md#9-content)), built by the same
+[workCard.ts](../../src/modules/workCard.ts). Opening one closes the other.
 
 The card closes on its ×, on Escape, or on a click anywhere outside it.
 That outside click lands on the scrim, which stops it there: it cannot

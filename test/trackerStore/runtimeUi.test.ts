@@ -1,3 +1,4 @@
+import { chooseView } from "../centerToolbar";
 import { assert } from "chai";
 import * as access from "../../src/modules/trackerStoreAccess";
 import { getLocaleID, getString } from "../../src/utils/locale";
@@ -195,12 +196,7 @@ function sidebarFilter(win: Window, filter: "monitored" | "unread") {
 }
 
 function switchView(win: Window, value: "citations" | "citations-map") {
-  const control =
-    win.document.querySelector<XULMenuListElement>("[data-center-view]")!;
-  control.value = value;
-  const event = win.document.createEvent("Event");
-  event.initEvent("command", true, true);
-  control.dispatchEvent(event);
+  chooseView(win.document, value);
 }
 
 const detailRow = "[data-citation-result-entry-id]";
@@ -1121,7 +1117,7 @@ describe("real tracker-store user actions", function () {
                     card.querySelector("h3")?.textContent?.trim() ===
                     journal.title,
                 )
-                ?.querySelectorAll(".cc-badge");
+                ?.querySelectorAll(".cc-state");
               assert.include(
                 [...(badges ?? [])].map((badge) => badge.textContent?.trim()),
                 getString("result-unread-label"),
@@ -3001,13 +2997,10 @@ describe("real tracker-store user actions", function () {
               '[data-citation-result-entry-id="https://openalex.org/W9002"]',
             );
           if (!visible(win, card)) return undefined;
-          const badge = card?.querySelector("[data-citation-library-status]");
+          const badge = card?.querySelector("[data-reference-membership]");
           if (!visible(win, badge)) return undefined;
-          const label = badge?.textContent?.trim();
-          if (label === getString("citation-status-in-library")) return "local";
-          if (label === getString("citation-status-not-in-library"))
-            return "absent";
-          return undefined;
+          const kind = badge?.getAttribute("data-reference-membership");
+          return kind === "local" || kind === "absent" ? kind : undefined;
         };
         const observe = () => {
           const host = win.document.getElementById(hostId);
@@ -3141,9 +3134,7 @@ describe("real tracker-store user actions", function () {
           rowHasEnabledAction(win, card()!),
           "remote detail has no mutation action",
         );
-        const membership = card()?.querySelector(
-          "[data-citation-library-status]",
-        );
+        const membership = card()?.querySelector("[data-reference-membership]");
         assert.isTrue(
           visible(win, membership),
           "the read-only card has a visible membership label",
@@ -3298,7 +3289,7 @@ describe("real tracker-store user actions", function () {
             Boolean(detail() && unreadQualification(win, detail()!)),
           "the read-only renderer has painted a citation or its qualification",
         );
-        const label = card()?.querySelector("[data-citation-library-status]");
+        const label = card()?.querySelector("[data-reference-membership]");
         if (visible(win, label)) {
           assert.notInclude(
             [
@@ -3546,7 +3537,7 @@ describe("real tracker-store user actions", function () {
       const rowIsRead = (row: Element) =>
         surface === "center-sidebar"
           ? row.getAttribute("data-citation-center-read-state") === "read"
-          : [...row.querySelectorAll(".cc-badge")].some(
+          : [...row.querySelectorAll(".cc-state")].some(
               (badge) =>
                 badge.textContent?.trim() === getString("result-read-label"),
             );
@@ -3608,7 +3599,7 @@ describe("real tracker-store user actions", function () {
             for (const node of [...record.addedNodes, ...record.removedNodes]) {
               if (
                 node?.nodeType === 1 &&
-                (node as Element).matches(".cc-badge") &&
+                (node as Element).matches(".cc-state") &&
                 node.textContent?.trim() === getString("result-read-label")
               )
                 paints.push("transient obsolete read badge: " + rowId(row));

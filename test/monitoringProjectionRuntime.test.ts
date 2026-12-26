@@ -1,3 +1,4 @@
+import { chooseView } from "./centerToolbar";
 import { assert } from "chai";
 // Enter the Center/Map import cycle through the application entry.
 import {
@@ -366,10 +367,7 @@ describe("monitoring projection runtime boundaries", function () {
         view: "citations-map" | "references-map",
         pending = false,
       ) {
-        const viewMenu =
-          win.document.querySelector<XULMenuListElement>("[data-center-view]")!;
-        viewMenu.value = view;
-        viewMenu.dispatchEvent(new win.Event("command", { bubbles: true }));
+        chooseView(win.document, view);
         await until(
           () =>
             win.document.documentElement!.getAttribute(

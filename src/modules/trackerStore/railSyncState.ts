@@ -31,8 +31,9 @@ type Message = Exclude<
   | "store-sync-running"
 >;
 
-/** What the rail says of each line that the settings can show between two cycles. A tick needs proof that all is up to date; amber
- * means that the user has to do something; what goes on by itself is `unsynced`. */
+/** What the rail says of each line that the settings can show between two cycles. A tick needs
+ * proof that all is up to date; amber means that the user has to do something; what goes
+ * on by itself is `unsynced`. */
 const STATES: Record<Message, RailSyncState> = {
   "store-sync-up-to-date": "synced",
 
@@ -45,6 +46,7 @@ const STATES: Record<Message, RailSyncState> = {
   "store-sync-no-functions": "attention",
   "store-sync-refused": "attention",
   "store-sync-differs": "attention",
+  "store-sync-conflicts-stand": "attention",
   "store-sync-no-answer-manual": "attention",
 
   "store-sync-no-answer": "unsynced",
@@ -66,8 +68,8 @@ export function railSyncState(
 ): RailSyncState {
   if (!status) return "attention";
   const { linked, problem, ended } = status;
-  // Their citation lists stay on this computer until the user joins again; the settings
-  // name them, below a line that says how the rest stands.
+  // Their citation lists stay on this computer until a new join finds no conflict; the
+  // first line of the settings says so, unless something else has to be done before.
   if (status.conflicts.length) return "attention";
   // The client looks at the store with its first cycle, which only the user starts here.
   if (linked === null && !automatic && !problem) return "off";

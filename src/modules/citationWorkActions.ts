@@ -19,10 +19,7 @@ import {
   type ZoteroNavigationDestination,
   type ZoteroNavigationMenuKind,
 } from "./citationNavigation";
-import {
-  CARD_ACTION_ATTRIBUTE,
-  type CardAction,
-} from "./citationReadingPosition";
+import { rowButton, setRowButton } from "./resultRow";
 import { openNativePopupMenuAtAnchor } from "./nativePopupMenu";
 import { showItemInZotero } from "./zoteroItemNavigator";
 import {
@@ -51,31 +48,17 @@ export function citationImportErrorMessage(error: unknown): string {
 }
 
 function button(
-  action: CardAction,
+  action: "show" | "add",
   label: string,
   listener: (button: HTMLButtonElement) => void,
-  primary = false,
 ): TagElementProps {
-  return {
-    tag: "button",
-    namespace: "html",
-    // Base metrics come from sharedWindow.css; cc-primary carries the
-    // emphasis of the main action shared with Reference Center cards.
-    ...(primary ? { classList: ["cc-primary"] } : {}),
-    attributes: {
-      type: "button",
-      "data-citation-work-action": "true",
-      [CARD_ACTION_ATTRIBUTE]: action,
-    },
-    properties: { textContent: label },
-    listeners: [
-      {
-        type: "click",
-        listener: (event: Event) =>
-          listener(event.currentTarget as HTMLButtonElement),
-      },
-    ],
-  };
+  return rowButton(
+    action,
+    label,
+    action === "show" ? "folder" : "plus",
+    listener,
+    { attributes: { "data-citation-work-action": "true" } },
+  );
 }
 
 function showActionLabel(kind: ZoteroNavigationMenuKind): string {
@@ -120,35 +103,30 @@ function showButton(
     preferredLibraryID,
   );
   const initialKind = zoteroNavigationMenuKind(initialDestinations);
-  return button(
-    "show",
-    showActionLabel(initialKind),
-    (element) => {
-      const document = element.ownerDocument;
-      const destinations = zoteroNavigationDestinationsForMatches(
-        status.matches,
-        preferredLibraryID,
-      );
-      const kind = zoteroNavigationMenuKind(destinations);
-      if (kind === "direct-library" || kind === "direct-collection") {
-        navigateToCitationDestination(destinations[0], element);
-        return;
-      }
-      if (!document) return;
-      if (!destinations.length) {
-        showNotice(element, getString("citation-navigation-unavailable"));
-        return;
-      }
-      openNativePopupMenuAtAnchor(document, element, [
-        { label: showActionHeading(kind) },
-        ...destinations.map((destination) => ({
-          label: destination.label,
-          command: () => navigateToCitationDestination(destination, element),
-        })),
-      ]);
-    },
-    true,
-  );
+  return button("show", showActionLabel(initialKind), (element) => {
+    const document = element.ownerDocument;
+    const destinations = zoteroNavigationDestinationsForMatches(
+      status.matches,
+      preferredLibraryID,
+    );
+    const kind = zoteroNavigationMenuKind(destinations);
+    if (kind === "direct-library" || kind === "direct-collection") {
+      navigateToCitationDestination(destinations[0], element);
+      return;
+    }
+    if (!document) return;
+    if (!destinations.length) {
+      showNotice(element, getString("citation-navigation-unavailable"));
+      return;
+    }
+    openNativePopupMenuAtAnchor(document, element, [
+      { label: showActionHeading(kind) },
+      ...destinations.map((destination) => ({
+        label: destination.label,
+        command: () => navigateToCitationDestination(destination, element),
+      })),
+    ]);
+  });
 }
 
 /**
@@ -205,13 +183,16 @@ function importButton(
   work: OpenAlexCitingWork,
   preferredLibraryID?: number,
   lockedLibraryID?: number,
-  primary = false,
 ) {
   let state: ImportButtonState = { kind: "idle" };
   let unsubscribe: () => void = () => {};
 
   const paint = (element: HTMLButtonElement) => {
-    element.textContent = importButtonLabel(state, label);
+    setRowButton(
+      element,
+      importButtonLabel(state, label),
+      state.kind === "done" ? "folder" : "plus",
+    );
     element.disabled =
       state.kind === "choosing" ||
       state.kind === "adding" ||
@@ -298,19 +279,14 @@ function importButton(
     })();
   };
 
-  return button(
-    "add",
-    label,
-    (element) => {
-      if (state.kind !== "idle" && state.kind !== "done") return;
-      if (state.kind === "done") {
-        navigateToCitationDestination(state.destination, element);
-        return;
-      }
-      beginImport(element);
-    },
-    primary,
-  );
+  return button("add", label, (element) => {
+    if (state.kind !== "idle" && state.kind !== "done") return;
+    if (state.kind === "done") {
+      navigateToCitationDestination(state.destination, element);
+      return;
+    }
+    beginImport(element);
+  });
 }
 
 export {
@@ -346,7 +322,6 @@ export function citationWorkActionButtons(
         work,
         canAddToTarget ? targetLibraryID : undefined,
         canAddToTarget ? targetLibraryID : undefined,
-        false,
       ),
     ];
   }
@@ -356,8 +331,6 @@ export function citationWorkActionButtons(
       getString("citation-action-add-to-library"),
       work,
       targetLibraryID,
-      undefined,
-      true,
     ),
   ];
 }

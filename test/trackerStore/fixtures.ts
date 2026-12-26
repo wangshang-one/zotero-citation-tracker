@@ -537,7 +537,7 @@ export function visible(win: Window, element: Element | null | undefined) {
 export function reminderBadges(win: Window, root: Element | null | undefined) {
   const read = getString("result-read-label");
   const unread = getString("result-unread-label");
-  return [...(root?.querySelectorAll(".cc-badge") ?? [])]
+  return [...(root?.querySelectorAll(".cc-state") ?? [])]
     .filter((badge) => visible(win, badge))
     .flatMap((badge) => {
       const label = badge.textContent?.trim();
@@ -697,6 +697,8 @@ export function fakeItem(data: typeof a): Zotero.Item {
     getDisplayTitle: () => data.title,
     isRegularItem: () => true,
     getCollections: () => [],
+    getCreators: () => [],
+    itemTypeID: Zotero.ItemTypes.getID("journalArticle"),
   } as unknown as Zotero.Item;
 }
 

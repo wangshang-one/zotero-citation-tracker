@@ -10,16 +10,14 @@ import {
   trackerCitationLibraryIndex as getLocalCitationLibraryIndex,
   trackerStoreEnabled,
 } from "./trackerStoreAccess";
-import type {
-  CitationCenterPaperBlock,
-  ReferenceFilterChoice,
-} from "./citationCenterView";
+import type { ReferenceFilterChoice } from "./citationCenterView";
 import { PaneFooter } from "./paneFooter";
 import {
   ReferenceCenterModel,
   currentReferenceItem,
   localReferenceSource,
   matchingReferenceSource,
+  referenceSourceIdentity,
   type ReferenceSource,
 } from "./referenceCenterModel";
 import { ReferenceImports } from "./referenceImports";
@@ -29,7 +27,7 @@ import { ReferencePane, type ReferenceToolbarState } from "./referencePane";
 export interface CenterReferenceViewHost {
   readonly window: Window;
   readonly document: Document;
-  /** Names this window so a card's More… entries reuse it. */
+  /** Names this window so a row's menu Open reuses it. */
   readonly windowKey: string;
   readonly closed: boolean;
   /** Which local items hold a work, and whether the last scan failed. */
@@ -42,10 +40,8 @@ export interface CenterReferenceViewHost {
   selectedKey(): string;
   /** A source the user chose becomes the window's paper. */
   openSource(source: ReferenceSource): void;
-  /** The button row's state changed and the window redraws it. */
+  /** The toolbar's state changed and the window redraws it. */
   toolbarChanged(): void;
-  /** The paper block the pane shows above its list. */
-  paperBlock(): CitationCenterPaperBlock | undefined;
 }
 
 /**
@@ -119,7 +115,6 @@ export class CenterReferenceView {
         this.toolbarState = state;
         host.toolbarChanged();
       },
-      paperBlock: () => host.paperBlock(),
     };
     this.paneHost = paneHost;
     this.pane = new ReferencePane(paneHost, this.main, this.footer);
@@ -154,7 +149,7 @@ export class CenterReferenceView {
     return !this.disposed && Boolean(this.paneHost.model);
   }
 
-  /** What the window's button row shows for the rendered entry. */
+  /** What the window's toolbar shows for the rendered entry. */
   get toolbar(): ReferenceToolbarState | undefined {
     return this.toolbarState;
   }
@@ -203,10 +198,22 @@ export class CenterReferenceView {
 
   /**
    * What a remote work's own read knows about it — its date and venue — for
-   * the paper block the window builds.
+   * the card of the open work.
    */
   remoteWorkFor(key: string) {
-    return this.paneHost.model?.entries.get(key)?.session?.state.source?.value;
+    const entry = this.paneHost.model?.entries.get(key);
+    const state = entry?.session?.state;
+    if (!entry || !state) return undefined;
+    // What was read of the work that an earlier DOI named is not of this one.
+    const { source } = entry;
+    const item =
+      source.kind === "remote" ? undefined : currentReferenceItem(source);
+    const identity = referenceSourceIdentity(
+      item ? localReferenceSource(item) : source,
+    );
+    return identity?.value === state.target.identityRevision
+      ? state.source?.value
+      : undefined;
   }
 
   /** Resolve a source without exposing the model's mutable registry. */

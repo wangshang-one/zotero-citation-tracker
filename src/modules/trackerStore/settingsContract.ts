@@ -121,7 +121,7 @@ export type SyncSettingsMessage =
         /** Linked, nobody signed in; the second with "unreachable". */
         | "store-sync-sign-in-again"
         | "store-sync-sign-in-again-unreachable"
-        /** `signed-out` or `other-account` for the right user, nothing running. */
+        /** `signed-out` or `other-account` for the right user. */
         | "store-sync-session-refused"
         | "store-sync-other-document"
         | "store-sync-no-functions"
@@ -131,6 +131,9 @@ export type SyncSettingsMessage =
         | "store-sync-no-answer"
         | "store-sync-no-answer-manual"
         | "store-sync-differs"
+        /** Papers of `status.conflicts`; also while `automatic` tries again by itself. */
+        | "store-sync-conflicts-stand"
+        /** Before every problem but `store`: the cycle may end it. */
         | "store-sync-running"
         /** Not `automatic`, and `lastSuccess` is null: `store-sync-manual`. */
         | "store-sync-manual-not-yet"

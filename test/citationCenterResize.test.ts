@@ -539,6 +539,11 @@ describe("Citation Center native resize", function () {
     const card = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
     card.className = "cc-card";
     detail.replaceChildren(card);
+    // Rule 3 is on a toolbar of one line: with all its groups it may need two.
+    for (const group of doc.querySelectorAll<HTMLElement>(
+      '[data-toolbar-group="relations"], [data-toolbar-group="filters"]',
+    ))
+      group.hidden = true;
     const [sidebar, head] = [box(".cc-sidebar"), box(".cc-sidebar-header")];
     assert.closeTo(head.height, 48, 0.5);
     assert.closeTo(box(".cc-detail-toolbar").bottom, head.bottom, 0.5);
@@ -591,9 +596,9 @@ describe("Citation Center native resize", function () {
     assert.closeTo(
       detail.getBoundingClientRect().bottom -
         card.getBoundingClientRect().bottom,
-      14,
+      0,
       1,
-      "the final result card keeps its trailing inset",
+      "the last row ends with the content (rule 4: no room around a row)",
     );
   });
 
@@ -650,13 +655,12 @@ describe("Citation Center native resize", function () {
   });
 
   it("shrinks a widened sidebar and resets its actual width to the adaptive default", async function () {
-    setPref("citationCenterSidebarRatio", "0.45");
+    // Wider than the default, with room for a step to its greatest width.
+    setPref("citationCenterSidebarRatio", "0.4");
     setPref("citationCenterSidebarWidth", 0);
     const window = await openCenter();
-    window.resizeTo(
-      Math.min(1600, window.screen.availWidth),
-      window.outerHeight,
-    );
+    // As wide as the screen of CI allows, so that it is the same everywhere.
+    window.resizeTo(1256, window.outerHeight);
     await frame(window);
     const layout = window.document.getElementById(
       "citation-center-layout",
@@ -668,7 +672,11 @@ describe("Citation Center native resize", function () {
     const minimum = () => Number(splitter.getAttribute("aria-valuemin"));
     const initialWidth = width();
     const initialMinimum = minimum();
-    assert.isBelow(initialMinimum, initialWidth - 32);
+    assert.isBelow(initialMinimum, initialWidth - 48);
+    assert.isAtLeast(
+      Number(splitter.getAttribute("aria-valuemax")),
+      initialWidth + 48,
+    );
     splitter.dispatchEvent(
       new window.KeyboardEvent("keydown", {
         key: "ArrowRight",
@@ -837,7 +845,13 @@ describe("Citation Center native resize", function () {
         );
       }
       assert.closeTo(box("#citation-center-paper-list").top, head.bottom, 0.5);
-      assert.closeTo(box(".cc-detail-toolbar").height, 48, 0.5);
+      // Rule 9: the first line of the toolbar stays level with the head.
+      assert.isAtLeast(box(".cc-detail-toolbar").height, 48 - 0.5);
+      assert.closeTo(
+        box('[data-toolbar-group="displays"]').top - box(".cc-detail-pane").top,
+        box(".cc-sidebar-filters").top - head.top,
+        0.5,
+      );
       return head.height;
     };
     const set = (count: number) => {
@@ -1677,18 +1691,14 @@ describe("Citation Center native resize", function () {
         detailMain.getBoundingClientRect().top + 1,
         "the button row sits above the scrolling detail",
       );
-      // The View dropdown leads the right pane's button row (user decision
-      // 2026-09-23); the row has no Map button any more.
+      // Rule 9: the switches lead the toolbar.
       assert.exists(
         toolbar.querySelector(
-          "#citation-center-view-host:first-child [data-center-view]",
+          ".cc-detail-toolbar > [data-toolbar-group]:first-child [data-center-display]",
         ),
       );
-      assert.isNull(
-        wa.document.querySelector(".cc-sidebar [data-center-view]"),
-      );
-      const choice = toolbar.querySelector(
-        'menulist[data-center-view="true"]',
+      const choice = resultFilterControl(
+        wa,
       ) as import("../src/modules/windowDropdown").WindowDropdown;
       assert.exists(choice);
       const popup = choice.querySelector("menupopup")!;
@@ -1744,11 +1754,9 @@ describe("Citation Center native resize", function () {
       assert.isNull(
         wa.document.getElementById("citation-center-mark-all-read"),
       );
-      assert.exists(
-        wa.document.querySelector(
-          "#citation-center-paper-detail .cc-detail-info",
-        ),
-        "the highlighted paper block leads the detail",
+      assert.isNull(
+        wa.document.querySelector(".cc-detail-info"),
+        "no block of the open work over the list (rule 9)",
       );
       pickResultFilter(wa, "all");
       assert.equal(
@@ -1764,7 +1772,7 @@ describe("Citation Center native resize", function () {
         );
       const cardOpen = () =>
         [...cardA()!.querySelectorAll("button")].find(
-          (button) => button.textContent === "OpenAlex",
+          (button) => button.dataset.cardAction === "open",
         )!;
       assert.include(
         cardA()?.textContent || "",
@@ -1830,7 +1838,7 @@ describe("Citation Center native resize", function () {
         "Mark as Read is as quiet as the button beside it",
       );
       assert.equal(
-        cardA()!.querySelector(".cc-card-status .cc-badge")?.textContent,
+        cardA()!.querySelector(".cc-card-status .cc-state")?.textContent,
         getString("result-unread-label"),
       );
       await markCitationRead("W123", "W789", {
@@ -1845,7 +1853,7 @@ describe("Citation Center native resize", function () {
       assert.notInclude(cardA()!.textContent!, getString("action-mark-read"));
       assert.include(cardA()!.textContent!, getString("action-mark-unread"));
       assert.equal(
-        cardA()!.querySelector(".cc-card-status .cc-badge")?.textContent,
+        cardA()!.querySelector(".cc-card-status .cc-state")?.textContent,
         getString("result-read-label"),
       );
       assert.include(resultFilterControl(wa).textContent!, "(0)");
@@ -1889,7 +1897,9 @@ describe("Citation Center native resize", function () {
       notifyCitationUiChanged({ kind: "library-scope" });
       await frame(wa);
       assert.include(
-        wa.document.querySelector(".cc-detail-info")!.textContent!,
+        wa.document
+          .querySelector(".cc-detail-toolbar")!
+          .getAttribute("aria-label")!,
         "Renamed window fixture A",
       );
       assert.exists(cardA(), "a detail rebuild preserves the read card");

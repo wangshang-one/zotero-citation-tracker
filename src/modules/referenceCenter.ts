@@ -12,7 +12,7 @@ export function openCenterPaper(
   );
 }
 
-/** A card's More… entries: the work's own list or graph in the named Center
+/** The entries of a row's menu Open: the work's own list or graph in the named Center
  * window (a citations list is read-only unless the work is a monitored
  * local paper). */
 export function openWorkView(

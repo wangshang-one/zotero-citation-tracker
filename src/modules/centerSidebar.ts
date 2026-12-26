@@ -52,6 +52,8 @@ interface SidebarRow<P> {
   paper?: P;
   /** Whether the unread state was known when the row was painted. */
   known?: boolean;
+  /** The length of the longest number it has shown. */
+  digits?: number;
   readonly signature: string;
 }
 
@@ -554,6 +556,13 @@ export class CenterSidebar<P extends SidebarPaper> {
               classList: ["cc-paper-title"],
               attributes: { "data-citation-center-paper-title": "true" },
             },
+            // Room for the heavier title, so that a mark moves no row.
+            {
+              tag: "span",
+              namespace: "html",
+              classList: ["cc-title-room"],
+              attributes: { "aria-hidden": "true" },
+            },
             // The name of the row says it to a screen reader.
             {
               tag: "span",
@@ -717,11 +726,19 @@ export class CenterSidebar<P extends SidebarPaper> {
     if (heading.getAttribute(RICH_TITLE_ATTRIBUTE) !== paper.title) {
       heading.setAttribute(RICH_TITLE_ATTRIBUTE, paper.title);
       heading.title = titleText(paper.title);
+      row
+        .querySelector(".cc-title-room")!
+        .setAttribute(RICH_TITLE_ATTRIBUTE, paper.title);
       renderTitlesIn(row);
     }
     const number = row.querySelector<HTMLElement>(".cc-paper-unread")!;
     const count = paper.unreadCount ? String(paper.unreadCount) : "";
     if (number.textContent !== count) number.textContent = count;
+    // It keeps the room of the longest number shown here, also as the last one goes.
+    if (count.length > (shown.digits ?? 1)) {
+      shown.digits = count.length;
+      number.style.minWidth = `${count.length}ch`;
+    }
     const label = [
       heading.title,
       row.querySelector(".cc-paper-loc")?.textContent ?? "",

@@ -103,7 +103,7 @@ extraction changes no implementation or recorded validation outcome.
 - [ ] Compare the same sparse/dense graph in both directions and both themes,
       including pale/dark/unknown bodies, small combined-state nodes, selected
       deep nodes, unrelated unread alerts and keyboard focus. Ordinary labels
-      and shared badge text should meet the 4.5:1 target in their intended
+      and the words of the states should meet the 4.5:1 target in their intended
       active presentation; inspect composed opacity and both animation extremes.
 - [ ] Change Zotero manual themes and the physical OS theme in automatic mode,
       with an active pan/drag, multiple windows, hidden-view return and fullscreen.
@@ -119,8 +119,7 @@ extraction changes no implementation or recorded validation outcome.
 - [ ] Check reduced motion and actual system forced colours. State outlines
       remain recognizable; shading/motion and the overridden colour key disappear.
       Verify localized accessible state names and disputed-edge tooltip wording.
-- [ ] Check shared local/unread/neutral badge fills across result and popup
-      callers without changing read-state opacity or state meanings. Record
+- [ ] Check the colours of the states across results, Paper Info and the popup card without changing read-state opacity or state meanings. Record
       native visual/screen-reader/other-platform observations only when run.
 - [ ] Select a non-root node whose incident edge crosses unrelated spheres.
       Its direct citing/referenced neighbours are clear and in front, and all

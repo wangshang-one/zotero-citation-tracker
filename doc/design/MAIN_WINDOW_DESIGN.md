@@ -10,11 +10,11 @@ what is built. What the views do is owned by
 | A       | Named values and their check, ground, colours of meaning, states, menus, title bar                             | Built   |
 | B       | The list: All and Unread, no viewing history, the number of unread citations, its footer, no folding, its rows | Built   |
 | C       | The rail: the parts of the program, the state of the synchronization, the settings; the first copied signs     | Built   |
-| D       | Toolbar and content: switches, filters, Paper Info, rows of results, wrapping, narrow windows                  | To come |
+| D       | Toolbar and content: switches, filters, Paper Info, rows of results, wrapping, narrow windows                  | Built   |
 | E       | Over the Map: controls, captions, years, footers, focus after Pause or Cancel                                  | To come |
 | Later   | The data part                                                                                                  | To come |
 
-A rule marked **(D)**, **(E)** or **(data)** is decided and not built. Until its package, the present
+A rule marked **(E)** or **(data)** is decided and not built. Until its package, the present
 form stays as [the Center design](CITATION_CENTER_DESIGN.md) describes it. Decisions of the user are
 marked **user**; they are from 2026-12-26 unless a date says otherwise.
 
@@ -47,16 +47,15 @@ At Zotero's default size of 13:
 - Weights 400 and 600. Figures are tabular; numeric columns and their headings are right aligned.
 - Spacing 4, 8, 12, 16. The present distances off this scale go with the package that rebuilds their
   part.
-- Corners: 4 controls, 6 switches and entries of the rail, 0 rows, 8 surfaces and overlays. The results still
-  are cards with a corner of 8 **(D)**.
-- Rules 1 px. Controls at least 28 high. In a toolbar 8 within a group and 16 between groups **(D)**.
-- Rows at least 32 in a table **(data)**, 56 for a result **(D)**, 64 for a paper; they grow with
+- Corners: 4 controls, 6 switches and entries of the rail, 0 rows, 8 surfaces and overlays.
+- Rules 1 px. Controls at least 28 high. In a toolbar 8 within a group and 16 between groups.
+- Rows at least 32 in a table **(data)**, 56 for a result, 64 for a paper; they grow with
   their text.
 - Shadow on overlays only. No motion but a fade of 120 ms, the turning arrows of a check or read
   that runs, and the Maps' own. With reduced motion there is no fade and the arrows stand still; the word
   says what runs.
-- The ends of a pane: 12 in the list, its head included; 16 in the content, its overlays included
-  **(D)**.
+- The ends of a pane: 12 in the list, its head included; 16 in the content, its overlays included,
+  counted from the line between list and content.
 
 ## 3. One translucent ground
 
@@ -73,7 +72,7 @@ opaque colours until a look on a real one shows that its material works.
   more with enlarged type. Rules also stand between rail and list, between the
   entries of the list and before the inspector **(data)**.
 - **Rows.** A list and a table have the same rows: a rule below each, the selected one tinted over its
-  whole width, up to the line between list and content, with a stripe at its leading edge (user); the results have them with **(D)**.
+  whole width, up to the line between list and content, with a stripe at its leading edge (user).
 - **Tint of the content:** `rgba(18,18,21,.34)` dark, `rgba(255,255,255,.5)` light. It is set so that the
   contrast of rule 4 holds on light, dark and colourful wallpapers.
 
@@ -107,8 +106,9 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
   carried by its word or sign too. Mark as Read and Mark as Unread are quiet and have no colour of
   a state. Green marks the Unread label, its dot and the list's number of unread citations.
 - In the lists of results a dot of 7 px in the colour of the word stands before each state, gray for read
-  and for not in the library; the card of a work has the colour of the word alone (user) **(D)**. A screen
-  reader passes over the dot, and in forced colours it takes the colour of the text. The present badges stay until then.
+  and for not in the library; the card of a work has the colour of the word alone (user). A screen
+  reader passes over the dot, and in forced colours it takes the colour of the text. A work that no library can
+  be asked for says why in its place: Unresolved in amber, No DOI in gray.
 - The Maps keep orange and blue, orange for the chosen position of a work, and the citation ramp.
   Chart series: ochre circle, violet triangle, rose square; the chosen point has a double ring
   **(data)**.
@@ -132,13 +132,13 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
 - An interrupted read marks Refresh amber; the relation keeps its colour in the captions of the combined
   Map.
 - Selectors with a frame for filters; the action of a list's head has the same frame, with sign and
-  word. Quiet buttons for the rest, without a frame until the pointer is on them **(D)**.
-- Every action in a toolbar, a list's head or a card has sign and word; toolbar and cards follow **(D)**. Exceptions: Mark as Read or
+  word. Quiet buttons for the rest, without a frame until the pointer is on them.
+- Every action in a toolbar, a list's head or a card has sign and word. Exceptions: Mark as Read or
   Unread has the word alone; centre and full view over a Map, and Check All in a narrow head, have the
   sign alone, with a name for a screen reader and a tooltip; the card of a work follows rule 6.
 - Check All at work keeps its place and frame, with turning arrows and its word in teal.
 - A segmented switch for a choice among few that is always in sight: the lists of
-  papers, and with **(D)** displays and relations. Its selected entry has weight 600, a count in it 400. Never for actions.
+  papers, displays and relations. Its selected entry has weight 600, a count in it 400. Never for actions.
 
 ## 6. What lies over other content
 
@@ -225,19 +225,29 @@ alone, from the files of the sizes that Windows asks for, and gives the window a
 by a group id. Windows names that button Zotero, which a plugin cannot change.
 The titles of works stand as published.
 
-**Toolbar (D).** It is the first row of the content, level with the head of the list, 48 high with controls of
+**Toolbar.** It is the first row of the content, level with the head of the list, 48 high with controls of
 28 on one middle line; directly below it the list, the Map or the data. The open work has no block of its own
 there (user): the list names it, or the list's footer when it has no row there. A row scrolled out of sight gets no
 second place: a footer would come and go with every scrolling, and Paper Info names the work. The toolbar carries the title of the open work in its
 name for a screen reader. The order for keys and screen readers is that of the eye, also when the toolbar wraps, and
-a change of the work leaves the focus where it is.
+a change of the work leaves the focus where it is. A control that is off while its read runs gets the focus
+back that it had.
 
-**Paper Info (D),** a quiet button before the main button, opens the card of the open work. It replaces the block of
+- _Views._ List and Map, then Citations, References and Both. Both is a Map only: over a list it is greyed, says
+  **Map only** beside it and to a screen reader, and does nothing. List, pressed in the Map of both, leads to the
+  list of the citations. Commands of Zotero and what is remembered name the same five views as before.
+
+**Paper Info,** a quiet button before the main button, opens the card of the open work. It replaces the block of
 the paper that scrolls with the results.
 
 - _Content._ The same card, in build, texts and rules, as that of the star in the Map, with the dates of
-  monitoring added. A line without content is left out (no DOI, not monitored); the place in the library has its
-  present words. Show in Collection moves from the toolbar into it and, like Open, keeps its present conditions.
+  monitoring added, which the star's card has too. One module builds both,
+  [workCard.ts](../../src/modules/workCard.ts). In a Map it says what the star's card says, its position included. A line without content is left out (no DOI, not monitored); the place in the library has its
+  present words. Show in Collection moves from the toolbar into it and, like Open, keeps its present conditions. In both cards a state is its word alone.
+- _Which work._ After a change of the DOI the card has the new DOI and leaves out the OpenAlex page, the figures and
+  the dates until a lookup confirms the work: what is stored belongs to the work of the earlier DOI.
+- _Cited by_ is the count in OpenAlex's record of the work where that has been read, else the total of the last check that
+  succeeded, else the line is left out. The number of citations in the store is never shown under this name.
 - _Dates._ The last check is the last one that succeeded. That a check runs or stopped is said by the button and
   the footer, not by the card. Labels and dates are in the language of Zotero.
 - _Live._ What changes in the work while the card is open is brought up to date in place.
@@ -251,25 +261,29 @@ the paper that scrolls with the results.
 - _Names._ The card has the full title of the work as its name for a screen reader. The button says that the card is
   open through `aria-expanded` and, to the eye, as pressed; without an open work it is disabled.
 
-**Full view** hides toolbar, list and rail. With **(D)** the title of the star stands there in one line at the leading end
+**Full view** hides toolbar, list and rail. The title of the star stands there in one line at the leading end
 of the row of the Map's controls, cut where it meets them and in full on hover and focus. Leaving full view gives
 back the layout and the focus.
 
-**A narrow toolbar (D)** takes more lines instead of cutting: its groups (displays, relations, filters, actions) go to
+**A narrow toolbar** takes more lines instead of cutting: its groups (displays, relations, filters, actions) go to
 the next line whole, 8 between lines, the actions always at the trailing edge. If the filters alone do not fit, single
 filters go on. Its first line stays level with the head of the list; only the toolbar grows, and only then the two
-rules part.
+rules part. Where the head of the list itself takes a second line, with enlarged type, the toolbar is at least as high.
 
-**A result (D)** has its title (600 unread, 400 read) with its count at the end; its details, in one line where they
-fit, else wrapped between their parts, with as many authors as today; and a last line:
+**A result** ([resultRow.ts](../../src/modules/resultRow.ts)) has its title (600 unread, 400 read) with its count at the end; its details, in one line where they
+fit, else wrapped between their parts, with at most six authors, then "et al."; and a last line:
 
+- A mark changes the word, the button and the weight of the title in place: the row and its buttons stay the same elements,
+  so the focus stays. Under the title lies a hidden copy in the heavier weight, here and in the list on the left, so
+  neither this row nor the rows below move where the heavier title needs one line more.
 - State and place in the library, each with its dot. The places of all rows begin at one line, and a long place wraps
   for itself.
 - At the end the actions in columns that all rows share, each as wide as its widest whole label in the language, with
   sign, gap and padding, the content at the leading edge: Mark as Read or Unread; Show in Collection or Add to Library;
-  Open. They are quiet, 12 apart, 28 high.
+  Open, a menu with the pages of the work, and in References with its four views. They are quiet, 12 apart, 28 high.
 - Where the actions leave the place less than a third of the row they go to the next line together. If they do not
   fit one line even alone, with enlarged type, single actions go on and the row grows.
+- Authors and count come with the check of a paper. A list that 0.24.0 or an earlier version checked shows neither until the next check.
 
 **The combined Map (E):** its two captions stand at one height, below the controls.
 
@@ -282,7 +296,7 @@ it scrolls, and the sorted column shows its direction. In a chart lines lie unde
 the ground, and the chosen one has two rings of 2 px, 2 apart. The card at a point has the form of the card of a work. The words of a count
 say what they count, the dataset or what is shown. An inspector of 256 px (224 to 336) for a chart only.
 
-## 11. Narrow windows (D)
+## 11. Narrow windows
 
 The list goes down to its floor of 320 first, as it does since B, then the content below its 620 to 480 with its toolbar on more
 lines; below that the window scrolls sideways. The inspector of a chart comes over the trailing edge where the
@@ -293,16 +307,16 @@ content would fall below 620.
 [windowValues.css](../../addon/content/windowValues.css) holds every value as a named role, with its form for
 the dark tone, the material and forced colours. The other style files of the window use only these names;
 `npm run check:styles`, part of `npm run lint:check`, refuses raw colours, sizes of type and corners there and
-names that are not defined. Its few exceptions stand in
+names that are not defined. It looks through the code for raw colours too, which has the names as well. Its few exceptions stand in
 [the check](../../scripts/check-window-styles.mjs) with their reasons. A new part brings only its list,
 displays, filters, main action and an optional inspector.
 
-The colours that code computes (the bodies of a Map, the citation ramp, its light) and the badges of a
-result, which code colours until D, are outside the check.
+The exceptions in the code are what it computes with, the citation ramp of a Map, and what it paints outside our
+windows: the badges in Zotero's list of collections, the column of its list of items and the notification.
 
 ## 13. Signs
 
-Signs come from two sets and are not drawn by hand, in the head of the list and the rail first and elsewhere with **(D)** and **(E)**: Zotero's own where it has one (Citations,
+Signs come from two sets and are not drawn by hand, in the rail, the head of the list, the content and its cards, and over a Map with **(E)**: Zotero's own where it has one (Citations,
 Settings, refresh, folder, add, open, export, pause), so that they match the program around them, and Fluent UI
 System Icons (MIT; files of the plugin, each named in [the notices](../../addon/THIRD_PARTY_LICENSES.txt), which the build checks) for the rest (Data and Table, the four sync states,
 List, Map as connected points, Chart, centre, full view, Save Version, Check, PDF). The plugin's rings stand for the layout Orbits and the position of a work only. 20 px in the

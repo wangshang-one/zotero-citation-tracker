@@ -69,7 +69,7 @@ import {
   unregisterTrackingColumn,
 } from "../../src/modules/trackingColumn";
 import { day } from "../legacyImportFixtures";
-import { check } from "../trackerStoreFixtures";
+import { check, LOW_WRITER } from "../trackerStoreFixtures";
 import { pluginInstance } from "../pluginInstance";
 import {
   citingWork,
@@ -100,6 +100,55 @@ function paperRow(win: Window, item: Zotero.Item) {
   return sidebarList(win).querySelector(
     `[data-citation-center-paper-key="${identity(item)}"]`,
   );
+}
+
+const paperInfoButton = (win: Window) =>
+  win.document.getElementById(
+    "citation-center-paper-info-button",
+  ) as HTMLButtonElement;
+
+/** What Paper Info, already open, says and where its two links lead. */
+async function cardSays(
+  win: Window,
+  what: string,
+  expected: { cited?: string; dates?: number; links: (string | undefined)[] },
+): Promise<void> {
+  const card = win.document.getElementById(
+    "citation-center-paper-info",
+  ) as HTMLElement;
+  const cited = () =>
+    [...card.querySelectorAll(".map-figure")].find(
+      (figure) =>
+        figure.lastElementChild!.textContent ===
+        getString("map-figure-cited-by"),
+    )?.firstElementChild!.textContent;
+  const launch = Zotero.launchURL;
+  const links = () =>
+    ["official", "openalex"].map((name) => {
+      let url: string | undefined;
+      Zotero.launchURL = (one: string) => void (url = one);
+      try {
+        card
+          .querySelector<HTMLElement>(`[data-map-focus-action="${name}"]`)
+          ?.click();
+      } finally {
+        Zotero.launchURL = launch;
+      }
+      return url;
+    });
+  const said = () => ({
+    open: !card.hidden,
+    cited: cited(),
+    ...(expected.dates === undefined
+      ? {}
+      : { dates: card.querySelectorAll(".map-card-date").length }),
+    links: links(),
+  });
+  const wanted = { open: true, ...expected };
+  await until(
+    () => JSON.stringify(said()) === JSON.stringify(wanted),
+    "",
+  ).catch(() => assert.deepEqual<object>(said(), wanted, what));
 }
 
 describe("tracker store view reuse", function () {
@@ -510,7 +559,11 @@ describe("tracker store view reuse", function () {
         [["W31"], day(3)],
       ] as const) {
         await runtime.recordCheck(
-          check(f.files, path(open), [...works], { seed: "W9001", at }),
+          check(f.files, path(open), [...works], {
+            seed: "W9001",
+            at,
+            totalCount: 12,
+          }),
         );
         await runtime.recordCheck(
           check(f.files, path(other), [], { seed: "W9002", at }),
@@ -566,11 +619,50 @@ describe("tracker store view reuse", function () {
         ).catch(() => assert.deepEqual(parts(), expected, what));
       };
       const said = (reason: string): [string, string] => [reason, reason];
+      /** The content says the same as the footer of the list, and what to do:
+       * once, without an earlier reason, and as long as it holds. */
+      const explains = async (message?: Parameters<typeof getString>[0]) => {
+        const lines = () =>
+          [
+            ...win.document.querySelectorAll(
+              "#citation-center-citations-footer :is(.cc-pane-status, .cc-pane-message)",
+            ),
+          ].map((line) => line.textContent);
+        const expected = message ? [getString(message)] : [];
+        await until(
+          () => JSON.stringify(lines()) === JSON.stringify(expected),
+          "",
+        ).catch(() =>
+          assert.deepEqual(lines(), expected, `the content: ${message}`),
+        );
+      };
       await shows("both have a row", 2, 1, ["", ""]);
+      paperInfoButton(win).click();
+      const confirmed = {
+        cited: "12",
+        dates: 2,
+        links: [`https://doi.org/${doi(open)}`, "https://openalex.org/W9001"],
+      };
+      await cardSays(win, "of the confirmed work", confirmed);
+      // The notice of the changed item comes by itself, later than the others. A
+      // lookup comes long after it: no late notice helps the content then.
+      let heard = false;
+      const stop = subscribeToReliableCitationUiChanges(({ kind }) => {
+        heard ||= kind === "library-items";
+      });
       open.setField("DOI", "10.1000/reuse-changed");
       await open.saveTx();
+      await until(() => heard, "the notice of the changed item").finally(stop);
       const changed = getString("citation-center-open-doi-changed");
       await shows("another DOI", 1, 0, said(changed));
+      await explains("citation-coverage-doi-changed");
+      // The parts of the list were pressed since: that closes no open card.
+      const unconfirmed = {
+        cited: undefined,
+        dates: 0,
+        links: ["https://doi.org/10.1000/reuse-changed", undefined],
+      };
+      await cardSays(win, "of the work of the new DOI", unconfirmed);
       // Nothing unread is not the reason then.
       await runtime.mark({ paper: path(open), work: "W31", read: true });
       await shows("another DOI, all read", 1, 0, said(changed));
@@ -581,19 +673,94 @@ describe("tracker store view reuse", function () {
         0,
         said(getString("citation-center-open-not-confirmed")),
       );
+      await explains("citation-coverage-openalex-not-found");
+      await cardSays(win, "after a lookup without a work", unconfirmed);
       await recordCitationCoverageSuccess(open, "W9001");
       await shows("confirmed again", 2, 0, [
         "",
         getString("citation-center-open-not-unread"),
       ]);
+      await explains();
+      await cardSays(win, "confirmed again", {
+        ...confirmed,
+        links: ["https://doi.org/10.1000/reuse-changed", confirmed.links[1]],
+      });
       open.deleted = true;
       await open.saveTx();
       const gone = said(getString("citation-center-open-not-monitored"));
       await shows("in the bin", 1, 0, gone);
+      await explains("citation-navigation-unavailable");
       await open.eraseTx();
       items.splice(items.indexOf(open), 1);
       await shows("erased", 1, 0, gone);
     });
+
+  // Faults: the number of stored relationships under the name of OpenAlex's count; what
+  // a check of the old work recorded beside the present DOI, after a merge has brought
+  // that check to the computer that looked up the present one.
+  it("says how often the open work is cited by the last check, and nothing without one or of another work", async function () {
+    const checked = await paper("Checked");
+    const synchronized = await paper("Known without a check");
+    const corrected = await paper("Checked before its DOI was corrected");
+    const f = await emptyFixture();
+    const runtime = await running(f);
+    await recordCitationCoverageSuccess(checked, "W9001");
+    await recordCitationCoverageSuccess(synchronized, "W9002");
+    await recordCitationCoverageSuccess(corrected, "W9009");
+    const stamp = { sequence: 1000, writer: LOW_WRITER };
+    await runtime.apply({
+      papers: [checked, synchronized, corrected].map((item, n) => ({
+        path: path(item),
+        monitored: { value: true, stamp },
+        seed: `W900${n + 1}`,
+        startedAt: day(1),
+      })),
+      works: ["W31", "W32"].map((id) => ({ id })),
+      relationships: ["W31", "W32"].map((work) => ({
+        paper: path(synchronized),
+        work,
+        firstSeen: day(1),
+        alert: false,
+      })),
+    });
+    await runtime.recordCheck(
+      check(f.files, path(checked), ["W31"], {
+        seed: "W9001",
+        at: day(2),
+        totalCount: 12,
+      }),
+    );
+    await runtime.recordCheck(
+      check(f.files, path(corrected), ["W31"], {
+        seed: "W9003",
+        at: day(2),
+        totalCount: 7,
+      }),
+    );
+    initializeCollectionMonitoringObserver();
+    startMonitoringProjection();
+    initializeLocalCitationLibraryIndex();
+    const summary = trackerSummaryState(synchronized);
+    assert.equal(summary.summary?.knownCount, 2);
+    for (const [item, cited, seed] of [
+      [checked, "12", "W9001"],
+      [synchronized, undefined, "W9002"],
+      [corrected, undefined, undefined],
+    ] as const) {
+      const win = await openCenter(item, showCitationCenter);
+      await whenUnreadViewSettled(win, "center-detail");
+      paperInfoButton(win).click();
+      await cardSays(win, item.getDisplayTitle(), {
+        cited,
+        links: [
+          `https://doi.org/${doi(item)}`,
+          seed && `https://openalex.org/${seed}`,
+        ],
+      });
+      disposeCitationCenter();
+      await until(() => win.closed, "the window closes");
+    }
+  });
 
   it("indexes newly published statuses and empties the index when a summary read fails", async function () {
     const item = await paper("Indexed paper");

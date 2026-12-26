@@ -1,8 +1,9 @@
 // The style files of the main window take their colours, sizes of type and
 // corners from the named values of one file (doc/design/MAIN_WINDOW_DESIGN.md,
-// rule 12). This check refuses such a value written out anywhere else, and a
-// name that no file defines, which a browser would drop without a word.
-import { readFileSync } from "node:fs";
+// rule 12), and the code its colours. This check refuses such a value written
+// out anywhere else, and a name that no file defines, which a browser would
+// drop without a word.
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import console from "node:console";
 import process from "node:process";
@@ -29,6 +30,34 @@ export const EXCEPTIONS = [
     selector: "#citation-center-map [data-map-side] > span",
     value: "font-size: min(var(--ct-type-detail), 2.8cqi)",
     reason: "the captions of a combined Map shrink with a narrow Map",
+  },
+];
+
+/** Colours that stay in the code, each with its reason. */
+export const CODE_EXCEPTIONS = [
+  {
+    file: "modules/citationGraphSvg.ts",
+    values: [
+      ..."#000004 #1b0c41 #4a0c6b #781c6d #a52c60".split(" "),
+      ..."#cf4446 #ed6925 #fb9b06 #f7d13d #fcffa4".split(" "),
+      "rgb(${mix(1)",
+    ],
+    reason: "a scale of numbers: the code computes every step between them",
+  },
+  {
+    file: "modules/collectionTreeCitationBadges.ts",
+    values: ["#3fb950"],
+    reason: "a dot in Zotero's own window, which has none of our values",
+  },
+  {
+    file: "modules/trackingColumn.ts",
+    values: ["#2ea66a", "#4c8bf5", "#d28a34"],
+    reason: "a cell in Zotero's own window, which has none of our values",
+  },
+  {
+    file: "utils/notification.ts",
+    values: ["rgba(127, 127, 127, 0.38)"],
+    reason: "Zotero's own window of a notification has none of our values",
   },
 ];
 
@@ -216,6 +245,60 @@ export function checkWindowStyles(files, exceptions = EXCEPTIONS) {
   return errors;
 }
 
+const CODE_COLOUR = new RegExp(
+  `${HEX.source}(?![\\w-])|${COLOR_CALL.source}[^)]*\\)?`,
+  "gi",
+);
+/** A word for a colour, where the code gives one to a colour's property. */
+const CODE_NAME =
+  /(?:colou?r|fill|stroke|background|border|shadow)\w*["'`]?\s*(?:[,:]|=(?!=))\s*["'`]([a-z]+)["'`]/gi;
+
+/** `sources` maps the path of each source file, from `src/` on, to its text;
+ * `files` are the style files, whose names the code may use. */
+export function checkWindowCode(sources, files, exceptions = CODE_EXCEPTIONS) {
+  const errors = [];
+  const defined = new Set(
+    Object.values(files).flatMap((css) =>
+      declarations(css).map(({ property }) => property),
+    ),
+  );
+  const unused = new Map(
+    exceptions.map((entry) => [entry, new Set(entry.values)]),
+  );
+  for (const [name, source] of Object.entries(sources)) {
+    // Comments go, line by line; an address in a string keeps its "//".
+    const text = source.replace(
+      /\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/[^\n]*/g,
+      (comment) => comment.replace(/[^\n]/g, " "),
+    );
+    const known = exceptions.filter(({ file }) => file === name);
+    const report = (at, what) =>
+      errors.push(
+        `src/${name}:${text.slice(0, at).split("\n").length}: ${what}`,
+      );
+    const colour = (at, value) => {
+      const exception = known.find(({ values }) => values.includes(value));
+      if (exception) unused.get(exception).delete(value);
+      else report(at, `a raw colour, take a name of ${VALUES}: ${value}`);
+    };
+    for (const { 0: value, index } of text.matchAll(CODE_COLOUR))
+      colour(index, value.trim());
+    for (const { 1: word, index } of text.matchAll(CODE_NAME))
+      if (NAMED.has(word.toLowerCase())) colour(index, word);
+    for (const { 1: used, index } of text.matchAll(
+      /var\(\s*(--(?:ct|map)-[\w-]+)(?=\s*[,)])/g,
+    ))
+      if (!defined.has(used) && !SET_BY_CODE.has(used))
+        report(index, `${used} is not defined`);
+  }
+  for (const [{ file }, values] of unused)
+    for (const value of values)
+      errors.push(
+        `src/${file}: the exception for "${value}" has no use any more`,
+      );
+  return errors;
+}
+
 /** The style files of the plugin that the window's document links. */
 export function windowStyleFiles(document) {
   return [
@@ -234,10 +317,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`citationCenter.xhtml does not load ${VALUES}`);
     process.exit(1);
   }
-  const errors = checkWindowStyles(
-    Object.fromEntries(names.map((name) => [name, read(name)])),
+  const files = Object.fromEntries(names.map((name) => [name, read(name)]));
+  const src = path.join(folder, "../../src");
+  const sources = Object.fromEntries(
+    readdirSync(src, { recursive: true })
+      .filter((name) => name.endsWith(".ts"))
+      .map((name) => [
+        name.replaceAll("\\", "/"),
+        readFileSync(path.join(src, name), "utf8"),
+      ]),
   );
+  const errors = [
+    ...checkWindowStyles(files),
+    ...checkWindowCode(sources, files),
+  ];
   for (const error of errors) console.error(error);
   if (errors.length) process.exit(1);
-  console.log(`Window styles: ${names.length} files take the named values.`);
+  console.log(
+    `Window styles: ${names.length} style files and ${Object.keys(sources).length} source files take the named values.`,
+  );
 }

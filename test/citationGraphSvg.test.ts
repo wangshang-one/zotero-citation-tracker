@@ -399,19 +399,7 @@ describe("Citation Map SVG in the native document environment", function () {
         action.textContent = "Action";
         const content = make("div");
         content.style.height = "900px";
-        const badgeFills = [
-          ["referenceMembership", "local", "rgb(40, 126, 79)"],
-          ["referenceMembership", "absent", "rgb(114, 114, 114)"],
-          ["mapState", "unread", "rgb(13, 128, 130)"],
-        ];
-        const badges = badgeFills.map(([key, value]) => {
-          const badge = make("span");
-          badge.className = "cc-badge";
-          badge.dataset[key!] = value;
-          badge.textContent = "State";
-          return badge;
-        });
-        card.append(action, ...badges, content);
+        card.append(action, content);
         surface.append(card);
         const rootNode = renderer.svg.querySelector('[data-map-node="W1"]')!;
         const selectedNode = renderer.svg.querySelector(
@@ -590,11 +578,6 @@ describe("Citation Map SVG in the native document environment", function () {
           edge.classList.remove("map-dim");
           node.classList.remove("map-dim");
           node.classList.add("map-foreground");
-          for (let i = 0; i < badges.length; i++) {
-            const style = win.getComputedStyle(badges[i]!)!;
-            assert.equal(style.backgroundColor, badgeFills[i]![2]);
-            assert.equal(style.color, "rgb(255, 255, 255)");
-          }
           assert.notEqual(
             win.getComputedStyle(node.querySelector(".map-selection")!)!
               .display,

@@ -10,7 +10,6 @@ import {
 import {
   captureCitationReadingPosition,
   focusReader,
-  markCardAction,
   restoreCitationReadingPosition,
   returnReader,
   takeReader,
@@ -45,14 +44,9 @@ import {
 import type { PaneFooter } from "./paneFooter";
 import { openCitationCenterReferences } from "./resultsDialog";
 import { normalizePublicHttpUrl } from "./externalUrl";
-import { libraryTitleFor, renderTitle, titleText } from "./richTitle";
-import {
-  citationCenterPaperBlock,
-  centerViewMenuLabel,
-  workPublishedLine,
-  CENTER_VIEW_CHOICES,
-  type CitationCenterPaperBlock,
-} from "./citationCenterView";
+import { libraryTitleFor, renderTitlesIn, titleText } from "./richTitle";
+import { openRowButton, resultRow, rowButton } from "./resultRow";
+import { centerViewMenuLabel, CENTER_VIEW_CHOICES } from "./citationCenterView";
 import {
   openNativePopupMenuAtAnchor,
   openNativePopupMenuAtScreen,
@@ -62,7 +56,7 @@ import {
  * hosts it as the References View (doc/archive/CENTER_MERGE_PLAN.md). */
 export interface ReferencePaneHost {
   readonly window: Window;
-  /** Names this window so a card's More… entries reuse it. */
+  /** Names this window so a row's menu Open reuses it. */
   readonly windowKey: string;
   readonly closed: boolean;
   readonly model?: ReferenceCenterModel;
@@ -74,16 +68,14 @@ export interface ReferencePaneHost {
   report(error: unknown): void;
   /** Adds a source to the host's list and selects it. */
   openSource(source: ReferenceSource): void;
-  /** The read, filter and Map state for the host's fixed button row, reported
+  /** The read, filter and Map state for the host's toolbar, reported
    * on every render. */
   toolbar(state: ReferenceToolbarState): void;
-  /** The selected paper's block, the same the Citations View shows. */
-  paperBlock(): CitationCenterPaperBlock | undefined;
 }
 
 export type ReferenceListFilter = "all" | "local" | "absent" | "unknown";
 
-/** What the host's button row shows for the rendered entry. */
+/** What the host's toolbar shows for the rendered entry. */
 export interface ReferenceToolbarState {
   readonly filter: ReferenceViewState["filter"];
   readonly counts: Record<ReferenceListFilter, number>;
@@ -93,8 +85,6 @@ export interface ReferenceToolbarState {
   /** The read stopped short (paused, partial, failed) or the identity
    * changed: the read button carries the Unresolved colour as the reminder. */
   readonly attention: boolean;
-  /** The source's local locations: its item's, or its matched copies'. */
-  readonly locations: ZoteroNavigationDestination[];
 }
 
 export interface ReferencePopupEntry {
@@ -108,16 +98,12 @@ function isReading({ session }: ReferenceEntry): boolean {
 }
 
 /**
- * The References View: the highlighted paper block (title, DOI and retrieval
- * time, the paper's location actions), the truncation line
- * and the reference cards. It renders one model entry and owns that entry's
+ * The Reference List: the truncation line and the references as rows. It renders one model entry and owns that entry's
  * reading position; the host owns the list, the model,
- * the imports service, the button row and the footer.
+ * the imports service, the toolbar and the footer.
  */
 export class ReferencePane {
   readonly scroller: HTMLElement;
-  /** Hosts the paper block, rebuilt from the host's block on each render. */
-  private readonly info: HTMLElement;
   private readonly summary: HTMLElement;
   private readonly list: HTMLElement;
   private readonly noMatches: HTMLElement;
@@ -142,11 +128,6 @@ export class ReferencePane {
     private readonly footer: PaneFooter,
   ) {
     this.scroller = scroller;
-    // The paper block leads the scrolling view, highlighted like the selected
-    // sidebar row; it is the host's block, identical to the Citations View's.
-    // Filters, read, location and navigation live in the host's button row.
-    this.info = this.element("div");
-    this.info.className = "cc-detail-block";
     this.summary = this.element("p");
     this.summary.className = "reference-muted";
     this.list = this.element("div");
@@ -164,7 +145,7 @@ export class ReferencePane {
       entry.limit += 100;
       this.host.scheduleRender();
     });
-    scroller.append(this.info, this.summary, this.list);
+    scroller.append(this.summary, this.list);
   }
 
   private updateView(view: Partial<ReferenceViewState>): void {
@@ -198,7 +179,6 @@ export class ReferencePane {
   /** Empties the view when the host has no source to show (no selection, or
    * a paper whose item vanished); the next render fills it again. */
   reset(): void {
-    this.info.replaceChildren();
     this.summary.textContent = "";
     this.summary.hidden = true;
     this.list.replaceChildren();
@@ -278,37 +258,15 @@ export class ReferencePane {
             : takeReader(this.scroller),
       });
     const document = this.host.window.document;
-    const state = entry.session?.state,
-      source = state?.source;
-    // The block is the host's (the paper's title, DOI and monitoring dates,
-    // the same the Citations View shows); a stale retained snapshot keeps
-    // its explanation in the footer status instead of a relabelled title.
-    const block: CitationCenterPaperBlock = this.host.paperBlock() ?? {
-      title: entry.source.title,
-      published: source ? workPublishedLine(source.value) : "",
-      doi: referenceWorkDoi(source?.value) || entry.source.doi,
-      meta: [],
-    };
-    this.info.replaceChildren();
-    ztoolkit.UI.appendElement(citationCenterPaperBlock(block), this.info);
+    const state = entry.session?.state;
     const local = currentReferenceItem(entry.source);
-    const sourceWork = source?.value;
     const phase = state?.phase;
     const busy = isReading(entry);
     const available = entry.source.kind === "remote" || Boolean(local);
     // The read state (disabled while a read runs and the footer's progress
     // row carries Pause; Continue / Retry after an interrupted, budget-limited
     // or failed read; Reload Source after an identity change; otherwise
-    // Refresh References) and the source's locations go to the host's button
-    // row.
-    const sourceMatches = sourceWork
-      ? this.host.index?.get(referenceWorkDoi(sourceWork))
-      : undefined;
-    const locations = local
-      ? zoteroNavigationDestinationsForItems([local])
-      : sourceMatches?.length
-        ? zoteroNavigationDestinationsForMatches(sourceMatches)
-        : [];
+    // Refresh References) goes to the host's toolbar.
     const resumable =
       !entry.stale &&
       (phase === "paused" || phase === "partial" || phase === "error");
@@ -397,7 +355,6 @@ export class ReferencePane {
       read: readState,
       readEnabled,
       attention: readEnabled && (resumable || entry.stale),
-      locations,
     });
     this.renderList(entry, rows, visible, busy);
   }
@@ -560,188 +517,177 @@ export class ReferencePane {
   }
 
   private card(row: ReferenceRow, parent: ReferenceEntry): HTMLElement {
-    const card = this.element("article"),
-      work = row.work;
-    card.className = "cc-card";
-    card.dataset.citationResultEntryId = row.id;
-    const heading = this.element("h3");
-    // The title carries Zotero's markup, and your own copy's title keeps
-    // markup that OpenAlex has already flattened (user decisions
-    // 2026-09-24).
-    renderTitle(heading, this.shownTitle(row));
-    card.append(heading);
-    if (work) {
-      const meta = [work.publicationDate, work.venue]
-        .filter(Boolean)
-        .join(" · ");
-      if (meta) {
-        // A div, not a p: the window's `p { margin: 0 }` rule would
-        // out-specify the shared meta margin.
-        const line = this.element("div", meta);
-        line.className = "cc-card-meta";
-        card.append(line);
-      }
-    }
+    const { document } = this.host.window;
+    const { work } = row;
     const doi = referenceWorkDoi(work);
     const matches = doi ? this.host.index?.get(doi) : undefined;
     const destinations = matches?.length
       ? zoteroNavigationDestinationsForMatches(matches)
       : [];
-    if (work) {
-      const status = this.element("div");
-      status.className = "cc-card-status";
-      const badge = this.element(
-        "span",
-        getString(`reference-center-filter-${row.membership}`),
-      );
-      badge.className = "cc-badge";
-      badge.dataset.referenceMembership = row.membership;
-      status.append(badge);
-      if (destinations.length) {
-        const location = this.element(
-          "span",
-          destinations.map((destination) => destination.label).join("; "),
-        );
-        location.className = "cc-location";
-        location.setAttribute("data-location-layout", "row");
-        location.title = destinations
-          .map((destination) => destination.label)
-          .join("\n");
-        status.append(location);
-      }
-      card.append(status);
-    } else {
-      // Unresolved placeholders keep the resolved cards' structure: an
-      // explanation in the meta position and an Unresolved badge row.
-      const pending = this.element(
-        "div",
-        getString("reference-center-metadata-pending"),
-      );
-      pending.className = "cc-card-meta";
-      card.append(pending);
-      const status = this.element("div");
-      status.className = "cc-card-status";
-      const badge = this.element(
-        "span",
-        getString("reference-center-filter-unknown"),
-      );
-      badge.className = "cc-badge";
-      badge.dataset.referenceMembership = "unknown";
-      status.append(badge);
-      card.append(status);
-    }
-    const controls = this.controls();
-    // The card's one main action (its location, or the import below) carries
-    // the shared emphasis, matching Citation Center cards.
-    if (destinations.length) this.appendLocations(controls, destinations, true);
-    if (work && !doi) {
-      const note = this.element(
-        "p",
-        getString("reference-center-no-import-doi"),
-      );
-      note.className = "reference-muted";
-      card.append(note);
-    } else if (
+    const places = destinations.map(({ label }) => label);
+    const phase = this.host.imports?.phase(row.id);
+    const importable =
       work &&
       row.membership === "absent" &&
-      !this.writableLibraries().length
-    ) {
-      const note = this.element(
-        "p",
-        getString("citation-destination-no-editable-library"),
-      );
-      note.className = "reference-muted";
-      card.append(note);
-    }
-    const phase = this.host.imports?.phase(row.id);
-    if (
-      phase ||
-      (work &&
-        row.membership === "absent" &&
-        referenceImportLibraries(
-          work,
-          this.host.index,
-          this.writableLibraries(),
-        ).length)
-    ) {
-      const add = this.button(
-        getString(
-          phase === "finding-pdf"
-            ? "add-to-zotero-finding-pdf"
-            : phase
-              ? "add-to-zotero-adding"
-              : "citation-action-add-to-library",
-        ),
-        () => this.beginImport(row, parent.source.key),
-      );
-      markCardAction(add, "add");
-      add.disabled = Boolean(phase);
-      if (!destinations.length) add.classList.add("cc-primary");
-      controls.append(add);
-    }
-    const url = work?.landingPageUrl || (doi ? `https://doi.org/${doi}` : "");
-    const safeURL = normalizePublicHttpUrl(url);
-    if (safeURL) {
-      const official = this.button(getString("action-official-page"), () =>
-        Zotero.launchURL(safeURL),
-      );
-      markCardAction(official, "official-page");
-      controls.append(official);
-    }
-    const openAlexId = work?.id || row.id;
-    if (openAlexId) {
-      const openAlex = this.button("OpenAlex", () =>
-        Zotero.launchURL(`https://openalex.org/${openAlexId}`),
-      );
-      markCardAction(openAlex, "openalex");
-      openAlex.className = "cc-quiet";
-      controls.append(openAlex);
-    }
-    this.appendMore(controls, work, row);
-    card.append(controls);
+      referenceImportLibraries(work, this.host.index, this.writableLibraries())
+        .length;
+    const note =
+      work && !doi
+        ? getString("reference-center-no-import-doi")
+        : work &&
+            row.membership === "absent" &&
+            !this.writableLibraries().length
+          ? getString("citation-destination-no-editable-library")
+          : "";
+    const id = work?.id || row.id;
+    const url = normalizePublicHttpUrl(
+      work?.landingPageUrl || (doi ? `https://doi.org/${doi}` : ""),
+    );
+    const card = ztoolkit.UI.createElement(
+      document,
+      "article",
+      resultRow(
+        {
+          title: this.shownTitle(row),
+          citedBy: work?.citedByCount,
+          authors: work?.authors ?? [],
+          details: work
+            ? [work.publicationDate ?? "", work.venue ?? "", doi]
+            : [getString("reference-center-metadata-pending")],
+          notes: note
+            ? [
+                {
+                  tag: "p",
+                  namespace: "html",
+                  classList: ["reference-muted"],
+                  properties: { textContent: note },
+                },
+              ]
+            : [],
+          place: {
+            kind: row.membership,
+            text:
+              places.join("; ") ||
+              getString(`reference-center-filter-${row.membership}`),
+            title: places.join("\n"),
+            actions: [
+              ...(destinations.length
+                ? [
+                    rowButton(
+                      "show",
+                      this.locationLabel(destinations),
+                      "folder",
+                      (button) => this.showLocation(button, destinations),
+                      { attributes: { title: places.join("\n") } },
+                    ),
+                  ]
+                : []),
+              ...(phase || importable
+                ? [
+                    rowButton(
+                      "add",
+                      getString(
+                        phase === "finding-pdf"
+                          ? "add-to-zotero-finding-pdf"
+                          : phase
+                            ? "add-to-zotero-adding"
+                            : "citation-action-add-to-library",
+                      ),
+                      "plus",
+                      () =>
+                        this.run(() =>
+                          this.beginImport(row, parent.source.key),
+                        ),
+                      { disabled: Boolean(phase) },
+                    ),
+                  ]
+                : []),
+            ],
+          },
+          open: openRowButton([
+            ...(url
+              ? [
+                  {
+                    label: getString("action-official-page"),
+                    command: () => this.run(() => Zotero.launchURL(url)),
+                  },
+                ]
+              : []),
+            {
+              label: "OpenAlex",
+              command: () =>
+                this.run(() => Zotero.launchURL(`https://openalex.org/${id}`)),
+            },
+            ...this.viewEntries({ id, title: work?.title, doi: work?.doi }),
+          ]),
+        },
+        { "data-citation-result-entry-id": row.id },
+      ),
+    ) as HTMLElement;
+    // The title carries Zotero's markup, and your own copy's title keeps
+    // markup that OpenAlex has already flattened (user decisions
+    // 2026-09-24).
+    renderTitlesIn(card);
     return card;
   }
 
-  appendLocations(
-    parent: HTMLElement,
-    destinations: ZoteroNavigationDestination[],
-    primary = false,
-  ): void {
-    if (!destinations.length) return;
-    const label =
-      destinations.length > 1
-        ? getString(
-            destinations.every(
-              (destination) => destination.collectionID !== undefined,
-            )
-              ? "citation-action-show-in-collections"
-              : "citation-action-show-in-locations",
+  /** Runs an action of the pane; its failure goes to the host's feedback. */
+  private run(action: () => unknown): void {
+    void runAsyncUiAction(
+      async () => {
+        if (!this.host.closed) await action();
+      },
+      (error) => this.host.report(error),
+    );
+  }
+
+  private locationLabel(
+    destinations: readonly ZoteroNavigationDestination[],
+  ): string {
+    return destinations.length > 1
+      ? getString(
+          destinations.every(
+            (destination) => destination.collectionID !== undefined,
           )
-        : getString(
-            destinations[0].collectionID
-              ? "citation-action-show-in-collection"
-              : "citation-action-show-in-library",
-          );
+            ? "citation-action-show-in-collections"
+            : "citation-action-show-in-locations",
+        )
+      : getString(
+          destinations[0].collectionID
+            ? "citation-action-show-in-collection"
+            : "citation-action-show-in-library",
+        );
+  }
+
+  private showLocation(
+    button: HTMLElement,
+    destinations: readonly ZoteroNavigationDestination[],
+  ): void {
     const go = async (destination: ZoteroNavigationDestination) => {
       if (!(await showItemInZotero(destination)))
         throw new Error(getString("reference-center-location-unavailable"));
     };
-    const button = this.button(label, () =>
-      destinations.length === 1
-        ? go(destinations[0])
-        : this.popup(
-            button,
-            destinations.map((destination) => ({
-              label: destination.label,
-              action: () => go(destination),
-            })),
-          ),
+    if (destinations.length === 1) this.run(() => go(destinations[0]));
+    else
+      this.popup(
+        button,
+        destinations.map((destination) => ({
+          label: destination.label,
+          action: () => go(destination),
+        })),
+      );
+  }
+
+  /** The button that shows an imported item, in a notice of the footer. */
+  private appendLocations(
+    parent: HTMLElement,
+    destinations: ZoteroNavigationDestination[],
+  ): void {
+    if (!destinations.length) return;
+    const button = this.button(this.locationLabel(destinations), () =>
+      this.showLocation(button, destinations),
     );
-    button.title = destinations
-      .map((destination) => destination.label)
-      .join("\n");
-    markCardAction(button, "show");
-    if (primary) button.classList.add("cc-primary");
+    button.title = destinations.map(({ label }) => label).join("\n");
     parent.append(button);
   }
 
@@ -751,44 +697,32 @@ export class ReferencePane {
       .map((library) => library.libraryID);
   }
 
-  /** A card's More… menu (user decision 2026-09-23): this work's own
-   * Citations and References Views in this window, then its own two Maps. */
-  private appendMore(
-    parent: HTMLElement,
-    work: RelationshipWork | undefined,
-    row?: ReferenceRow,
-  ): void {
-    const id = work?.id || row?.id;
-    const button = this.button(getString("reference-center-more"), () => {
-      if (!id) return;
-      const target = { id, title: work?.title, doi: work?.doi };
-      // The four views in the order the View dropdown offers them, from
-      // one list (user decision 2026-09-24): this menu, the Citations
-      // pane's and the dropdown had drifted into different orders.
-      this.popup(
-        button,
-        CENTER_VIEW_CHOICES.map((choice) => ({
-          label: centerViewMenuLabel(choice),
-          action: () => {
-            // The References View of a work is its own source, which the
-            // host opens; the other three route into the merged window.
-            if (choice === "references") {
-              const source = remoteReferenceSource(target);
-              if (source) this.host.openSource(source);
-              return;
-            }
-            openCitationCenterReferences({
-              remote: target,
-              windowKey: this.host.windowKey,
-              view: choice,
-            });
-          },
-        })),
-      );
-    });
-    markCardAction(button, "more");
-    button.disabled = !id;
-    parent.append(button);
+  /** The views of a referenced work itself, which the menus of a paper offer
+   * too (user decision 2026-09-23), in their one order (user decision
+   * 2026-09-24). */
+  private viewEntries(target: {
+    id: string;
+    title?: string | null;
+    doi?: string | null;
+  }): { label: string; command: () => void }[] {
+    return CENTER_VIEW_CHOICES.map((choice) => ({
+      label: centerViewMenuLabel(choice),
+      command: () =>
+        this.run(() => {
+          // The Reference List of a work is its own source, which the host
+          // opens; the other three route into the window.
+          if (choice === "references") {
+            const source = remoteReferenceSource(target);
+            if (source) this.host.openSource(source);
+            return;
+          }
+          openCitationCenterReferences({
+            remote: target,
+            windowKey: this.host.windowKey,
+            view: choice,
+          });
+        }),
+    }));
   }
 
   private async beginImport(

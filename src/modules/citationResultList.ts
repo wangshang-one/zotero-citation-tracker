@@ -229,9 +229,9 @@ export interface CitationResultListElementOptions {
   loadMore?: string;
 }
 
-/** The list's own elements below the paper block: the truncation status
+/** The list's own elements: the truncation status
  * line, the card container and Load More. The filter lives in the pane's
- * fixed button row (doc/archive/CENTER_MERGE_PLAN.md, "Right pane"). */
+ * toolbar (doc/archive/CENTER_MERGE_PLAN.md, "Right pane"). */
 export function citationResultListElements(
   listID: string,
   options: CitationResultListElementOptions = {},
@@ -274,6 +274,14 @@ export interface CitationResultBatching {
   painted?(): void;
 }
 
+/** How a row follows a mark in its place: nothing but what the mark says changes. */
+export interface CitationResultMarking<T> {
+  /** What an entry has besides its read state; if that changes, or anything
+   * else of the entry, the row is built anew. */
+  rest(value: T): unknown;
+  mark(row: HTMLElement, entry: CitationResultListEntry<T>): void;
+}
+
 export function bindCitationResultList<T>(
   document: Document,
   listID: string,
@@ -281,6 +289,7 @@ export function bindCitationResultList<T>(
   renderEntry: (entry: CitationResultListEntry<T>) => TagElementProps,
   filterControl?: CitationResultFilterControl,
   batch?: CitationResultBatching,
+  marking?: CitationResultMarking<T>,
 ): (options?: { resetReadingPosition?: boolean }) => void {
   const container = document.getElementById(`${listID}-items`);
   const status = document.getElementById(`${listID}-status`);
@@ -289,7 +298,8 @@ export function bindCitationResultList<T>(
   ) as HTMLButtonElement | null;
   if (!container || !status || !more) return () => {};
 
-  const signatures = new WeakMap<Element, string>();
+  /** All that a row was painted from, and that without the read state. */
+  const signatures = new WeakMap<Element, { all: string; rest?: string }>();
   let renders = 0;
   const render = (options?: { resetReadingPosition?: boolean }) => {
     renders++;
@@ -333,13 +343,25 @@ export function bindCitationResultList<T>(
       retained.add(card);
     };
     const paint = (entry: CitationResultListEntry<T>) => {
-      const signature = JSON.stringify([
-        entry.value,
-        entry.temporalStatus,
-        entry.libraryStatus,
-      ]);
+      const signature = {
+        all: JSON.stringify([
+          entry.value,
+          entry.temporalStatus,
+          entry.libraryStatus,
+        ]),
+        rest:
+          marking &&
+          JSON.stringify([marking.rest(entry.value), entry.libraryStatus]),
+      };
       const old = previous.get(entry.id);
-      if (old && signatures.get(old) === signature) {
+      const painted = old && signatures.get(old);
+      if (old && painted?.all === signature.all) {
+        place(old);
+        return;
+      }
+      if (old && marking && painted?.rest === signature.rest) {
+        marking.mark(old, entry);
+        signatures.set(old, signature);
         place(old);
         return;
       }

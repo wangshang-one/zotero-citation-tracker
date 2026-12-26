@@ -16,6 +16,7 @@ import {
   relationshipWorkId,
   type RelationshipIdentity,
 } from "./relationshipData";
+import type { WorkCardContent } from "./workCard";
 import type { RelationshipService } from "./relationshipService";
 import {
   isMapView,
@@ -63,8 +64,16 @@ export interface CenterMapViewHost {
   setLayout?(layout: MapLayout): void;
   /** Shows or hides the years on the rings of the Maps. */
   setYears?(years: MapYears): void;
-  /** The button row's state changed and the window redraws it. */
+  /** The toolbar's state changed and the window redraws it. */
   toolbarChanged(): void;
+  /** The title of the open work, with its markup. */
+  paperTitle?(): string;
+  /** The dates of monitoring of the open work, as its card says them. */
+  monitoringDates?(): readonly string[];
+  /** The card of a work in the Map has opened. */
+  cardOpened?(): void;
+  /** What the card of the star says may have changed. */
+  starChanged?(): void;
   /** The window's columns follow the region in and out of fullscreen. */
   relayout(): void;
 }
@@ -157,6 +166,12 @@ export class CenterMapView {
         },
         feedbackAnchor: () => this.main,
         toggleFullscreen: () => this.setFullscreen(!this.isFullscreen),
+        starTitle: () => host.paperTitle?.() ?? "",
+        monitoringDates: () => host.monitoringDates?.() ?? [],
+        cardOpened: () => host.cardOpened?.(),
+        drawn: () => {
+          if (!this.disposed && !host.closed) host.starChanged?.();
+        },
       },
       this.main,
       this.footer,
@@ -182,7 +197,7 @@ export class CenterMapView {
     return this.isFullscreen;
   }
 
-  /** What the window's button row shows, while a graph is on screen. */
+  /** What the window's toolbar shows, while a graph is on screen. */
   get toolbar(): MapToolbarState | undefined {
     return this.shown ? this.toolbarState : undefined;
   }
@@ -194,8 +209,7 @@ export class CenterMapView {
   }
 
   /**
-   * In-window fullscreen: the left pane, the button row, the paper block and
-   * the expansion strip hide behind the stylesheet's `data-map-fullscreen`
+   * In-window fullscreen: the left pane and the toolbar hide behind the stylesheet's `data-map-fullscreen`
    * rules, the layout columns collapse, and the region takes the window;
    * Escape or the corner button restores.
    */
@@ -244,7 +258,7 @@ export class CenterMapView {
     this.updateEviction();
   }
 
-  /** Reads the shown graph again, from the button row. */
+  /** Reads the shown graph again, from the toolbar. */
   refreshShown(): void {
     if (
       this.disposed ||
@@ -264,6 +278,20 @@ export class CenterMapView {
       return;
     }
     void this.explorations.get(this.shown)?.refresh();
+  }
+
+  /** What the card of the star shows, while a graph is drawn. */
+  starCard(): WorkCardContent | undefined {
+    const paper = this.host.selectedPaper();
+    const identity = paper && this.identityFor(paper);
+    // A Map of the work that an earlier DOI named says nothing of the open one.
+    return identity && this.sameIdentity(this.shown?.identity, identity)
+      ? this.pane.starCard()
+      : undefined;
+  }
+
+  closeCard(): void {
+    this.pane.closeCard();
   }
 
   setFilter(filter: MapFilter): void {

@@ -1,3 +1,4 @@
+import { chooseView, shownView } from "./centerToolbar";
 import { MapPane } from "../src/modules/mapPane";
 import { initializeLocalCitationLibraryIndex } from "../src/modules/citationLibrary";
 import { assert } from "chai";
@@ -489,16 +490,16 @@ describe("Citations & References Center native window integration", function () 
       "#citation-center-references .cc-card",
     );
     assert.closeTo(
-      left(center.document.getElementById("citation-center-view-host")),
-      left(firstCard),
+      left(center.document.querySelector("[data-toolbar-group]")),
+      left(firstCard?.querySelector("h3")),
       1,
-      "the button row aligns with the cards",
+      "the button row aligns with the text of the rows",
     );
     assert.closeTo(
       left(pausedNotice()),
-      left(firstCard),
+      left(firstCard?.querySelector("h3")),
       1,
-      "the footer notice aligns with the cards",
+      "the footer notice aligns with the text of the rows",
     );
     assert.equal(readButton().getAttribute("data-attention"), "true");
     assert.equal(
@@ -591,17 +592,17 @@ describe("Citations & References Center native window integration", function () 
     assert.closeTo(
       cards[0].top -
         center.document
-          .querySelector("#citation-center-references .cc-detail-info")!
+          .querySelector("#citation-center-detail-toolbar")!
           .getBoundingClientRect().bottom,
-      8,
       1,
-      "block to first card (References View)",
+      1,
+      "rule of the toolbar to the first row (References View, rule 4)",
     );
     assert.closeTo(
       cards[1].top - cards[0].bottom,
-      8,
+      0,
       1,
-      "card to card (References View)",
+      "row to row (References View, rule 4)",
     );
   });
 
@@ -632,24 +633,24 @@ describe("Citations & References Center native window integration", function () 
       requests.some((query) => query.kind === "citing" && query.id === "W9"),
       "the list is read through the relationship service",
     );
-    // One rhythm: the block sits 8px above the first card and cards are 8px
-    // apart, the same as in the References View.
+    // One rhythm (rule 4): the first row follows the rule of the toolbar, and
+    // row follows row, the same as in the References View.
     const rect = (selector: string) =>
       center.document.querySelector(selector)!.getBoundingClientRect();
     assert.closeTo(
       rect('[data-citation-result-entry-id="https://openalex.org/W3"]').top -
-        rect("#citation-center-paper-detail .cc-detail-info").bottom,
-      8,
+        rect("#citation-center-detail-toolbar").bottom,
       1,
-      "block to first card",
+      1,
+      "rule to first row",
     );
     assert.closeTo(
       rect('[data-citation-result-entry-id="https://openalex.org/W4"]').top -
         rect('[data-citation-result-entry-id="https://openalex.org/W3"]')
           .bottom,
-      8,
+      0,
       1,
-      "card to card",
+      "row to row",
     );
     assert.exists(
       [
@@ -703,11 +704,7 @@ describe("Citations & References Center native window integration", function () 
     // The Citations Map is a view of this window: the remote paper's
     // citing works draw in the right pane, the button row shows Fit View and
     // Refresh Map.
-    const viewChoice = center.document.querySelector(
-      "[data-center-view]",
-    ) as CenterDropdown;
-    viewChoice.value = "citations-map";
-    change(center, viewChoice, "command");
+    chooseView(center.document, "citations-map");
     await until(
       () =>
         Boolean(
@@ -730,8 +727,7 @@ describe("Citations & References Center native window integration", function () 
         .textContent,
       getString("map-refresh"),
     );
-    viewChoice.value = "citations";
-    change(center, viewChoice, "command");
+    chooseView(center.document, "citations");
     await until(
       () =>
         Boolean(
@@ -740,17 +736,7 @@ describe("Citations & References Center native window integration", function () 
         ),
       "the Map region leaves with the list view",
     );
-    // Citing-work cards no longer offer a More menu; an explicit work-view
-    // entry still selects the remote paper in this same Center window.
-    assert.isFalse(
-      [
-        ...center.document.querySelectorAll<HTMLButtonElement>(
-          '[data-citation-result-entry-id="https://openalex.org/W3"] button',
-        ),
-      ].some(
-        (button) => button.textContent === getString("reference-center-more"),
-      ),
-    );
+    // A work-view entry selects the remote paper in this same Center window.
     openWorkView(
       { id: "W3" },
       "citations",
@@ -765,11 +751,7 @@ describe("Citations & References Center native window integration", function () 
         ) === "remote:id:W3" && Boolean(openWork(center)?.includes("W3")),
       "W3 opens on its own Citations View, and the footer names it",
     );
-    assert.equal(
-      (center.document.querySelector("[data-center-view]") as CenterDropdown)
-        .value,
-      "citations",
-    );
+    assert.equal(shownView(center.document), "citations");
     center.close();
   });
 
@@ -800,12 +782,11 @@ describe("Citations & References Center native window integration", function () 
     const doc = center.document;
     const hiddenOf = (document: Document, id: string) =>
       Boolean((document.getElementById(id) as HTMLElement | null)?.hidden);
-    const view = doc.querySelector("[data-center-view]") as CenterDropdown;
     const filter = doc.querySelector("[data-center-filter]") as CenterDropdown;
     const refresh = doc.getElementById(
       "citation-center-refresh-selected",
     ) as HTMLButtonElement;
-    assert.equal(view.value, "references");
+    assert.equal(shownView(doc), "references");
     assert.equal(
       doc.documentElement?.getAttribute("data-citation-center-view"),
       "references",
@@ -823,24 +804,27 @@ describe("Citations & References Center native window integration", function () 
         '#citation-center-references [data-citation-result-entry-id="W2"] button',
       ),
     ].map((button) => button.getAttribute("data-card-action"));
-    assert.includeMembers(cardActions, ["openalex", "more"]);
-    assert.notInclude(cardActions, null, "each button says its action");
-    assert.lengthOf([...new Set(cardActions)], cardActions.length);
-    const blockText = doc.querySelector(
-      "#citation-center-references .cc-detail-info",
-    )?.textContent;
+    assert.deepEqual(cardActions, ["open"], "a work without a DOI has no more");
+    // Rule 9: what a block over the list said is in the card of the work.
+    const info = doc.getElementById(
+      "citation-center-paper-info-button",
+    ) as HTMLButtonElement;
+    const card = doc.getElementById("citation-center-paper-info")!;
+    info.click();
+    const cardText = card.textContent;
     assert.include(
-      blockText,
+      cardText,
       "2024-01-02 · Fixture Journal",
-      "the paper block shows the item's date and venue",
+      "the card shows the item's date and venue",
     );
-    assert.include(blockText, "DOI: 10.1000/center-a");
+    assert.include(cardText, "DOI: 10.1000/center-a");
+    info.click();
     // B, not monitored either, opens in this window on the References View;
     // switching it to Citations is remembered for the window.
     const open = (item: Zotero.Item) =>
       openCitationCenterReferences({
         item,
-        view: view.value as CenterViewChoice,
+        view: shownView(doc),
         windowKey:
           doc.documentElement?.getAttribute("data-citation-window-key") ??
           undefined,
@@ -852,11 +836,10 @@ describe("Citations & References Center native window integration", function () 
           doc.querySelector(
             '#citation-center-references [data-citation-result-entry-id="W2"]',
           ),
-        ) && view.value === "references",
+        ) && shownView(doc) === "references",
       "B opens on the References View",
     );
-    view.value = "citations";
-    change(center, view, "command");
+    chooseView(center.document, "citations");
     await until(
       () =>
         Boolean(doc.querySelector("#citation-center-paper-detail")) &&
@@ -866,41 +849,32 @@ describe("Citations & References Center native window integration", function () 
     assert.isTrue(hiddenOf(doc, "citation-center-references"));
     assert.equal(refresh.textContent, getString("action-refresh-citations"));
     assert.equal(filter.value, "all", "the citations filter choice returns");
-    // The paper block is the same in both views (title and DOI; no
-    // monitoring dates for an unmonitored paper), so switching cannot
-    // flicker, and the location action sits in the button row before Refresh.
-    assert.equal(
-      doc.querySelector("#citation-center-paper-detail .cc-detail-info")!
-        .textContent,
-      doc.querySelector("#citation-center-references .cc-detail-info")!
-        .textContent,
-    );
-    const location = doc.querySelector<HTMLButtonElement>(
-      "[data-center-location]",
+    // Rule 9: the card says the same in both views, and it has the place of
+    // the paper, which the toolbar had before.
+    info.click();
+    assert.include(card.textContent, "DOI: 10.1000/center-b");
+    const location = card.querySelector<HTMLButtonElement>(
+      '[data-map-detail-action="location"]',
     )!;
-    assert.equal(
-      location.textContent,
-      getString("citation-action-show-in-collection"),
-    );
     assert.isFalse(location.disabled);
-    assert.strictEqual(location.nextElementSibling, refresh);
+    const inCitations = card.textContent;
+    chooseView(doc, "references");
+    assert.equal(card.textContent, inCitations);
+    chooseView(doc, "citations");
+    info.click();
+    assert.strictEqual(info.nextElementSibling, refresh);
     assert.isNull(
       doc.querySelector("[data-center-fit]"),
       "no Fit View in the row",
     );
     // The view is global (doc/archive/MAP_MERGE_PLAN.md): selecting A keeps the
-    // Citations List, and the dropdown sits first in the right pane's
-    // button row (user decision 2026-09-23), before Filter.
-    assert.strictEqual(
-      doc.querySelector(".cc-detail-toolbar")!.firstElementChild!
-        .firstElementChild,
-      view,
-      "the View dropdown leads the right pane's button row",
-    );
-    assert.strictEqual(
-      view.parentElement!.nextElementSibling,
-      doc.querySelector("[data-center-filter]"),
-      "the menu of the shown works follows View",
+    // Citations List, and the switches lead the toolbar (rule 9): displays,
+    // relations, filters, actions.
+    assert.deepEqual(
+      [...doc.querySelectorAll<HTMLElement>("[data-toolbar-group]")].map(
+        (group) => group.dataset.toolbarGroup,
+      ),
+      ["displays", "relations", "filters", "actions"],
     );
     assert.deepEqual(
       [...doc.querySelectorAll(".cc-sidebar-header button")].map(
@@ -922,16 +896,15 @@ describe("Citations & References Center native window integration", function () 
       () =>
         doc.documentElement?.getAttribute("data-citation-selected-key") ===
           `${a.libraryID}:${a.key}` &&
-        view.value === "citations" &&
+        shownView(doc) === "citations" &&
         !hiddenOf(doc, "citation-center-detail"),
       "A opens on the current Citations List",
     );
     wholeHead("citations");
-    view.value = "references";
-    change(center, view, "command");
+    chooseView(center.document, "references");
     await until(
       () =>
-        view.value === "references" &&
+        shownView(doc) === "references" &&
         !hiddenOf(doc, "citation-center-references"),
       "References List",
     );
@@ -940,8 +913,7 @@ describe("Citations & References Center native window integration", function () 
     // the right pane; the left pane stays, and the
     // node card, whose Star adds the work to the list and
     // selects it while the view stays (user decision 2026-09-23).
-    view.value = "references-map";
-    change(center, view, "command");
+    chooseView(center.document, "references-map");
     await until(
       () =>
         !hiddenOf(doc, "citation-center-map") &&
@@ -1139,7 +1111,7 @@ describe("Citations & References Center native window integration", function () 
           "remote:id:W2" && Boolean(openWork(center)?.includes("W2")),
       "W2 becomes the current paper",
     );
-    assert.equal(view.value, "references-map", "the view stays");
+    assert.equal(shownView(doc), "references-map", "the view stays");
     // In-window fullscreen: the region alone fills the window; Escape
     // restores the layout.
     const layout = doc.getElementById("citation-center-layout")!;
@@ -1215,7 +1187,7 @@ describe("Citations & References Center native window integration", function () 
     await showCitationCenter({ focusedItem: a, view: "citations" });
     await until(
       () =>
-        view.value === "citations" &&
+        shownView(doc) === "citations" &&
         doc.documentElement?.getAttribute("data-citation-selected-key") ===
           `${a.libraryID}:${a.key}`,
       "A opens on the Citations View when the entry names it",
@@ -1227,8 +1199,7 @@ describe("Citations & References Center native window integration", function () 
     // bookkeeping before it moves into a module of its own
     // (doc/plans/CENTER_DECOMPOSITION_PLAN.md, step 3).
     const readsBeforeReturn = requests.length;
-    view.value = "references-map";
-    change(center, view, "command");
+    chooseView(center.document, "references-map");
     await until(
       () =>
         Boolean(doc.querySelector('#citation-center-map [data-map-node="W2"]')),
@@ -1388,12 +1359,6 @@ describe("Citations & References Center native window integration", function () 
         note.getBoundingClientRect().height > 0 &&
         win.getComputedStyle(note)!.visibility === "visible",
       );
-    };
-    const pick = (win: Window, selector: string, value: string) => {
-      const control = win.document.querySelector<CenterDropdown>(selector)!;
-      assert.exists(control);
-      control.value = value;
-      change(win, control, "command");
     };
     const openMap = async (
       direction: "references-map" | "citations-map" = "references-map",
@@ -1559,7 +1524,7 @@ describe("Citations & References Center native window integration", function () 
       await choose(win, "style", "point");
       await choose(win, "color", "ice");
       await travelsToward(win, "W2", "W1");
-      pick(win, "[data-center-view]", "citations-map");
+      chooseView(win.document, "citations-map");
       await until(
         () => Boolean(svg(win)?.querySelector('[data-map-node="W3"]')),
         "Citations Map",
@@ -1572,8 +1537,8 @@ describe("Citations & References Center native window integration", function () 
       await running(win);
       assert.isTrue(noteVisible(win), "both Maps explain Flow direction");
       await travelsToward(win, "W1", "W3");
-      for (const view of ["citations", "references"]) {
-        pick(win, "[data-center-view]", view);
+      for (const view of ["citations", "references"] as const) {
+        chooseView(win.document, view);
         await until(
           () => !choice(win) || choice(win).getBoundingClientRect().width === 0,
           "Lines hidden in list",
@@ -1940,13 +1905,13 @@ describe("Citations & References Center native window integration", function () 
     it("requests no frames while the Map is hidden, and resumes on return", async function () {
       const win = await openMap();
       await running(win);
-      pick(win, "[data-center-view]", "references");
+      chooseView(win.document, "references");
       await until(
         () => !svg(win) || svg(win).getBoundingClientRect().width === 0,
         "hidden Map",
       );
       await stopped(win, "hidden Map requests no frame");
-      pick(win, "[data-center-view]", "references-map");
+      chooseView(win.document, "references-map");
       await until(
         () => Boolean(svg(win)?.querySelector('[data-map-node="W2"]')),
         "Map shown again",
@@ -2618,7 +2583,7 @@ describe("Citations & References Center native window integration", function () 
           .map((item) => item.getAttribute("label"));
       for (const direction of ["references", "citations"] as const) {
         if (direction === "citations") {
-          pick(win, "[data-center-view]", "citations-map");
+          chooseView(win.document, "citations-map");
           await until(
             () =>
               nodes(win).length === 5 &&
@@ -2628,8 +2593,8 @@ describe("Citations & References Center native window integration", function () 
           );
         }
         assert.isNull(
-          win.document.querySelector(".cc-detail-toolbar [role=group]"),
-          "no group of buttons beside the menu",
+          win.document.querySelector('[data-toolbar-group="filters"] button'),
+          "no buttons beside the menu",
         );
         const entries = [
           named("all", 4, direction),
@@ -2682,7 +2647,7 @@ describe("Citations & References Center native window integration", function () 
       );
       // Unread is offered in the Citations Map only; the other Map shows what
       // both remember, and this one has its choice back.
-      pick(win, "[data-center-view]", "references-map");
+      chooseView(win.document, "references-map");
       await until(
         () =>
           entry(win, "all").getAttribute("label") ===
@@ -2691,7 +2656,7 @@ describe("Citations & References Center native window integration", function () 
       );
       chosen(win, "local");
       assert.isTrue(entry(win, "unread").hidden);
-      pick(win, "[data-center-view]", "citations-map");
+      chooseView(win.document, "citations-map");
       await until(
         () => menu(win).value === "map-unread" && nodes(win).join() === "W1",
         "Unread Citations again",
@@ -2780,7 +2745,7 @@ describe("Citations & References Center native window integration", function () 
       assert.deepEqual(camera(), allCamera);
       fit();
       assert.deepEqual(camera(), allFit);
-      pick(win, "[data-center-view]", "citations-map");
+      chooseView(win.document, "citations-map");
       await until(
         () =>
           entry(win, "all").getAttribute("label") ===
@@ -2792,7 +2757,7 @@ describe("Citations & References Center native window integration", function () 
       zoom();
       const citationsCamera = camera();
       assert.notDeepEqual(citationsCamera, libraryCamera);
-      pick(win, "[data-center-view]", "references");
+      chooseView(win.document, "references");
       await until(
         () =>
           !win.document
@@ -2800,7 +2765,7 @@ describe("Citations & References Center native window integration", function () 
             .getBoundingClientRect().width,
         "list visible",
       );
-      pick(win, "[data-center-view]", "references-map");
+      chooseView(win.document, "references-map");
       await until(
         () => Boolean(node(win, "W2")) && menu(win).value === "map-local",
         "return to References Map",
@@ -2808,7 +2773,7 @@ describe("Citations & References Center native window integration", function () 
       assert.deepEqual(camera(), libraryCamera);
       fit();
       assert.deepEqual(camera(), libraryFit);
-      pick(win, "[data-center-view]", "citations-map");
+      chooseView(win.document, "citations-map");
       await until(
         () =>
           entry(win, "all").getAttribute("label") ===
@@ -2823,7 +2788,7 @@ describe("Citations & References Center native window integration", function () 
       let win = await openMap();
       await switchScope(win, "library", ["W1", "W2", "W5"]);
       const referencesSvg = svg(win);
-      pick(win, "[data-center-view]", "citations-map");
+      chooseView(win.document, "citations-map");
       await until(
         () =>
           Boolean(svg(win)) &&
@@ -2837,7 +2802,7 @@ describe("Citations & References Center native window integration", function () 
       counts(win, 2, 4, "citations");
       chosen(win, "local");
       assert.isFalse(entry(win, "unread").hidden);
-      pick(win, "[data-center-view]", "references");
+      chooseView(win.document, "references");
       await until(
         () => menu(win).value === "ref-all" && entry(win, "local").hidden,
         "the Map's choices hidden outside Maps",
@@ -4012,28 +3977,23 @@ describe("Citations & References Center native window integration", function () 
         // No read gives such a work at present, so the node of a real one gets
         // the identity here.
         const prototype = MapPane.prototype as unknown as {
-          renderDetail(...args: any[]): void;
+          renderDetail(shown: any): void;
         };
         const original = prototype.renderDetail;
         const local = "local:1:ABCD2345";
         let asRoot = false;
-        prototype.renderDetail = function (...args) {
-          const [state, scope, ...rest] = args;
-          const view = { ...rest[4], selected: local };
-          original.call(
-            this,
-            state,
-            {
-              ...scope,
-              nodes: scope.nodes.map((n: { id: string }) =>
+        prototype.renderDetail = function (shown) {
+          original.call(this, {
+            ...shown,
+            scope: {
+              ...shown.scope,
+              nodes: shown.scope.nodes.map((n: { id: string }) =>
                 n.id === "W2" ? { ...n, id: local } : n,
               ),
             },
-            ...rest.slice(0, 4),
-            view,
-            asRoot ? local : rest[5],
-            rest[6],
-          );
+            view: { ...shown.view, selected: local },
+            root: asRoot ? local : shown.root,
+          });
         };
         try {
           await fixture();
@@ -4658,25 +4618,28 @@ describe("Citations & References Center native window integration", function () 
         return centers()[0];
       };
 
-      it("is the fifth view, after the two Maps, and leaves the menus of a paper at four", async function () {
+      it("is a choice of the Map alone, and leaves the menus of a paper at four views", async function () {
         await relations();
         const win = await openBoth();
-        const view =
-          win.document.querySelector<CenterDropdown>("[data-center-view]")!;
+        const doc = win.document;
+        // Rule 9: two switches in place of the menu of five views.
         assert.deepEqual(
-          [...view.querySelectorAll("menuitem")].map((item) => [
-            item.getAttribute("value"),
-            item.getAttribute("label"),
-          ]),
           [
-            ["citations", getString("center-view-citations")],
-            ["citations-map", getString("center-view-citations-map")],
-            ["references", getString("center-view-references")],
-            ["references-map", getString("center-view-references-map")],
-            ["both-map", getString("center-view-both-map")],
-          ],
+            ...doc.querySelectorAll(
+              "[data-center-display], [data-center-relation]",
+            ),
+          ].map((entry) => entry.textContent),
+          (
+            [
+              "center-display-list",
+              "center-display-map",
+              "center-relation-citations",
+              "center-relation-references",
+              "center-relation-both",
+            ] as const
+          ).map((id) => getString(id)),
         );
-        assert.equal(view.value, "both-map");
+        assert.equal(shownView(doc), "both-map");
         assert.notInclude(CENTER_VIEW_CHOICES, "both-map");
         assert.lengthOf(CENTER_VIEW_CHOICES, 4);
         for (const button of win.document.querySelectorAll(
@@ -4686,19 +4649,19 @@ describe("Citations & References Center native window integration", function () 
         assert.sameMembers(nodes(win), ["W1", "W2", "W3", "W4", "W5", "W6"]);
         // Three Maps of one paper, each with its own reading; a return reads
         // nothing.
-        pick(win, "[data-center-view]", "citations-map");
+        chooseView(win.document, "citations-map");
         await until(
           () => nodes(win).sort().join() === "W1,W4,W5,W6",
           "the Citation Map",
         );
         assert.isTrue(heading(win, "references").closest("[hidden]") !== null);
-        pick(win, "[data-center-view]", "references-map");
+        chooseView(win.document, "references-map");
         await until(
           () => nodes(win).sort().join() === "W1,W2,W3,W4",
           "the Reference Map",
         );
         const before = requests.length;
-        pick(win, "[data-center-view]", "both-map");
+        chooseView(win.document, "both-map");
         await until(() => nodes(win).length === 6, "both again");
         assert.equal(requests.length, before);
       });
@@ -4938,7 +4901,7 @@ describe("Citations & References Center native window integration", function () 
         const planet = () =>
           svg(win).querySelector('[data-map-core-role="sub"]');
         await until(() => Boolean(planet()), "a planet of the Reference Map");
-        pick(win, "[data-center-view]", "both-map");
+        chooseView(win.document, "both-map");
         await until(() => nodes(win).length === 6, "both");
         assert.isNull(planet());
         assert.isTrue(level.disabled);
@@ -4964,11 +4927,11 @@ describe("Citations & References Center native window integration", function () 
             String(id !== "W1"),
           );
         }
-        pick(win, "[data-center-view]", "references-map");
+        chooseView(win.document, "references-map");
         await until(() => Boolean(planet()), "its planet");
         assert.isFalse(level.disabled);
         assert.equal(level.value, "2");
-        pick(win, "[data-center-view]", "both-map");
+        chooseView(win.document, "both-map");
         await until(() => nodes(win).length === 6, "both once more");
         await openCard(win, "W6");
         card(win)
@@ -4983,11 +4946,7 @@ describe("Citations & References Center native window integration", function () 
               ?.getAttribute("data-map-node") === "W6",
           "W6 is the star",
         );
-        assert.equal(
-          win.document.querySelector<CenterDropdown>("[data-center-view]")!
-            .value,
-          "both-map",
-        );
+        assert.equal(shownView(win.document), "both-map");
       });
 
       for (const failing of ["references", "citing"] as const)
@@ -5257,7 +5216,7 @@ describe("Citations & References Center native window integration", function () 
                 )!
                 .click();
             } else if (changed === "view")
-              pick(win, "[data-center-view]", "references-map");
+              chooseView(win.document, "references-map");
             else pick(win, "[data-map-layout]", "free");
             await until(
               () =>
@@ -5286,7 +5245,7 @@ describe("Citations & References Center native window integration", function () 
               );
             assert.isNotOk(node(win, "W8000"), "in what is shown now");
             if (changed === "star") openWorkView({ id: "W1" }, "both-map");
-            else pick(win, "[data-center-view]", "both-map");
+            else chooseView(win.document, "both-map");
             await until(
               () =>
                 Boolean(node(win, "W1")) &&
@@ -5683,7 +5642,7 @@ describe("Citations & References Center native window integration", function () 
         assert.lengthOf(svg(win).querySelectorAll("path.map-edge"), lines);
         dated();
         const referencesSvg = svg(win);
-        pick(win, "[data-center-view]", "citations-map");
+        chooseView(win.document, "citations-map");
         await until(
           () =>
             Boolean(svg(win)) &&
@@ -5694,7 +5653,7 @@ describe("Citations & References Center native window integration", function () 
           "Citations Map",
         );
         shows(win, "free");
-        pick(win, "[data-center-view]", "references");
+        chooseView(win.document, "references");
         await until(
           () => layout(win).getBoundingClientRect().width === 0,
           "the layout menu hidden outside the Maps",
@@ -5705,7 +5664,7 @@ describe("Citations & References Center native window integration", function () 
         await until(() => guides(win) === 0, "reopened Map drawn in Free");
         shows(win, "free");
         await switchLayout(win, "rings");
-        pick(win, "[data-center-view]", "references-map");
+        chooseView(win.document, "references-map");
         await until(
           () =>
             entry(win, "all").getAttribute("label") ===
@@ -5809,15 +5768,11 @@ describe("Citations & References Center native window integration", function () 
                   textWidth(win, a.getAttribute("label")!, label),
               );
             const { value } = control;
-            // View names the Map that is shown.
-            if (
-              !control.hasAttribute("data-center-view") &&
-              !(allYears && control.hasAttribute("data-map-year"))
-            )
+            if (!(allYears && control.hasAttribute("data-map-year")))
               control.value = longest!.getAttribute("value")!;
             return { control, label, value };
           });
-        assert.lengthOf(menus, 4, "View, the shown works, Year and Level");
+        assert.lengthOf(menus, 3, "the shown works, Year and Level");
         for (const { control, label } of menus) {
           const text = control.getAttribute("label")!;
           assert.isAtLeast(
@@ -5877,7 +5832,7 @@ describe("Citations & References Center native window integration", function () 
                 assert.isAtMost(row.scrollWidth, row.clientWidth);
                 assert.isAtMost(box(last).right, box(row).right);
                 for (const direction of ["citations", "references"] as const) {
-                  pick(win, "[data-center-view]", `${direction}-map`);
+                  chooseView(win.document, `${direction}-map`);
                   await until(
                     () =>
                       entry(win, "all").getAttribute("label") ===
@@ -5886,7 +5841,7 @@ describe("Citations & References Center native window integration", function () 
                   );
                   wholeLabels(win, direction, count, allYears);
                 }
-                pick(win, "[data-center-view]", "citations-map");
+                chooseView(win.document, "citations-map");
                 await until(
                   () =>
                     entry(win, "all").getAttribute("label") ===
@@ -6374,7 +6329,7 @@ describe("Citations & References Center native window integration", function () 
         choose(win, "hide");
         assert.equal(stored(), "hide");
         const references = svg(win);
-        pick(win, "[data-center-view]", "citations-map");
+        chooseView(win.document, "citations-map");
         await until(
           () => svg(win) !== references && nodes(win).length === 5,
           "Citations Map",
@@ -6474,7 +6429,7 @@ describe("Citations & References Center native window integration", function () 
           await toLayout(win, "rings");
           follows(win, "hide", "layout");
           const references = svg(win);
-          pick(win, "[data-center-view]", "citations-map");
+          chooseView(win.document, "citations-map");
           await until(
             () => svg(win) !== references && nodes(win).length === 5,
             "Citations Map",
@@ -6532,12 +6487,8 @@ describe("Citations & References Center native window integration", function () 
       "first identity",
     );
     const center = centers()[0];
-    const view = center.document.querySelector(
-      "[data-center-view]",
-    ) as CenterDropdown;
-    const pick = async (value: string, root: string) => {
-      view.value = value;
-      change(center, view, "command");
+    const pick = async (value: CenterViewChoice, root: string) => {
+      chooseView(center.document, value);
       await until(
         () =>
           Boolean(
@@ -6593,8 +6544,7 @@ describe("Citations & References Center native window integration", function () 
         !center.document.querySelector("#citation-center-map [data-map-node]"),
       "removed identity clears graph",
     );
-    view.value = "references-map";
-    change(center, view, "command");
+    chooseView(center.document, "references-map");
     assert.isNull(
       center.document.querySelector("#citation-center-map [data-map-node]"),
     );
@@ -6634,17 +6584,14 @@ describe("Citations & References Center native window integration", function () 
       );
       const center = centers()[0],
         doc = center.document;
-      const view = doc.querySelector("[data-center-view]") as CenterDropdown;
       const refresh = doc.getElementById(
         "citation-center-refresh-selected",
       ) as HTMLButtonElement;
       for (const choice of ["citations-map", "references-map"] as const) {
-        view.value = choice;
-        change(center, view, "command");
+        chooseView(center.document, choice);
       }
       release();
-      view.value = "references";
-      change(center, view, "command");
+      chooseView(center.document, "references");
       await until(
         () => refresh.dataset.referenceRead === "continue" && !refresh.disabled,
         "References stays paused on return",
@@ -6701,11 +6648,8 @@ describe("Citations & References Center native window integration", function () 
       assert.equal(pause.textContent, getString("reference-center-pause"));
       pause.click();
       release();
-      const view = doc.querySelector("[data-center-view]") as CenterDropdown;
-      view.value = "references";
-      change(center, view, "command");
-      view.value = "references-map";
-      change(center, view, "command");
+      chooseView(center.document, "references");
+      chooseView(center.document, "references-map");
       const proceed = () =>
         doc.querySelector<HTMLButtonElement>(
           '[data-pane-status="map-level"] button',
@@ -6848,11 +6792,7 @@ describe("Citations & References Center native window integration", function () 
         "held Map metadata read",
       );
       const center = centers()[0];
-      const view = center.document.querySelector(
-        "[data-center-view]",
-      ) as CenterDropdown;
-      view.value = "references";
-      change(center, view, "command");
+      chooseView(center.document, "references");
       release();
       await until(
         () =>
@@ -6863,8 +6803,7 @@ describe("Citations & References Center native window integration", function () 
           ),
         "list read after switching away",
       );
-      view.value = "references-map";
-      change(center, view, "command");
+      chooseView(center.document, "references-map");
       await until(
         () =>
           Boolean(
@@ -6962,11 +6901,7 @@ describe("Citations & References Center native window integration", function () 
     filter.value = "ref-local";
     change(center, filter, "command");
     await until(() => !cardW2(), "filtered reference");
-    const view = center.document.querySelector(
-      "[data-center-view]",
-    ) as CenterDropdown;
-    view.value = "references-map";
-    change(center, view, "command");
+    chooseView(center.document, "references-map");
     await until(
       () =>
         Boolean(
@@ -7042,8 +6977,7 @@ describe("Citations & References Center native window integration", function () 
       ),
       "a work with no known count takes no colour from the scale",
     );
-    view.value = "references";
-    change(center, view, "command");
+    chooseView(center.document, "references");
     await until(
       () => filter.value === "ref-local",
       "the list keeps its own filter",
@@ -7091,14 +7025,14 @@ describe("Citations & References Center native window integration", function () 
       () => isOpen("W1") && Boolean(action("W2", "add") && card("W3")),
       "the references of W1",
     );
-    const old = action("W2", "openalex")!;
+    const old = action("W2", "open")!;
     old.focus();
     assert.strictEqual(document.activeElement, old);
     await article(parent, "Fixture W2", doi);
     notifyCitationUiChanged({ kind: "library-scope" });
     await until(() => Boolean(action("W2", "show")), "W2 is in the library");
     assert.isFalse(old.isConnected, "the card is painted anew");
-    assert.strictEqual(document.activeElement, action("W2", "openalex"));
+    assert.strictEqual(document.activeElement, action("W2", "open"));
 
     // The other paper lists the same work: the focus does not go there.
     open("W9");
@@ -7106,7 +7040,7 @@ describe("Citations & References Center native window integration", function () 
     assert.isNull(document.activeElement!.closest("[data-card-action]"));
     open("W1");
     await until(
-      () => isOpen("W1") && document.activeElement === action("W2", "openalex"),
+      () => isOpen("W1") && document.activeElement === action("W2", "open"),
       "the focus is back with W1",
     );
   });
@@ -7131,7 +7065,7 @@ describe("Citations & References Center native window integration", function () 
         `#citation-center-references [data-citation-result-entry-id="${id}"] [data-card-action="${name}"]`,
       ) ?? null;
     await until(
-      () => Boolean(action("W2", "add") && action("W3", "openalex")),
+      () => Boolean(action("W2", "add") && action("W3", "open")),
       "the references",
     );
     const [win] = centers();
@@ -7141,7 +7075,7 @@ describe("Citations & References Center native window integration", function () 
       await until(() => window.document.hasFocus(), "the window in front");
     };
     await goTo(win);
-    const old = action("W2", "openalex")!;
+    const old = action("W2", "open")!;
     old.focus();
     await goTo(main);
     await article(parent, "Fixture W2", doi);
@@ -7150,7 +7084,7 @@ describe("Citations & References Center native window integration", function () 
     assert.isFalse(old.isConnected, "the card is painted anew");
     assert.isTrue(main.document.hasFocus(), "the other window stays in front");
     await goTo(win);
-    assert.strictEqual(win.document.activeElement, action("W2", "openalex"));
+    assert.strictEqual(win.document.activeElement, action("W2", "open"));
     // The list is complete, so the pane stands in for a work that is gone.
     await goTo(main);
     const filter = win.document.querySelector(
@@ -7158,7 +7092,7 @@ describe("Citations & References Center native window integration", function () 
     ) as CenterDropdown;
     filter.value = "ref-absent";
     change(win, filter, "command");
-    await until(() => !action("W2", "openalex"), "W2 is filtered out");
+    await until(() => !action("W2", "open"), "W2 is filtered out");
     await goTo(win);
     assert.equal(win.document.activeElement?.id, "citation-center-references");
   });
@@ -7226,12 +7160,8 @@ describe("Citations & References Center native window integration", function () 
         >;
         reconcileSurfaceSize(): void;
       };
-      const dropdown = doc.querySelector(
-        "[data-center-view]",
-      ) as CenterDropdown;
-      const switchTo = async (value: string) => {
-        dropdown.value = value;
-        change(center, dropdown, "command");
+      const switchTo = async (value: CenterViewChoice) => {
+        chooseView(center.document, value);
         await wait();
       };
       const snapshot = (

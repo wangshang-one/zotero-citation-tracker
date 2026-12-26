@@ -46,11 +46,14 @@ function row(state: SyncSettingsState): Row {
         : { id: "store-sync-other-user-unknown", args: { email } },
       "link-other",
     ];
+  // A cycle that runs may end what the one before it met.
+  if (status.running) return [{ id: "store-sync-running" }];
+  // What the user can do about them comes before a pause that ends by itself; every
+  // other problem has to be out of the way first.
+  const conflicts: Row = [{ id: "store-sync-conflicts-stand" }];
   switch (status.problem) {
     case "signed-out":
     case "other-account":
-      // The cycle that follows a sign-in ends it.
-      if (status.running) break;
       return [{ id: "store-sync-session-refused" }];
     case "other-document":
       return [{ id: "store-sync-other-document" }];
@@ -61,6 +64,7 @@ function row(state: SyncSettingsState): Row {
       return [{ id: "store-sync-refused" }];
     case "offline":
     case "server":
+      if (state.automatic && status.conflicts.length) return conflicts;
       return [
         {
           id: state.automatic
@@ -70,7 +74,7 @@ function row(state: SyncSettingsState): Row {
       ];
   }
   if (status.differs) return [{ id: "store-sync-differs" }];
-  if (status.running) return [{ id: "store-sync-running" }];
+  if (status.conflicts.length) return conflicts;
   // On manual nothing looks at the outbox before the next cycle, so the page cannot say
   // that all is up to date.
   const { automatic } = state;

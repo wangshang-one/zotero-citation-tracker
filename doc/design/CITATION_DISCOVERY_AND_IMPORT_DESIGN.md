@@ -235,7 +235,7 @@ OpenAlex-direct-link only; no publisher success-rate claim follows from this aud
 The overview and independent paper windows share `citationResultList.ts`.
 The visible filters are All, Unread, In Library and Not in Library; the No DOI
 chip was removed 2026-09-22 to keep one toolbar row, and unmatchable works stay
-reachable under All with their No DOI badge rather than being treated as absent
+reachable under All, saying No DOI, rather than being treated as absent
 from Zotero. The internal `new` filter includes both newly discovered and
 previously unread works; it is labelled Unread. In Library includes
 target-library and other local-library matches, and the internal `no-doi`

@@ -275,25 +275,10 @@ export interface FlowSource {
   flowScene(): FlowScene;
 }
 
-/** Core, near and far colour of a signal. */
+/** Core, near and far colour of a signal: the three of a named value
+ * `--map-flow-…` (windowValues.css), each written as `#rrggbb`. */
 type Tint = readonly [string, string, string];
-const TINTS: Record<
-  "dark" | "light",
-  Record<"aurora" | "ice" | "up" | "down", Tint>
-> = {
-  dark: {
-    aurora: ["#ffffff", "#8df5e4", "#7a6bff"],
-    ice: ["#ffffff", "#a5e8ff", "#3f8cff"],
-    up: ["#fffaf2", "#ffd08a", "#e0891a"],
-    down: ["#ffffff", "#a9d2ff", "#2f81f7"],
-  },
-  light: {
-    aurora: ["#0b5f6b", "#0c8f93", "#6d5bf0"],
-    ice: ["#0a3d8f", "#1273d4", "#35b3f0"],
-    up: ["#7a3a00", "#b7600c", "#e59a3c"],
-    down: ["#123f8a", "#2563b8", "#6aa5ee"],
-  },
-};
+const TINTS = ["aurora", "ice", "up", "down"] as const;
 
 /**
  * The light over the shown Map: a canvas above its SVG, an animation frame
@@ -313,6 +298,8 @@ export class CitationGraphFlow {
   private active = false;
   private schedule = new FlowSchedule();
   private scene?: FlowScene;
+  /** Read with the scene, because the tone of the window changes them. */
+  private tints?: Record<(typeof TINTS)[number], Tint>;
   private tracks: readonly FlowCurveTrack[] = [];
   private curves = new Map<string, FlowCurveTrack>();
   /** Whether any edge is drawn. */
@@ -484,6 +471,13 @@ export class CitationGraphFlow {
 
   private read(source: FlowSource): void {
     this.stale = false;
+    const style = this.window.getComputedStyle(this.canvas)!;
+    this.tints = Object.fromEntries(
+      TINTS.map((name) => [
+        name,
+        style.getPropertyValue(`--map-flow-${name}`).trim().split(/\s+/),
+      ]),
+    ) as unknown as Record<(typeof TINTS)[number], Tint>;
     const scene = source.flowScene();
     const { width, height } = scene;
     this.scene = {
@@ -553,7 +547,7 @@ export class CitationGraphFlow {
     const mine = selected !== undefined;
     const { style: look, color: resting } = this.choice;
     const [core, near, far] =
-      TINTS[this.media!.dark.matches ? "dark" : "light"][
+      this.tints![
         tint ??
           (target === selected ? "up" : source === selected ? "down" : resting)
       ];

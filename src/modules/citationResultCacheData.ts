@@ -117,6 +117,37 @@ function parseWork(value: unknown, index: number): OpenAlexCitingWork {
       value.best_oa_location,
       `works[${index}].best_oa_location`,
     ),
+    ...parseWorkExtras(value),
+  };
+}
+
+/** As many authors as a result names, and one that says that there are more. */
+const CACHED_AUTHORS = 7;
+
+/** What only the row of a result shows. An entry written before they were kept has
+ * neither; the next check of its paper brings them. */
+function parseWorkExtras(
+  value: Record<string, unknown>,
+): Pick<OpenAlexCitingWork, "authorships" | "cited_by_count"> {
+  const names = Array.isArray(value.authorships)
+    ? value.authorships.flatMap((entry: unknown) => {
+        const author = isRecord(entry) ? entry.author : undefined;
+        const name = isRecord(author) ? author.display_name : undefined;
+        return typeof name === "string" && name.trim() ? [name.trim()] : [];
+      })
+    : [];
+  return {
+    ...(names.length
+      ? {
+          authorships: names
+            .slice(0, CACHED_AUTHORS)
+            .map((display_name) => ({ author: { display_name } })),
+        }
+      : {}),
+    ...(Number.isSafeInteger(value.cited_by_count) &&
+    Number(value.cited_by_count) >= 0
+      ? { cited_by_count: Number(value.cited_by_count) }
+      : {}),
   };
 }
 

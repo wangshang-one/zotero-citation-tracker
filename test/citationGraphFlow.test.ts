@@ -27,6 +27,16 @@ import {
 // schedule handles 12px, relatedness and timing. Outside-frame filtering is
 // required at rest. The optional selected id lets the filter distinguish that.
 
+/** The named values of the light, as the host of the Map has them. */
+const tints = () => ({
+  getPropertyValue: (name: string) =>
+    name.endsWith("down")
+      ? "#123f8a #2563b8 #6aa5ee"
+      : name.endsWith("up")
+        ? "#7a3a00 #b7600c #e59a3c"
+        : "#0b5f6b #0c8f93 #6d5bf0",
+});
+
 const tracks = (count: number, length = 126): FlowTrack[] =>
   Array.from({ length: count }, (_, i) => ({
     key: `W0->W${i + 1}`,
@@ -61,6 +71,7 @@ describe("Citation Map flow", function () {
           },
           devicePixelRatio: 1,
           matchMedia: () => ({ ...listeners, matches: false }),
+          getComputedStyle: tints,
           requestAnimationFrame: (callback: FrameRequestCallback) => {
             next = callback;
             return 1;
@@ -158,6 +169,7 @@ describe("Citation Map flow", function () {
             },
             devicePixelRatio: 1,
             matchMedia: () => ({ ...listeners, matches: false }),
+            getComputedStyle: tints,
             requestAnimationFrame: (callback: FrameRequestCallback) => {
               next = callback;
               return 1;

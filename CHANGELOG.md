@@ -25,6 +25,18 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
     later version; and at its foot whether this computer is synchronized, at work, needs you (also
     for papers in conflict) or is not synchronized, and the settings. A press on the state opens the sync settings. Full
     view of the Map hides the rail.
+  - **A toolbar over the content** has two switches, **List | Map** and **Citations | References |
+    Both**, in place of the menu View, then the filters, and at its end **Paper Info** and Refresh, the
+    one filled button; it is amber after a read that stopped. In a narrow window it takes more
+    lines and nothing is cut, and the content can be as narrow as 480 pixels.
+  - **Paper Info** opens a card about the open work, the same as that of the star in a Map, now
+    with the dates of its monitoring. After a change of the DOI it leaves out what belongs to the earlier work. The block about the paper above the results is gone, and Show in
+    Collection has moved into the card. In full view of a Map the title of the star stands beside its controls.
+  - **A result is one row** with its authors and how often it is cited; places and buttons stand below each other in all
+    rows, and marking one as read or unread moves nothing. **Open** is a menu with the official page and OpenAlex, and in References with the
+    four entries of the former More. Authors and count appear with the next check of a paper.
+  - A paper whose DOI changed says so and what to do, instead of "This item or collection is no
+    longer available"; the settings name papers in conflict as the rail does.
   - The list no longer slides in the first moments after a jump to a paper.
   - **The list can no longer be folded away** and is at least 320 pixels wide. Where its head is
     narrow, Check All shows its sign alone, and with large type and long numbers it goes to a
@@ -54,6 +66,11 @@ answer, a retry, and a state that cannot be read; of what a press opens; of Data
 full view, the widths, enlarged type, both languages and forced colours; of contrast, the focus ring and Tab in
 both tones; of the first painted frame after a jump in the list. Pictures of the real window with
 each state, the list and the Map.
+The toolbar and the content (2026-12-27, the same surroundings, works of OpenAlex made up): tests that every view is
+reached with its filters; of the lines of the toolbar and the columns of the results from 480 to 760 pixels, at two sizes of
+type, in both languages and with a wider font; of Paper Info for each kind of open work, its place, keys, focus and what closes
+it, after a changed DOI and with each source of its count; of marks that move nothing, with titles that wrap only while unread; of a read that was stopped; of forced colours; of lists stored without authors. Pictures of the
+real window with the list, the Maps, the card, a stopped read, 480 and 620 pixels, large type and forced colours.
 Not covered: the switches of Windows themselves, a contrast theme of Windows, Windows 10, a remote session, a
 scaled screen, macOS and Linux.
 

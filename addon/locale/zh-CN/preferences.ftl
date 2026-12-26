@@ -220,6 +220,7 @@ store-sync-refused = 请更新 Zotero Citation Tracker；如果已是最新版�
 store-sync-no-answer = 你无需操作：你的项目没有响应，这台电脑会自动重试。如果持续如此，请在 Supabase 打开你的项目；Free 项目可能已被暂停。
 store-sync-no-answer-manual = 点击“立即同步”重试：你的项目没有响应。如果持续如此，请在 Supabase 打开你的项目；Free 项目可能已被暂停。
 store-sync-differs = 请点击“重新同步全部内容”：这台电脑与账号中的内容不一致。
+store-sync-conflicts-stand = 请点击“重新同步全部内容”再试一次：下方列出的文献的引用列表尚未同步。如果账号中的文献仍对应另一个 OpenAlex 条目，它会继续留在列表中。
 store-sync-running = 正在同步…
 store-sync-manual = 点击“立即同步”，发送并获取新内容。上次同步：{ $time }
 store-sync-manual-not-yet = 点击“立即同步”，发送并获取新内容：这台电脑自 Zotero 启动以来尚未同步。

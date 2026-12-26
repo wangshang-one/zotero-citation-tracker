@@ -1,5 +1,4 @@
 import { config } from "../../package.json";
-import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
 import { citationResultFilterLabel } from "./citationResultList";
 import { htmlElement, markUnreadAvailability } from "./windowDom";
@@ -37,17 +36,12 @@ import {
 } from "./citationGraphFlow";
 import { relationshipDoi } from "./relationshipData";
 import { indexedItem, type LocalCitationLibraryIndex } from "./citationLibrary";
-import {
-  zoteroNavigationDestinationsForItems,
-  type ZoteroNavigationDestination,
-} from "./citationNavigation";
-import { normalizePublicHttpUrl } from "./externalUrl";
+import { zoteroNavigationDestinationsForItems } from "./citationNavigation";
 import { openAlexErrorMessage } from "./openalex";
 import type { PaneFooter } from "./paneFooter";
 import {
   MAP_FILTER_CHOICES,
   mapFilterLabel,
-  showPaperLocation,
   type MapFilter,
   type MapScope,
 } from "./citationCenterView";
@@ -82,9 +76,16 @@ import {
   type UnreadReadStamp,
 } from "./trackerStoreAccess";
 import { renderTitle, titleText } from "./richTitle";
+import {
+  fillWorkCard,
+  workCardElement,
+  workCardParts,
+  workCardRow,
+  type WorkCardContent,
+} from "./workCard";
 import { publicationTicket, publishIf } from "../utils/publication";
 
-/** What the host's button row shows for the shown graph. */
+/** What the host's toolbar shows for the shown graph. */
 export interface MapToolbarState {
   /** The chosen entry, and how many works each entry has at the current Level
    * and Year, whatever is chosen: without the core paper, before the drawing
@@ -147,9 +148,6 @@ export const mapUnreadView = registerUnreadView({
  * every frame. */
 const FAILED_CARD_READ_RETRY_MS = 2000;
 
-/** The card names this many places of a work; the chooser has all of them. */
-const CARD_PLACES = 3;
-
 /** Whether a work has unread citations could not be read. */
 const unreadUnavailable = () =>
   getString("map-unread-unavailable", {
@@ -192,6 +190,15 @@ export interface MapPaneHost {
   /** The corner button: the region alone fills the window, or the layout
    * returns; the host tells the pane the state through `setFullscreen`. */
   toggleFullscreen(): void;
+  /** The title of the open work, which is the star, with its markup. */
+  starTitle(): string;
+  /** The lines that say since when the open work is monitored and when it was
+   * last checked. */
+  monitoringDates(): readonly string[];
+  /** The card of a work has opened: another open card closes. */
+  cardOpened(): void;
+  /** The shown graph has been drawn, or is no longer there. */
+  drawn(): void;
 }
 
 type MapLinesEntry = MapLines[keyof MapLines] | "arrows";
@@ -242,6 +249,20 @@ interface MapView {
     limited: boolean;
     overviewFocus?: string;
   };
+}
+
+/** What the last render drew, as the card of a work describes it. */
+interface ShownGraph {
+  readonly session: PaperMapSession;
+  readonly state: PaperMapState;
+  readonly scope: GraphProjection;
+  readonly inLevel: (node: GraphNode) => boolean;
+  readonly inScope: (node: GraphNode) => boolean;
+  readonly visible: GraphProjection;
+  readonly drawn: GraphProjection;
+  readonly view: MapView;
+  readonly root: string;
+  readonly parents: ReadonlyMap<string, string>;
 }
 
 /** Recent-year projections expire when the local calendar year changes. */
@@ -454,7 +475,7 @@ export function mapDrawingOverview(
  * read, stopped branches — live in the pane's footer. It
  * renders one session (a paper and a direction) at a time and keeps a
  * renderer, selection and filter per session; the host owns the sessions,
- * the button row and the footer.
+ * the toolbar and the footer.
  */
 export class MapPane {
   readonly surface: HTMLElement;
@@ -484,6 +505,8 @@ export class MapPane {
   /** Orbits (the year rings) or Clusters (Free), in every Map. */
   private readonly layoutMenu: WindowDropdown;
   private readonly fullscreenButton: HTMLButtonElement;
+  /** In full view the title of the star, which the hidden list names else. */
+  private readonly starName: HTMLElement;
   private readonly views = new Map<PaperMapSession, MapView>();
   private observer?: ResizeObserver;
   private yearTimer?: number;
@@ -498,6 +521,7 @@ export class MapPane {
    * the card actually opens or closes. */
   private openCardFor?: string;
   private openCardSession?: PaperMapSession;
+  private shownGraph?: ShownGraph;
   /**
    * Under the tracker store switch: the unread works of each monitored paper
    * in view, from its cards, read when a render needs them. An entry without
@@ -637,6 +661,13 @@ export class MapPane {
       () => this.host.toggleFullscreen(),
     );
     corner.append(this.fullscreenButton);
+    this.starName = this.element("div");
+    this.starName.className = "map-star-title";
+    this.starName.tabIndex = 0;
+    this.starName.hidden = true;
+    const bar = this.element("div");
+    bar.className = "map-bar";
+    bar.append(this.starName, corner);
     this.headings = this.element("div");
     this.headings.className = "map-sides";
     this.headings.hidden = true;
@@ -663,35 +694,29 @@ export class MapPane {
       event.stopPropagation();
       this.closeCard();
     });
-    this.card = this.element("section");
-    this.card.className = "map-popup";
+    this.card = workCardElement(this.host.window.document);
+    this.card.classList.add("map-popup");
     this.card.dataset.mapCard = "node";
-    // Not aria-modal: the button row, the sidebar and the footer stay
-    // reachable while the card is open.
-    this.card.setAttribute("role", "dialog");
-    this.card.setAttribute("aria-label", getString("map-detail"));
-    this.card.tabIndex = -1;
-    this.card.hidden = true;
     // The colour bar (user request 2026-09-24): the citation scale the
     // node tint and the node size share, in the frame's bottom-left.
     this.scale = this.element("div");
     this.scale.className = "map-scale";
     this.scale.dataset.mapScale = "true";
     this.scale.hidden = true;
-    const bar = this.element("span");
-    bar.className = "map-scale-bar";
-    bar.setAttribute("aria-hidden", "true");
+    const ramp = this.element("span");
+    ramp.className = "map-scale-bar";
+    ramp.setAttribute("aria-hidden", "true");
     // The bar is the scale the nodes sample, so it is built by sampling it:
     // the bodies start above the ramp's own black (`CITATION_SCALE_FLOOR`),
     // and a bar built from the raw stops would show a black no body can take
     // and misplace every colour after it.
-    bar.style.backgroundImage = `linear-gradient(to right, ${graphCitationRamp().join(", ")})`;
+    ramp.style.backgroundImage = `linear-gradient(to right, ${graphCitationRamp().join(", ")})`;
     this.scaleMaximum = this.element("span");
     this.scaleMaximum.dataset.mapScaleMax = "true";
     this.scale.append(
       this.element("span", getString("map-scale-cited-by")),
       this.element("span", getString("map-scale-none")),
-      bar,
+      ramp,
       this.scaleMaximum,
     );
     this.flowNote = this.element("div", getString("map-lines-note"));
@@ -705,7 +730,7 @@ export class MapPane {
       this.graph,
       this.headings,
       this.spoken,
-      corner,
+      bar,
       this.flowNote,
       this.scale,
       this.scrim,
@@ -878,6 +903,17 @@ export class MapPane {
     this.fullscreenButton.setAttribute("aria-label", label);
     this.fullscreenButton.title = label;
     this.fullscreenButton.setAttribute("aria-pressed", String(on));
+    this.starName.hidden = !on;
+    this.nameStar();
+  }
+
+  private nameStar(): void {
+    const title = this.host.starTitle();
+    if (this.starName.hidden || this.starName.dataset.title === title) return;
+    this.starName.dataset.title = title;
+    const text = this.element("span");
+    renderTitle(text, title);
+    this.starName.replaceChildren(text);
   }
 
   /** Whether the popup card is open (its Escape closes the card first). */
@@ -887,7 +923,7 @@ export class MapPane {
 
   /** The ✕, the scrim and Escape all end here: the card closes, the node
    * stays selected and its colouring stays on the graph. */
-  private closeCard(): void {
+  closeCard(): void {
     const view = this.session && this.views.get(this.session);
     if (!view?.cardOpen) return;
     view.cardOpen = false;
@@ -2001,12 +2037,15 @@ export class MapPane {
           }
         : undefined,
     );
+    this.nameStar();
     if (!scope || !visible || !displayScope) {
       const pauseLost = this.applyNotices(
         notices,
         state.phase === "loading" ? this.readProgressText(state) : undefined,
       );
       this.hideCard();
+      this.shownGraph = undefined;
+      this.host.drawn();
       if (continueLost || pauseLost) this.passFocus(root);
       return;
     }
@@ -2196,17 +2235,20 @@ export class MapPane {
             .join(" · ")
         : undefined,
     );
-    this.renderDetail(
+    this.shownGraph = {
+      session: this.session!,
       state,
       scope,
       inLevel,
       inScope,
       visible,
-      overview!.visible,
+      drawn: overview!.visible,
       view,
       root,
       parents,
-    );
+    };
+    this.renderDetail(this.shownGraph);
+    this.host.drawn();
     if (continueLost || pauseLost) this.passFocus(root);
   }
 
@@ -2228,131 +2270,186 @@ export class MapPane {
   /** The popup card (user decision 2026-09-24, replacing the stream's node
    * card): clicking a node opens it centred over the graph behind a scrim,
    * and its ✕, Escape or a click outside close it while the node stays
-   * selected. It carries the work's identity (title, authors, date · venue,
-   * DOI), four figures (OpenAlex citations, what it cites and what cites it
-   * in this map, the year), the state badges the graph draws, and rows
-   * (user decision 2026-12-26): its places in Zotero, what it can open, its
-   * position in the Map and, for a read that stopped short, Continue. */
-  private renderDetail(
-    state: PaperMapState,
-    scope: GraphProjection,
-    inLevel: (node: GraphNode) => boolean,
-    inScope: (node: GraphNode) => boolean,
-    visible: GraphProjection,
-    drawn: GraphProjection,
-    view: MapView,
-    root: string,
-    parents: ReadonlyMap<string, string>,
-  ): void {
-    const document = this.host.window.document;
-    const hadFocus = this.card.contains(document.activeElement);
-    const focusedAction =
-      document.hasFocus() && hadFocus
-        ? (document.activeElement as HTMLElement | null)?.dataset.mapFocusAction
-        : undefined;
+   * selected. */
+  private renderDetail(shown: ShownGraph): void {
+    const { document } = this.host.window;
     const previous = this.openCardFor;
     const previousSession = this.openCardSession;
-    const selected = view.cardOpen
-      ? scope.nodes.find((n) => n.id === view.selected)
+    const selected = shown.view.cardOpen
+      ? shown.scope.nodes.find((n) => n.id === shown.view.selected)
       : undefined;
-    this.card.replaceChildren();
-    this.card.hidden = !selected;
-    this.scrim.hidden = !selected;
-    this.openCardFor = selected?.id;
-    this.openCardSession = selected ? this.session : undefined;
     if (!selected) {
+      const hadFocus = this.card.contains(document.activeElement);
+      this.hideCard();
       // The card had the focus and is gone: hand it back to its node.
       if (hadFocus && previous && document.hasFocus()) this.focusNode(previous);
       return;
     }
-    const card = this.card;
-    const close = this.button("✕", () => this.closeCard());
-    close.dataset.mapFocusAction = "close";
-    close.classList.add("map-panel-close");
-    close.setAttribute("aria-label", getString("map-close-detail"));
-    card.append(close);
-    const data = selected.metadata;
-    const heading = this.element("div");
-    heading.className = "cc-detail-heading";
-    const title = this.element("h2");
-    title.className = "cc-detail-title";
-    // The card shows the title itself, so it takes the raw one and
-    // renders its markup; `nodeTitle` is the words, for plain-text places.
-    renderTitle(title, selected.metadata?.title || selected.id);
-    heading.append(title);
-    const authors = data?.authors ?? [];
-    if (authors.length) {
-      const line = this.element(
-        "div",
-        authors.slice(0, 6).join(" | ") + (authors.length > 6 ? " et al." : ""),
-      );
-      line.className = "cc-detail-sub";
-      heading.append(line);
-    }
-    const published = [data?.publicationDate, data?.venue]
-      .filter(Boolean)
-      .join(" · ");
-    if (published) {
-      const line = this.element("div", published);
-      line.className = "cc-detail-sub";
-      heading.append(line);
-    }
-    const doi = this.doi(selected) || data?.doi || "";
-    if (doi) {
-      const line = this.element("div", `DOI: ${doi}`);
-      line.className = "cc-detail-sub";
-      heading.append(line);
-    }
-    const relation = mapRelationLabel(
-      state.sides && state.graph && mapSideLists(state.graph, root),
-      selected.id,
+    this.card.hidden = false;
+    this.scrim.hidden = false;
+    this.openCardFor = selected.id;
+    this.openCardSession = this.session;
+    const content = this.cardContent(selected, shown);
+    fillWorkCard(
+      this.card,
+      content.title,
+      workCardParts(
+        document,
+        content,
+        (label, action) => this.button(label, action),
+        () => this.closeCard(),
+      ),
     );
-    if (relation) {
-      const line = this.element("div", relation);
-      line.className = "cc-detail-sub";
-      heading.append(line);
-    }
-    card.append(heading);
-    // The figures: each number means one thing, and the map's own two are
-    // named apart from OpenAlex's total.
+    // Opening the card moves the focus into it; a redraw while it is open
+    // leaves the focus where the user put it.
+    if (previous === selected.id && previousSession === this.session) return;
+    this.card.scrollTop = 0;
+    if (document.hasFocus()) this.card.focus({ preventScroll: true });
+    this.host.cardOpened();
+  }
+
+  /** What Paper Info shows of the open work while its Map is drawn: the card
+   * of its star. */
+  starCard(): WorkCardContent | undefined {
+    const shown = this.shownGraph;
+    const star =
+      shown && shown.session === this.session
+        ? shown.scope.nodes.find((node) => node.id === shown.root)
+        : undefined;
+    return star && this.cardContent(star, shown!);
+  }
+
+  /** The work's identity (title, authors, date · venue, DOI), four figures
+   * (OpenAlex citations, what it cites and what cites it in this map, the
+   * year), the states the graph draws, and rows (user decision 2026-12-26):
+   * its places in Zotero, what it can open, the dates of the star, its
+   * position in the Map and, for a read that stopped short, Continue. */
+  private cardContent(node: GraphNode, shown: ShownGraph): WorkCardContent {
+    const { state, scope, drawn, root } = shown;
+    const data = node.metadata;
+    const items = this.localItems(node);
+    const places = () =>
+      items.length ? zoteroNavigationDestinationsForItems(items) : [];
+    const nodeStates = this.nodeStates(scope);
     const unknown = getString("map-figure-unknown");
-    const figures = this.element("div");
-    figures.className = "map-figures";
-    figures.dataset.mapFigures = "true";
-    for (const [value, label] of [
-      [
-        typeof data?.citedByCount === "number"
-          ? String(data.citedByCount)
-          : unknown,
-        getString("map-figure-cited-by"),
-      ],
-      [
-        String(drawn.edges.filter((e) => e.citing === selected.id).length),
-        getString("map-figure-cites-in-map"),
-      ],
-      [
-        String(drawn.edges.filter((e) => e.referenced === selected.id).length),
-        getString("map-figure-cited-in-map"),
-      ],
-      [
-        data?.publicationDate?.slice(0, 4) || unknown,
-        getString("map-figure-published"),
-      ],
-    ] as const) {
-      const cell = this.element("div");
-      cell.className = "map-figure";
-      const number = this.element("strong", value);
-      number.className = "map-figure-value";
-      const caption = this.element("span", label);
-      caption.className = "map-figure-label";
-      cell.append(number, caption);
-      figures.append(cell);
+    const localOnly = node.id.startsWith("local:");
+    const rows: HTMLElement[] = [];
+    if (!localOnly || node.id === root) rows.push(this.positionRow(node, root));
+    // The star's own read is the base, which is no expansion.
+    const phase =
+      node.id === root
+        ? state.basePhase
+        : state.expansions.find(
+            (b) =>
+              b.source === node.id && b.direction === this.session?.direction,
+          )?.phase;
+    // In a Map of both relations the star has two, and both go on.
+    const stopped = state.sides
+      ? node.id === root && this.host.exploration()?.canContinue(state)
+      : phase && ["error", "unavailable", "partial", "paused"].includes(phase);
+    if (!localOnly && stopped) {
+      const retry = this.button(getString("reference-center-continue"), () => {
+        void this.host.exploration()?.continueByUser(node.id);
+      });
+      retry.dataset.mapFocusAction = "continue-core";
+      rows.push(
+        workCardRow(
+          this.host.window.document,
+          "read",
+          "map-card-reading",
+          retry,
+        ),
+      );
     }
-    card.append(figures);
-    const hiddenByLevel = !inLevel(selected);
-    const hiddenByScope = !hiddenByLevel && !inScope(selected);
+    return {
+      title: data?.title || node.id,
+      authors: data?.authors ?? [],
+      published: [data?.publicationDate, data?.venue]
+        .filter(Boolean)
+        .join(" · "),
+      doi: this.doi(node) || data?.doi || "",
+      relation: mapRelationLabel(
+        state.sides && state.graph && mapSideLists(state.graph, root),
+        node.id,
+      ),
+      // Each number means one thing, and the map's own two are named apart
+      // from OpenAlex's total.
+      figures: [
+        {
+          value:
+            typeof data?.citedByCount === "number"
+              ? String(data.citedByCount)
+              : unknown,
+          label: getString("map-figure-cited-by"),
+        },
+        {
+          value: String(drawn.edges.filter((e) => e.citing === node.id).length),
+          label: getString("map-figure-cites-in-map"),
+        },
+        {
+          value: String(
+            drawn.edges.filter((e) => e.referenced === node.id).length,
+          ),
+          label: getString("map-figure-cited-in-map"),
+        },
+        {
+          value: data?.publicationDate?.slice(0, 4) || unknown,
+          label: getString("map-figure-published"),
+        },
+      ],
+      notes: this.cardNotes(node, shown),
+      states: [
+        ...(nodeStates.monitored.has(node.id)
+          ? [
+              {
+                kind: "monitored" as const,
+                text: getString("map-node-monitored"),
+              },
+            ]
+          : []),
+        ...(nodeStates.unread.has(node.id)
+          ? [
+              {
+                kind: "unread" as const,
+                text: getString("result-new-citation-label"),
+              },
+            ]
+          : []),
+        ...(nodeStates.unknown.has(node.id)
+          ? [{ kind: "unknown" as const, text: unreadUnavailable() }]
+          : []),
+      ],
+      unresolved: !data && !localOnly,
+      // While a scan runs no place can be shown, so nothing is claimed either.
+      membership: this.host.index ? this.membership(node) : "unknown",
+      destinations: places(),
+      locations: places,
+      feedback: () => this.host.feedbackAnchor(),
+      url: data?.landingPageUrl || data?.doi || "",
+      openAlexId: localOnly ? "" : node.id,
+      monitoring: node.id === root ? this.host.monitoringDates() : [],
+      rows,
+    };
+  }
+
+  /** Why the work is not in the picture, or what led to it. */
+  private cardNotes(
+    node: GraphNode,
+    {
+      state,
+      inLevel,
+      inScope,
+      visible,
+      drawn,
+      view,
+      root,
+      parents,
+    }: ShownGraph,
+  ): HTMLElement[] {
+    const hiddenByLevel = !inLevel(node);
+    const hiddenByScope = !hiddenByLevel && !inScope(node);
     const hiddenByFilter =
-      !hiddenByLevel && !visible.nodes.some((n) => n.id === selected.id);
+      !hiddenByLevel && !visible.nodes.some((n) => n.id === node.id);
     if (hiddenByLevel || hiddenByFilter) {
       const reason = this.element(
         "p",
@@ -2364,244 +2461,45 @@ export class MapPane {
             })
           : getString(hiddenByLevel ? "map-hidden-level" : "map-hidden"),
       );
-      if (hiddenByFilter) {
-        const reveal = this.button(getString("map-show-hidden"), () => {
-          this.host.exploration()?.setYear("all");
-          // A saved work is also shown under a remembered In Library.
-          this.setFilter(
-            this.scope === "library" && this.membership(selected) === "local"
-              ? "local"
-              : "all",
-          );
-        });
-        reveal.dataset.mapDetailAction = "show-hidden";
-        reveal.dataset.mapFocusAction = "show-hidden";
-        const line = this.element("div");
-        line.className = "map-card-hidden";
-        line.append(reason, reveal);
-        card.append(line);
-      } else card.append(reason);
-    } else if (
-      this.chosen(view) === "local" &&
-      selected.id !== root &&
-      !drawn.edges.some(
-        (edge) =>
-          edge.citing === selected.id || edge.referenced === selected.id,
-      )
-    ) {
-      // The works that led here are hidden, so the card names them.
-      const way: string[] = [];
-      for (
-        let id = parents.get(selected.id);
-        id && id !== root;
-        id = parents.get(id)
-      )
-        way.push(titleText(this.workTitle(state, id)));
-      card.append(
-        this.element(
-          "p",
-          way.length
-            ? getString("map-reached-through", {
-                args: { works: way.join(", ") },
-              })
-            : getString("map-reached-directly"),
-        ),
-      );
-    }
-    const items = this.localItems(selected);
-    const destinations: ZoteroNavigationDestination[] = items.length
-      ? zoteroNavigationDestinationsForItems(items)
-      : [];
-    // While a scan runs no place can be shown, so nothing is claimed either.
-    const membership = this.host.index ? this.membership(selected) : "unknown";
-    const status = this.element("div");
-    status.className = "cc-card-status";
-    // The states the graph draws (halo, star), in the cards' words.
-    const nodeStates = this.nodeStates(scope);
-    for (const [kind, string] of [
-      ["monitored", "map-node-monitored"],
-      ["unread", "result-new-citation-label"],
-    ] as const) {
-      if (!nodeStates[kind].has(selected.id)) continue;
-      const mark = this.element("span", getString(string));
-      mark.className = "cc-badge";
-      mark.dataset.mapState = kind;
-      status.append(mark);
-    }
-    if (nodeStates.unknown.has(selected.id)) {
-      const mark = this.element("span", unreadUnavailable());
-      mark.className = "cc-badge";
-      mark.dataset.mapState = "unknown";
-      status.append(mark);
-    }
-    if (status.hasChildNodes()) card.append(status);
-    if (!data && !selected.id.startsWith("local:"))
-      card.append(
-        this.element("p", getString("reference-center-metadata-pending")),
-      );
-    const rows = this.element("div");
-    rows.className = "map-card-rows";
-    // Where the work is in the library or that it is not there, so that the
-    // greyed Show in Library below has its reason (user decision 2026-12-26).
-    const library = this.cardRow(
-      "location",
-      "map-card-library",
-      ...destinations
-        .slice(0, CARD_PLACES)
-        .map((destination) => destination.label)
-        .concat(
-          destinations.length > CARD_PLACES
-            ? getString("map-card-more-locations", {
-                args: { count: destinations.length - CARD_PLACES },
-              })
-            : [],
-        )
-        .map((text) => {
-          const line = this.element("div", text);
-          line.dataset.mapLocation = "true";
-          return line;
-        }),
-    );
-    library.dataset.referenceMembership = membership;
-    if (!destinations.length) {
-      const state = this.element(
-        "div",
-        getString(`reference-center-filter-${membership}`),
-      );
-      state.className = "map-card-content map-card-nowhere";
-      library.append(state);
-    }
-    rows.append(library);
-    // Always these three in this order: one without a target is disabled, so
-    // that the others keep their places (user decision 2026-12-26).
-    const several = destinations.length > 1;
-    const location = this.openButton(
-      "location",
-      getString("citation-action-show-in-library"),
-      "folder",
-      destinations.length > 0 &&
-        (() =>
-          showPaperLocation(
-            location,
-            zoteroNavigationDestinationsForItems(items),
-            this.host.feedbackAnchor(),
-          )),
-    );
-    location.dataset.mapDetailAction = "location";
-    if (several) {
-      location.setAttribute("aria-haspopup", "menu");
-      const chooser = this.element("span", "▾");
-      chooser.className = "map-card-mark";
-      chooser.setAttribute("aria-hidden", "true");
-      location.append(chooser);
-    }
-    const url = normalizePublicHttpUrl(data?.landingPageUrl || data?.doi);
-    const localOnly = selected.id.startsWith("local:");
-    rows.append(
-      this.cardRow(
-        "links",
-        "map-card-open",
-        location,
-        this.openButton(
-          "official",
-          getString("action-official-page"),
-          "open-link",
-          Boolean(url) && (() => Zotero.launchURL(url!)),
-        ),
-        this.openButton(
-          "openalex",
-          "OpenAlex",
-          "open-link",
-          !localOnly &&
-            (() => Zotero.launchURL(`https://openalex.org/${selected.id}`)),
-        ),
-      ),
-    );
-    if (!localOnly || selected.id === root)
-      rows.append(this.positionRow(selected, root));
-    // The star's own read is the base, which is no expansion.
-    const phase =
-      selected.id === root
-        ? state.basePhase
-        : state.expansions.find(
-            (b) =>
-              b.source === selected.id &&
-              b.direction === this.session?.direction,
-          )?.phase;
-    // In a Map of both relations the star has two, and both go on.
-    const stopped = state.sides
-      ? selected.id === root && this.host.exploration()?.canContinue(state)
-      : phase && ["error", "unavailable", "partial", "paused"].includes(phase);
-    if (!localOnly && stopped) {
-      const retry = this.button(getString("reference-center-continue"), () => {
-        void this.host.exploration()?.continueByUser(selected.id);
+      if (!hiddenByFilter) return [reason];
+      const reveal = this.button(getString("map-show-hidden"), () => {
+        this.host.exploration()?.setYear("all");
+        // A saved work is also shown under a remembered In Library.
+        this.setFilter(
+          this.scope === "library" && this.membership(node) === "local"
+            ? "local"
+            : "all",
+        );
       });
-      retry.dataset.mapFocusAction = "continue-core";
-      rows.append(this.cardRow("read", "map-card-reading", retry));
+      reveal.dataset.mapDetailAction = "show-hidden";
+      reveal.dataset.mapFocusAction = "show-hidden";
+      const line = this.element("div");
+      line.className = "map-card-hidden";
+      line.append(reason, reveal);
+      return [line];
     }
-    card.append(rows);
-    // Opening the card moves the focus into it; a redraw while it is open
-    // leaves the focus where the user put it.
     if (
-      document.hasFocus() &&
-      (previous !== selected.id || previousSession !== this.session)
+      this.chosen(view) !== "local" ||
+      node.id === root ||
+      drawn.edges.some(
+        (edge) => edge.citing === node.id || edge.referenced === node.id,
+      )
     )
-      this.card.focus({ preventScroll: true });
-    else if (focusedAction && document.hasFocus()) {
-      const replacement = [
-        ...this.card.querySelectorAll<HTMLButtonElement>(
-          "[data-map-focus-action]",
-        ),
-      ].find((button) => button.dataset.mapFocusAction === focusedAction);
-      (replacement && !replacement.disabled ? replacement : this.card).focus({
-        preventScroll: true,
-      });
-    }
-  }
-
-  /** A row below the badges: a label, level with the first line of what
-   * stands beside it. */
-  private cardRow(
-    name: "location" | "links" | "position" | "read",
-    label: FluentMessageId,
-    ...content: HTMLElement[]
-  ): HTMLElement {
-    const row = this.element("div");
-    row.className = "map-card-row";
-    row.dataset.mapActionRow = name;
-    row.setAttribute("role", "group");
-    const caption = this.element("span", getString(label));
-    caption.className = "map-card-label";
-    caption.dataset.mapRowLabel = "true";
-    caption.id = `citation-center-map-card-${name}`;
-    row.setAttribute("aria-labelledby", caption.id);
-    row.append(caption);
-    if (content.length) {
-      const cell = this.element("div");
-      cell.className = "map-card-content";
-      cell.append(...content);
-      row.append(cell);
-    }
-    return row;
-  }
-
-  /** A button of the row Open: a symbol of Zotero's own set, which says where
-   * it opens, and its name. Without an action it is disabled. */
-  private openButton(
-    key: string,
-    label: string,
-    symbol: "folder" | "open-link",
-    action: false | (() => unknown),
-  ): HTMLButtonElement {
-    const button = this.button("", () => action && action());
-    button.disabled = !action;
-    button.dataset.mapFocusAction = key;
-    const icon = this.element("img");
-    icon.className = "map-card-icon";
-    icon.src = `chrome://zotero/skin/16/universal/${symbol}.svg`;
-    icon.alt = "";
-    button.append(icon, this.element("span", label));
-    return button;
+      return [];
+    // The works that led here are hidden, so the card names them.
+    const way: string[] = [];
+    for (let id = parents.get(node.id); id && id !== root; id = parents.get(id))
+      way.push(titleText(this.workTitle(state, id)));
+    return [
+      this.element(
+        "p",
+        way.length
+          ? getString("map-reached-through", {
+              args: { works: way.join(", ") },
+            })
+          : getString("map-reached-directly"),
+      ),
+    ];
   }
 
   /** A centre and two orbits with a point each, the same for every position; its
@@ -2700,6 +2598,11 @@ export class MapPane {
       );
       return button;
     });
-    return this.cardRow("position", "map-card-position", ...buttons);
+    return workCardRow(
+      this.host.window.document,
+      "position",
+      "map-card-position",
+      ...buttons,
+    );
   }
 }

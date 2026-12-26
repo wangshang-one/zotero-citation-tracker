@@ -77,6 +77,7 @@ export class CenterLayout {
   private disposed = false;
   private resizeObserver?: ResizeObserver;
   private footObserver?: ResizeObserver;
+  private headObserver?: ResizeObserver;
   private readonly stopTypography: () => void;
 
   private constructor(
@@ -126,6 +127,19 @@ export class CenterLayout {
           ),
         );
         this.footObserver.observe(foot);
+      }
+      // Enlarged type can give the head of the list more lines; the toolbar
+      // beside it is as high, so that the rules under both stay one line.
+      const head = layout.querySelector<HTMLElement>(".cc-sidebar-header");
+      if (head) {
+        this.headObserver = new Observer(() => {
+          if (!this.host.isMapFullscreen())
+            layout.style.setProperty(
+              "--cc-head-height",
+              `${head.getBoundingClientRect().height}px`,
+            );
+        });
+        this.headObserver.observe(head);
       }
     }
     // Convert the old pixel preference once, using the loaded content
@@ -188,6 +202,7 @@ export class CenterLayout {
     this.endResize(false);
     this.resizeObserver?.disconnect();
     this.footObserver?.disconnect();
+    this.headObserver?.disconnect();
     this.splitter.removeEventListener("pointerdown", this.pointerDown);
     this.splitter.removeEventListener("pointermove", this.pointerMove);
     this.splitter.removeEventListener("pointerup", this.finishResize);

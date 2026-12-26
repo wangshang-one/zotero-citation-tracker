@@ -178,6 +178,36 @@ describe("citation result cache", function () {
     );
   });
 
+  // Rule 9: a result names its authors and its count. Faults: an older entry thrown
+  // away for lacking them; hundreds of authors kept in every entry.
+  it("keeps the count and as many authors as a result needs, and takes an entry without them", function () {
+    const read = (extras: object) => {
+      const { authorships, cited_by_count } = parseCitationResultCacheEntry(
+        JSON.stringify({
+          ...createCitationResultCacheEntry(write()),
+          works: [{ ...work, ...extras }],
+        }),
+      ).works[0];
+      return [
+        authorships?.map((entry) => entry.author?.display_name),
+        cited_by_count,
+      ];
+    };
+    const authorships = Array.from({ length: 300 }, (_, n) => ({
+      author: { display_name: `Author ${n}` },
+    }));
+    assert.deepEqual(read({ authorships, cited_by_count: 0 }), [
+      [0, 1, 2, 3, 4, 5, 6].map((n) => `Author ${n}`),
+      0,
+    ]);
+    for (const extras of [
+      {},
+      { authorships: null, cited_by_count: null },
+      { authorships: [{ author: null }], cited_by_count: -1 },
+    ])
+      assert.deepEqual(read(extras), [undefined, undefined]);
+  });
+
   it("deduplicates writes for the same normalized seed", async function () {
     const memory = memoryIO();
     const store = new CitationResultCacheStore("profile/cache", memory.io);

@@ -94,13 +94,6 @@
   /* Secondary actions remain fully legible; reserve dimming for disabled. */
   font-weight: 400;
 }
-/* A card's or row's one main action: a teal border and weight, not a fill,
- * which is reserved for selection and the main button (user decision
- * 2026-09-24: three meanings had shared one look). */
-:where(#citation-center-host) button.cc-primary {
-  border-color: var(--ct-teal);
-  font-weight: 600;
-}
 /* A choice among few that is always in sight. The entries lie on one ground and
  * the chosen one lies on top of it; a count in it keeps its weight. */
 .cc-switch {
@@ -151,14 +144,11 @@
   display: none;
   min-height: 30px;
   padding: 4px 12px;
-  margin: 6px 0 12px;
+  margin: var(--ct-space-3) var(--ct-space-4);
   border-radius: var(--ct-corner-control);
   font-size: var(--ct-type-control);
 }
 
-/* Result cards. One vertical rhythm for every card and the paper block in
- * both views (user review 2026-09-23): text lines sit 4px apart, a control
- * row gets 8px above it, and cards (and the block) are 8px apart. */
 /* Preserve the title's normal baseline/line box while positioning only scripts.
  * Scope to rendered titles, never metadata, graph labels or item field data. */
 :where(#citation-center-host) [data-rich-title] :is(sub, sup) {
@@ -173,73 +163,162 @@
 :where(#citation-center-host) [data-rich-title] sup {
   top: -0.4em;
 }
+/* A result (resultRow.ts): title and count, details, and a line with state, place
+ * and the actions in columns. A rule ends each row; the row is as wide as the
+ * pane, whether or not there is a scrollbar over its end. */
 .cc-card {
-  padding: 12px 14px;
-  border: 1px solid var(--ct-frame);
-  border-radius: var(--ct-corner-surface);
-  margin-bottom: var(--cc-card-gap, 8px);
+  box-sizing: border-box;
+  width: 100cqi;
+  min-height: 56px;
+  padding: 10px var(--ct-space-4);
+  border-bottom: 1px solid var(--ct-line);
+  border-radius: var(--ct-corner-row);
 }
-.cc-card h3 {
+.cc-card:hover {
+  background-color: var(--ct-pointer);
+}
+#citation-center-host .cc-card:focus-visible {
+  outline-offset: -4px;
+}
+.cc-result-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+}
+/* A title is heavier while something is unread. A copy of the heavy one, which
+ * nothing shows, reads, finds or copies, lies under it: a mark moves nothing. */
+.cc-title-room {
+  visibility: hidden;
+}
+.cc-card :is(h3, .cc-title-room) {
+  grid-area: 1 / 1;
+  min-width: 0;
+  margin: 0;
   font-size: var(--ct-type-title);
-  font-weight: 600;
-  margin: 0 0 var(--ct-space-1);
+  font-weight: 400;
   line-height: var(--ct-line-title);
   overflow-wrap: anywhere;
 }
-.cc-card-meta {
+.cc-card[data-read-state="unread"] h3,
+.cc-card .cc-title-room {
+  font-weight: 600;
+}
+.cc-result-count {
+  margin-inline-start: var(--ct-space-3);
+  color: var(--ct-text-secondary);
+  font-size: var(--ct-type-detail);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--ct-line-detail);
+  white-space: nowrap;
+}
+.cc-result-count > strong {
+  color: var(--ct-text);
+  font-weight: 600;
+}
+.cc-card-meta,
+.cc-card-versions {
+  margin-top: 2px;
   color: var(--ct-text-secondary);
   font-size: var(--ct-type-detail);
   line-height: var(--ct-line-detail);
-  margin: 0 0 var(--ct-space-1);
-}
-.cc-card-doi {
   overflow-wrap: anywhere;
 }
+/* The line breaks between two parts before it breaks within one. */
+.cc-card-meta > span {
+  display: inline-block;
+  max-width: 100%;
+  white-space: pre-wrap;
+}
+.cc-result-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 var(--ct-space-3);
+  margin-top: 2px;
+}
+/* With less than a third of the row left for them the actions go below. */
 .cc-card-status {
   display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 6px;
+  flex: 1 1 33.34%;
+  align-items: flex-start;
+  gap: var(--ct-space-4);
   min-width: 0;
-  min-height: 18px;
-  margin: 0 0 var(--ct-space-2);
-  overflow: hidden;
+  padding: 6px 0;
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
 }
 .cc-card-actions {
   display: flex;
-  gap: 6px;
+  flex: 0 1 auto;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--ct-space-1) var(--ct-space-3);
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.cc-card-actions button {
+  gap: 6px;
+  justify-content: flex-start;
+  max-width: 100%;
+  text-align: start;
+}
+/* A column is as wide as the widest word that can stand in it, which each of
+ * its cells carries unseen, one word a line. */
+.cc-result-column,
+.cc-result-read {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+.cc-result-column {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  font-size: var(--ct-type-control);
+}
+:is(.cc-result-column, .cc-result-read)::after {
+  content: attr(data-words);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}
+/* The frame of a button, its sign and the gap after that. */
+.cc-result-column::after {
+  padding-inline: 9px;
+}
+.cc-result-column:not([data-column="read"])::after {
+  padding-inline-start: 31px;
+}
+/* The dot of a state before its word. */
+.cc-result-read::after {
+  padding-inline-start: 13px;
+}
+.cc-state {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ct-text-secondary);
+}
+.cc-state[data-read-state="unread"] {
+  color: var(--ct-green);
+}
+.cc-state[data-reference-membership="local"] {
+  color: var(--ct-blue);
+}
+.cc-state[data-reference-membership="unknown"] {
+  color: var(--ct-amber);
+}
+.cc-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--ct-corner-round);
+  background: currentColor;
 }
 
-/* Badges never shrink beside a flexible location path; the kind color is
- * data, written inline by Citation Center or keyed off membership here. */
-.cc-badge {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  padding: 2px 7px;
-  margin: 0;
-  border-radius: var(--ct-corner-badge);
-  color: var(--ct-badge-text);
-  font-size: var(--ct-type-detail);
-  font-weight: 600;
-}
-.cc-badge[data-reference-membership] {
-  background: var(--ct-badge-neutral);
-}
-.cc-badge[data-reference-membership="local"] {
-  background: var(--ct-badge-local);
-}
-.cc-badge[data-reference-membership="unknown"] {
-  background: var(--ct-badge-unknown);
-}
-/* The Map node card's state badges, in the citation cards' colours. */
-.cc-badge[data-map-state="monitored"] {
-  background: var(--ct-badge-monitored);
-}
-.cc-badge[data-map-state="unread"] {
-  background: var(--ct-badge-unread);
-}
 /* A control whose run stopped short or failed (a paused, partial or failed
  * reference read, a stale source, a failed Map read) is amber: the lasting
  * reminder lives on the control, the footer only announces the change (user
@@ -258,53 +337,21 @@
   background-color: var(--ct-attention-pressed);
 }
 
-/* Location paths beside badges */
-.cc-location {
-  display: inline-block;
-  margin: 0 6px 7px 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ct-text-secondary);
-  font-size: var(--ct-type-detail);
-  line-height: var(--ct-line-detail);
-}
-.cc-location[data-location-layout="block"] {
-  display: block;
-  margin: 0 0 var(--ct-space-2);
-}
-.cc-location[data-location-layout="row"] {
-  display: block;
-  flex: 1 1 auto;
-  min-width: 0;
-  margin: 0;
-  max-width: none;
-}
-
 /* Empty and de-emphasized states */
 .cc-empty {
+  margin: 0;
   color: var(--ct-text-secondary);
-  padding: var(--ct-space-3) 0;
+  padding: var(--ct-space-3) var(--ct-space-4);
 }
 .cc-dim {
   color: var(--ct-text-secondary);
   font-size: var(--ct-type-control);
 }
 
-/* A detail pane's plain message: the paper's title, one line of text and an
- * optional button. Restoring saved details, a load failure and an
- * unavailable cache each rendered their own near-identical inline styles,
- * which drifted (two widths, two title margins) without any decision behind
- * the difference; the shell owns them here instead. */
+/* A plain message in place of a list: one line of text and an optional button. */
 .cc-detail-message {
   max-width: 640px;
-  padding: var(--ct-space-3);
-}
-.cc-detail-message h2 {
-  font-size: var(--ct-type-work);
-  line-height: var(--ct-line-work);
-  margin: 0 0 var(--ct-space-3);
+  padding: var(--ct-space-4);
 }
 .cc-detail-message p {
   margin: 0 0 var(--ct-space-3);
@@ -328,7 +375,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px 12px;
-  padding: 8px var(--cc-pane-inset, 14px) 10px;
+  padding: 8px var(--cc-pane-inset) 10px;
   border-top: 1px solid var(--ct-line);
 }
 .cc-pane-progress progress {
@@ -349,8 +396,7 @@
 /* Both Center panes share one base inset for controls, cards and footers;
  * citationCenter.css reserves matching native scrollbar gutters. */
 :where(#citation-center-host) {
-  --cc-pane-inset: 14px;
-  --cc-card-gap: 8px;
+  --cc-pane-inset: 16px;
 }
 /* Pane footers (doc/CENTER_MERGE_PLAN.md, "Footers"): the one place for a
  * pane's transient information. Rows: the progress row above, persistent
@@ -378,7 +424,7 @@
 }
 .cc-pane-status {
   margin: 0;
-  padding: 6px var(--cc-pane-inset, 14px);
+  padding: 6px var(--cc-pane-inset);
   font-size: var(--ct-type-detail);
   color: var(--ct-text-secondary);
   overflow-wrap: anywhere;
@@ -388,7 +434,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
-  margin: 6px var(--cc-pane-inset, 14px);
+  margin: 6px var(--cc-pane-inset);
   padding: 8px 10px;
   border: 1px solid var(--ct-frame);
   border-radius: var(--ct-corner-control);
@@ -412,12 +458,6 @@
     color: var(--ct-disabled-text);
   }
   .cc-paper-unread {
-    outline: 1px solid var(--ct-text);
-    outline-offset: -1px;
-  }
-  .cc-badge {
-    /* The colour of a kind is written inline. */
-    background: var(--ct-content) !important;
     outline: 1px solid var(--ct-text);
     outline-offset: -1px;
   }

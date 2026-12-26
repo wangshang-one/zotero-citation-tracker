@@ -34,8 +34,8 @@
   --ct-corner-switch: 6px;
   --ct-corner-row: 0;
   --ct-corner-surface: 8px;
-  /* The badges of the results, until their rows come. */
-  --ct-corner-badge: 999px;
+  /* The number of unread citations of a paper, and the dot of a state. */
+  --ct-corner-round: 999px;
 
   /* Colours of meaning. */
   --ct-text: var(--fill-primary, rgba(0, 0, 0, 0.85));
@@ -118,14 +118,6 @@
   --ct-overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
   --ct-menu-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
 
-  /* The badges of the results, until their rows come. */
-  --ct-badge-text: #ffffff;
-  --ct-badge-neutral: #727272;
-  --ct-badge-local: #287e4f;
-  --ct-badge-unknown: #9a6b16;
-  --ct-badge-monitored: #5577aa;
-  --ct-badge-unread: #0d8082;
-
   /* The Map: its own colours, on the ground of the content. */
   --map-canvas: var(--ct-halo);
   --map-text: var(--ct-text);
@@ -139,6 +131,14 @@
    * neither can be taken for a selection's blue. */
   --map-arrow-aurora: #067a6a;
   --map-arrow-ice: #0086b8;
+  /* The light that travels: its core, near and far colour. */
+  --map-flow-aurora: #0b5f6b #0c8f93 #6d5bf0;
+  --map-flow-ice: #0a3d8f #1273d4 #35b3f0;
+  --map-flow-up: #7a3a00 #b7600c #e59a3c;
+  --map-flow-down: #123f8a #2563b8 #6aa5ee;
+  /* What makes a disc read as a ball. */
+  --map-light: #ffffff;
+  --map-shade: #000000;
   --map-related-opacity: 0.85;
   --map-air: #6486a3;
   --map-air-local: 0.55;
@@ -197,6 +197,10 @@
     --map-edge-down: #2f81f7;
     --map-arrow-aurora: #6ff0c8;
     --map-arrow-ice: #8fd3ff;
+    --map-flow-aurora: #ffffff #8df5e4 #7a6bff;
+    --map-flow-ice: #ffffff #a5e8ff #3f8cff;
+    --map-flow-up: #fffaf2 #ffd08a #e0891a;
+    --map-flow-down: #ffffff #a9d2ff #2f81f7;
     --map-related-opacity: 0.75;
     --map-air: #ffffff;
     --map-air-local: 0.3;
@@ -277,7 +281,6 @@
     --ct-content: Canvas;
     --ct-overlay-solid: Canvas;
     --ct-overlay-shadow: none;
-    --ct-badge-text: CanvasText;
 
     --map-year: CanvasText;
     --map-guide: GrayText;

@@ -1,3 +1,4 @@
+import { shownView } from "../centerToolbar";
 import { assert } from "chai";
 import {
   pathOf,
@@ -92,7 +93,8 @@ describe("marking a work read or unread disturbs nothing else", function () {
           read ? "read" : "unread",
         );
         old.focus();
-        const place = card(work)!.getBoundingClientRect().top;
+        const own = card(work)!;
+        const place = own.getBoundingClientRect().top;
         const watch = watchWindow(
           win,
           [
@@ -113,11 +115,13 @@ describe("marking a work read or unread disturbs nothing else", function () {
         await watch.end("one mark");
         await center.equalsStore("the mark");
         assert.equal(scroller.scrollTop, top, "the reading position stays");
-        assert.equal(card(work)!.getBoundingClientRect().top, place);
+        assert.strictEqual(card(work), own, "the row itself stays");
+        assert.strictEqual(button(work), old, "and its button");
+        assert.equal(own.getBoundingClientRect().top, place);
         assert.strictEqual(
           win.document.activeElement,
-          button(work),
-          "the button in the place of the clicked one has the focus",
+          old,
+          "the clicked button has the focus",
         );
       });
 
@@ -135,7 +139,7 @@ describe("marking a work read or unread disturbs nothing else", function () {
         const batch = deferred();
         const release = deferred();
         let held = false;
-        // The first batch is painted, with the new card, and others are left.
+        // The first batch is painted, with the marked card, and others are left.
         access.setUnreadPublicationBatchHook(async ({ view }) => {
           if (view !== "center-detail" || held || action() !== "unread") return;
           held = true;
@@ -150,7 +154,7 @@ describe("marking a work read or unread disturbs nothing else", function () {
         try {
           await until(() => held, "the first batch is painted");
           await batch.promise;
-          assert.isFalse(old.isConnected, "the clicked card is replaced");
+          assert.strictEqual(button(work), old, "the clicked card stays");
           if (overtaken) page = center.page([workOf(0, 1)], true);
           assert.equal(state(detail()), "updating");
           if (elsewhere)
@@ -289,15 +293,15 @@ describe("marking a work read or unread disturbs nothing else", function () {
     it(`the return to a paper whose card has other buttons now: the focus is on ${gone ? "the card, as its action is gone" : "the same action"}`, async function () {
       const { win, button, card, row, doiPage } = center;
       win.document.hasFocus = () => true;
-      const official = () =>
-        [...card(clicked)!.querySelectorAll("button")].find(
-          (one) => one.textContent === getString("action-official-page"),
+      const add = () =>
+        card(clicked)!.querySelector<HTMLButtonElement>(
+          '[data-card-action="add"]',
         );
       if (gone) {
         await doiPage(clicked, "10.1000/new");
         await center.settled();
-        official()!.focus();
-        assert.strictEqual(win.document.activeElement, official()!);
+        add()!.focus();
+        assert.strictEqual(win.document.activeElement, add()!);
       } else button(clicked)!.focus();
       row(1)!.click();
       await until(
@@ -310,10 +314,10 @@ describe("marking a work read or unread disturbs nothing else", function () {
       await until(() => Boolean(card(clicked)), "the list is back");
       await center.equalsStore("the return");
       if (gone) {
-        assert.isUndefined(official(), "the card has no official page");
+        assert.isNull(add(), "a work without a DOI cannot be added");
         restsIn(card(clicked));
       } else {
-        assert.exists(official(), "the card has more buttons");
+        assert.exists(add(), "the card has more buttons");
         assert.strictEqual(
           win.document.activeElement,
           button(clicked),
@@ -375,12 +379,13 @@ describe("marking a work read or unread disturbs nothing else", function () {
   });
 
   it("the user leaves a button for nothing: a page that paints its card anew does not bring the focus back", async function () {
-    const { win, button } = center;
+    const { win, button, doiPage } = center;
     win.document.hasFocus = () => true;
     const old = button(clicked)!;
     old.focus();
     old.blur();
-    await center.page([clicked], true);
+    // A row that is only marked keeps its elements: this page adds a button.
+    await doiPage(clicked, "10.1000/new");
     await center.equalsStore("the page");
     assert.isFalse(old.isConnected, "the card is painted anew");
     assert.isFalse(
@@ -443,11 +448,12 @@ describe("marking a work read or unread disturbs nothing else", function () {
 
   for (const [what, back] of [
     ["its card is painted anew", "the button in its place"],
+    ["its card is marked", "its button"],
     ["its button is on again", "the button"],
     ["its work leaves the list", "the pane"],
   ] as const)
     it(`the user is in another window while ${what}: back in the window the focus is on ${back}`, async function () {
-      const { f, win, button, card, runtime } = center;
+      const { f, win, button, card, runtime, doiPage } = center;
       const main = Zotero.getMainWindow();
       const listed = (await center.stored())
         .map((one) => one.work)
@@ -472,6 +478,9 @@ describe("marking a work read or unread disturbs nothing else", function () {
           await runtime.recordCheck(
             check(f.files, pathOf(0), listed, { seed: "W9000", at: day(3) }),
           );
+        // A row that is only marked keeps its elements: this page adds a button.
+        if (back === "the button in its place")
+          await doiPage(clicked, "10.1000/new");
         written.resolve();
         await until(
           () =>
@@ -486,7 +495,10 @@ describe("marking a work read or unread disturbs nothing else", function () {
         runtime.mark = mark;
       }
       await center.equalsStore(what);
-      assert.equal(old.isConnected, back === "the button");
+      assert.equal(
+        old.isConnected,
+        back === "the button" || back === "its button",
+      );
       assert.isTrue(inFront(main), "the other window stays in front");
       assert.isFalse(win.document.hasFocus());
       await goTo(win);
@@ -654,7 +666,7 @@ describe("marking a work read or unread disturbs nothing else", function () {
       const places = () =>
         [
           ...win.document.querySelectorAll(
-            "#citation-center-layout button, .cc-card, .cc-detail-info",
+            "#citation-center-layout button, .cc-card",
           ),
         ].map((element) => {
           const { x, y, width, height } = element.getBoundingClientRect();
@@ -1190,16 +1202,12 @@ describe("marking a work read or unread disturbs nothing else", function () {
     await choose("unread");
     assert.isNotNull(footer());
     // A row opens its paper in the present view.
-    const view =
-      document.querySelector<XULMenuListElement>("[data-center-view]")!.value;
+    const view = shownView(document);
     row(1)!.click();
     await settled();
     assert.isNull(footer(), "another paper is open");
     assert.notEqual(selected(), key);
-    assert.equal(
-      document.querySelector<XULMenuListElement>("[data-center-view]")!.value,
-      view,
-    );
+    assert.equal(shownView(document), view);
   });
 
   // Case 8.
@@ -1267,10 +1275,16 @@ describe("marking a work read or unread disturbs nothing else", function () {
   });
 
   // Decision 4.
-  it("new dates of the paper replace its block alone; the cards stay", async function () {
+  it("new dates of the paper change its open card alone; the rows stay", async function () {
     const { win, f, card, runtime, detail } = center;
-    const block = () =>
-      win.document.querySelector<HTMLElement>("[data-citation-paper-info]")!;
+    // Rule 9: the dates stand in the card of the open work.
+    win.document
+      .querySelector<HTMLElement>("#citation-center-paper-info-button")!
+      .click();
+    const dates = () =>
+      win.document.querySelector(
+        '#citation-center-paper-info [data-map-action-row="monitoring"]',
+      )!.textContent;
     const scroller = win.document.getElementById("citation-center-detail")!;
     scroller.scrollTop = 400;
     await center.frame();
@@ -1282,14 +1296,14 @@ describe("marking a work read or unread disturbs nothing else", function () {
         ),
       ].map((one) => [one.dataset.citationResultEntryId!, one]),
     );
-    const said = block().textContent;
+    const said = dates();
     const shown = detail();
     const works = (await center.stored()).map((one) => one.work);
     await runtime.recordCheck(
       check(f.files, pathOf(0), works, { seed: "W9000", at: day(3) }),
     );
     await center.equalsStore("the check");
-    assert.notEqual(block().textContent, said, "the block has the new date");
+    assert.notEqual(dates(), said, "the card has the new date");
     assert.strictEqual(detail(), shown, "the list is not built again");
     for (const [id, one] of before) assert.isTrue(one.isConnected, id);
     assert.approximately(

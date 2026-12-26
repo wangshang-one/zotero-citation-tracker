@@ -1,3 +1,4 @@
+import { chooseView } from "../centerToolbar";
 import { assert } from "chai";
 import { config } from "../../package.json";
 import hooks, { startRuntime } from "../../src/hooks";
@@ -798,7 +799,7 @@ async function measureViews(
 
         await measured("open map on large paper", trial, async () => {
           phase("relationship fetch, graph construction and draw");
-          command(doc, "[data-center-view]", "citations-map");
+          chooseView(doc, "citations-map");
           await waitFor(
             () =>
               Boolean(doc.querySelector('[data-map-node="' + SEED + '"]')) &&

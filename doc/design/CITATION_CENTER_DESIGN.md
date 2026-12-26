@@ -35,20 +35,21 @@ list names it with the reason (not monitored, not among the unread, or monitored
 confirmed citations) until it has a row or another work is opened. The numbers of All and
 Unread, the rows and that reason follow one criterion: a paper belongs to the list when it
 is monitored and OpenAlex has confirmed its present DOI. After a change of the DOI the
-footer says so. While it is not known which papers are monitored, or
+footer says so, and the right pane says what to do, in one status row of its footer that stays as long as
+the paper has no confirmed citations and changes with the reason. While it is not known which papers are monitored, or
 what is unread, the footer gives no reason that rests on it.
 
 The window's view is global ([merge record](../archive/MAP_MERGE_PLAN.md)): a
-**View** dropdown leads the right pane's button row (the user moved it
-there from the left pane's header row on 2026-09-23, once the merge was
-done: the view belongs with the pane it switches) with **Citation List**, **Citation
-Map**, **Reference List** and **Reference Map**; switching the view keeps
-the paper, selecting
+toolbar leads the right pane, with a switch **List | Map** and a switch
+**Citations | References | Both** (user decision 2026-12-26, in place of a **View**
+dropdown; [the toolbar](MAIN_WINDOW_DESIGN.md#9-content)). Together they name the
+five views: the two lists and the Map of citations, of references and of both.
+Switching the view keeps the paper, selecting
 a paper keeps the view, and an entry naming a view (`showCitationCenter({
 view })`, a paper entry point, an open request to a live window) sets it.
 The head of the list, All, Unread and Check All, is the same in every
 view. The right pane has a
-fixed button row above one surface per view: after View, a **Filter**
+fixed toolbar above one surface per view: after the switches, a **Filter**
 dropdown whose choices follow the
 view (All Citations, Unread Citations, In Library, Not in Library with
 counts — "Unread Citations" because the sidebar's Unread counts papers and
@@ -60,9 +61,7 @@ Library, applied to nodes and counting the citations or references and not the
 core paper, [Map design](CITATION_MAP_DESIGN.md)), the
 dropdown taking the pressed look whenever a narrowing choice is active so
 a filtered list is visible at the control (user decision 2026-09-24),
-the paper's Show in Collection / Library action (one destination navigates
-directly, several open the native chooser; a remote work's matched copies
-serve in the Reference List), and a read button
+**Paper Info**, which opens the card of the open work, and a read button
 (Refresh Citations; Refresh References, Continue / Retry or Reload Source
 with the pane's state; Refresh Map), the read button disabled while a run is
 active.
@@ -81,14 +80,14 @@ sidebar, status indicators and Map marks follow both actions. This does not
 merge item histories or suppress a relationship first discovered after the
 read. This is the read state of versions up to 0.21.0; with the tracker store
 [it belongs to the citing work](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#read-state-belongs-to-the-citing-work).
-The card always shows one read-state badge for monitored results: green
-Unread or gray Read. Mark as Read and the retained card's Mark as Unread
-are quiet buttons without a colour of a state. In Library (including another Zotero library) is blue and
-shows a library/collection path; Not in Library is gray. Read-only results
-have no recorded read state. Citing cards no longer have a More menu (user
-decision 2026-10-01). A
-References card's
-More… menu remains about
+Each result is one row with a rule below it, the same in both lists
+([a result](MAIN_WINDOW_DESIGN.md#9-content)); "card" in this document means that row or the card
+of a work. A row always says the read state of a monitored result: green
+Unread or gray Read, with a dot before the word. Mark as Read and the retained row's Mark as Unread
+are quiet buttons without a colour of a state. A work in a library (including another Zotero library) shows its
+library/collection path in blue; Not in Library is gray. Read-only results
+have no recorded read state. The last button of a row, **Open**, is a menu with Official Page and
+OpenAlex. In the Reference List it goes on with what is about
 that work alone: View This Work's Citations, View This Work's References
 (the work joins the list and opens on the named view; a remote work whose
 DOI matches a library item — the hosted model's entries first, then the
@@ -131,24 +130,21 @@ live regular item in the library it claims. It also ends a split where one
 paper read one way in the sidebar and another in its card. A work with no
 local copy keeps OpenAlex's text.
 
-Every remaining menu that offers the four views reads `CENTER_VIEW_CHOICES`, the
-View dropdown's own list, so all of them name the same four in the same
+Every menu that offers the four views reads `CENTER_VIEW_CHOICES`, so all of them name the same four in the same
 order with the same words (user decision 2026-09-24). The item menu in
 the main window and the References pane's
-card menu had each hard-coded their own order, and had drifted: the
-dropdown grouped by direction while the two menus grouped by form. A
+card menu had each hard-coded their own order, and had drifted. A
 graph entry needs the paper's own DOI, which `centerViewNeedsDoi` decides;
 a list entry does not.
 
-Below the button row each view scrolls the highlighted paper block followed
-by its cards. The block is one `CitationCenterPaperBlock` built by the
-controller and rendered identically in both views (user decision
-2026-09-23: the paper does not change with the view, so its block must not
-either, and switching views cannot flicker): the title, the "date · venue"
-line the cards use (a local item's date and journal, conference, proceedings,
-book or publisher field; a remote work's OpenAlex date and venue), the DOI,
-plus monitoring since and last checked for a monitored paper; an unmonitored
-paper keeps to those core lines. A paper that is not monitored — an
+Below the toolbar each view scrolls its results alone. What a block of the paper over them
+said until 0.24.0 is in the card of **Paper Info** (user decision 2026-12-26), one card in every
+view, built by the controller (`openWorkCard`): the title, the authors, the "date · venue"
+line of a local item (its date and journal, conference, proceedings,
+book or publisher field) or of a remote work (OpenAlex's date and venue), the DOI, the count and the year,
+its places with their actions, and monitoring since and last checked for a monitored paper. What is
+empty is left out. A paper without a current
+list says there why: its DOI changed, it has none, or OpenAlex does not know it. A paper that is not monitored — an
 unmonitored local item or a remote work — gets a **read-only** Citation List
 read through the relationship service the way a Citation Map reads: no baseline, no unread state, nothing recorded, the Unread choice
 hidden, a persistent footer status explaining the list and a notice when the
@@ -161,8 +157,8 @@ single place for transient information: a progress row with the control that
 stops the run (Cancel for a citation check or a Check All batch, Pause for
 a reference read or a Map refresh), status
 rows only for a condition that carries its remedy (a failed library check
-with Retry Local Status, a Map drawing failure with Retry) or a scan in
-progress, and dismissible messages capped at three. Everything else is a
+with Retry Local Status, a Map drawing failure with Retry, an open paper whose
+citations are not confirmed) or a scan in progress, and dismissible messages capped at three. Everything else is a
 brief notice (`PaneFooter.announce`, five seconds, once per appearance of
 the condition; failures stay until the condition clears): a paused, partial
 or interrupted read, a stale or removed source, a read-only list, an import
@@ -180,7 +176,7 @@ card into view. Cards carry no inline messages. The user's own Mark as Read
 never removes what the user is looking at (user decision 2026-09-24, after
 the last unread citation's Mark as Read emptied the right pane and dropped
 the paper from the left Unread list at once): under Unread Citations the
-marked card stays in place with a gray Read badge and Mark as Unread available
+marked card stays in place, reading Read in gray, with Mark as Unread available
 while the count reads
 the truth, and the selected paper stays in the sidebar's Unread list
 reading as read, each until the user navigates — another paper, or the
@@ -243,8 +239,7 @@ default. The adaptive default fits the natural width of the head of the list, bo
 parts and Check All with its word, measured in the live document, with a floor of 320px.
 The floor holds for every way to change the width: dragging, the arrow keys, Home,
 a stored ratio and a small window. Where the head has less room than it needs, Check All
-shows its sign alone; its name and tooltip stay. The 620px right-pane minimum
-remains. Count updates, window resizing and view changes
+shows its sign alone; its name and tooltip stay. The right pane keeps 480px. Count updates, window resizing and view changes
 do not enlarge a remembered user split to fit the head. While a drag is
 active, automatic relayout cannot reset its live width. The pointer's initial
 offset within the divider is retained, and move bursts update layout once per
@@ -266,7 +261,7 @@ filter choices. A citing-work card shows its normalized DOI when supplied and
 the primary OpenAlex source beside the date. If the primary source is absent,
 an available best open-access source is labelled as a source rather than a
 journal; when both are absent, no venue is invented. Unchanged citation cards
-stay in place on refresh; changed
+stay in place on refresh, a change of the read state alone is written into the card (`markResultRow`), other changed
 data replaces the affected card and a changed order moves the affected cards,
 preserving the existing reading-anchor restoration. Temporal status uses one
 normalized new/unread ID lookup per detail render, with baseline first and new
@@ -391,8 +386,9 @@ changes still render the rows whose information can have changed.
 Citations Center implementation is separated by responsibility: the tested
 `citationCenterModel.ts` owns reusable-window, filtering, ordering, progress,
 and responsive sizing rules; `citationCenterView.ts` owns the static shell,
-the paper block, citing-work cards, the fixed button row and shared button
-descriptions; `referencePane.ts` owns the Reference List's rendering; and
+the toolbar, the rows of the citing works and shared button
+descriptions; `resultRow.ts` owns the build of a row in both lists, `workCard.ts` that of the card of a work
+and `paperInfoCard.ts` where and how the open work's card opens; `referencePane.ts` owns the Reference List's rendering; and
 `resultsDialog.ts` remains the controller for Zotero state, requests,
 cancellation, selection, the view switch, the hosted reference model and
 incremental repainting. Keep DOM identifiers in
@@ -435,8 +431,8 @@ Settings keep their host-owned typography; the menus of our windows follow the
 same registration.
 
 The roles `--ct-type-*` derive from `--zotero-font-size` with a 1rem fallback.
-The ratios use the inspected 13px native default: 13px controls, 14px card
-headings, 18px paper headings, 12px metadata, paths and badges, 20px for the large
+The ratios use the inspected 13px native default: 13px controls, 14px titles
+in a list, 18px for the title of the open work, 12px metadata, paths and badges, 20px for the large
 numbers of a card, 16px for inherited text and headings of a pane. Unitless
 line heights and intrinsic button heights allow enlargement; layout geometry is
 not multiplied wholesale and devicePixelRatio is never applied to CSS text sizes.
@@ -454,25 +450,18 @@ Remaining platform/display acceptance belongs to the
 ### Pane geometry
 
 The Center preserves a user-selected split ratio during window resizing.
-The inset of a pane (`--cc-pane-inset`) is 12px in the list, its head and footer included, and 14px
-in the right pane. The toolbar, the footers and the lists of the right pane reserve symmetric native thin
-scrollbar gutters, which prevents inset changes when lists overflow or views change. The rows of
-the list reach its edges. The Map takes the whole pane below the toolbar, without an
+The inset of a pane (`--cc-pane-inset`) is 12px in the list, its head and footer included, and 16px
+in the right pane. The rows of both panes reach the edges; those of the right pane are as wide as the pane, whether or not
+a scrollbar lies over their end, so that neither an overflow nor a change of the view moves a column. The Map takes the whole pane below the toolbar, without an
 inset, a frame or a ground of its own. The
-heads of both panes are 48px high and their rules one line. The paper block and every card in both
-views share one vertical rhythm: text lines 4px apart, a control row 8px
-below the line above it, the block and cards 8px apart (`--cc-card-gap`); the block shows
-Monitoring since and Last checked on their own lines. Both scrollers of the right pane
-use 14px bottom padding, with no trailing margin on the final card; intermediate
-cards remain 8px apart. Sidebar titles retain rich visual formatting and their
+heads of both panes are 48px high and their rules one line. Sidebar titles retain rich visual formatting and their
 two-line limit; hovering the title reveals the full plain title, and accessible
 row labels use plain titles while retaining location and unread information.
-Results are cards with a transparent idle surface, a 1px subtle border
-and 8px corners; the papers of the list are rows with a rule below each. The buttons of the window clear Zotero's native background images
+Results and the papers of the list are rows with a rule below each. The buttons of the window clear Zotero's native background images
 so that the teal tint and stripe of a selection and the pointer cues are visible. Sidebar text density,
 selection/read semantics and keyboard behavior remain distinct from result actions.
-The list keeps at least 320px and the detail 620px, so the layout minimum is
-948px including the divider. The rail stands beside the layout and takes its 64px, more with
+The list keeps at least 320px and the detail 480px, so the layout minimum is
+808px including the divider; the list gives way first, to its floor. The rail stands beside the layout and takes its 64px, more with
 enlarged type, from the window and never from these two; the least width of a new window grows by it.
 Since 2026-09-23 no feature window imposes a native minimum size
 (so Windows snap layouts can tile them on any screen; the earlier root CSS
@@ -484,10 +473,9 @@ the preferred ratio. The former 520px
 sidebar cap is removed for user splits; double-click restores the adaptive
 default and clears both ratio and legacy pixel preferences. Old pixel widths
 migrate once using the loaded layout width excluding the divider. The split
-ratio is the only remembered layout preference. Toolbar
-rows in every window do not wrap: their buttons keep single-line labels and
-a row that no longer fits is clipped at its end rather than reflowed (user
-decision; list rows and card actions still wrap). Native
+ratio is the only remembered layout preference. The
+toolbar goes on to further lines group by group and is never cut (user decision 2026-12-26, which
+replaces the one that clipped it; [a narrow toolbar](MAIN_WINDOW_DESIGN.md#9-content)). Native
 window tests verify the shrink/scroll behaviour and the floor directly;
 occluded test windows receive
 explicit resize events to exercise ratio restoration and reset behavior.
@@ -504,7 +492,7 @@ animation or change to footer timing, card geometry or scrolling space.
 
 ## Dropdown selection feedback
 
-View, filter, year and level use the same native XUL menulist helper with
+Filter, year and level use the same native XUL menulist helper with
 native=true. The control owns its selected value, popup, selection marker and
 keyboard behavior. Localized accessible labels describe each selector's purpose;
 the native selected value provides its selection semantics. Dynamic option
@@ -520,8 +508,8 @@ Actual screen-reader and macOS acceptance remain untested.
 
 Native toolbar selectors and HTML action buttons use the same --ct-type-control
 text role. Toolbar controls share a height derived from that text role, with a
-28px floor. Both header rows share the control height plus identical padding and
-border space, aligning their bottom dividers. Native selector selection/popup
+28px floor. The head of the list and the first line of the toolbar share the control height plus identical padding,
+so that their dividers are one line while each has one. Native selector selection/popup
 behavior remains intact; its outer skin shares HTML button background, border,
 radius, padding, hover and focus rules instead of host gradient layers.
 HTML buttons use Zotero's --color-button base where available, retaining the
@@ -530,9 +518,6 @@ or white into that base. The read button (Refresh) is the one filled teal button
 
 A row of the list is never dimmed: its weight and its number say what is unread. The focus ring
 is 2px teal with a gap of 2px; in a row of the list, which reaches the edges, it stands inside.
-The existing no-wrap/clipping policy and group spacing are unchanged at the
-user's request to exclude overflow work; optional wider grouping would consume
-more scarce toolbar space and is not implemented.
 
 The toolbar height follows Zotero font scaling, not a fixed screen-pixel height.
 Selected/primary/disabled states remain distinct.

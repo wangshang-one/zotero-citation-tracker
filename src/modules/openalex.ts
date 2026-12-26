@@ -455,15 +455,18 @@ export interface OpenAlexCitingWork {
   primary_location: OpenAlexLocation | null;
   best_oa_location: OpenAlexLocation | null;
   /** Requested only with the tracker store switch on: the version rule
-   * compares the first author. */
+   * compares the first author, and a result names the authors. */
   authorships?: { author?: { display_name?: string | null } | null }[] | null;
+  /** Requested with them, for the count at the end of a result's title. */
+  cited_by_count?: number | null;
 }
 
 // With the tracker store switch on, the version rule also needs the first
-// author; the switched-off build keeps its request unchanged.
+// author, and the results name authors and count; the switched-off build keeps
+// its request unchanged.
 function citingWorkSelect(): string {
   return trackerStoreEnabled()
-    ? "id,title,publication_date,doi,primary_location,best_oa_location,authorships"
+    ? "id,title,publication_date,doi,primary_location,best_oa_location,authorships,cited_by_count"
     : "id,title,publication_date,doi,primary_location,best_oa_location";
 }
 

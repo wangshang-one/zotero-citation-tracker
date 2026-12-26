@@ -71,7 +71,6 @@ import {
 } from "./trackerStoreAccess";
 import type { PaperMonitored } from "./effectiveMonitoring";
 import { getString } from "../utils/locale";
-import { renderTitlesIn } from "./richTitle";
 import { htmlElement, markUnreadAvailability } from "./windowDom";
 import { getPref, setPref } from "../utils/prefs";
 import { createCitationTemporalClassifier } from "./citationClassification";
@@ -88,10 +87,12 @@ import {
   remoteReferenceSource,
   type ReferenceSource,
 } from "./referenceCenterModel";
+import { type ZoteroNavigationDestination } from "./citationNavigation";
 import {
-  zoteroNavigationDestinationsForItems,
-  type ZoteroNavigationDestination,
-} from "./citationNavigation";
+  listedWorkCard,
+  monitoringDates,
+  PaperInfoCard,
+} from "./paperInfoCard";
 import { showItemInZotero } from "./zoteroItemNavigator";
 import {
   bindCitationResultList,
@@ -122,15 +123,10 @@ import {
   type CitationCenterSidebarFilter,
 } from "./citationCenterModel";
 import {
-  buildCenterViewDropdown,
   buildCitationCenterDetailToolbar,
   citationCenterButton,
-  citationCenterPaperBlock,
   citationCenterPaperDetail,
-  citationCenterPaperMeta,
-  itemPublishedLine,
   workPublishedLine,
-  type CitationCenterPaperBlock,
   MAP_FILTER_CHOICES,
   isMapView,
   mapFilterLabel,
@@ -145,13 +141,18 @@ import {
   type ReferenceFilterChoice,
   citationCenterShell,
   citationCenterWorkCard,
+  citationCenterWorkRead,
   type StoreCitationCardState,
 } from "./citationCenterView";
+import { markResultRow } from "./resultRow";
 import {
   CitationCoverageUnavailableError,
   citationCoverageUnavailableMessage,
   immediateCoverageReason,
   citationCoverageDoiChanged,
+  citationCoverageMissingMessage,
+  getCitationAvailability,
+  getCitationCoverageRecord,
   isCitationCoverageAvailable,
 } from "./citationCoverageState";
 import {
@@ -273,6 +274,10 @@ export interface CitationPaperResults {
   /** Read through the relationship service for an unmonitored paper: no
    * baseline, no unread state, nothing recorded (stage 3c). */
   readOnly?: boolean;
+  /** Of a read-only list: the DOI of the item it was read for, and how often
+   * OpenAlex's record of the work says that it is cited. */
+  readFor?: string;
+  recordedCount?: number | null;
   /** Under the tracker store switch: each listed card's state by work ID,
    * from `TrackerRuntime.citations`. */
   storeCards?: Record<string, StoreCitationCardState>;
@@ -326,6 +331,10 @@ function citingWorkFromRelationship(
     doi: work.doi ? `https://doi.org/${work.doi}` : null,
     primary_location: location,
     best_oa_location: null,
+    authorships: work.authors.map((display_name) => ({
+      author: { display_name },
+    })),
+    cited_by_count: work.citedByCount ?? null,
   };
 }
 
@@ -444,10 +453,15 @@ function storeCitingWork(
           }
         : null,
     best_oa_location: cached?.best_oa_location ?? null,
+    authorships: cached?.authorships ?? null,
+    cited_by_count: cached?.cited_by_count ?? null,
   };
 }
 
 const PENDING = { kind: "pending" } as const;
+
+const itemDoi = (item: Zotero.Item): string =>
+  String(item.getField("DOI") || "").trim();
 
 /** Runs a step for each item in batches that yield; false once the ticket is
  * behind, and then no further step runs (design G-1, F7). */
@@ -1200,41 +1214,8 @@ async function openCitationCenterDialog(
           Boolean(data.readOnly),
           Boolean(data.storeCards),
         ]);
-      /** What the blocks above the lists say. */
-      const paperBlocks = new WeakMap<Element, string>();
-      const shownPaperBlock = () =>
-        document.querySelector(
-          "#citation-center-paper-detail > [data-citation-paper-info]",
-        );
-      const paperBlockStands = (block: CitationCenterPaperBlock) => {
-        const info = shownPaperBlock();
-        return Boolean(info && paperBlocks.get(info) === JSON.stringify(block));
-      };
-      const addPaperDetail = (
-        container: Element,
-        block: CitationCenterPaperBlock,
-      ) => {
-        ztoolkit.UI.appendElement(citationCenterPaperDetail(block), container);
-        renderTitlesIn(container);
-        const info = shownPaperBlock();
-        if (info) paperBlocks.set(info, JSON.stringify(block));
-      };
-      /** Replaces the block in its place when it has something else to say;
-       * the cards below it stay where they are in the window. */
-      const updatePaperBlock = (block: CitationCenterPaperBlock) => {
-        const info = shownPaperBlock();
-        if (!info || paperBlockStands(block)) return;
-        const container = info.closest(
-          "#citation-center-detail",
-        ) as HTMLElement | null;
-        const position = container && captureCitationReadingPosition(container);
-        ztoolkit.UI.replaceElement(citationCenterPaperBlock(block), info);
-        const shown = shownPaperBlock()!;
-        renderTitlesIn(shown);
-        paperBlocks.set(shown, JSON.stringify(block));
-        if (container && position)
-          restoreCitationReadingPosition(container, position);
-      };
+      const addPaperDetail = (container: Element) =>
+        ztoolkit.UI.appendElement(citationCenterPaperDetail(), container);
       let renderVersion = 0;
       // Under the store switch the list's actions come back only once the
       // repaint of the current model has completed (design R1, R2, G-1): the
@@ -1273,69 +1254,88 @@ async function openCitationCenterDialog(
         paintDetailAvailability();
         return read;
       };
-      // The right pane's fixed button row (doc/archive/CENTER_MERGE_PLAN.md, "Right
-      // pane"). The filter dropdown drives the current list; the Map button
-      // opens the selected paper's Citations Map; Refresh is the selected
-      // paper's refresh, disabled while any load runs.
-      /** The selected paper's block, identical in both views: its title
-       * and DOI, plus the monitoring dates when it is monitored. */
-      const paperBlockFor = (
-        paper: CitationCenterPaper | undefined,
-        data?: CitationPaperResults,
-      ): CitationCenterPaperBlock => {
-        const item = paper?.item
-          ? Zotero.Items.getByLibraryAndKey(
-              paper.item.libraryID,
-              paper.item.key,
-            ) || undefined
-          : undefined;
-        const status =
-          paper?.monitored === true
-            ? (citationState.get(paper.key)?.status ??
-              (data && !data.readOnly ? data.citationCheck : undefined))
+      /** What the card of the open work says, in every view: the star of the
+       * shown Map, or what Zotero and a list have of the work. */
+      const openWorkCard = () => {
+        const paper = openWork()!;
+        const star = isMapView(currentView) ? mapView.starCard() : undefined;
+        if (star) return star;
+        const item = paper.item && currentItem(paper.item);
+        const checked = confirmedCheck(paper);
+        const cached = detailCache.get(paper.key);
+        // A list that was read on demand is of the DOI that its item had then.
+        const read =
+          cached?.readOnly && (!item || cached.readFor === itemDoi(item))
+            ? cached
             : undefined;
-        // A remote work's date and venue come from whichever read knows
-        // them: the hosted reference model's source or the read-only list.
-        const remoteWork = paper
-          ? referenceView.remoteWorkFor(paper.key)
-          : undefined;
+        const work = referenceView.remoteWorkFor(paper.key);
+        return listedWorkCard({
+          title: paper.title,
+          item,
+          work,
+          doi: item ? itemDoi(item) : paper.remote?.doi || read?.doi || "",
+          openAlexId:
+            checked?.seedOpenAlexId ||
+            read?.seedOpenAlexId ||
+            paper.remote?.id ||
+            "",
+          published: read?.seedPublished || "",
+          citedBy: read?.recordedCount ?? checked?.entry?.snapshot.totalCount,
+          monitored: paper.monitored,
+          dates: openWorkDates(paper),
+          index: libraryIndex.current,
+          feedback: contentScroller,
+        });
+      };
+      /** The work that the present DOI of a local paper is confirmed to name, with
+       * what the checks recorded of that work. A paper whose DOI has changed has
+       * none until a lookup confirms it: what is stored is of the old work. */
+      const confirmedCheck = ({ key, item }: CitationCenterPaper) => {
+        const current = item && currentItem(item);
+        if (!current) return undefined;
+        const availability = getCitationAvailability(current);
+        if (availability.kind !== "available") return undefined;
+        const { seedOpenAlexId } = availability;
+        // The checks of the paper can be of another work than its lookup found:
+        // a merge brings those that another computer made before the DOI changed.
+        if (
+          getCitationCoverageRecord(current)?.seedOpenAlexId !== seedOpenAlexId
+        )
+          return undefined;
+        const entry = citationState.get(key);
         return {
-          title: paper?.title ?? data?.seedTitle ?? "",
-          published: item
-            ? itemPublishedLine(item)
-            : (remoteWork && workPublishedLine(remoteWork)) ||
-              data?.seedPublished ||
-              "",
-          doi: item
-            ? String(item.getField("DOI") || "")
-            : paper?.remote?.doi || data?.doi || "",
-          meta:
-            paper?.monitored === "unknown"
-              ? [getString("unread-state-unavailable")]
-              : citationCenterPaperMeta(status),
+          seedOpenAlexId,
+          entry:
+            entry?.status.seedOpenAlexId === seedOpenAlexId ? entry : undefined,
         };
       };
+      /** The open work, also while the list cannot hold it: then whether it is
+       * monitored is asked again. */
+      const openWork = (): CitationCenterPaper | undefined => {
+        const paper = selectedPaperEntry();
+        if (paper || retainedPaper?.key !== selectedKey) return paper;
+        const item = retainedPaper.item && currentItem(retainedPaper.item);
+        return {
+          ...retainedPaper,
+          monitored: item ? trackerPaperMonitored(item) : false,
+        };
+      };
+      const currentItem = ({ libraryID, key }: Zotero.Item) =>
+        Zotero.Items.getByLibraryAndKey(libraryID, key) || undefined;
+      const openWorkDates = (paper: CitationCenterPaper | undefined) =>
+        paper?.monitored === true
+          ? monitoringDates(confirmedCheck(paper)?.entry?.status)
+          : [];
+      const contentScroller = () =>
+        isMapView(currentView)
+          ? mapView.main
+          : currentView === "references"
+            ? referenceView.main
+            : document.getElementById("citation-center-detail");
       const selectedPaperEntry = () =>
         selectedKey
           ? currentCenterPapers().find((paper) => paper.key === selectedKey)
           : undefined;
-      /** The selected paper's current locations for the button row: its own
-       * item's, or in the References View a remote work's matched copies. */
-      const locationDestinations = (): ZoteroNavigationDestination[] => {
-        const paper = selectedPaperEntry();
-        if (paper?.item) {
-          const current = Zotero.Items.getByLibraryAndKey(
-            paper.item.libraryID,
-            paper.item.key,
-          );
-          return current && !current.deleted && current.id === paper.item.id
-            ? zoteroNavigationDestinationsForItems([current], current.libraryID)
-            : [];
-        }
-        return currentView === "references"
-          ? (referenceView.toolbar?.locations ?? [])
-          : [];
-      };
       let mapScope: MapScope =
         getPref("mapScope") === "library" ? "library" : "all";
       const setMapScope = (scope: MapScope) => {
@@ -1344,11 +1344,7 @@ async function openCitationCenterDialog(
         mapView.setScope(scope);
       };
       const toolbar = buildCitationCenterDetailToolbar(document, {
-        locationDestinations,
-        feedbackAnchor: () =>
-          currentView === "references"
-            ? referenceView.main
-            : document.getElementById("citation-center-detail"),
+        setView: (choice) => switchView(choice),
         setFilter: (value) => {
           if (value.startsWith(MAP_FILTER_PREFIX)) {
             mapView.setFilter(
@@ -1390,21 +1386,25 @@ async function openCitationCenterDialog(
           else refreshSelectedPaper();
         },
       });
-      document
-        .getElementById("citation-center-detail-toolbar")
-        ?.append(toolbar.element);
-      // The View dropdown, first in the right pane's button row: the
-      // window's global view (doc/archive/MAP_MERGE_PLAN.md; moved back from the
-      // left pane's header row by the user's decision of 2026-09-23).
-      const viewDropdown = buildCenterViewDropdown(document, (choice) =>
-        switchView(choice),
-      );
-      document
-        .getElementById("citation-center-view-host")
-        ?.append(viewDropdown);
-      /** The left pane follows the view: Monitoring, Unread and Refresh All
-       * are citation-monitoring concepts and leave under the References
-       * views. */
+      const toolbarHost = document.getElementById(
+        "citation-center-detail-toolbar",
+      ) as HTMLElement;
+      toolbarHost.append(toolbar.element);
+      const paperInfo = new PaperInfoCard({
+        document,
+        pane: toolbarHost.parentElement as HTMLElement,
+        toolbar: toolbarHost,
+        button: toolbar.info,
+        get closed() {
+          return dialogClosed;
+        },
+        work: () => openWork()?.key,
+        content: openWorkCard,
+        opening: () => mapView.closeCard(),
+        report: (error: unknown) =>
+          reportCitationWindowError(contentScroller(), error),
+      });
+      cleanup.register("paperInfo", () => paperInfo.dispose());
 
       // Stage 3d of doc/archive/CENTER_MERGE_PLAN.md: the References View is the
       // References Center pane hosted here. The model, the imports service
@@ -1463,25 +1463,12 @@ async function openCitationCenterDialog(
               void selectPaper(paper, false, true, undefined, "references");
           },
           toolbarChanged: () => applyToolbarState(),
-          paperBlock: () => {
-            const paper = selectedPaperEntry();
-            return paper
-              ? paperBlockFor(paper, detailCache.get(selectedKey))
-              : undefined;
-          },
         },
         referencesFooterHost,
         addon.data.relationships,
       );
       cleanup.register("references", () => referenceView.dispose());
-      if (!referenceView.available)
-        for (const choice of [
-          "references",
-          "references-map",
-          "citations-map",
-          "both-map",
-        ] as const)
-          viewDropdown.setOptionHidden(choice, true);
+      if (!referenceView.available) toolbar.setOnlyList();
       // Map views (doc/archive/MAP_MERGE_PLAN.md): the graph is hosted here. The
       // controller owns one PaperMapSession per paper and direction under
       // the shared capacity budget; the pane owns the drawing, the
@@ -1519,7 +1506,14 @@ async function openCitationCenterDialog(
             mapView.setYears(years);
           },
           toolbarChanged: () => applyToolbarState(),
-          relayout: () => centerLayout?.relayout(),
+          paperTitle: () => openWork()?.title ?? "",
+          monitoringDates: () => openWorkDates(openWork()),
+          cardOpened: () => paperInfo.close(),
+          starChanged: () => paperInfo.update(),
+          relayout: () => {
+            if (mapView.fullscreen) paperInfo.close();
+            centerLayout?.relayout();
+          },
         },
         addon.data.relationships,
         { after: referenceView.main, footerAfter: referencesFooterHost },
@@ -1589,13 +1583,14 @@ async function openCitationCenterDialog(
           lastCheckedAt: status?.lastCheckedAt || "",
         };
       };
-      /** The button row follows the active view: the References View's
+      /** The toolbar follows the active view: the References View's
        * state comes from the pane's last render, the Citations View's from
        * the detail and its loads. */
       const applyToolbarState = () => {
         if (dialogClosed) return;
         const refresh = toolbar.refresh;
-        toolbar.setLocation(locationDestinations());
+        toolbar.setTitle(openWork()?.title ?? "");
+        paperInfo.update();
         const kind = mapKind(currentView);
         if (kind) {
           const state = mapView.toolbar;
@@ -1667,7 +1662,7 @@ async function openCitationCenterDialog(
             Boolean(state && !state.unreadReady),
           );
           delete refresh.dataset.referenceRead;
-          refresh.textContent = getString("map-refresh");
+          toolbar.setRefreshLabel(getString("map-refresh"));
           refresh.disabled =
             !state?.refreshEnabled || Boolean(activeBatchController);
           if (state?.attention) refresh.setAttribute("data-attention", "true");
@@ -1694,7 +1689,7 @@ async function openCitationCenterDialog(
               }),
             );
           const readState = state?.read ?? "refresh";
-          refresh.textContent = getString(`reference-center-${readState}`);
+          toolbar.setRefreshLabel(getString(`reference-center-${readState}`));
           refresh.dataset.referenceRead = readState;
           refresh.disabled =
             !state?.readEnabled || Boolean(activeBatchController);
@@ -1706,7 +1701,7 @@ async function openCitationCenterDialog(
         }
         delete refresh.dataset.referenceRead;
         refresh.removeAttribute("data-attention");
-        refresh.textContent = getString("action-refresh-citations");
+        toolbar.setRefreshLabel(getString("action-refresh-citations"));
         refresh.disabled =
           selectedUnavailable ||
           Boolean(activeBatchController) ||
@@ -1744,7 +1739,6 @@ async function openCitationCenterDialog(
         citationsFooterHost.hidden = next !== "citations";
         referencesFooterHost.hidden = next !== "references";
         toolbar.setView(next);
-        if (viewDropdown.value !== next) viewDropdown.value = next;
         document.documentElement?.setAttribute(
           "data-citation-center-view",
           next,
@@ -2006,13 +2000,31 @@ async function openCitationCenterDialog(
       );
       if (centerLayout)
         cleanup.register("layout", () => centerLayout.dispose());
-      const makeDetailReadOnly = (message: string) => {
+      /** Why the open work has no list of its own any more. */
+      const unavailableMessage = (item: Zotero.Item | false | undefined) =>
+        item && !item.deleted
+          ? citationCoverageMissingMessage(item)
+          : getString("citation-navigation-unavailable");
+      const withdrawDetailActions = () => {
         for (const button of document.querySelectorAll<HTMLButtonElement>(
           "#citation-center-detail [data-citation-write], #citation-center-detail [data-citation-work-action]",
         ))
           button.disabled = true;
         if (detailView) detailView.signature = "";
-        reportCitationWindowNotice(detailFeedback(), message);
+      };
+      /** One line in the footer of the content says why, as long as that holds:
+       * another reason takes its place, and it goes with the condition. */
+      const setSelectedUnavailable = (message: string | null) => {
+        selectedUnavailable = message !== null;
+        detailFooter.setStatus("unavailable", message);
+        if (selectedUnavailable) withdrawDetailActions();
+      };
+      const reportChangedResults = () => {
+        withdrawDetailActions();
+        reportCitationWindowNotice(
+          detailFeedback(),
+          getString("citation-center-results-changed"),
+        );
       };
       const refreshAllButton = () =>
         document.getElementById(
@@ -2135,13 +2147,15 @@ async function openCitationCenterDialog(
             retainedPaper.item.libraryID,
             retainedPaper.item.key,
           );
-          selectedUnavailable =
+          setSelectedUnavailable(
             !item ||
-            item.deleted ||
-            (trackerPaperMonitored(item) === true &&
-              !isCitationCoverageAvailable(item));
+              item.deleted ||
+              (trackerPaperMonitored(item) === true &&
+                !isCitationCoverageAvailable(item))
+              ? unavailableMessage(item)
+              : null,
+          );
           if (selectedUnavailable) {
-            makeDetailReadOnly(getString("citation-navigation-unavailable"));
             updateRefreshActionState();
             return;
           }
@@ -2292,13 +2306,12 @@ async function openCitationCenterDialog(
 
       /** The three plain states of the detail pane — restoring saved
        * details, a load failure and an unavailable cache — are the same
-       * panel: the paper's title, one message, sometimes Retry. Each used to
+       * panel: one message, sometimes Retry. Each used to
        * rebuild it with its own inline styles, which is how one of them
        * ended up a different width and title margin from the other two.
        * `.cc-detail-message` owns the look now. Returns false when the pane
        * is gone, so a caller can skip what it would have done next. */
       const renderDetailMessage = (
-        paper: CitationCenterPaper,
         message: string,
         options: { dim?: boolean; live?: boolean; retry?: () => void } = {},
       ): boolean => {
@@ -2316,11 +2329,6 @@ async function openCitationCenterDialog(
               ? { attributes: { "aria-live": "polite" } }
               : undefined),
             children: [
-              {
-                tag: "h2",
-                namespace: "html",
-                properties: { textContent: paper.title },
-              },
               {
                 tag: "p",
                 namespace: "html",
@@ -2356,8 +2364,7 @@ async function openCitationCenterDialog(
         // The pane body names the paper; progress and Cancel live in the same
         // bottom footer a refresh uses, so both loading phases report in one place.
         const restoring = getString("citation-center-restoring-details");
-        if (!renderDetailMessage(paper, restoring, { dim: true, live: true }))
-          return;
+        if (!renderDetailMessage(restoring, { dim: true, live: true })) return;
         showDetailProgress(restoring);
       };
 
@@ -2380,39 +2387,30 @@ async function openCitationCenterDialog(
         if (!container) return;
         unresolvedLoadFailure = paper.key;
         failedLoadSelection = expectedSelectionVersion;
-        // The selected paper's block, also while its list is still being read:
-        // the list would replace a message in the pane.
+        // Also while the list is still being read: it would replace a message in
+        // the pane.
         if (document.getElementById("citation-center-paper-detail")) {
           hideDetailRefreshProgress();
           reportCitationWindowError(detailFeedback(), new Error(message));
           return;
         }
-        renderDetailMessage(paper, message, { live: true, retry });
+        renderDetailMessage(message, { live: true, retry });
       };
 
-      const renderCacheUnavailable = (
-        paper: CitationCenterPaper,
-        expectedSelectionVersion: number,
-      ) => {
+      const renderCacheUnavailable = (expectedSelectionVersion: number) => {
         if (expectedSelectionVersion !== selectionVersion) return;
-        renderDetailMessage(
-          paper,
-          getString("monitor-citation-details-unavailable"),
-        );
+        renderDetailMessage(getString("monitor-citation-details-unavailable"));
       };
 
       /** The selection whose detail waits until it is known whether its paper
        * is monitored: the notice that says so loads it (design S1). */
       let awaitedSelection: number | undefined;
-      const awaitMembership = (
-        paper: CitationCenterPaper,
-        expectedSelectionVersion: number,
-      ) => {
+      const awaitMembership = (expectedSelectionVersion: number) => {
         if (expectedSelectionVersion !== selectionVersion) return;
         awaitedSelection = expectedSelectionVersion;
-        // The paper's block of the store's list carries its own marker.
+        // A list of the store carries its own marker.
         if (!document.getElementById("citation-center-paper-detail"))
-          renderDetailMessage(paper, getString("unread-state-unavailable"), {
+          renderDetailMessage(getString("unread-state-unavailable"), {
             dim: true,
             live: true,
           });
@@ -2460,10 +2458,11 @@ async function openCitationCenterDialog(
           renderLoadFailure(
             paper,
             expectedSelectionVersion,
-            getString("citation-navigation-unavailable"),
+            getString("citation-center-no-identity"),
           );
           return;
         }
+        const readFor = paper.item && itemDoi(paper.item);
         const controller = centerAbortController();
         activeLoadController = controller;
         updateRefreshActionState();
@@ -2514,6 +2513,11 @@ async function openCitationCenterDialog(
             }
             cursor = page.value.nextCursor;
           }
+          // The DOI has changed meanwhile: what was read is of another work.
+          if (paper.item && itemDoi(paper.item) !== readFor) {
+            activeLoadController = undefined;
+            return loadReadOnlyCitations(paper, expectedSelectionVersion);
+          }
           const data: CitationPaperResults = {
             libraryID: paper.item?.libraryID ?? Zotero.Libraries.userLibraryID,
             itemKey: paper.item?.key,
@@ -2532,6 +2536,8 @@ async function openCitationCenterDialog(
             },
             initialFilter: "all",
             readOnly: true,
+            readFor,
+            recordedCount: source.value.citedByCount,
           };
           cacheDetail(paper.key, data);
           await renderDetail(data, expectedSelectionVersion);
@@ -2731,9 +2737,8 @@ async function openCitationCenterDialog(
           // demand; a monitored one without state has nothing to show yet.
           const monitored = item ? trackerPaperMonitored(item) : false;
           if (monitored === "unknown")
-            awaitMembership(paper, expectedSelectionVersion);
-          else if (monitored)
-            renderCacheUnavailable(paper, expectedSelectionVersion);
+            awaitMembership(expectedSelectionVersion);
+          else if (monitored) renderCacheUnavailable(expectedSelectionVersion);
           else await loadReadOnlyCitations(paper, expectedSelectionVersion);
           return;
         }
@@ -2842,7 +2847,7 @@ async function openCitationCenterDialog(
           detailFooter.announce("read-only", null);
         }
         selectedKey = paperKey;
-        selectedUnavailable = false;
+        setSelectedUnavailable(null);
         retainedPaper = paper;
         document.documentElement?.setAttribute(
           "data-citation-selected-key",
@@ -2868,7 +2873,7 @@ async function openCitationCenterDialog(
         if (!data) {
           let read: CitationPaperResults | null | "stale";
           if (paper.item && trackerStoreEnabled()) {
-            // The paper's block shows at once; its list is unavailable until
+            // The list is unavailable until
             // the read for this selection succeeds (design R1).
             showPendingStoreDetail(paper);
             try {
@@ -2948,15 +2953,7 @@ async function openCitationCenterDialog(
           if (data.readOnly) {
             detailView = undefined;
             container.replaceChildren();
-            addPaperDetail(
-              container,
-              paperBlockFor(
-                currentCenterPapers().find(
-                  (paper) => paper.key === selectedKey,
-                ),
-                data,
-              ),
-            );
+            addPaperDetail(container);
           }
           paintDetailAvailability();
           return;
@@ -2980,8 +2977,7 @@ async function openCitationCenterDialog(
             item.deleted ||
             (!data.readOnly && !isCitationCoverageAvailable(item))
           ) {
-            selectedUnavailable = true;
-            makeDetailReadOnly(getString("citation-navigation-unavailable"));
+            setSelectedUnavailable(unavailableMessage(item));
             updateRefreshActionState();
             return;
           }
@@ -2993,7 +2989,7 @@ async function openCitationCenterDialog(
           ? undefined
           : currentCitationState.get(key);
         if (latest && latest.status.seedOpenAlexId !== data.seedOpenAlexId) {
-          makeDetailReadOnly(getString("citation-center-results-changed"));
+          reportChangedResults();
           return;
         }
         if (latest && latest.status.seedOpenAlexId === data.seedOpenAlexId) {
@@ -3012,7 +3008,7 @@ async function openCitationCenterDialog(
             )
               return;
             if (fresh) return renderDetail(fresh, expectedSelectionVersion);
-            makeDetailReadOnly(getString("citation-center-results-changed"));
+            reportChangedResults();
             return;
           }
           const latestUnread = new Set(latest.snapshot.unreadWorkIds);
@@ -3161,19 +3157,14 @@ async function openCitationCenterDialog(
         entries = reclassified(entries, data, libraryIndex, index);
         saveReading();
         const saved = reading.get(key);
-        const block = paperBlockFor(
-          currentCenterPapers().find((paper) => paper.key === key),
-          data,
-        );
         const signature = detailSignature(key, data);
         const reuse =
           detailView?.key === key &&
           detailView.signature === signature &&
           container.querySelector("#citation-center-paper-detail");
-        if (reuse) updatePaperBlock(block);
-        else {
+        if (!reuse) {
           container.replaceChildren();
-          addPaperDetail(container, block);
+          addPaperDetail(container);
         }
         detailStamp = readStamps.get(data);
         const built = detailModel();
@@ -3261,6 +3252,27 @@ async function openCitationCenterDialog(
                     ),
                 }
               : undefined,
+            data.readOnly
+              ? undefined
+              : {
+                  rest: ({ store, ...value }) => [
+                    value,
+                    store && [store.paper, store.versions],
+                  ],
+                  mark: (row, { id, value, temporalStatus }) =>
+                    markResultRow(
+                      row,
+                      citationCenterWorkRead(
+                        value.work,
+                        temporalStatus,
+                        data.libraryID,
+                        data.seedOpenAlexId,
+                        data.itemKey,
+                        resultList.isRetainedRead(id),
+                        value.store,
+                      ),
+                    ),
+                },
           );
           detailView = view;
           if (saved) restoreCitationReadingPosition(container, saved.position);
@@ -3362,7 +3374,6 @@ async function openCitationCenterDialog(
         }
         if (activeTrackerRuntime())
           renderDetailMessage(
-            paper,
             getString("citation-center-load-failed", {
               args: {
                 reason: error instanceof Error ? error.message : String(error),
@@ -3372,7 +3383,6 @@ async function openCitationCenterDialog(
           );
         else
           renderDetailMessage(
-            paper,
             getString(
               trackerStoreSuspended()
                 ? "tracker-store-detail-paused"
@@ -3516,17 +3526,9 @@ async function openCitationCenterDialog(
         detailStamp = undefined;
         arrivedStamp = undefined;
         container.replaceChildren();
-        addPaperDetail(container, paperBlockFor(paper));
+        addPaperDetail(container);
         paintDetailAvailability(paper.key);
         updateRefreshActionState();
-      };
-      /** Under the store switch: the shown paper block's monitoring dates
-       * come from the summaries, not from the list's cards, so they follow
-       * the summaries also while the list is not current (design R1). */
-      const refreshStorePaperBlock = () => {
-        const paper = selectedStorePaper();
-        if (!paper || paper.monitored === false) return;
-        updatePaperBlock(paperBlockFor(paper, detailCache.get(paper.key)));
       };
       /** The selected paper, also while a projection that is not ready hides
        * it from the paper list (its monitored status is then unknown). */
@@ -3597,8 +3599,7 @@ async function openCitationCenterDialog(
         detailView?.key === selectedKey &&
         paintedModel === detailModel() &&
         unreadAvailability(detailStamp, selectedKey) === "current" &&
-        detailView.signature === detailSignature(selectedKey, data) &&
-        paperBlockStands(paperBlockFor(selectedPaper(), data));
+        detailView.signature === detailSignature(selectedKey, data);
       const reloadSelectedDetail = () => {
         if (activeLoadController) return;
         const paper = selectedPaper();
@@ -3742,8 +3743,7 @@ async function openCitationCenterDialog(
             if (trackerProjectionAvailability() === "updating")
               sidebar.paintAvailability();
             else sidebar.render();
-            if (trackerProjectionAvailability() === "current")
-              refreshStorePaperBlock();
+            paperInfo.update();
             // A write makes the shown list behind at once: it is marked
             // before anything is read again (design R2).
             reclassifyDetail();
@@ -3894,7 +3894,8 @@ async function openCitationCenterDialog(
           },
           revision: () => navigationRevision,
           nextRevision: () => ++navigationRevision,
-          report: (error) => reportCitationWindowError(detailFeedback(), error),
+          report: (error: unknown) =>
+            reportCitationWindowError(detailFeedback(), error),
         },
         refreshFocused ? "refresh" : undefined,
       );

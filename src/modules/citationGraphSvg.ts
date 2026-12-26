@@ -1282,16 +1282,15 @@ export class CitationGraphSvg implements FlowSource {
     // matches its line): plain, the selected node's, upstream, downstream.
     const defs = this.create("defs");
     this.arrowMarkers = [];
-    for (const [suffix, fill] of [
+    for (const suffix of [
       // The plain head takes the plain edge's own grey; it used to take
       // currentColor, which is a different grey in this window. The
       // "related" head was never referenced: a related edge is always the
       // selection's upstream or downstream.
       // Semantic materials inherit from the Map surface, including defs.
-      // Fallbacks keep detached renderer fixtures usable without the host CSS.
-      ["", "#9aa0a6"],
-      ["-up", "#e0891a"],
-      ["-down", "#2f81f7"],
+      "",
+      "-up",
+      "-down",
     ] as const) {
       const marker = this.create("marker"),
         arrow = this.create("path");
@@ -1311,7 +1310,7 @@ export class CitationGraphSvg implements FlowSource {
       // The plain head alone has a tint of its own: the palette's.
       arrow.setAttribute(
         "fill",
-        `var(--map-${suffix ? `edge${suffix}` : "arrow"}, ${fill})`,
+        `var(--map-${suffix ? `edge${suffix}` : "arrow"})`,
       );
       marker.append(arrow);
       defs.append(marker);
@@ -1329,9 +1328,9 @@ export class CitationGraphSvg implements FlowSource {
     // Gentle on purpose: the body's own colour has to carry the scale, so
     // the highlight only has to say "ball".
     for (const [offset, color, opacity] of [
-      ["0%", "#ffffff", "0.28"],
-      ["45%", "#ffffff", "0.05"],
-      ["100%", "#000000", "0.22"],
+      ["0%", "var(--map-light)", "0.28"],
+      ["45%", "var(--map-light)", "0.05"],
+      ["100%", "var(--map-shade)", "0.22"],
     ] as const) {
       const stop = this.create("stop");
       stop.setAttribute("offset", offset);
@@ -1353,7 +1352,7 @@ export class CitationGraphSvg implements FlowSource {
     ] as const) {
       const stop = this.create("stop");
       stop.setAttribute("offset", offset);
-      stop.setAttribute("stop-color", "var(--map-air, #ffffff)");
+      stop.setAttribute("stop-color", "var(--map-air)");
       stop.setAttribute("stop-opacity", opacity);
       air.append(stop);
     }
@@ -1371,20 +1370,15 @@ export class CitationGraphSvg implements FlowSource {
     const alert = this.create("radialGradient");
     alert.id = "map-alert";
     for (const [offset, color, opacity] of [
-      ["0%", "#000000", "0"],
-      ["0%", "#000000", "0"],
-      ["1%", "#ffd24a", "1"],
-      ["45%", "#ffd24a", "0.47"],
-      ["100%", "#ffd24a", "0"],
+      ["0%", "var(--map-alert-shoulder)", "0"],
+      ["0%", "var(--map-alert-shoulder)", "0"],
+      ["1%", "var(--map-alert)", "1"],
+      ["45%", "var(--map-alert)", "0.47"],
+      ["100%", "var(--map-alert)", "0"],
     ] as const) {
       const stop = this.create("stop");
       stop.setAttribute("offset", offset);
-      stop.setAttribute(
-        "stop-color",
-        color === "#000000"
-          ? "var(--map-alert-shoulder, #000000)"
-          : "var(--map-alert, #ffd24a)",
-      );
+      stop.setAttribute("stop-color", color);
       stop.setAttribute("stop-opacity", opacity);
       alert.append(stop);
     }

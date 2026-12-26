@@ -199,6 +199,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
   Today the Center does not list it, and each check refuses the other work, so that no
   citations are mixed; its old list stays in the store. Found on 2026-12-26 by the review of the tests of
   `storage-sync` (`import-leave-out\astra-review-tests-20.md`); it arises without a sign-in too.
+- **Also here** (found by Codex Sol, 2026-12-27, by reading): the DOI is corrected and looked up on one computer, and
+  the history of the old work arrives from another before the first check. Then the present lookup and the old work stand
+  beside each other without a conflict, and the checks go on with the old work.
 - **Limits.** The old list and its marks are not dropped without a word.
 - **Order.** After `storage-sync`, because the store's form for two lists of one paper comes from there.
 - **Ends when** such a paper gets the list of its new work, or the user is told what to do.

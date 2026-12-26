@@ -263,6 +263,24 @@
   -moz-context-properties: fill;
   fill: currentColor;
 }
+.cc-sign[data-sign="info"] {
+  background-image: url("chrome://zotero/skin/16/universal/info.svg");
+}
+.cc-sign[data-sign="folder"] {
+  background-image: url("chrome://zotero/skin/16/universal/folder.svg");
+}
+.cc-sign[data-sign="plus"] {
+  background-image: url("chrome://zotero/skin/16/universal/plus.svg");
+}
+.cc-sign[data-sign="open-link"] {
+  background-image: url("chrome://zotero/skin/16/universal/open-link.svg");
+}
+.cc-sign[data-sign="view-list"] {
+  background-image: url("icons/view-list.svg");
+}
+.cc-sign[data-sign="view-map"] {
+  background-image: url("icons/view-map.svg");
+}
 /* Both words have one place, so that the frame stays while a check runs. */
 .cc-words {
   display: grid;
@@ -367,12 +385,9 @@
   position: relative;
   cursor: col-resize;
   touch-action: none;
-  /* The line stands at the end of the list, so that its rows reach it. The 8px
-   * after it are ground of the content, with the rule under its toolbar. */
-  background:
-    linear-gradient(var(--ct-line), var(--ct-line)) right
-      calc(var(--ct-toolbar-height) - 1px) / 100% 1px no-repeat,
-    var(--ct-content);
+  /* The line stands at the end of the list, so that its rows reach it. The
+   * content begins at the line and lies below the other 7px. */
+  z-index: 9;
 }
 #citation-center-splitter-line {
   /* One visible boundary; the full 8px splitter remains the hit target. */
@@ -396,37 +411,86 @@
 .cc-detail-pane {
   grid-column: 3;
   grid-row: 2;
+  margin-inline-start: -8px;
+  /* Its rows take their width from it, so that a scrollbar moves nothing. */
+  container-type: inline-size;
   display: grid;
-  /* The button row is clipped at the pane's width; it never widens the view
-   * under it, which would cut the Map off at its right. */
+  /* The toolbar never widens the view under it, which would cut the Map off at
+   * its right. */
   grid-template-columns: minmax(0, 1fr);
-  /* fixed button row, scrolling detail, pane footer (hidden while empty) */
+  /* toolbar, scrolling content, pane footer (hidden while empty) */
   grid-template-rows: auto minmax(0, 1fr) auto;
-  width: 100%;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   background: var(--ct-content);
 }
-/* The right pane's fixed button row: the same height and treatment as the
- * sidebar header, clipped rather than wrapped when it no longer fits. */
+/* The toolbar, the first row of the content: groups that go on to the next line
+ * whole. Its first line is level with the head of the list. */
 .cc-detail-toolbar {
   display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: var(--ct-space-2) var(--ct-space-4);
   min-width: 0;
-  overflow: hidden;
-  padding: 0 var(--cc-pane-inset, 14px);
+  padding: calc(
+      (var(--ct-toolbar-height) - 1px - var(--ct-toolbar-control-height)) / 2
+    )
+    var(--ct-space-4);
   border-bottom: 1px solid var(--ct-line);
 }
+.cc-toolbar-group {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ct-space-2);
+  max-width: 100%;
+}
+.cc-toolbar-group[data-toolbar-group="actions"] {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+.cc-toolbar-group.cc-switch {
+  gap: 0;
+}
 .cc-detail-toolbar button {
+  gap: 6px;
   white-space: nowrap;
 }
-/* The View dropdown leads the button row (user decision 2026-09-23). */
-.cc-detail-toolbar > #citation-center-view-host {
-  flex: 0 0 auto;
-  min-width: 0;
+/* Both together are a Map only; the words after it say so undimmed. */
+.cc-switch button[data-map-only] > .cc-part {
+  opacity: var(--ct-disabled);
+}
+.cc-switch button[data-map-only],
+.cc-switch button[data-map-only]:is(:hover, :active) {
+  background-color: transparent;
+  cursor: default;
+}
+.cc-switch-note {
+  align-self: center;
+  padding-inline: 2px 10px;
+  color: var(--ct-text-secondary);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
+}
+/* Quiet: no frame until the pointer is on it. */
+.cc-detail-toolbar .cc-plain,
+.cc-card-actions button {
+  padding: 4px 8px;
+  border-color: transparent;
+  background-color: transparent;
+}
+:is(.cc-detail-toolbar .cc-plain, .cc-card-actions button):hover:not(
+    :disabled
+  ) {
+  background-color: var(--ct-pointer);
+}
+:is(.cc-detail-toolbar .cc-plain, .cc-card-actions button):active:not(
+    :disabled
+  ),
+.cc-detail-toolbar .cc-plain[aria-expanded="true"] {
+  background-color: var(--ct-pressed);
 }
 /* Pane footers overlay the pane's bottom (user review 2026-09-24): a
  * footer that appears covers the content's last lines instead of shrinking
@@ -444,6 +508,19 @@
   right: 0;
   bottom: 0;
   z-index: 8;
+}
+/* The card of the open work lies over the content, below its button
+ * (paperInfoCard.ts sets where that ends). */
+#citation-center-host .cc-paper-info {
+  position: absolute;
+  z-index: 10;
+  top: calc(var(--cc-info-top, var(--ct-toolbar-height)) + var(--ct-space-1));
+  inset-inline-end: var(--ct-space-4);
+  width: min(344px, calc(100% - 2 * var(--ct-space-4)));
+  max-height: calc(
+    100% - var(--cc-info-top, var(--ct-toolbar-height)) - var(--ct-space-1) -
+      var(--ct-space-4)
+  );
 }
 /* Explicit rows: the two view scrollers share the middle row and only one
  * is shown at a time. */
@@ -463,19 +540,9 @@
   min-width: 0;
   min-height: 0;
   width: 100%;
-  overflow: auto;
+  overflow: hidden auto;
   scrollbar-width: thin;
-  padding: 10px var(--cc-pane-inset, 14px) 14px;
   box-sizing: border-box;
-}
-/* Native symmetric gutters keep card edges aligned with fixed controls,
- * including when a list starts or stops scrolling. */
-.cc-detail-toolbar,
-.cc-detail-pane .cc-pane-footer,
-#citation-center-detail,
-#citation-center-references {
-  scrollbar-width: thin;
-  scrollbar-gutter: stable both-edges;
 }
 /* Match Zotero's item pane: thin scrollbars with native theme colors. */
 #citation-center-paper-list,
@@ -486,36 +553,29 @@
 }
 /* The References View scroller keeps the pane's column layout; children
  * never shrink (a clipped row has no automatic minimum height). */
-/* No container gap: the block, the lines and the cards carry the same
- * margins as in the Citations View, so both views share one rhythm. */
 #citation-center-references {
   display: flex;
   flex-direction: column;
-  gap: 0;
 }
 #citation-center-references > * {
   flex-shrink: 0;
 }
 #citation-center-references .reference-muted {
-  margin: 0 0 var(--ct-space-2);
+  margin: 0;
   font-size: var(--ct-type-detail);
   line-height: var(--ct-line-detail);
   color: var(--ct-text-secondary);
 }
-#citation-center-references .reference-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 var(--ct-space-2);
-}
-#citation-center-references .reference-controls:empty {
-  display: none;
+/* What stands between the rows has their inset. */
+#citation-center-references > .reference-muted,
+#citation-center-references > div > :is(p, button) {
+  margin: 10px var(--ct-space-4);
 }
 
+/* Its room is its own: a margin would move the box of the list when the line
+ * "Updating…" comes before it. */
 .cc-list-status {
-  grid-column: 1 / -1;
-  margin: 0 0 var(--ct-space-2);
+  padding: 10px var(--ct-space-4);
   color: var(--ct-text-secondary);
   font-size: var(--ct-type-detail);
   line-height: var(--ct-line-detail);
@@ -524,41 +584,26 @@
   display: none;
 }
 
-/* Selected-paper information block: highlighted like the selected sidebar
- * row (doc/CENTER_MERGE_PLAN.md, "Right pane"); it scrolls with the list. */
 #citation-center-paper-detail {
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
 }
-/* The line takes no room and stays in view: in the pane's top inset, over what
- * is scrolled below it. */
+/* The line takes no room and stays in view: in the inset of the first row, over
+ * what is scrolled below it. */
 #citation-center-paper-detail > [data-unread-marker="updating"] {
   position: sticky;
-  top: 10px;
+  top: 0;
   z-index: 2;
   width: fit-content;
   height: 10px;
   margin: 0 auto -10px;
   padding: 0 6px;
-  transform: translateY(-10px);
   background: var(--ct-overlay);
   white-space: nowrap;
   font-size: var(--ct-type-detail);
   line-height: 10px;
   pointer-events: none;
-}
-.cc-detail-info {
-  display: grid;
-  gap: var(--ct-space-1);
-  min-width: 0;
-  margin: 0 0 var(--cc-card-gap, 8px);
-  padding: 12px 14px;
-  border-radius: var(--ct-corner-surface);
-  background-color: var(--ct-selection);
-  box-shadow: inset 3px 0 0 var(--ct-stripe);
-  color: var(--ct-on-selection);
-  --ct-text-secondary: var(--ct-on-selection-secondary);
 }
 .cc-detail-heading {
   display: grid;
@@ -580,17 +625,6 @@
   line-height: var(--ct-line-detail);
   overflow-wrap: anywhere;
 }
-/* Monitoring since and Last checked each on their own line (user review
- * 2026-09-23), at the block's line spacing. */
-.cc-detail-meta {
-  display: grid;
-  gap: var(--ct-space-1);
-  margin: 0;
-  color: var(--ct-text-secondary);
-  font-size: var(--ct-type-detail);
-  line-height: var(--ct-line-detail);
-}
-
 /* The rows of the list: the title in two lines, with the number of unread
  * citations at the end of the first, and the place under it. */
 .cc-paper-row {
@@ -654,7 +688,10 @@
     transition: none;
   }
 }
-.cc-paper-title {
+/* The title and its heavier copy (sharedWindow.css), beside the room of the number. */
+.cc-paper-title,
+.cc-paper-row > .cc-title-room {
+  grid-area: 1 / 1;
   font-size: var(--ct-type-title);
   line-height: var(--ct-line-title);
   display: -webkit-box;
@@ -664,16 +701,21 @@
   font-weight: 400;
   overflow-wrap: anywhere;
 }
-.cc-paper-row[data-citation-center-read-state="unread"] .cc-paper-title {
+.cc-paper-row[data-citation-center-read-state="unread"] .cc-paper-title,
+.cc-paper-row > .cc-title-room {
   font-weight: 600;
 }
+.cc-paper-row[data-citation-center-read-state="read"] .cc-paper-title {
+  grid-column: 1 / -1;
+}
 .cc-paper-unread {
-  box-sizing: border-box;
-  min-width: 20px;
-  min-height: 18px;
+  grid-area: 1 / 2;
+  box-sizing: content-box;
+  min-width: 8px;
+  min-height: 16px;
   margin: 1px 0 0 var(--ct-space-2);
   padding: 1px 6px;
-  border-radius: var(--ct-corner-badge);
+  border-radius: var(--ct-corner-round);
   background: var(--ct-green-ground);
   color: var(--ct-green);
   font-size: var(--ct-type-detail);
@@ -683,7 +725,7 @@
   text-align: center;
 }
 .cc-paper-unread:empty {
-  display: none;
+  visibility: hidden;
 }
 /* While the unread state is not known no row says anything of it. */
 #citation-center-paper-list[data-unread-availability="unavailable"]
@@ -718,14 +760,9 @@
   line-height: var(--ct-line-control);
   color: var(--ct-text);
 }
-/* The list of results owns its trailing 14px inset. */
-#citation-center-detail .cc-card:last-child,
-#citation-center-references .cc-card:last-child {
-  margin-bottom: 0;
-}
 .cc-empty-detail {
   color: var(--ct-text-secondary);
-  padding: var(--ct-space-3);
+  padding: var(--ct-space-4);
 }
 .cc-empty-detail p {
   margin: 0 0 var(--ct-space-3);
@@ -747,11 +784,9 @@
   overflow: hidden;
   box-sizing: border-box;
 }
-/* The popup card: centred over the frame, never taller than it, its own
- * scroller when a long work needs one. */
+/* The card of a work over the Map: centred over the frame, never taller than
+ * it. */
 #citation-center-map .map-popup {
-  /* A panel over the sky, not part of it: it keeps the window's theme. */
-  color: var(--ct-text);
   position: absolute;
   z-index: 9;
   top: 50%;
@@ -759,6 +794,11 @@
   transform: translate(-50%, -50%);
   width: min(560px, calc(100% - 32px));
   max-height: calc(100% - 32px);
+}
+/* The card of a work, in both of its places (workCard.ts): its own scroller
+ * when a long work needs one. */
+#citation-center-host .cc-work-card {
+  color: var(--ct-text);
   overflow-y: auto;
   scrollbar-width: thin;
   box-sizing: border-box;
@@ -769,53 +809,45 @@
   backdrop-filter: var(--ct-frost);
   box-shadow: var(--ct-overlay-shadow);
 }
-/* The card's outside: one click on it closes the card and goes no further
- * (user decision 2026-09-24). */
-#citation-center-map .map-scrim {
-  position: absolute;
-  inset: 0;
-  z-index: 8;
-  background: var(--map-popup-scrim);
-}
-#citation-center-map .map-popup p {
+#citation-center-host .cc-work-card p {
   margin: 0 0 var(--ct-space-2);
   font-size: var(--ct-type-detail);
   line-height: var(--ct-line-detail);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-#citation-center-map .map-popup p:last-child {
+#citation-center-host .cc-work-card p:last-child {
   margin-bottom: 0;
 }
-#citation-center-map .map-popup h2 {
+#citation-center-host .cc-work-card h2 {
   margin: 0;
 }
-#citation-center-map .map-popup .cc-detail-heading {
+#citation-center-host .cc-work-card .cc-detail-heading {
   /* The ✕ sits in the corner: the title stops short of it. */
   margin: 0 0 var(--ct-space-2);
   padding-inline-end: 26px;
 }
 /* The sentence that a filter hides the work, with the way out beside it. */
-#citation-center-map .map-card-hidden {
+#citation-center-host .cc-work-card .map-card-hidden {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
   margin-bottom: 10px;
 }
-#citation-center-map .map-popup .map-card-hidden p {
+#citation-center-host .cc-work-card .map-card-hidden p {
   margin: 0;
 }
 /* The rows below the badges: a label and what belongs to it. A label is as high
  * as the first line beside it. In a narrow card the content goes below it. */
-#citation-center-map .map-card-rows {
+#citation-center-host .cc-work-card .map-card-rows {
   display: grid;
   gap: 9px;
   margin-top: var(--ct-space-3);
   padding-top: var(--ct-space-3);
   border-top: 1px solid var(--ct-line);
 }
-#citation-center-map .map-card-row {
+#citation-center-host .cc-work-card .map-card-row {
   --map-card-line: var(--ct-toolbar-control-height);
   display: flex;
   flex-wrap: wrap;
@@ -823,26 +855,34 @@
   column-gap: var(--ct-space-3);
   min-width: 0;
 }
-#citation-center-map .map-card-row[data-map-action-row="location"] {
+#citation-center-host
+  .cc-work-card
+  .map-card-row[data-map-action-row="location"],
+#citation-center-host
+  .cc-work-card
+  .map-card-row[data-map-action-row="monitoring"] {
   --map-card-line: calc(var(--ct-type-control) * 1.5);
 }
-#citation-center-map .map-card-label {
+#citation-center-host .cc-work-card .map-card-label {
   flex: 0 0 calc(var(--ct-type-detail) * 6);
   font-size: var(--ct-type-detail);
   line-height: var(--map-card-line);
   white-space: nowrap;
   color: var(--ct-text-secondary);
 }
-#citation-center-map .map-card-content {
+#citation-center-host .cc-work-card .map-card-content {
   flex: 1 1 calc(var(--ct-type-control) * 17);
   min-width: 0;
 }
-#citation-center-map :is([data-map-location], .map-card-nowhere) {
+#citation-center-host
+  .cc-work-card
+  :is([data-map-location], .map-card-nowhere, .map-card-date) {
   font-size: var(--ct-type-control);
   line-height: var(--map-card-line);
   overflow-wrap: anywhere;
 }
-#citation-center-map
+#citation-center-host
+  .cc-work-card
   :is(
     [data-map-action-row="links"],
     [data-map-action-row="position"],
@@ -854,27 +894,49 @@
   align-items: center;
   gap: 6px 8px;
 }
-#citation-center-map :is(.map-card-rows, .map-card-hidden) button {
+#citation-center-host
+  .cc-work-card
+  :is(.map-card-rows, .map-card-hidden)
+  button {
   gap: 6px;
   min-height: var(--ct-toolbar-control-height);
   padding: 4px 11px;
 }
-#citation-center-map .map-card-icon {
+#citation-center-host .cc-work-card .map-card-icon {
   width: 14px;
   height: 14px;
   -moz-context-properties: fill;
   fill: currentColor;
 }
-#citation-center-map .map-card-mark {
+#citation-center-host .cc-work-card .map-card-mark {
   opacity: 0.7;
 }
-/* Not in Library or Unresolved, where a path would stand. */
-#citation-center-map .map-card-nowhere {
+/* A state has the colour of its word alone. Not in Library or Unresolved stands
+ * where a path would. */
+#citation-center-host .cc-work-card .map-card-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ct-space-1) var(--ct-space-3);
+  font-size: var(--ct-type-detail);
+  font-weight: 600;
+  line-height: var(--ct-line-detail);
+}
+#citation-center-host .cc-work-card [data-map-state="unread"] {
+  color: var(--ct-green);
+}
+#citation-center-host .cc-work-card [data-map-state="unknown"] {
+  color: var(--ct-amber);
+}
+#citation-center-host .cc-work-card [data-map-location] {
+  color: var(--ct-blue);
+}
+#citation-center-host .cc-work-card .map-card-nowhere {
   color: var(--ct-text-secondary);
 }
 /* Greyed: a button without a target, and a part of the star that cannot be
  * taken, which stays reachable to say why. */
-#citation-center-map
+#citation-center-host
+  .cc-work-card
   .map-card-rows
   button:is(:disabled, [aria-disabled="true"]) {
   background: transparent;
@@ -883,38 +945,40 @@
   cursor: default;
 }
 /* The present position. */
-#citation-center-map .map-card-rows button[aria-pressed="true"] {
+#citation-center-host .cc-work-card .map-card-rows button[aria-pressed="true"] {
   background: var(--map-position-ground);
   border-color: var(--map-position);
   color: var(--map-on-position);
   font-weight: 600;
 }
-#citation-center-map
+#citation-center-host
+  .cc-work-card
   .map-card-rows
   button[aria-pressed="true"]:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--map-position-pressed);
 }
-#citation-center-map .map-position-symbol {
+#citation-center-host .cc-work-card .map-position-symbol {
   width: 18px;
   height: 18px;
   /* The outer orbit reaches the edge. */
   overflow: visible;
 }
-#citation-center-map .map-position-symbol circle {
+#citation-center-host .cc-work-card .map-position-symbol circle {
   fill: var(--map-place, currentColor);
 }
-#citation-center-map .map-position-symbol path {
+#citation-center-host .cc-work-card .map-position-symbol path {
   fill: none;
   stroke: var(--map-place, currentColor);
 }
-#citation-center-map .map-position-symbol [data-map-lit] {
+#citation-center-host .cc-work-card .map-position-symbol [data-map-lit] {
   --map-place: var(--map-position);
 }
-#citation-center-map .map-position-symbol [data-map-lit] path {
+#citation-center-host .cc-work-card .map-position-symbol [data-map-lit] path {
   stroke-width: 1.3;
 }
 /* The highlight is dimmed with its button. */
-#citation-center-map
+#citation-center-host
+  .cc-work-card
   :is(
     .map-position-symbol g:not([data-map-lit]),
     [aria-disabled="true"][aria-pressed="false"] [data-map-lit]
@@ -922,34 +986,82 @@
   opacity: 0.42;
 }
 /* The four figures, the card's headline numbers. */
-#citation-center-map .map-figures {
+#citation-center-host .cc-work-card .map-figures {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 24px;
   margin: 10px 0;
 }
-#citation-center-map .map-figure {
+#citation-center-host .cc-work-card .map-figure {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-#citation-center-map .map-figure-value {
+#citation-center-host .cc-work-card .map-figure-value {
   font-size: var(--ct-type-figure);
   line-height: 1.15;
 }
-#citation-center-map .map-figure-label {
+#citation-center-host .cc-work-card .map-figure-label {
   font-size: var(--ct-type-detail);
   color: var(--ct-text-secondary);
   white-space: nowrap;
 }
-#citation-center-map .map-corner {
+/* The card's outside: one click on it closes the card and goes no further
+ * (user decision 2026-09-24). */
+#citation-center-map .map-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: var(--map-popup-scrim);
+}
+/* The row of the controls; in full view the title of the star leads it. */
+#citation-center-map .map-bar {
   position: absolute;
   top: 8px;
-  right: 8px;
+  inset-inline: var(--ct-space-4) 8px;
   display: flex;
+  align-items: flex-start;
+  gap: var(--ct-space-4);
+  pointer-events: none;
+  z-index: 6;
+}
+#citation-center-map .map-bar > * {
+  pointer-events: auto;
+}
+#citation-center-map .map-corner {
+  display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--ct-space-1);
-  z-index: 6;
+  margin-inline-start: auto;
+}
+/* One line, cut where it meets the controls; in full under the pointer and with
+ * the focus, over the Map below it. */
+#citation-center-map .map-star-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: max(24px, calc(var(--ct-type-detail) * 2));
+  font-size: var(--ct-type-title);
+  font-weight: 600;
+  line-height: max(24px, calc(var(--ct-type-detail) * 2));
+}
+#citation-center-map .map-star-title > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow:
+    0 0 3px var(--map-canvas),
+    0 0 3px var(--map-canvas);
+}
+#citation-center-map .map-star-title:is(:hover, :focus) > span {
+  margin: calc(-1 * var(--ct-space-1)) calc(-1 * var(--ct-space-2));
+  padding: var(--ct-space-1) var(--ct-space-2);
+  border-radius: var(--ct-corner-control);
+  background: var(--ct-overlay-solid);
+  line-height: var(--ct-line-title);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 /* The menus, as quiet as the symbols beside them. */
 #citation-center-map .map-corner > :is(menulist, button[type="menu"]) {
@@ -1082,6 +1194,7 @@
 }
 #citation-center-layout[data-map-fullscreen="true"] .cc-detail-pane {
   grid-column: 1 / -1;
+  margin-inline-start: 0;
 }
 /* The region: the content itself, without a frame or a ground of its own; the
  * corner cluster, the strip, the scrim and the popup card sit within it. */
@@ -1168,7 +1281,7 @@
   touch-action: none;
   user-select: none;
 }
-#citation-center-map .map-panel-close {
+#citation-center-host .cc-work-card .map-panel-close {
   position: absolute;
   top: 8px;
   inset-inline-end: 10px;
@@ -1530,19 +1643,26 @@
   opacity: 1;
 }
 @media (forced-colors: active) {
+  /* No tint tells there that its card is open. */
+  .cc-detail-toolbar .cc-plain[aria-expanded="true"] {
+    background-color: var(--ct-switch-chosen);
+    color: var(--ct-on-switch-chosen);
+  }
   #citation-center-map .map-background-edges[data-map-selected] {
     filter: none;
   }
   #citation-center-map :is(.map-node.map-dim, .map-edge.map-dim) {
     filter: none;
   }
-  #citation-center-map
+  #citation-center-host
+    .cc-work-card
     .map-card-rows
     button:is(:disabled, [aria-disabled="true"]) {
     border-color: var(--ct-disabled-text);
   }
   /* The highlight on the fill and on a dimmed button. */
-  #citation-center-map
+  #citation-center-host
+    .cc-work-card
     [aria-disabled="true"]
     .map-position-symbol
     [data-map-lit] {
@@ -1584,11 +1704,11 @@
 
 /* Native toolbar selectors retain selection machinery; shared skin follows below. */
 .cc-detail-toolbar menulist {
+  flex: 0 0 auto;
   margin: 0;
   font: inherit;
   font-size: var(--ct-type-control);
-  align-self: center;
-  min-width: 0;
+  max-width: 100%;
 }
 
 /* One toolbar geometry/skin for HTML actions and native single-choice controls.
@@ -1606,9 +1726,10 @@
   min-height: var(--ct-toolbar-height);
 }
 .cc-detail-toolbar {
-  height: var(--ct-toolbar-height);
+  min-height: max(var(--ct-toolbar-height), var(--cc-head-height, 0px));
 }
-.cc-detail-toolbar :is(button, menulist),
+.cc-detail-toolbar
+  :is(menulist, .cc-switch, [data-toolbar-group="actions"] button),
 .cc-sidebar-header > * {
   box-sizing: border-box;
   height: var(--ct-toolbar-control-height);

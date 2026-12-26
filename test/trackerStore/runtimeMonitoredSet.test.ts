@@ -1,3 +1,4 @@
+import { chooseView } from "../centerToolbar";
 import { assert } from "chai";
 import { config } from "../../package.json";
 // Enter the Center/Map import cycle through the application entry.
@@ -1950,12 +1951,8 @@ describe("F1 native monitored-set property", function () {
       sample("collection badge", () => assert.isTrue(badge.marked));
       sample("library badge", () => assert.isTrue(library.marked));
 
-      const control =
-        doc.querySelector<XULMenuListElement>("[data-center-view]")!;
-      const show = (view: "citations" | "citations-map" | "references-map") => {
-        control.value = view;
-        control.dispatchEvent(new center!.Event("command", { bubbles: true }));
-      };
+      const show = (view: "citations" | "citations-map" | "references-map") =>
+        chooseView(doc, view);
       for (const view of ["citations-map", "references-map"] as const) {
         show(view);
         await until(

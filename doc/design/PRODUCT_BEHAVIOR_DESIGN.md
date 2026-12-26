@@ -122,15 +122,15 @@ The reference list is the **Reference List** of the Citation Tracker
 window since the 2026-09-23 merge (the plan and its stages are recorded in
 [the merge record](../archive/CENTER_MERGE_PLAN.md)). The
 [paper entry points](../../src/modules/referenceCenter.ts) — the item context
-menu's four Open in … entries and a References card's four More… entries — open that one
+menu's four Open in … entries and the four about a work in the menu Open of a result in the Reference List — open that one
 window on the named view through `openCitationCenterReferences`: in the
 originating Center window while it is open, else through the Center's
 registry (a local paper's own window, the overview window for a remote work,
 a new window when asked). The
 [pane](../../src/modules/referencePane.ts) renders one model entry into the view's
-own scroller — the window's paper block, then the reference cards — and
-reports the read, filter and location state to the window's fixed button
-row; the window's controller owns the model, the imports service and the
+own scroller and
+reports the read and filter state to the window's
+toolbar; the window's controller owns the model, the imports service and the
 local library index. Since the
 2026-09-22 request for one consistent default size, both feature windows open
 centered at one shared computed geometry (screen-ratio defaults with a
@@ -174,7 +174,7 @@ outcome remains in the originating window after a card disappears under filterin
 including actual navigation after partial filing failure. Closing the window
 discards presentation, not accepted saved items or created collections.
 
-A References card's More menu carries its own subject: its four entries open that work
+The menu Open of a result in the Reference List has its pages, then its own subject: four entries open that work
 on a named view of the same window (a remote work's citations as a read-only
 list). A non-owning originating Center key is a routing hint: an eligible
 live origin is preferred without interrupting unrelated reads/checks, and

@@ -232,6 +232,7 @@ store-sync-refused = Update Zotero Citation Tracker, or report this if it is up 
 store-sync-no-answer = You do not need to do anything: your project did not answer, and this computer tries again by itself. If it lasts, open your project at Supabase; a Free project may be paused.
 store-sync-no-answer-manual = Click Synchronize Now to try again: your project did not answer. If it lasts, open your project at Supabase; a Free project may be paused.
 store-sync-differs = Click Synchronize Everything Again: this computer and the account do not hold the same.
+store-sync-conflicts-stand = Click Synchronize Everything Again to try again: the citation lists of the papers named below are not synchronized. A paper that the account still holds under another OpenAlex work stays in that list.
 store-sync-running = Synchronizing…
 store-sync-manual = Click Synchronize Now to send and fetch what is new. Last synchronized: { $time }
 store-sync-manual-not-yet = Click Synchronize Now to send and fetch what is new: this computer has not synchronized since Zotero started.

@@ -1113,16 +1113,20 @@ function rowPaint(title: string, unread: number, selected: boolean): string[] {
 }
 
 const centerFrameColor = "rgba(127, 127, 127, 0.28)";
-const unreadPaintColor = "rgb(40, 126, 79)";
-const readBadgeColor = "rgb(114, 114, 114)";
+// The buttons of a row have neither frame nor ground until the pointer is on them,
+// and the dot of a state has the colour of its word.
+const quietButton = () => centerGraphic(4, "rgba(0, 0, 0, 0)");
+const stateDot = () => centerGraphic(999, undefined, "currentColor");
+const rowSign = (sign: string) =>
+  `element:graphic:background-image=url("chrome://zotero/skin/16/universal/${sign}.svg");radius=0px`;
 const chosenEntryMark =
   '::before:graphic:background-image=url("chrome://global/skin/icons/menu-check.svg");radius=0px';
 const nativeLabelContent = "::before:-moz-label-content";
 
 // The independent fixture specifies the plugin frames below: the values of
 // doc/design/MAIN_WINDOW_DESIGN.md. A plain HTML probe in Zotero's main chrome
-// document resolves only the platform's own button colour. It never mounts a
-// Citation Tracker view or uses its selectors.
+// document resolves only what the platform mixes. It never mounts a Citation
+// Tracker view or uses its selectors.
 let centerTheme: ReturnType<typeof fixtureCenterTheme> | undefined;
 function fixtureCenterTheme() {
   const win = Zotero.getMainWindow();
@@ -1132,25 +1136,20 @@ function fixtureCenterTheme() {
     "button",
   ) as HTMLButtonElement;
   probe.type = "button";
-  probe.style.cssText =
-    "position:fixed;left:-1000px;appearance:none;" +
-    "background-color:var(--color-button,rgba(127,127,127,.14))";
+  probe.style.cssText = "position:fixed;left:-1000px;appearance:none";
   doc.documentElement!.append(probe);
   try {
     const dark = win.matchMedia("(prefers-color-scheme: dark)")!.matches;
     const teal = dark ? "rgb(76, 196, 181)" : "rgb(0, 107, 98)";
-    const { backgroundColor } = computed(win, probe);
     probe.style.backgroundColor = dark
       ? "color-mix(in srgb, #5fc987 18%, #28282b)"
       : "color-mix(in srgb, #176b38 14%, #ffffff)";
     return {
-      teal,
       line: dark ? "rgba(255, 255, 255, 0.11)" : "rgba(0, 0, 0, 0.13)",
       chosenPart: dark ? "rgb(58, 58, 63)" : "rgb(255, 255, 255)",
       number: computed(win, probe).backgroundColor,
       selection: dark ? "rgba(76, 196, 181, 0.13)" : "rgba(10, 122, 112, 0.1)",
       stripe: teal + " 3px 0px 0px 0px inset",
-      backgroundColor,
     };
   } finally {
     probe.remove();
@@ -1174,15 +1173,6 @@ function centerGraphic(
       ...(shadow ? ["shadow=" + shadow] : []),
       "radius=" + radius + "px",
     ].join(";")
-  );
-}
-
-function centerButtonPaint(kind: "ordinary" | "primary" | "pressed"): string {
-  const theme = (centerTheme ??= fixtureCenterTheme());
-  return centerGraphic(
-    4,
-    kind === "ordinary" ? centerFrameColor : theme.teal,
-    kind === "pressed" ? theme.selection : theme.backgroundColor,
   );
 }
 
@@ -1228,23 +1218,27 @@ function expectedCardPaint(
       ? [[getString(unread ? "action-mark-read" : "action-mark-unread"), true]]
       : [];
   const marks = [
-    centerGraphic(999, undefined, unread ? unreadPaintColor : readBadgeColor),
+    stateDot(),
     getString(unread ? "result-unread-label" : "result-read-label"),
-    centerGraphic(999, undefined, readBadgeColor),
+    stateDot(),
     getString(
       facts?.doi ? "citation-status-not-in-library" : "citation-status-no-doi",
     ),
   ];
+  const details = [
+    facts?.publicationDate || getString("result-unknown-date"),
+    facts?.sourceName,
+    facts?.doi,
+  ].filter((part): part is string => Boolean(part));
   const paint = [
-    centerGraphic(8, centerFrameColor),
+    // A rule below the row in place of a frame around it.
+    "element:graphic:border=//1px solid " +
+      (centerTheme ??= fixtureCenterTheme()).line +
+      "/;radius=0px",
     facts?.title || getString("result-untitled-work"),
-    [
-      facts?.publicationDate || getString("result-unknown-date"),
-      facts?.sourceName,
-    ]
-      .filter(Boolean)
-      .join(" · "),
-    ...(facts?.doi ? ["DOI: " + facts.doi] : []),
+    ...details.map((part, index) =>
+      index < details.length - 1 ? part + " ·" : part,
+    ),
     ...versions.map((version) => {
       const other = cards.find((card) => card.work === version)?.facts;
       return getString("result-version-label", {
@@ -1256,17 +1250,17 @@ function expectedCardPaint(
       });
     }),
     ...marks,
+    ...controls.flatMap(([label]) => [quietButton(), label]),
     ...(facts?.doi
       ? [
-          centerButtonPaint("primary"),
+          quietButton(),
+          rowSign("plus"),
           getString("citation-action-add-to-library"),
-          centerButtonPaint("ordinary"),
-          getString("action-official-page"),
         ]
       : []),
-    centerButtonPaint("ordinary"),
-    "OpenAlex",
-    ...controls.flatMap(([label]) => [centerButtonPaint("ordinary"), label]),
+    quietButton(),
+    rowSign("open-link"),
+    getString("map-card-open"),
   ];
   return { work, versions: [...versions].sort(), marks, controls, paint };
 }
@@ -1489,73 +1483,45 @@ async function expectedCurrent(
       value = visibleUnread;
       extra = visibleUnread;
     }
-    const paper = selected === PAPER_A ? a : b;
-    const summary = byPath.get(selected);
     const independentText =
-      row.id === "center-detail" || row.id === "center-filter"
+      row.id === "map" && descriptor.id === "unread-nodes"
         ? [
-            centerGraphic(
-              8,
-              undefined,
-              (centerTheme ??= fixtureCenterTheme()).selection,
-              centerTheme.stripe,
+            getString("map-ring-undated"),
+            // The Layout, Lines and Years menus in the Map's corner, in menu
+            // order.
+            getString("map-layout-rings"),
+            ...(["rings", "free"] as const).flatMap((layout) =>
+              nativeUnreadLabelPaint(getString(`map-layout-${layout}`)),
             ),
-            paper.title,
-            paper.title + " · " + paper.title,
-            "DOI: " + paper.doi,
-            ...(summary?.startedAt && summary.lastCheck
-              ? [
-                  getString("result-baseline-established-at", {
-                    args: {
-                      time: new Date(summary.startedAt).toLocaleString(),
-                    },
-                  }),
-                  getString("result-last-successful-check-at", {
-                    args: {
-                      time: new Date(summary.lastCheck.at).toLocaleString(),
-                    },
-                  }),
-                ]
-              : []),
+            // Zotero gives a heading a native label and a radio entry none.
+            getString("map-lines-label"),
+            ...(
+              [
+                ["motion", "dynamic", "static"],
+                ["style", "point", "comet", "arrows"],
+                ["color", "aurora", "ice"],
+              ] as const
+            ).flatMap(([heading, ...entries]) => [
+              ...nativeUnreadLabelPaint(getString(`map-lines-${heading}`)),
+              ...entries.map((entry) => getString(`map-lines-${entry}`)),
+            ]),
+            // The button's own caption, which stands after its menu.
+            nativeLabelContent,
+            getString("map-lines-label"),
+            // The Years menu, built like Lines.
+            getString("map-years-label"),
+            ...nativeUnreadLabelPaint(getString("map-years-heading")),
+            getString("map-years-show"),
+            getString("map-years-hide"),
+            nativeLabelContent,
+            getString("map-years-label"),
+            // Gecko exposes the expand image's empty alt fallback in CSSOM.
+            "::before:-moz-alt-content",
+            getString("map-scale-cited-by"),
+            getString("map-scale-none"),
+            getString("map-scale-max", { args: { count: 3 } }),
           ]
-        : row.id === "map" && descriptor.id === "unread-nodes"
-          ? [
-              getString("map-ring-undated"),
-              // The Layout, Lines and Years menus in the Map's corner, in menu
-              // order.
-              getString("map-layout-rings"),
-              ...(["rings", "free"] as const).flatMap((layout) =>
-                nativeUnreadLabelPaint(getString(`map-layout-${layout}`)),
-              ),
-              // Zotero gives a heading a native label and a radio entry none.
-              getString("map-lines-label"),
-              ...(
-                [
-                  ["motion", "dynamic", "static"],
-                  ["style", "point", "comet", "arrows"],
-                  ["color", "aurora", "ice"],
-                ] as const
-              ).flatMap(([heading, ...entries]) => [
-                ...nativeUnreadLabelPaint(getString(`map-lines-${heading}`)),
-                ...entries.map((entry) => getString(`map-lines-${entry}`)),
-              ]),
-              // The button's own caption, which stands after its menu.
-              nativeLabelContent,
-              getString("map-lines-label"),
-              // The Years menu, built like Lines.
-              getString("map-years-label"),
-              ...nativeUnreadLabelPaint(getString("map-years-heading")),
-              getString("map-years-show"),
-              getString("map-years-hide"),
-              nativeLabelContent,
-              getString("map-years-label"),
-              // Gecko exposes the expand image's empty alt fallback in CSSOM.
-              "::before:-moz-alt-content",
-              getString("map-scale-cited-by"),
-              getString("map-scale-none"),
-              getString("map-scale-max", { args: { count: 3 } }),
-            ]
-          : undefined;
+        : undefined;
     const independentMarks =
       row.id === "collection-badges"
         ? directlyMonitored
@@ -2674,11 +2640,7 @@ describe("T1-T3 unread generation contract", function () {
           }
           const sharedText =
             id === "center-filter"
-              ? observePaint(markerHost, window, {
-                  separate: [
-                    markerHost?.querySelector("[data-citation-paper-info]"),
-                  ],
-                }).content
+              ? observePaint(markerHost, window).content
               : sidebar
                 ? (shared?.content ?? [])
                 : undefined;
@@ -2972,15 +2934,17 @@ describe("T1-T3 unread generation contract", function () {
               };
             }
             const paths = [selected()];
+            // The toolbar has the title of the open work in its name.
+            const name =
+              doc
+                .querySelector(".cc-detail-toolbar")
+                ?.getAttribute("aria-label") ?? "";
             const titles = [
-              ...(detail()?.querySelectorAll(
-                "[data-citation-paper-info] .cc-detail-title",
-              ) ?? []),
-            ].map((node) => node.textContent?.trim() ?? "");
-            const paperInfo = observePaint(
-              detail()?.querySelector("[data-citation-paper-info]"),
-              window,
-            ).content;
+              name.slice(
+                getString("center-toolbar-label-paper", { args: { title: "" } })
+                  .length,
+              ),
+            ];
             if (id === "center-filter") {
               const filter = doc.querySelector(
                 '[data-center-filter] menuitem[value="new"]',
@@ -2995,7 +2959,6 @@ describe("T1-T3 unread generation contract", function () {
                     undefined,
                     true,
                     detail(),
-                    paperInfo,
                   ),
                 ],
                 independent: { titles },
@@ -3033,7 +2996,6 @@ describe("T1-T3 unread generation contract", function () {
                   sortedCards(cards),
                   observePaint(detail(), window, {
                     separate: [
-                      detail()?.querySelector("[data-citation-paper-info]"),
                       ...(detail()?.querySelectorAll(
                         "[data-citation-result-entry-id]",
                       ) ?? []),
@@ -3041,7 +3003,6 @@ describe("T1-T3 unread generation contract", function () {
                   }).content,
                   false,
                   detail(),
-                  paperInfo,
                 ),
               ],
               independent: { titles },
@@ -4494,7 +4455,7 @@ describe("T1-T3 unread generation contract", function () {
             // A stopped writer still serves reads, including committed
             // changes made before an after-commit failure.
             const summariesFailed = failedInput === "summaries";
-            // The two detail observations include the mounted paper block.
+            // The two detail observations include the mounted Paper Info.
             // It keeps its last published dates until the projection returns.
             const retainsPaperBlock =
               summariesFailed &&

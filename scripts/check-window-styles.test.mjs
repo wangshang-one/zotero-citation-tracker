@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkWindowStyles, windowStyleFiles } from "./check-window-styles.mjs";
+import {
+  checkWindowCode,
+  checkWindowStyles,
+  windowStyleFiles,
+} from "./check-window-styles.mjs";
 
 const values = `:root {
   --ct-teal: #006b62;
@@ -101,4 +105,51 @@ test("the files are those that the window's document links", () => {
     ),
     ["a.css"],
   );
+});
+
+const checkCode = (source, exceptions = []) =>
+  checkWindowCode(
+    { "modules/a.ts": source },
+    { "windowValues.css": values },
+    exceptions,
+  );
+
+test("code without a colour of its own passes", () => {
+  assert.deepEqual(
+    checkCode(`/* #ffffff */
+      // It was rgb(1, 2, 3) once.
+      const color = "aurora", fill = "none"; // #fff
+      document.querySelector("#add-panel, #citation-center-map");
+      stop.setAttribute("stop-color", "var(--ct-teal)");
+      stop.style.stroke = "currentColor";
+      const style = { color: "var(--ct-teal)" }, red = "red";
+      if (color === "red") fetch("https://example.org/a#x");`),
+    [],
+  );
+});
+
+for (const [name, line, message] of [
+  ["a hex colour", 'const tint = "#0B7a6f";', /raw colour.*#0B7a6f/],
+  ["a function", "a.style.color = `rgba(0, 0, 0, ${o})`;", /raw colour/],
+  ["a colour behind a name", '"var(--ct-teal, #fff)"', /raw colour.*#fff/],
+  ["a named colour", 'a.setAttribute("fill", "white");', /raw colour.*white/],
+  ["a named colour of a style", 'a.style.color = "Red";', /raw colour.*Red/],
+  ["an unknown name", '"var(--ct-teel)"', /--ct-teel is not defined/],
+])
+  test(`${name} in the code is refused with its place`, () => {
+    const errors = checkCode(`// A line.\n${line}`);
+    assert.equal(errors.length, 1, errors.join("\n"));
+    assert.match(errors[0], message);
+    assert.match(errors[0], /^src\/modules\/a\.ts:2: /);
+  });
+
+test("an exception for code covers its values and is refused without a use", () => {
+  const exception = {
+    file: "modules/a.ts",
+    values: ["#ffffff"],
+    reason: "test",
+  };
+  assert.deepEqual(checkCode('"#ffffff"', [exception]), []);
+  assert.match(checkCode('"#fffffe"', [exception])[0], /raw colour/);
+  assert.match(checkCode('""', [exception])[0], /no use/);
 });

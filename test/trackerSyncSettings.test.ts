@@ -15,6 +15,8 @@ import type {
   SyncProblem,
   SyncStatus,
 } from "../src/modules/trackerStore/syncContract";
+import type { RailSyncState } from "../src/modules/centerRail";
+import { railSyncState } from "../src/modules/trackerStore/railSyncState";
 import { syncSettingsView } from "../src/modules/trackerStore/syncSettings";
 
 const X = { id: "x", email: "x@example.com" };
@@ -200,6 +202,13 @@ const ROWS: Expected[] = [
     { again: "shown" },
   ],
   [
+    "papers in conflict",
+    { status: { conflicts: [PAPER] } },
+    { id: "store-sync-conflicts-stand" },
+    null,
+    { again: "shown" },
+  ],
+  [
     "a cycle runs",
     { status: { running: true } },
     { id: "store-sync-running" },
@@ -296,22 +305,55 @@ const TWICE: Expected[] = [
   [
     "a retry runs while a problem stands",
     problem("no-functions", { status: { running: true } }),
-    { id: "store-sync-no-functions" },
+    { id: "store-sync-running" },
     null,
     { copySql: "shown" },
   ],
   [
     "a retry runs without an answer before",
     problem("offline", { status: { running: true, pending: true } }),
-    { id: "store-sync-no-answer" },
+    { id: "store-sync-running" },
     null,
   ],
   [
     "the sides differ and a cycle runs",
     { status: { differs: true, running: true } },
-    { id: "store-sync-differs" },
+    { id: "store-sync-running" },
     null,
     { again: "shown" },
+  ],
+  [
+    "papers in conflict and a cycle runs",
+    { status: { conflicts: [PAPER], running: true } },
+    { id: "store-sync-running" },
+    null,
+    { again: "shown" },
+  ],
+  // The rail asks for the user in each of these, so no line may say "do nothing".
+  [
+    "papers in conflict, offline",
+    problem("offline", { status: { conflicts: [PAPER] } }),
+    { id: "store-sync-conflicts-stand" },
+    null,
+  ],
+  [
+    "papers in conflict on manual",
+    { automatic: false, status: { conflicts: [PAPER] } },
+    { id: "store-sync-conflicts-stand" },
+    null,
+    { syncNow: "shown", again: "shown" },
+  ],
+  [
+    "papers in conflict, not synchronized since the start",
+    { status: { conflicts: [PAPER], lastSuccess: null } },
+    { id: "store-sync-conflicts-stand" },
+    null,
+  ],
+  [
+    "papers in conflict, the session is refused",
+    problem("signed-out", { status: { conflicts: [PAPER] } }),
+    { id: "store-sync-session-refused" },
+    null,
   ],
   ["changes wait on automatic", { status: { pending: true } }, upToDate, null],
   // What the last cycle saw in the outbox says nothing of now.
@@ -349,6 +391,31 @@ const TWICE: Expected[] = [
   ],
 ];
 
+/** What the rail says beside each line. The lines of an act, of a cycle that runs and of the
+ * start stand for a moment that the rail does not know, or shows by its arrows. */
+const RAIL: Partial<Record<SyncSettingsMessage["id"], RailSyncState>> = {
+  "store-sync-up-to-date": "synced",
+  "store-sync-stopped": "attention",
+  "store-sync-sign-in-again": "attention",
+  "store-sync-sign-in-again-unreachable": "attention",
+  "store-sync-session-refused": "attention",
+  "store-sync-other-user": "attention",
+  "store-sync-other-user-unknown": "attention",
+  "store-sync-other-document": "attention",
+  "store-sync-no-functions": "attention",
+  "store-sync-refused": "attention",
+  "store-sync-differs": "attention",
+  "store-sync-conflicts-stand": "attention",
+  "store-sync-no-answer-manual": "attention",
+  "store-sync-no-answer": "unsynced",
+  "store-sync-not-yet": "unsynced",
+  "store-sync-not-linked": "off",
+  "store-sync-not-linked-unreachable": "off",
+  "store-sync-signed-in": "off",
+  "store-sync-manual": "off",
+  "store-sync-manual-not-yet": "off",
+};
+
 const FAILURES: SyncSettingsFailure[] = [
   "sign-in",
   "address",
@@ -374,6 +441,41 @@ describe("the settings of the synchronization: what each state shows", function 
     });
   }
 
+  // Fault: the rail says that all is well, or that nothing is to do, beside a line that
+  // asks for the user, or the other way.
+  it("stands beside the state of the rail that means the same, for every line", function () {
+    const seen = new Set<string>();
+    for (const [name, change, { id }] of [...ROWS, ...TWICE]) {
+      const { client, linked, signedIn, automatic, status } = state(change);
+      if (id === "store-sync-running" || id === "store-sync-working") continue;
+      // The rail has this from the client alone, as a problem.
+      if (linked === "failed") continue;
+      seen.add(id);
+      const said = railSyncState(
+        client
+          ? {
+              ...status,
+              // The client tells of another user than the linked one.
+              ...(signedIn === Y || signedIn?.id === Y.id
+                ? { problem: "other-account" as const }
+                : {}),
+            }
+          : undefined,
+        signedIn,
+        !signedIn,
+        automatic,
+      );
+      assert.equal(said, RAIL[id], `${name}: ${id}`);
+    }
+    assert.sameMembers([...seen], Object.keys(RAIL), "every line was asked");
+    // The client has not looked at the store yet, and the settings say Working.
+    assert.equal(
+      railSyncState({ ...state({}).status!, linked: null }, null, false, true),
+      "unsynced",
+      "before the store has answered",
+    );
+  });
+
   // Faults: a second act on top of the first; a button offered before it is known who
   // is signed in, or to whom the store is linked.
   it("offers no button during an act, the restoring, or before the store has answered", function () {
@@ -395,7 +497,8 @@ describe("the settings of the synchronization: what each state shows", function 
   it("lists the papers with another work whatever the message is, and offers to begin again to the linked user", function () {
     const conflicts = { status: { conflicts: [PAPER] } };
     const well = syncSettingsView(state(conflicts));
-    assert.deepEqual(well.message, upToDate);
+    // The rail says Needs Attention then, so the first line may not say Up to date.
+    assert.deepEqual(well.message, { id: "store-sync-conflicts-stand" });
     assert.equal(well.again, "shown");
     for (const [who, again] of [
       [{ signedIn: Y }, "hidden"],
