@@ -6,6 +6,41 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+## 0.25.0 - 2026-12-27
+
+The window of Citation Tracker is designed anew. It needs Zotero 10; Zotero 11 refuses it for now.
+
+- **A new look.** On Windows 11 the window is translucent and its cards, menus and the controls over a Map are frosted
+  glass, in the light and the dark theme. Elsewhere, and when Windows reduces transparency or uses a contrast theme, its
+  colours are opaque. The other windows of Zotero do not change.
+- **The list on the left has two parts, All and Unread,** in every view, with **Check All** beside them. All was called
+  Monitoring. The list can no longer be folded away. **Recent is gone:** the stored history of the papers you opened is deleted once. What you monitor, what is
+  unread and what has been read from OpenAlex stay.
+- **A rail at the left edge** shows how this computer's synchronization stands, and opens the settings. Its part Data is
+  grey and comes in a later version.
+- **A toolbar** takes the place of the menu View: choose **List** or **Map**, then **Citations** or **References**, and in the Map
+  also **Both**. The filters, **Paper Info** and **Refresh** stand beside them. Paper Info shows what stood above the
+  results, and has **Show in Collection**. After a read that stopped, **Continue** stands there in amber.
+- **A result is one row** with its authors and how often it is cited; both appear with the next check of a paper. **Open** is
+  a menu with the official page and OpenAlex.
+- **Add to Library** stands on the card of a work with a DOI that none of your libraries has, in the Map and in Paper Info.
+- **The Map** names its lights and its colour bar, and its controls stand together. The tooltip of **Lines** says which way the light travels.
+- **The settings of the synchronization are in order:** first the account, then Manual or Automatic with **Synchronize Now**
+  beside it, then one line that says how it stands.
+- **The commands in Zotero's menu that open a paper need exactly one selected paper;** with several they are greyed.
+- **With the keyboard you keep your place** when a read ends or stops.
+- Fixed: a paper whose DOI changed says so and what to do; a window that is being closed does nothing more after the
+  plugin has stopped.
+
+Validation: On 2026-12-27, with Zotero 10.0.11 on Windows 11 and made-up papers in isolated profiles: 2,945 tests of the
+window, the settings and the store and 290 of the synchronization, none failed, 2 not run (one of them a measurement of time); on Linux the 2,024 tests that CI runs. Pictures of the real window in both tones and
+languages were looked at by the user. Not covered: the switches of Windows themselves, a contrast theme of Windows, Windows 10,
+a remote session, a scaled screen, macOS and a look at the window on Linux. What was tested for each part stands in the changelog.
+
+<!-- github-release-notes-end -->
+
+### In detail
+
 - **The Citation Tracker has a new look.** On Windows 11 the window lies on the translucent material
   of the system, in the light and the dark theme; elsewhere, and when Windows reduces transparency or
   uses a contrast theme, its colours are opaque. Teal marks what is selected and what a button does,
