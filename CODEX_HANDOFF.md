@@ -10,15 +10,20 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 [`shell`](ROADMAP.md#shell), the new main window. Risk normal. 0.24.0 is published and accepted (2026-12-27, [changelog](CHANGELOG.md)).
 
 - **Design:** version 20 (`shell\design.md` of the records, confirmed by Codex Sol; the user's words in `user-decisions.md`, the
-  accepted pictures `v21-*.png`). It is built in five packages, A to E (`shell\packages.md`), each a working window with a commit
+  accepted pictures `v21-*.png`). It is built in packages, A to E and the details F (`shell\packages.md`), each a working window with a commit
   of its own: a Claude Opus (high) writes tests and code, Codex Sol (high, fresh) checks both, and Codex Sol confirms the
   whole after E. **Nothing is published before the user has seen pictures of the real window and agreed.**
-- **In,** all 2026-12-27: package A (named values, ground, title bar, menus; `4733c0e`), B (the list; `4687c66`), C (the rail;
-  `7778f73`) and D (toolbar, card of the open work, rows; `cf52c4d`); whole parallel suite on D 2876 passed, 2 pending by design. The run
-  of CI on D is to be looked at: two tests failed on Linux on C (run 52000025587), which D repairs.
-- **Now package E**, over the Map: a fresh Claude Opus (high) writes it in the working tree by `shell\brief-e.md` of the records;
-  report and pictures go to `shell\e\`. Then the check by Codex Sol, fixes, all suites (also `test:sync`, `test:server` and
-  `test:old-tables`, not run for A to D), the confirmation of the whole by Codex Sol, commit, push, and the pictures for the user.
+- **In,** all 2026-12-27: packages A to E (`4733c0e`, `4687c66`, `7778f73`, `cf52c4d`, `d52cf81`), each checked by Codex Sol;
+  whole parallel suite on E 2913 passed, 3 pending. CI failed on Linux on C and D; E ends the work of a window at once and is
+  meant to repair it: look at the run on `d52cf81`. `test:sync`, `test:server` and `test:old-tables` run on E
+  (`shell\x\full-e-sync.log` of the records).
+- **Now package F, the details** (the user, 2026-12-27): a fresh Claude examined 57 real pictures (`shell\details\report.md`);
+  what is done with each point stands in `shell\details\triage.md`. The user wants Add to Library on the card of a work that is
+  not in the library; Continue stands out after a failed read (left to the models). A Claude Opus (high) writes it in the
+  working tree by `shell\brief-f.md`; report and pictures go to `shell\f\`. Then the check by Codex Sol, all suites, commit,
+  push, and the pictures for the user.
+- **Then** the repository gets its skill for the interface (`citation-tracker-ui`, an entry for each product that points to
+  `doc/design/MAIN_WINDOW_DESIGN.md` and the named values), by section 4 of `skills/ui-design.md` in agent-config.
 - **After it:** the snapshot path of v2 goes from the code (critical; first add to
   `check-production-bundle.mjs` that `local-state-worker.js` is in the XPI), `doi-corrected`, `zotero-11`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
