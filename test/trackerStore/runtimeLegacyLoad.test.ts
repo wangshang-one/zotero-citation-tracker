@@ -17,12 +17,11 @@ import {
   assertInitial,
   cleanupRuntime,
   fakeLibrary,
-  fixture,
-  initialState,
   inert,
   running,
   settledValue,
 } from "./fixtures";
+import { importFixture, initialState } from "./importFixture";
 import type { LegacyState } from "../../src/modules/trackerStore/legacyImportContract";
 
 describe("actual legacy generation loading during tracker startup", function () {
@@ -78,7 +77,7 @@ describe("actual legacy generation loading during tracker startup", function () 
       parts[1] === "citation-tracker" && parts[2] === "local-state-v1"
         ? originalJoin(files.old, ...parts.slice(3))
         : originalJoin(...parts)) as typeof originalJoin;
-    const f = await fixture(state, files);
+    const f = await importFixture(state, files);
     // The same production loader used by the RuntimeEnvironment in hooks,
     // with only its root and real worker supplied by the test.
     f.environment.loadLegacyState = async () => {
@@ -143,7 +142,7 @@ describe("actual legacy generation loading during tracker startup", function () 
     assert.isFalse(await IOUtils.exists(files.old));
     // Supply the exact empty generation identity returned by the fresh-profile
     // loader. No native profile preferences are involved in this fixture.
-    const f = await fixture(
+    const f = await importFixture(
       { ...EMPTY.state, generationId: null, revision: 0 },
       files,
     );

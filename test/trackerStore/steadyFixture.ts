@@ -17,7 +17,6 @@ import {
 } from "../../src/modules/monitoringProjection";
 import type { TrackerRuntime } from "../../src/modules/trackerStore/runtimeContract";
 import { getString } from "../../src/utils/locale";
-import { day, supported } from "../legacyImportFixtures";
 import { pluginInstance } from "../pluginInstance";
 import { JOURNAL } from "../trackerStoreFixtures";
 import {
@@ -26,6 +25,7 @@ import {
   running,
   settledValue,
 } from "./fixtures";
+import { day, supported } from "./records";
 
 const MARK = "data-citation-tracker-collection-badge";
 

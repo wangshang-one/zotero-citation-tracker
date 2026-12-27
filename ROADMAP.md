@@ -175,7 +175,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Remaining:** stage 3, the clean-up: the hosted v2 tables are gone (2026-12-26, by the user, with the
   [script](doc/design/OLD_TABLES_REMOVAL_DESIGN.md); the old decisions stay in one small table).
   What remains: the old way goes from the code, in the three steps of its [design](doc/design/ONE_STATE_DESIGN.md), the
-  taking over of data of 0.21.0 and older with it. Step 1, the hosted v2 synchronization, is done (2026-12-27). It rests on a fact that the user stated on 2026-12-27: they
+  taking over of data of 0.21.0 and older with it. Steps 1 (the hosted v2 synchronization) and 2 (the default test suite runs on the store) are done (2026-12-27). It rests on a fact that the user stated on 2026-12-27: they
   alone use the plugin, on two computers, both on the newest version. The old local files stay on the disk.
 - **Before it is called validated,** go through the scenarios of the
   [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) and the
@@ -204,6 +204,11 @@ The packages inside stage 2 and the places of all other items are the lead's.
   - **The size of the window is a setting:** Automatic (the size at the last closing), 80 %, 90 % or Maximized. It replaces the decision of 2026-09-22, no memory of the size.
   - **Paper Info** is larger and stands in the middle of the content.
   - **The marks of the collections come back** when Zotero's main window is closed and opened again while a window of the plugin stays open. Until then it helps to close all windows of Zotero.
+  - Faults that the tests of the clean-up found on the store (the lead, 2026-12-27; each test says which expectation returns with the repair,
+    `old-way-out\step2\register.md`, last section): a paper that comes to be monitored while Zotero cannot be asked gets no first check, no
+    repetition and no bar with Retry until the next change; under Unread a card just marked read leaves when the index of the library is rebuilt,
+    against the user's decision of 2026-09-24; a waiting request to open a paper can replace one that the user chose meanwhile; cards of works
+    without facts all say "Untitled work".
   - From the acceptance of 0.25.0 (the lead): the count in the card of a work has no separator, a work without DOI is called "Unresolved" in the Map and "No DOI" in the list, and a login that is written twice at once shows an error.
 - **State.** Designed and confirmed by Codex Sol; the cause of the lost marks is found. Nothing is built.
 - **Records:** `%LOCALAPPDATA%\agent-records\zotero-citation-tracker\window-details\design.md`, `lost-marks\diagnosis.md`.

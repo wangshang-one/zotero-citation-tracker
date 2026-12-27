@@ -23,7 +23,7 @@ import { OVER, refusal, watchForSecrets } from "../settingsPage";
 import {
   fakeItem,
   fakeLibrary,
-  initialState,
+  initialRows,
   settledValue,
 } from "../trackerStore/fixtures";
 import { doi, paper, seed } from "./checksFixtures";
@@ -54,7 +54,7 @@ describe("the settings page on the real client and server", function () {
     ["pull", "after"],
   ] as const)
     it(`goes on after the first link was cut at: ${step}, ${when} the server's work`, async function () {
-      here = await Installed.create({ state: initialState() });
+      here = await Installed.create({ rows: initialRows() });
       const { account, clock, prefs } = here;
       await account.push(foreign(1));
       await here.start();
@@ -104,7 +104,7 @@ describe("the settings page on the real client and server", function () {
   // C6.4. Fault: a computer that is linked and stays on "manual", because Zotero ended
   // before the first cycle did.
   it("goes on by itself after Zotero ended in the middle of the first link", async function () {
-    here = await Installed.create({ state: initialState() });
+    here = await Installed.create({ rows: initialRows() });
     const { account, clock } = here;
     await account.push(foreign(1));
     await here.start();
@@ -129,7 +129,7 @@ describe("the settings page on the real client and server", function () {
   // schedule or in spite of a "no"; a first account that loses rows to the change.
   for (const mode of ["manual", "automatic"] as const)
     it(`keeps two accounts apart on ${mode} until the user links the other one`, async function () {
-      here = await Installed.create({ state: initialState() });
+      here = await Installed.create({ rows: initialRows() });
       const { account, other, clock, prefs } = here;
       await other.push(foreign(2));
       await here.start();
@@ -328,7 +328,7 @@ describe("the settings page on the real client and server", function () {
   // C6.5. Faults: a fresh project whose user is not told to run the SQL; a request with an
   // empty password, which the service counts as an attempt.
   it("leads the user of a fresh project from an empty password to the link", async function () {
-    here = await Installed.create({ state: initialState(), joined: false });
+    here = await Installed.create({ rows: initialRows(), joined: false });
     here.setUp = false;
     await here.start();
     const page = await here.open();
@@ -351,7 +351,7 @@ describe("the settings page on the real client and server", function () {
   // C6.10, C6.2. Fault: an updated computer that sends before its user has decided, also
   // one whose old synchronization was automatic and whose session is still there.
   it("sends nothing to the project while the store is not linked", async function () {
-    here = await Installed.create({ state: initialState() });
+    here = await Installed.create({ rows: initialRows() });
     const { account, clock, prefs } = here;
     const before = await account.digest();
     here.signedInBefore(X);

@@ -12,9 +12,13 @@ import type {
   RecordBatch,
   WorkId,
 } from "../../src/modules/trackerStore/contract";
-import { day, EMPTY, killedNow, oldState } from "../legacyImportFixtures";
-import type { ImportTest } from "../legacyImportFixtures";
 import { pluginInstance } from "../pluginInstance";
+import {
+  type Installation,
+  installed,
+  killedNow,
+} from "../trackerStore/installation";
+import { day, records } from "../trackerStore/records";
 import { Prompts } from "../trackerStore/prompts";
 import {
   assertCounts,
@@ -157,30 +161,19 @@ describe("two lists of one paper after a sign-in, synchronized", function () {
     // or its work, sent as the account's; a decision made here that never arrives.
     it(`the account's list from ${what}: no conflict, and nothing local is sent`, async function () {
       await account.push(theirs(["W11", "W12"]));
-      const { state: empty } = EMPTY;
-      if (!linkedBefore)
-        // The old synchronized document had it already.
-        EMPTY.state = oldState({
-          libraries: { "1": MOVE.from },
-          canonical: {
-            histories: {
-              [PAPER_A]: {
-                seed: ACCOUNT_WORK,
-                start: day(1),
-                check: day(2),
-                count: 1,
-                read: [],
-                unread: ["W11"],
-              },
-            },
+      // The old synchronized document had it already, and this store has it from there.
+      const imported = records({
+        libraries: { "1": MOVE.to },
+        histories: [
+          {
+            ...{ libraryID: 1, key: PAPER_A.split("/").pop()! },
+            ...{ seed: ACCOUNT_WORK, start: day(1), check: day(2) },
+            ...{ read: [], unread: ["W11"] },
           },
-        });
-      let a: Computer;
-      try {
-        a = await Computer.create("A", account);
-      } finally {
-        EMPTY.state = empty;
-      }
+        ],
+      });
+      const files = await installed(linkedBefore ? {} : imported);
+      const a = await Computer.create("A", account, files);
       await workHere(a);
       if (linkedBefore) {
         await a.link();
@@ -220,7 +213,7 @@ describe("two lists of one paper after a sign-in, synchronized", function () {
    * the account's; the move is committed, and Zotero stopped before the new copy. The move
    * is called in the running session, because a start makes a copy just before its own.
    */
-  const stoppedBeforeCopy = async (): Promise<[Computer, ImportTest]> => {
+  const stoppedBeforeCopy = async (): Promise<[Computer, Installation]> => {
     const a = await Computer.linked("A", account);
     await workHere(a);
     await a.cycle();
@@ -232,7 +225,7 @@ describe("two lists of one paper after a sign-in, synchronized", function () {
     await a.mark(HERE, "W2");
     await a.monitor(PAPER_B.replace(MOVE.to, MOVE.from));
     signedIn = true;
-    let left: ImportTest | undefined;
+    let left: Installation | undefined;
     a.files.onStep = async (step) => {
       if (step === "before-copy") left = await killedNow(a.files);
     };
@@ -243,14 +236,16 @@ describe("two lists of one paper after a sign-in, synchronized", function () {
   };
 
   /** Zotero ends, and starts on these files. */
-  const startOn = async (computer: Computer, files: ImportTest) => {
+  const startOn = async (computer: Computer, files: Installation) => {
     await computer.end();
     computer.notices = [];
     computer.files = files;
     await computer.start();
   };
 
-  const withoutDatabase = async (files: ImportTest): Promise<ImportTest> => {
+  const withoutDatabase = async (
+    files: Installation,
+  ): Promise<Installation> => {
     await IOUtils.remove(pathOf(files, "database"));
     await IOUtils.remove(walOf(files), { ignoreAbsent: true });
     return files;

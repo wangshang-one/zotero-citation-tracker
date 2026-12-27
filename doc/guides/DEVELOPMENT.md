@@ -24,7 +24,7 @@ A local Zotero executable is needed for native tests, not for documentation chec
 | npm run check:docs                                   | Document/record-checker fixtures, recursive classification and links  |
 | npm run lint:check                                   | Formatting, ESLint and documentation checks                           |
 | npm run build                                        | Production bundle plus src AND test typechecks and bundle check       |
-| npm test -- --exit-on-finish                         | Default native Zotero suite, on the old state; also used by CI        |
+| npm test -- --exit-on-finish                         | Default native Zotero suite, on the tracker store; also used by CI    |
 | npm run test:selected -- legacyConversion startup    | Single files of the default suite, by name, while working             |
 | npm run test:parallel                                | npm test and test:tracker-store in many Zoteros at a time             |
 | npm run test:tracker-store -- --exit-on-finish       | Lists, checks and Map on the tracker store, as users have them        |
@@ -41,9 +41,9 @@ A local Zotero executable is needed for native tests, not for documentation chec
 | npm run export:local                                 | Final local installation export after validation                      |
 
 Every build has the tracker store: `build`, `export:local`, `release`, `start` and any
-later script. Only the tests of the old state run without it, and zotero-plugin.config.ts
-names them (`test`, `test:selected` and four opt-in suites); that code goes with stage 3 of
-[the plan](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#stage-3-cleanup). Because Zotero installs
+later script. Only the two probes of the old JSON state (`test:local-state-storage` and
+`test:local-state-worker`) run without it, and zotero-plugin.config.ts names them; they go
+with that state in step 3 of [the design](../design/ONE_STATE_DESIGN.md). Because Zotero installs
 a published version by itself, scripts/check-production-bundle.mjs refuses a packed XPI that
 lacks the store or the setup SQL, has another SQL than
 supabase/sync/citation_tracker_sync.sql, has a copied sign that the notices do not name, or holds test-only code. It runs in `build` and

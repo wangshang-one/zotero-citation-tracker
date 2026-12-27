@@ -1564,8 +1564,7 @@ describe("the update from 0.21.0", function () {
       return wrapStorageConnection.call(Sqlite, options);
     };
     ({ locale, trackerStore } = pluginInstance()!.data);
-    // This suite runs beside a build of the old state (utils/trackerStoreSwitch.ts), and
-    // the update brings one with the store.
+    // The update brings a build with the store (utils/trackerStoreSwitch.ts).
     Object.assign(pluginInstance()!.data, { trackerStore: true });
     const cancel = getString("action-cancel");
     answer = cancel;

@@ -28,6 +28,8 @@ import {
   citationImportOperations,
   type CitationImportOperation,
 } from "../src/modules/citationImportOperations";
+import { rebuildTrackerLibraryIndex } from "../src/modules/trackerStoreAccess";
+import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
 
 let diagnostics = () => "";
 async function until(check: () => boolean, label: string): Promise<void> {
@@ -167,15 +169,17 @@ describe("Citations & References Center native window integration", function () 
   const mapScopePreference = "extensions.zotero.citationtracker.mapScope";
   let savedMapScope: string | undefined;
 
-  before(function () {
+  before(async function () {
+    await startEmptyStore();
     initializeLocalCitationLibraryIndex();
     savedPrefs = {
       ratio: getPref("citationCenterSidebarRatio"),
     };
   });
 
-  after(function () {
+  after(async function () {
     setPref("citationCenterSidebarRatio", savedPrefs.ratio);
+    await cleanupRuntime();
   });
 
   beforeEach(function () {
@@ -1188,6 +1192,10 @@ describe("Citations & References Center native window integration", function () 
     // has already read is shown again without reading again. This pins the
     // bookkeeping before it moves into a module of its own
     // (doc/plans/CENTER_DECOMPOSITION_PLAN.md, step 3).
+    await until(
+      () => requests.at(-1)?.kind === "citing",
+      "the Citations List of A, which is not monitored, has asked for its works",
+    );
     const readsBeforeReturn = requests.length;
     chooseView(center.document, "references-map");
     await until(
@@ -2779,6 +2787,7 @@ describe("Citations & References Center native window integration", function () 
         return getAll.apply(Zotero.Items, args);
       }) as typeof getAll;
       try {
+        void rebuildTrackerLibraryIndex();
         await article(parent, "New local W3", doi("W3"));
         await until(
           () =>
@@ -2855,6 +2864,7 @@ describe("Citations & References Center native window integration", function () 
       }) as typeof getAll;
       let win: Window;
       try {
+        void rebuildTrackerLibraryIndex();
         openWorkView({ id: "W1", title: "Fixture W1" }, "references-map");
         await until(
           () =>
@@ -4596,6 +4606,11 @@ describe("Citations & References Center native window integration", function () 
         win.focus();
         await until(() => win.document.hasFocus(), "foreground");
       };
+      /** One of the two lists is still read; between them Refresh is free. */
+      const loading = (win: Window) =>
+        (["references", "citing"] as const).some((side) =>
+          title(win, side)?.includes(getString("map-side-loading")),
+        );
       const openBoth = async (settledDown = true) => {
         openWorkView({ id: "W1", title: "Fixture W1" }, "both-map");
         await until(
@@ -4604,6 +4619,7 @@ describe("Citations & References Center native window integration", function () 
             Boolean(node(centers()[0], "W1")) &&
             (!settledDown ||
               (!refresh(centers()[0]).disabled &&
+                !loading(centers()[0]) &&
                 !centers()[0].document.querySelector(
                   '[data-pane-status="library-index"]',
                 ))),
@@ -7011,9 +7027,13 @@ describe("Citations & References Center native window integration", function () 
       document.documentElement?.getAttribute("data-citation-selected-key") ===
       `remote:id:${id}`;
     await until(() => Boolean(card("W2")), "the references of W9");
+    const former = card("W2")!;
     open("W1");
     await until(
-      () => isOpen("W1") && Boolean(action("W2", "add") && card("W3")),
+      () =>
+        isOpen("W1") &&
+        !former.isConnected &&
+        Boolean(action("W2", "add") && card("W3")),
       "the references of W1",
     );
     const old = action("W2", "open")!;

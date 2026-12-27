@@ -40,11 +40,11 @@ import type {
   SyncMemory,
 } from "../../src/modules/trackerStore/syncContract";
 import {
-  EMPTY,
-  importTest,
+  type Installation,
+  installed,
   killedNow,
-  type ImportTest,
-} from "../legacyImportFixtures";
+  startOn,
+} from "../trackerStore/installation";
 import {
   assertSame,
   check,
@@ -526,7 +526,7 @@ export class Computer {
   /** Changes the text of a request on its way. */
   onBody?: (call: Call, text: string) => string;
 
-  files!: ImportTest;
+  files!: Installation;
   runtime!: TrackerRuntime;
   /** The runtime's store itself, for looking at everything it holds. */
   store!: TrackerStore;
@@ -548,10 +548,15 @@ export class Computer {
     alive.add(this);
   }
 
-  /** A new computer with an empty store. It is signed in and not linked. */
-  static async create(name: string, user: Account | null): Promise<Computer> {
+  /** A new computer, with an empty store or on these files. It is signed in and not
+   * linked. */
+  static async create(
+    name: string,
+    user: Account | null,
+    files?: Installation,
+  ): Promise<Computer> {
     const computer = new Computer(name, user);
-    computer.files = await importTest();
+    computer.files = files ?? (await installed());
     await computer.start();
     return computer;
   }
@@ -567,9 +572,7 @@ export class Computer {
   async start(): Promise<void> {
     this.session = { killed: false };
     const started = await this.load.startTrackerRuntime({
-      store: this.files,
-      importer: this.files,
-      loadLegacyState: async () => EMPTY.state,
+      ...startOn(this.files),
       choose: async (opening) => {
         assert.fail(`${this.name} has to choose: ${opening.problem}`);
         return "cancel";

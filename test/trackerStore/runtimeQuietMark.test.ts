@@ -13,8 +13,8 @@ import * as access from "../../src/modules/trackerStoreAccess";
 import { stopTrackerRuntime } from "../../src/modules/trackerStore/runtime";
 import { getString } from "../../src/utils/locale";
 import { check } from "../trackerStoreFixtures";
-import { day } from "../legacyImportFixtures";
 import { deferred, until, visible } from "./fixtures";
+import { day } from "./records";
 
 const wait = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));

@@ -2,7 +2,6 @@ import { assert } from "chai";
 import { recordCitationChecks } from "../../src/modules/citationState";
 import { StoreInputError } from "../../src/modules/trackerStore/contract";
 import { assertRejects } from "../assertRejects";
-import { oldState } from "../legacyImportFixtures";
 import { check, MINUTE, PAPER_A } from "../trackerStoreFixtures";
 import {
   a,
@@ -18,6 +17,7 @@ import {
   settledValue,
 } from "./fixtures";
 import { PAPER_B } from "../trackerStoreFixtures";
+import { records } from "./records";
 
 describe("store-backed check completion", function () {
   this.timeout(120_000); // It only ends a case that hangs (runtimePass.test.ts).
@@ -189,7 +189,7 @@ describe("store-backed check completion", function () {
     );
     const start = "2026-08-15T00:00:00.000Z";
     const f = await fixture(
-      oldState({
+      records({
         histories: [
           {
             libraryID: 1,

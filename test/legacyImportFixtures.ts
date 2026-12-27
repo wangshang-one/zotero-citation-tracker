@@ -10,10 +10,6 @@ import { assert } from "chai";
 import { serializeCitationCoverageState } from "../src/modules/citationCoverageState";
 import { prepareItemCitationUpgrade } from "../src/modules/itemCitationUpgrade";
 import type { LocalStatePayload } from "../src/modules/localStateFiles";
-import {
-  LOCAL_STATE_CURRENT_FILE,
-  LOCAL_STATE_GENERATIONS_DIRECTORY,
-} from "../src/modules/localStateGenerationStore";
 import { validateLocalStatePayload } from "../src/modules/localStatePayloadValidation";
 import type { LocalCitationSeedValue } from "../src/modules/localStateValidation";
 import { LocalStateWorkerClient } from "../src/modules/localStateWorkerClient";
@@ -38,7 +34,6 @@ import { importLegacyState } from "../src/modules/trackerStore/legacyImport";
 import {
   IMPORT_FOLDER_SUFFIX,
   IMPORT_RECORD_FILE,
-  IMPORT_WRITER,
   type ImportEnvironment,
   type ImportBatch,
   type ImportStep,
@@ -58,7 +53,6 @@ import {
   assertSame,
   assertSound,
   assertUnchanged,
-  environment,
   filesOf,
   iso,
   normalized,
@@ -66,15 +60,28 @@ import {
   pendingOf,
   recordsOf,
   viewsByDefinition,
-  writeFiles,
-  type TestEnvironment,
 } from "./trackerStoreFixtures";
+import {
+  assertOldFiles,
+  type Installation,
+  installation,
+  OLD_GENERATION,
+} from "./trackerStore/installation";
+import {
+  dated,
+  day,
+  LIBRARIES,
+  type LocalHistory,
+  type Parts,
+  supported,
+} from "./trackerStore/records";
+
+export { assertOldFiles, dated, day, supported };
 
 export const DOCUMENT = "11111111-1111-4111-8111-111111111111";
 export const DEVICE = "22222222-2222-4222-8222-222222222222";
 /** Wrote some of the stamps, but not the canonical document (`updatedBy`). */
 export const OTHER_DEVICE = "44444444-4444-4444-8444-444444444444";
-const GENERATION = "33333333-3333-4333-8333-333333333333";
 /** Of every item in the old state. The import never shows or stores it. */
 export const TITLE = "A title that stays in Zotero";
 
@@ -90,36 +97,14 @@ export const NEW_PAPER = "users/7/items/QQQQ5555";
 /** Nothing but a coverage is known of it. */
 export const COVERED_PAPER = "users/7/items/RRRR6666";
 
-/** Library IDs of this computer. */
-const LIBRARIES = { "1": "users/7", "5": "groups/42" };
-
-export const day = (number: number): string =>
-  `2026-09-${String(number).padStart(2, "0")}T08:00:00.000Z`;
 /** A value of the canonical state keeps its stamp. */
 export const kept = (sequence: number, writer = DEVICE): Stamp => ({
   sequence,
   writer,
 });
-/** Any other value has its own time and the fixed writer. */
-export const dated = (time: string): Stamp => ({
-  sequence: Date.parse(time),
-  writer: IMPORT_WRITER,
-});
 
 /* ---------------------------------------------------------- old states --- */
 
-interface LocalRef {
-  libraryID: number;
-  key: string;
-}
-interface LocalHistory extends LocalRef {
-  seed: WorkId;
-  start: string;
-  check: string;
-  count?: number;
-  read: WorkId[];
-  unread?: WorkId[];
-}
 interface CanonicalHistory {
   seed: WorkId;
   start: string;
@@ -135,15 +120,10 @@ interface CanonicalStamp {
   device?: string;
 }
 
-export interface OldParts {
-  libraries?: Record<string, string>;
-  papers?: (LocalRef & { addedAt: string })[];
-  collections?: (LocalRef & { addedAt: string })[];
-  histories?: LocalHistory[];
+export interface OldParts extends Parts {
   /** Writes `histories` in the first format, by seed and not by item. */
   firstFormat?: boolean;
   unbound?: Record<WorkId, Omit<LocalHistory, "libraryID" | "key" | "seed">>;
-  coverage?: (LocalRef & Coverage)[];
   settingBackups?: LegacyState["settingBackups"];
   /** Every record is of something that Zotero has, without it. */
   notInZotero?: Partial<NotInZotero>;
@@ -299,7 +279,7 @@ export function oldState(parts: OldParts): LegacyState {
   validateLocalStatePayload(payload);
   return {
     payload,
-    generationId: GENERATION,
+    generationId: OLD_GENERATION,
     revision: 17,
     libraries: parts.libraries ?? LIBRARIES,
     ...(parts.settingBackups && { settingBackups: parts.settingBackups }),
@@ -307,17 +287,6 @@ export function oldState(parts: OldParts): LegacyState {
   };
 }
 
-export const supported = (
-  identifier: string,
-  seedOpenAlexId: WorkId,
-  assessedAt: string,
-): Coverage => ({
-  source: "openalex",
-  identifier,
-  status: "supported",
-  assessedAt,
-  seedOpenAlexId,
-});
 export const notFound = (
   identifier: string,
   assessedAt: string,
@@ -1727,21 +1696,7 @@ export function importerOfAnotherLoad(): Importer {
   return importer;
 }
 
-/** The old files, under the generation that every old state here names. Their
- * content does not matter to the import. */
-const OLD_FILES = new Map(
-  [
-    LOCAL_STATE_CURRENT_FILE,
-    `${LOCAL_STATE_GENERATIONS_DIRECTORY}/${GENERATION}/manifest.json`,
-    `${LOCAL_STATE_GENERATIONS_DIRECTORY}/${GENERATION}/citation-state.json`,
-  ].map((name) => [name, new TextEncoder().encode(`the old ${name}`)]),
-);
-
-export interface ImportTest extends TestEnvironment, ImportEnvironment {
-  /** Holds everything an import may touch. */
-  root: string;
-  /** Folder of the old generations and of the receipt. */
-  old: string;
+export interface ImportTest extends Installation, ImportEnvironment {
   onImportStep?: (step: ImportStep) => Promise<void>;
 }
 
@@ -1749,16 +1704,7 @@ export interface ImportTest extends TestEnvironment, ImportEnvironment {
 export async function importTest(
   files?: Map<string, Uint8Array>,
 ): Promise<ImportTest> {
-  const base = await environment();
-  const root = PathUtils.parent(base.directory)!;
-  const old = PathUtils.join(root, "old-state");
-  if (files) await writeFiles(root, files);
-  else await writeFiles(old, OLD_FILES);
-  // The same object: its clock and its steps read their fields from it.
-  const env: ImportTest = Object.assign(base, {
-    root,
-    old,
-    receipt: PathUtils.join(old, "imported.json"),
+  const env: ImportTest = Object.assign(await installation(files), {
     worker: DIRECT,
     titleOf: async (path: ObjectPath) => ZOTERO_TITLES[path],
     importStep: async (step: ImportStep) => {
@@ -1779,20 +1725,6 @@ export const importingFolder = (env: ImportTest): string =>
   env.directory + IMPORT_FOLDER_SUFFIX;
 export const recordIn = (folder: string): string =>
   PathUtils.join(folder, IMPORT_RECORD_FILE);
-
-/** The old files are only read. */
-export async function assertOldFiles(
-  env: ImportTest,
-  what = "afterwards",
-): Promise<void> {
-  const now = await filesOf(env.old);
-  now.delete(PathUtils.filename(env.receipt));
-  assertSame(
-    [...now].sort().map(([name, bytes]) => [name, [...bytes]]),
-    [...OLD_FILES].sort().map(([name, bytes]) => [name, [...bytes]]),
-    `the old files ${what}`,
-  );
-}
 
 /** No store counts as imported. */
 export async function assertNothingInPlace(

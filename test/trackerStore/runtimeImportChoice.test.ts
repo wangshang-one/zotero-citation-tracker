@@ -31,13 +31,15 @@ import {
   cleanupRuntime,
   deferred,
   fakeLibrary,
-  type Fixture,
-  fixture,
   inert,
-  initialState,
   running,
   settledValue,
 } from "./fixtures";
+import {
+  importFixture,
+  type ImportFixture,
+  initialState,
+} from "./importFixture";
 import { OldGeneration } from "./oldGeneration";
 import { Prompts } from "./prompts";
 import { getString } from "../../src/utils/locale";
@@ -67,7 +69,7 @@ describe("C6.6 an import that cannot be made", function () {
   });
 
   /** The answers of the user, one for each question; the questions. */
-  const answering = (f: Fixture, ...answers: ImportAnswer[]) => {
+  const answering = (f: ImportFixture, ...answers: ImportAnswer[]) => {
     const asked: ImportQuestion[] = [];
     f.environment.chooseImport = async (question: ImportQuestion) => {
       asked.push(question);
@@ -81,12 +83,12 @@ describe("C6.6 an import that cannot be made", function () {
   /** Each cause, how it goes away, and the question it leads to. */
   const CAUSES: {
     kind: ImportQuestion["kind"];
-    cause: () => Promise<{ f: Fixture; mend(): void }>;
+    cause: () => Promise<{ f: ImportFixture; mend(): void }>;
   }[] = [
     {
       kind: "refused",
       async cause() {
-        const f = await fixture(onePathForTwo());
+        const f = await importFixture(onePathForTwo());
         const good = initialState();
         const load = f.environment.loadLegacyState;
         return {
@@ -103,7 +105,7 @@ describe("C6.6 an import that cannot be made", function () {
     {
       kind: "different",
       async cause() {
-        const f = await fixture();
+        const f = await importFixture();
         // Made up: no state is known that the import converts wrongly.
         f.files.worker = {
           ...DIRECT,
@@ -118,7 +120,7 @@ describe("C6.6 an import that cannot be made", function () {
     {
       kind: "unreadable",
       async cause() {
-        const f = await fixture();
+        const f = await importFixture();
         const load = f.environment.loadLegacyState;
         f.environment.loadLegacyState = async () => {
           throw new Error("The file is damaged");
@@ -182,7 +184,7 @@ describe("C6.6 an import that cannot be made", function () {
   // Faults: a full disk or a store that nobody has looked at, taken for a state that can
   // be given up.
   it("asks nothing about any other failure or about a store without a record", async function () {
-    const full = await fixture();
+    const full = await importFixture();
     const never = answering(full);
     full.files.onImportStep = async (step) => {
       if (step === "before-rename") throw new Error("The disk is full");
@@ -193,7 +195,7 @@ describe("C6.6 an import that cannot be made", function () {
     await assertNothingInPlace(full.files, "failed");
     await stopTrackerRuntime();
 
-    const unknown = await fixture();
+    const unknown = await importFixture();
     const store = await openStore(unknown.files);
     await store.write({ papers: [{ path: PAPER_A, monitored: true }] });
     await store.close();
@@ -207,7 +209,7 @@ describe("C6.6 an import that cannot be made", function () {
 
   // Fault: a question that fails and is taken for an answer.
   it("takes a question that throws for a cancel", async function () {
-    const f = await fixture(pendingRecovery());
+    const f = await importFixture(pendingRecovery());
     for (const ask of [
       () => Promise.reject(new Error("no window")),
       () => {
@@ -223,7 +225,7 @@ describe("C6.6 an import that cannot be made", function () {
   // Faults: a shutdown that waits for the user; an answer that comes after it and still
   // gives the old state up.
   it("closes during the question, and ignores the answer that comes later", async function () {
-    const f = await fixture(pendingRecovery());
+    const f = await importFixture(pendingRecovery());
     const [entered, answer] = [deferred(), deferred()];
     f.environment.chooseImport = async () => {
       entered.resolve();
@@ -276,7 +278,7 @@ describe("C6.6 an import that cannot be made", function () {
     const globals = globalThis as unknown as Record<string, unknown>;
     let before: unknown;
     let dispose: () => void;
-    let choose: NonNullable<Fixture["environment"]["chooseImport"]>;
+    let choose: NonNullable<ImportFixture["environment"]["chooseImport"]>;
     let prompts: Prompts | undefined;
 
     beforeEach(function () {

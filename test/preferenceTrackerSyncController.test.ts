@@ -1069,11 +1069,13 @@ describe("the page of the synchronization", function () {
     );
   });
 
-  // C6.11. Fault: a build for users that shows a part nothing stands behind.
-  it("stays the present page without the switch", async function () {
+  // C6.11. Faults: a page for users without its synchronization, or with a part of the
+  // former one, which nothing stands behind.
+  it("shows the synchronization of the store as the plugin opens it, and nothing of the former one", async function () {
     page = await SettingsPage.open(registerPrefsScripts);
     await settle();
-    assert.isFalse(page.visible("store-sync"));
+    for (let i = 0; i < 100 && !page.visible("store-sync"); i++) await settle();
+    assert.isTrue(page.visible("store-sync"));
     assert.isTrue(page.has("supabase-sign-out"));
     assert.isTrue(page.has("sync-mode"));
     assert.isFalse(page.has("supabase-sign-in"));

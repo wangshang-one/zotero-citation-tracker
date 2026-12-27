@@ -11,7 +11,6 @@ import {
 import { whenUnreadViewSettled } from "../../src/modules/trackerStoreAccess";
 import type { TrackerRuntime } from "../../src/modules/trackerStore/runtimeContract";
 import { createNotification } from "../../src/utils/notification";
-import { day, oldState, supported } from "../legacyImportFixtures";
 import { pluginInstance } from "../pluginInstance";
 import { realDelay } from "../testClock";
 import { check } from "../trackerStoreFixtures";
@@ -29,6 +28,7 @@ import {
   type Fixture,
 } from "./fixtures";
 import { registerFixtureItemMenu, whenLatestMenuSettled } from "./menuFixture";
+import { day, records, supported } from "./records";
 
 const c = { libraryID: 1, key: "CCCC3333", title: "C", doi: "10.1000/c" };
 const papers = [a, b, c];
@@ -147,7 +147,7 @@ describe("a click on the notice of new citations", function () {
     opened = [];
     Services.ww.registerNotification(observer);
     f = await fixture(
-      oldState({
+      records({
         papers: papers.map(({ libraryID, key }) => ({
           libraryID,
           key,

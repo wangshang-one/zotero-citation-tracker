@@ -30,7 +30,6 @@ import type {
   CitationView,
   TrackerStore,
 } from "../../src/modules/trackerStore/contract";
-import { day, supported } from "../legacyImportFixtures";
 import {
   check,
   JOURNAL,
@@ -70,6 +69,7 @@ import {
   pendingPrevious,
 } from "./fixtures";
 import { registerFixtureItemMenu, whenLatestMenuSettled } from "./menuFixture";
+import { day, supported } from "./records";
 
 const effectCases = publicationCases("ui");
 // The transformation tests need multiple model slices while showing one page.

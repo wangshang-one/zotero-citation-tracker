@@ -4,11 +4,11 @@ import { config } from "../../package.json";
 import "../../src/modules/resultsDialog";
 import { clearUnreadCitationActionIndex } from "../../src/modules/citationUnreadActions";
 import { getString } from "../../src/utils/locale";
-import { day, supported } from "../legacyImportFixtures";
 import { pluginInstance } from "../pluginInstance";
 import { JOURNAL } from "../trackerStoreFixtures";
 import { cleanupRuntime, deferred, emptyFixture, running } from "./fixtures";
 import { whenLatestMenuSettled } from "./menuFixture";
+import { day, supported } from "./records";
 
 interface NativePopup extends HTMLElement {
   hidePopup(): void;

@@ -12,14 +12,10 @@ import pkg from "./package.json";
 const relationshipTests =
   process.env.npm_lifecycle_event === "test:relationships";
 // The build switch of the tracker store (src/utils/trackerStoreSwitch.ts). Every build
-// and test has the store, a later script too. Only these npm scripts run without it:
-// the tests of the old state, whose code stays until stage 3 of
-// doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md removes it.
+// and test has the store, a later script too. Only these two probes of the old JSON
+// state run without it, until step 3 of doc/design/ONE_STATE_DESIGN.md removes them
+// together with that state.
 const trackerStore = ![
-  "test",
-  "test:selected",
-  "test:relationships",
-  "test:status-centering",
   "test:local-state-storage",
   "test:local-state-worker",
 ].includes(process.env.npm_lifecycle_event ?? "");
@@ -86,8 +82,8 @@ function changelogSection(version: string): string {
 /**
  * A test run gets a folder with one file per test that imports it; each stays a
  * bundle of its own. The default suite is the *.test.ts files directly in test/: the
- * scaffold would search its subfolders too, and it runs without the store, which
- * those of test/trackerStore need. A file that fails to load has no tests, so nothing in
+ * scaffold would search its subfolders too, whose suites have commands of their own.
+ * A file that fails to load has no tests, so nothing in
  * it can fail: each file enters its name once it has loaded, and one more test
  * asks for all of them. Only the test command writes the folder.
  */

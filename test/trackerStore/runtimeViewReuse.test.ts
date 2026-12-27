@@ -68,7 +68,6 @@ import {
   registerTrackingColumn,
   unregisterTrackingColumn,
 } from "../../src/modules/trackingColumn";
-import { day } from "../legacyImportFixtures";
 import { check, LOW_WRITER } from "../trackerStoreFixtures";
 import { pluginInstance } from "../pluginInstance";
 import {
@@ -82,6 +81,7 @@ import {
   running,
   until,
 } from "./fixtures";
+import { day } from "./records";
 
 const rowSelector = "[data-citation-center-paper-key]";
 const titleSelector = "[data-citation-center-paper-title]";

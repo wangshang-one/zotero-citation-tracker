@@ -21,7 +21,7 @@ const PARTS = {
  */
 const TOGETHER = [
   ["legacyConversion", "legacyImport", "trackerStoreRecovery"],
-  ["runtimeReadAPI", "runtime"],
+  ["runtimeReadAPI", "runtime", "runtimeImport"],
   ["runtimeSync", "runtimeScale"],
 ];
 /** The file that fails without a visible window, because it looks at the focus. */

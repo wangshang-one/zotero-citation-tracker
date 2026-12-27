@@ -16,8 +16,12 @@ the import of old data, was discussed with Codex Astra and reviewed by Claude Fa
 - **The order** (the user, 2026-12-27): the three steps in a row, then [`window-details`](ROADMAP.md#window-details), then a version.
 - **Step 1 is done** (normal): the hosted v2 synchronization is gone. Codex Sol wrote it, Claude Opus checked it: ready, with small findings, all settled.
   Every removed test case has its reason or the case that covers it (`old-way-out\step1\cases.md`).
-- **Step 2, next** (normal): the default suite runs on the store; the cases move area by area, `src` does not change. One model writes, another
-  checks. The names of the cases before it: `old-way-out\cases.ps1` on the last run of step 1. **Step 3** (switch, JSON state and import) is critical.
+- **Step 2 is done** (normal): the default suite runs on the store, and no test beside those of the import makes its store through it. Claude Opus wrote
+  it, Codex Sol checked it. `old-way-out\step2\register.md`: each case that went or changed, what still reaches the old modules and what stands in for it.
+- **Step 3, next** (critical): the switch, the JSON state and the import go; the start by `old-way-out\step3\interface.md`. Its critical tests are written
+  (Claude Opus) and reviewed (Codex Astra; `review-record.md`, all findings closed); they lie uncommitted in a clone, see State of the tree. In order:
+  what users have and only import tests show moves to the store (register: "two lists …", the first check of a paper without a list, `oldStates`);
+  Codex Sol writes the code (`brief-code.md`); fault check; one review of the work (Codex Astra, fresh); final runs; one commit with the tests.
 - **CI** of e536656: the group `runtimeGenerationMatrix-3of4` hung once, because its test page was loaded twice; the second run passed. Look for who loads
   the page again if it comes back.
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`), and
@@ -47,6 +51,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - The repository starts with one commit of 2026-12-24.
 - The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26), 0.24.0 and 0.25.0 (both 2026-12-27) are published
   ([changelog](CHANGELOG.md)). Zotero's own update brings a published version to every computer.
+- The tests of step 3: `firstStart*` in `test\trackerStore\` and `scripts\test-startup-shutdown.mjs`, uncommitted in the clone `zct-step3` of the
+  scratch folder of the session of 2026-12-27; a copy in `old-way-out\step3\tests\`.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.
 
@@ -78,8 +84,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-27 17:30): Claude usable (week 74 %, Fable 78 %, reset 2027-01-01 14:00; paid usage off);
-Codex usable (Pro account; 7d 21 %, reset 2027-01-03 07:32; no credits).
+Families (2026-12-27 21:30): Claude usable (week 76 %, Fable 78 %, reset 2027-01-01 14:00; paid usage off);
+Codex usable (Pro account; 7d 29 %, reset 2027-01-03 07:32; no credits).
 
 ## Waits for the user
 

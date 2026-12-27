@@ -16,14 +16,14 @@ import type { LegacyState } from "../../src/modules/trackerStore/legacyImportCon
 import { loadTrackerLegacyState } from "../../src/modules/trackerStore/runtime";
 import { importTest } from "../legacyImportFixtures";
 import { filesOf } from "../trackerStoreFixtures";
-import { fixture, type Fixture } from "./fixtures";
+import { importFixture, type ImportFixture } from "./importFixture";
 
 export const GENERATION = "11111111-1111-4111-8111-111111111111";
 
 export class OldGeneration {
   private readonly join = PathUtils.join;
   private before!: Map<string, Uint8Array>;
-  f!: Fixture;
+  f!: ImportFixture;
 
   private constructor(
     readonly worker: LocalStateWorkerClient,
@@ -62,7 +62,7 @@ export class OldGeneration {
       },
       old.worker.componentVerifier(),
     );
-    old.f = await fixture(state, files);
+    old.f = await importFixture(state, files);
     old.f.environment.importer.worker = old.worker.legacyImport();
     old.f.environment.loadLegacyState = () => {
       old.f.loads++;

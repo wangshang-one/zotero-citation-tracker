@@ -14,10 +14,20 @@ import {
   serializeAutomaticCheckRecoveryState,
 } from "../src/modules/automaticCheckRecovery";
 import {
+  recordAutomaticCheckPause,
   startAutomaticCitationChecks,
   stopAutomaticCitationChecks,
 } from "../src/modules/automaticCheck";
-import { getPref, setPref } from "../src/utils/prefs";
+import { recordServiceFailure } from "../src/modules/automaticCheckPause";
+import { setPref } from "../src/utils/prefs";
+import { day } from "./trackerStore/records";
+import {
+  cleanupRuntime,
+  fakeLibrary,
+  itemPath,
+  recordHistory,
+  startEmptyStore,
+} from "./trackerStore/fixtures";
 
 const firstTargetId = "1:ABCD1234";
 const secondTargetId = "456:EFGH5678";
@@ -182,19 +192,27 @@ describe("automatic citation-check recovery", function () {
   });
 
   describe("start of the automatic checks with an overdue check", function () {
-    const names = [
-      "checkMode",
-      "autoCheckLastRun",
-      "autoCheckRecoveryState",
-    ] as const;
-    let kept: [(typeof names)[number], string][];
+    let library: ReturnType<typeof fakeLibrary>;
     let originalTimeout: typeof setTimeout;
     let delays: number[];
 
     beforeEach(async function () {
-      await stopAutomaticCitationChecks();
-      kept = names.map((name) => [name, String(getPref(name) ?? "")]);
       originalTimeout = setTimeout;
+      library = fakeLibrary();
+      // Two monitored papers whose last check is two days old.
+      const runtime = await startEmptyStore();
+      const at = new Date(Date.now() - 48 * 3600e3).toISOString();
+      await runtime.write({
+        papers: library.items.map((item) => ({
+          path: itemPath(item),
+          monitored: true,
+        })),
+      });
+      for (const [index, item] of library.items.entries())
+        await recordHistory(runtime, item, {
+          ...{ seed: `W900${index + 1}`, read: ["W1"], start: day(1), at },
+        });
+      setPref("checkMode", "automatic");
       delays = [];
       globalThis.setTimeout = ((_callback: () => void, delay = 0) => {
         delays.push(delay);
@@ -205,44 +223,51 @@ describe("automatic citation-check recovery", function () {
     afterEach(async function () {
       globalThis.setTimeout = originalTimeout;
       await stopAutomaticCitationChecks();
-      for (const [name, value] of kept) setPref(name, value);
+      await cleanupRuntime();
+      library.restore();
     });
 
-    function start(kind?: "unexpected" | "authentication" | "network"): void {
-      setPref("checkMode", "automatic");
-      setPref(
-        "autoCheckLastRun",
-        new Date(Date.now() - 48 * 3600e3).toISOString(),
-      );
+    /** Starts with a failure of the first paper; `hold` is what a check adds to it
+     * when it holds for OpenAlex as a whole. */
+    async function start(
+      kind?: "unexpected" | "authentication" | "network",
+      hold = () => {},
+    ): Promise<void> {
+      await stopAutomaticCitationChecks();
+      const [{ libraryID, key }] = library.items;
       setPref(
         "autoCheckRecoveryState",
         kind
           ? serializeAutomaticCheckRecoveryState(
               recordAutomaticCheckFailure(
                 emptyAutomaticCheckRecoveryState(),
-                firstTargetId,
+                automaticCheckTargetId(libraryID, key),
                 kind,
                 Date.now(),
               ),
             )
           : "",
       );
+      hold();
       delays = [];
       startAutomaticCitationChecks();
     }
 
-    it("goes on when a failure is only that of a paper", function () {
-      start();
+    it("goes on when a failure is only that of a paper", async function () {
+      await start();
       const ordinary = delays;
       assert.lengthOf(ordinary, 1);
-      start("unexpected");
+      await start("unexpected");
       assert.deepEqual(delays, ordinary);
     });
 
-    it("waits while OpenAlex refuses the key or cannot be reached", function () {
-      start("authentication");
+    it("waits while OpenAlex refuses the key or cannot be reached", async function () {
+      await start("authentication", () =>
+        recordAutomaticCheckPause({ kind: "authentication" }),
+      );
       assert.isEmpty(delays);
-      start("network");
+      setPref("autoCheckPause", "");
+      await start("network", recordServiceFailure);
       assert.lengthOf(delays, 1);
       assert.isAbove(delays[0], 4 * 60_000);
     });

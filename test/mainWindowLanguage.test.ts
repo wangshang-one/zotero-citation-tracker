@@ -23,6 +23,7 @@ import {
 } from "../src/modules/windowMaterial";
 import { getString } from "../src/utils/locale";
 import { pluginInstance } from "./pluginInstance";
+import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
 
 /** The rules of doc/design/MAIN_WINDOW_DESIGN.md that a fault would break
  * without a word: what the plugin sets for all of Zotero, the change to the
@@ -71,14 +72,17 @@ describe("Language of the main window", function () {
   /** What the profile had for the preferences that the tests set. */
   let own: [string, number, unknown][];
 
-  before(function () {
+  before(async function () {
     previous = { addon: globals.addon, ztoolkit: globals.ztoolkit };
     const plugin = pluginInstance()!;
     globals.addon = plugin;
     globals.ztoolkit = plugin.data.ztoolkit;
+    await startEmptyStore();
   });
 
-  after(function () {
+  after(async function () {
+    disposeCitationCenter();
+    await cleanupRuntime();
     Object.assign(globals, previous);
   });
 

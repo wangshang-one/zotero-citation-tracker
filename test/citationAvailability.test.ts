@@ -19,6 +19,7 @@ import { askAvailability } from "../src/modules/availabilityQuestion";
 import { runExclusiveCitationChecks } from "../src/modules/citationCheckCoordinator";
 import { clearPref, getPref, setPref } from "../src/utils/prefs";
 import { pluginInstance } from "./pluginInstance";
+import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
 
 function item(): Zotero.Item {
   return {
@@ -31,30 +32,27 @@ function item(): Zotero.Item {
 }
 
 describe("citation availability recheck", function () {
-  let previousCoverage: string | undefined;
   let previousDiagnostics: string | undefined;
   let previousItemTypes: typeof Zotero.ItemTypes;
 
-  beforeEach(function () {
-    previousCoverage = getPref("citationCoverageState") || undefined;
-    previousDiagnostics = getPref("citationCheckDiagnostics") || undefined;
-    clearPref("citationCoverageState");
-    clearPref("citationCheckDiagnostics");
+  beforeEach(async function () {
     previousItemTypes = Zotero.ItemTypes;
+    previousDiagnostics = getPref("citationCheckDiagnostics") || undefined;
+    clearPref("citationCheckDiagnostics");
+    await startEmptyStore();
     (Zotero as { ItemTypes: typeof Zotero.ItemTypes }).ItemTypes = {
       getName: () => "journalArticle",
     } as unknown as typeof Zotero.ItemTypes;
   });
 
-  afterEach(function () {
+  afterEach(async function () {
     clearCitationCheckDiagnostic({ libraryID: 1, key: "ITEM0001" });
     (Zotero as { ItemTypes: typeof Zotero.ItemTypes }).ItemTypes =
       previousItemTypes;
-    if (previousCoverage === undefined) clearPref("citationCoverageState");
-    else setPref("citationCoverageState", previousCoverage);
     if (previousDiagnostics === undefined)
       clearPref("citationCheckDiagnostics");
     else setPref("citationCheckDiagnostics", previousDiagnostics);
+    await cleanupRuntime();
   });
 
   for (const [answer, recheck] of [
@@ -131,7 +129,7 @@ describe("citation availability recheck", function () {
     return { asked, stop: () => (running = false) };
   }
   const stored = () => [
-    getPref("citationCoverageState"),
+    getCitationCoverageRecord(item()),
     getPref("citationCheckDiagnostics"),
   ];
   /** An earlier check: no such work, then no connection. */

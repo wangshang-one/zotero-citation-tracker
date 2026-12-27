@@ -6,7 +6,6 @@ import {
   mergedBatches,
   type TestEnvironment,
 } from "../trackerStoreFixtures";
-import { killedNow } from "../legacyImportFixtures";
 import {
   Account,
   assertNothingSkipped,
@@ -22,6 +21,7 @@ import {
   manyRows,
   when,
 } from "./fixtures";
+import { killedNow } from "../trackerStore/installation";
 
 /** One check that needs three parts: a paper, 5,100 citations and their works. */
 const threeParts = (computer: Computer, n: number) =>

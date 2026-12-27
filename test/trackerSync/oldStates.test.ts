@@ -17,12 +17,13 @@ import type {
   RecordBatch,
   WorkId,
 } from "../../src/modules/trackerStore/contract";
+import { importLegacyState } from "../../src/modules/trackerStore/legacyImport";
 import type { LegacyState } from "../../src/modules/trackerStore/legacyImportContract";
 import type { TrackerSync } from "../../src/modules/trackerStore/scheduleContract";
 import {
   assertOldFiles,
   day,
-  EMPTY,
+  importTest,
   oldState,
   PAPER_C,
 } from "../legacyImportFixtures";
@@ -175,14 +176,10 @@ async function updated(
   account: Account,
   state: LegacyState,
 ): Promise<Computer> {
-  // `Computer` always imports this one.
-  const { state: empty } = EMPTY;
-  EMPTY.state = state;
-  try {
-    return await Computer.create(name, account);
-  } finally {
-    EMPTY.state = empty;
-  }
+  const files = await importTest();
+  const { kind } = await importLegacyState(files, async () => state);
+  assert.equal(kind, "imported");
+  return Computer.create(name, account, files);
 }
 
 const ORDERS = [

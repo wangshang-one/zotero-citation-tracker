@@ -12,7 +12,6 @@ import type {
   TrackerStore,
   WorkFacts,
 } from "../../src/modules/trackerStore/contract";
-import { importLegacyState } from "../../src/modules/trackerStore/legacyImport";
 import {
   trackerRuntime,
   stopTrackerRuntime,
@@ -268,10 +267,6 @@ async function seed(
   items: Zotero.Item[],
   collection?: Zotero.Collection,
 ) {
-  const imported = await importLegacyState(f.files, () =>
-    f.environment.loadLegacyState(),
-  );
-  assert.equal(imported.kind, "imported", "empty synthetic import receipt");
   const store = await openStore(f.files, { expectExisting: true });
   const workCount = Math.round(RELATIONSHIPS * 0.74);
   const stamp = { sequence: 10, writer: LOW_WRITER };

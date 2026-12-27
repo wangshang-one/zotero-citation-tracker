@@ -43,6 +43,12 @@ import { clearPref } from "../src/utils/prefs";
 import { chooseView, shownView, viewEntry } from "./centerToolbar";
 import { keyboard } from "./keyboard";
 import { pluginInstance } from "./pluginInstance";
+import {
+  cleanupRuntime,
+  itemPath,
+  startEmptyStore,
+  unreadWorks,
+} from "./trackerStore/fixtures";
 
 /** The toolbar, the card of the open work, the rows of the results, what lies over
  * them and over the Map, and where the focus goes when a read ends, in the real
@@ -150,6 +156,7 @@ describe("The toolbar and the content of the main window", function () {
   /** Monitored; saved, and cited by the open work; not monitored; without a DOI. */
   let open: Zotero.Item, saved: Zotero.Item;
   let loose: Zotero.Item, bare: Zotero.Item;
+  let runtime: Awaited<ReturnType<typeof startEmptyStore>>;
   let win: Window, doc: Document;
 
   before(async function () {
@@ -212,6 +219,7 @@ describe("The toolbar and the content of the main window", function () {
     saved = await article(WORKS[1].title, "10.1234/tac-2");
     loose = await article("Not monitored", "10.1234/tac-loose");
     bare = await article("Bare", "");
+    runtime = await startEmptyStore();
     await recordCitationCoverageSuccess(open, "W9101");
     await recordCitationCoverageSuccess(saved, "W9102");
     await initializeMonitoringState();
@@ -228,6 +236,7 @@ describe("The toolbar and the content of the main window", function () {
           },
           seedOpenAlexId: "W9101",
           citingOpenAlexIds: works,
+          totalCount: works.length,
         },
       ]);
     // The first check finds one work, which counts as read; the next two are new.
@@ -257,7 +266,17 @@ describe("The toolbar and the content of the main window", function () {
     for (const item of [open, saved, loose, bare]) await item.eraseTx();
     await collection.eraseTx();
     await service.dispose();
+    await cleanupRuntime();
     Object.assign(globals, previous);
+  });
+
+  /** The two new works are unread again, also when a case that marks them breaks off. */
+  beforeEach(async function () {
+    const news = ["W9102", "W9103"];
+    const unread = await unreadWorks(runtime, open);
+    for (const work of news.filter((one) => !unread.includes(one)))
+      await runtime.mark({ paper: itemPath(open), work, read: false });
+    assert.deepEqual(await unreadWorks(runtime, open), news);
   });
 
   afterEach(async function () {
@@ -869,12 +888,12 @@ describe("The toolbar and the content of the main window", function () {
       await until(() => popup.hidden, "and the other way");
     });
 
-    // Fault: the number of stored relationships, here three, called the count.
-    it("says how often the work is cited once OpenAlex's record is read, and nothing before", async function () {
+    // Fault: a count that stays that of the last check beside OpenAlex's record.
+    it("says how often the work is cited by the last check, and by OpenAlex's record once that is read", async function () {
       await start();
       await shows("citations");
       info().click();
-      assert.isUndefined(cited(), "the checks have told no total");
+      assert.equal(cited(), "3", "the total of the last check");
       chooseView(doc, "references");
       await shows("references");
       if (card().hidden) info().click();
@@ -2769,10 +2788,14 @@ describe("The toolbar and the content of the main window", function () {
           "the card shows the new state",
         );
         assert.isFalse(popup.hidden, "in place");
-        assert.equal(
-          first().textContent,
-          getString("citation-action-show-in-collection"),
+        // The work is saved first and put into the collection after that.
+        await until(
+          () =>
+            first().textContent ===
+            getString("citation-action-show-in-collection"),
+          "the card shows the collection",
         );
+        await until(() => items.length, "the import ends");
         assert.include(popup.textContent, collection.name);
         assert.lengthOf(new Set(items), 1);
         assert.equal(items[0].getField("DOI"), "10.1234/tac-3");

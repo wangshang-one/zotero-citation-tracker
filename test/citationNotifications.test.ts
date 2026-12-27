@@ -13,13 +13,18 @@ import {
   clearUnreadCitationActionIndex,
   getPaperUnreadCitationAction,
   selectLatestUnreadWork,
-  updateUnreadCitationActionIndex,
 } from "../src/modules/citationUnreadActions";
 import type { OpenAlexCitingWork } from "../src/modules/openalex";
 import { getString } from "../src/utils/locale";
 import { createNotification } from "../src/utils/notification";
-import { getPref, setPref } from "../src/utils/prefs";
+import { markCitationRead } from "../src/modules/citationState";
+import { day } from "./trackerStore/records";
 import { realDelay } from "./testClock";
+import {
+  cleanupRuntime,
+  recordHistory,
+  startEmptyStore,
+} from "./trackerStore/fixtures";
 
 function unread(entries: [string, string[]][]): UnreadCitationSnapshot {
   return new Map(entries.map(([paper, works]) => [paper, new Set(works)]));
@@ -92,43 +97,27 @@ describe("citation notifications", function () {
   });
 
   it("updates context-menu unread counts without resolving every cache", async function () {
-    const previousCitationState = getPref("citationState");
+    const paper = { libraryID: 1, key: "AAAA1234" } as Zotero.Item;
+    const history = { seed: "W100", read: ["W200"], start: day(1) };
+    const count = (unreadCount: number) => ({
+      unreadCount,
+      latest: null,
+      countAvailability: "current" as const,
+      // Nothing reads the cards for the count alone.
+      latestAvailability: "unavailable" as const,
+    });
     try {
-      setPref(
-        "citationState",
-        JSON.stringify({
-          version: 1,
-          seeds: {
-            W100: {
-              seenWorkIds: ["W200", "W201"],
-              unreadWorkIds: ["W201"],
-              initializedAt: "2026-08-14T00:00:00.000Z",
-              lastCheckedAt: "2026-08-15T00:00:00.000Z",
-              zoteroItem: {
-                libraryID: 1,
-                key: "AAAA1234",
-                title: "Paper",
-                doi: "10.1000/paper",
-              },
-            },
-          },
-        }),
-      );
-      await updateUnreadCitationActionIndex(
-        [{ libraryID: 1, key: "AAAA1234" }],
-        false,
-      );
-
-      assert.deepEqual(
-        getPaperUnreadCitationAction({
-          libraryID: 1,
-          key: "AAAA1234",
-        } as Zotero.Item),
-        { unreadCount: 1, latest: null },
-      );
+      const runtime = await startEmptyStore();
+      assert.deepEqual(getPaperUnreadCitationAction(paper), count(0));
+      await recordHistory(runtime, paper, {
+        ...{ ...history, unread: ["W201"], at: day(2) },
+      });
+      assert.deepEqual(getPaperUnreadCitationAction(paper), count(1));
+      assert.isTrue(await markCitationRead("W100", "W201", paper));
+      assert.deepEqual(getPaperUnreadCitationAction(paper), count(0));
     } finally {
-      setPref("citationState", previousCitationState);
       clearUnreadCitationActionIndex();
+      await cleanupRuntime();
     }
   });
 

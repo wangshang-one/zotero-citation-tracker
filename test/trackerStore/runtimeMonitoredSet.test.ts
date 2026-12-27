@@ -58,7 +58,9 @@ import {
 import type { LocalStateRuntime } from "../../src/modules/localStateRuntime";
 import { reloadMonitoringState } from "../../src/modules/monitoringState";
 import {
+  currentMonitoringObservation,
   getMonitoringProjectionHealth,
+  monitoringReconciled,
   startMonitoringProjection,
   stopMonitoringProjection,
   subscribeMonitoringProjectionStatus,
@@ -96,7 +98,7 @@ import { createZoteroAbortController } from "../../src/modules/zoteroRuntime";
 import { getString } from "../../src/utils/locale";
 import { OpenAlexRelationshipReader } from "../../src/modules/openAlexRelationships";
 import { RelationshipService } from "../../src/modules/relationshipService";
-import { day, oldState, supported } from "../legacyImportFixtures";
+import { oldState } from "../legacyImportFixtures";
 import { JOURNAL } from "../trackerStoreFixtures";
 import { pluginInstance } from "../pluginInstance";
 import { oldestCheckFirst, randomOrder } from "./checkOrder";
@@ -112,6 +114,7 @@ import {
   until,
 } from "./fixtures";
 import { observeCommandAlerts, registerFixtureItemMenu } from "./menuFixture";
+import { day, supported } from "./records";
 
 const turn = () =>
   new Promise<void>((resolve) => Services.tm.dispatchToMainThread(resolve));
@@ -1833,6 +1836,179 @@ describe("F1 native monitored-set property", function () {
       assert.equal(kind(), "checking");
     } finally {
       clearCitationCheckDiagnostic(target);
+      held.load.release();
+    }
+  });
+
+  const UNKNOWN = {
+    list: true,
+    column: "store-unavailable",
+    marks: [true, true],
+  };
+  const KNOWN = { list: false, column: "unread", marks: [false, false] };
+
+  /** Whether the list of the open window, the column of the anchor, and the marks of its
+   * library and of a monitored collection say that the set is not known. */
+  async function shownWith(collection: Zotero.Collection) {
+    await whenUnreadViewSettled(center, "center-sidebar");
+    const rows = await badgeRows([
+      libraryRow(anchor!.libraryID),
+      collectionRow(collection),
+    ]);
+    return {
+      list: Boolean(
+        center!.document.querySelector(
+          "#citation-center-paper-list [data-unread-marker]",
+        ),
+      ),
+      column: citationStatusData(anchor!).kind,
+      marks: rows.map(({ marked }) => marked),
+    };
+  }
+
+  /** A group with one paper, in the collection that a case monitors. */
+  async function groupWithScope(doi: string) {
+    const group = await newGroup();
+    const scope = await newScope(group.libraryID, "ACDS4567");
+    await scope.collection.saveTx();
+    const paper = await newPaper(group.libraryID, "ABCD4567", doi);
+    paper.item.addToCollection(scope.collection.id);
+    await paper.item.saveTx();
+    await whenUnreadViewSettled(undefined, "column");
+    const monitor = () =>
+      runtime.write({ collections: [{ path: scope.path, monitored: true }] });
+    return { group, paper, scope, monitor };
+  }
+
+  // Fault: a set without the group's papers shown as the known one after the failure.
+  it("W-4/W-14 the list, the column and the marks stay unknown when Zotero cannot load a monitored group", async function () {
+    runtime = await running(f);
+    await newAnchor();
+    const { group, paper, scope, monitor } = await groupWithScope(
+      "10.1000/group-fails",
+    );
+    const { load } = await unloadGroup(group, paper.item);
+    const native = group.waitForDataLoad;
+    const failure = new Error("fixture native group load failed");
+    const failing = gate();
+    releases.push(failing.release);
+    let failed: Promise<void> | undefined;
+    group.waitForDataLoad = function (type) {
+      if (type !== "item") return native.call(this, type);
+      return (failed ??= failing.hold().then(() => {
+        throw failure;
+      }));
+    };
+    // The plugin logs a load that fails: then the failure has reached it.
+    const log = Zotero.logError;
+    const arrived = deferred();
+    Zotero.logError = ((error: Error) => {
+      if (error === failure) arrived.resolve();
+      else log.call(Zotero, error);
+    }) as typeof log;
+    const unobserved = (when: string) => {
+      assert.isUndefined(currentMonitoringObservation(), when);
+      assert.isUndefined(getMonitoringProjectionHealth()?.error, when);
+    };
+    try {
+      await monitor();
+      await failing.entered;
+      subscribe();
+      await openNativeCenter(String(anchor!.getField("DOI")), {
+        view: "citations",
+      });
+      assert.deepEqual(
+        await shownWith(scope.collection),
+        UNKNOWN,
+        "while the group loads",
+      );
+      unobserved("while the group loads");
+      failing.release();
+      await arrived.promise;
+      // Everything that the failure has set off is done as well.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await monitoringReconciled(createZoteroAbortController().signal);
+      assert.isFalse(getMonitoringProjectionHealth()!.pending);
+      assert.deepEqual(
+        await shownWith(scope.collection),
+        UNKNOWN,
+        "after the load has failed",
+      );
+      unobserved("after the load has failed");
+      assert.isTrue(Boolean(trackerMonitoringSnapshot().pending));
+    } finally {
+      Zotero.logError = log;
+      load.release();
+      group.waitForDataLoad = native;
+    }
+  });
+
+  // Fault: an open window that keeps the set it was opened with, or a map that keeps the
+  // highlights it was drawn with, until Zotero has loaded the group again.
+  it("case 8 a native notice announces that the mounted set became unknown, including both maps", async function () {
+    runtime = await running(f);
+    await newAnchor();
+    subscribe();
+    const { group, paper, scope, monitor } = await groupWithScope(
+      "10.1000/group-leaves",
+    );
+    await monitor();
+    await whenUnreadViewSettled(undefined, "column");
+    await openNativeCenter(paper.item.getField("DOI") as string, {
+      view: "citations",
+    });
+    const doc = center!.document;
+    const view = (name: "citations" | "citations-map" | "references-map") =>
+      chooseView(doc, name);
+    const maps = ["references-map", "citations-map"] as const;
+    const highlighted = () =>
+      Boolean(
+        doc.querySelector(
+          '#citation-center-map [data-map-node="W2"].map-monitored',
+        ),
+      ) && !doc.querySelector("#citation-center-map [data-unread-marker]");
+    for (const map of maps) {
+      view(map);
+      await until(highlighted, `${map} shows the group's paper as monitored`);
+    }
+    view("citations");
+    assert.deepEqual(await shownWith(scope.collection), KNOWN, "known before");
+
+    const held = await unloadGroup(group, paper.item);
+    try {
+      const before = notices;
+      group.updateLastSyncTime();
+      await group.saveTx();
+      await held.load.entered;
+      await until(() => notices > before, "the notice announces the change");
+      assert.isFalse(Boolean(group.getDataLoaded("item")));
+      assert.deepEqual(
+        await shownWith(scope.collection),
+        UNKNOWN,
+        "before the group is loaded",
+      );
+      for (const map of maps) {
+        view(map);
+        await whenUnreadViewSettled(center, "map");
+        const shown = doc.querySelector("#citation-center-map")!;
+        assert.isNotEmpty(
+          shown.querySelector("[data-unread-marker]")?.textContent?.trim() ??
+            "",
+          `${map} says that its highlights are not complete`,
+        );
+        assert.notExists(shown.querySelector(".map-monitored"), map);
+      }
+      assert.isFalse(Boolean(group.getDataLoaded("item")));
+
+      held.load.release();
+      await held.completion();
+      for (const map of maps) {
+        view(map);
+        await until(highlighted, `${map} recovers in the open window`);
+      }
+      view("citations");
+      assert.deepEqual(await shownWith(scope.collection), KNOWN, "known again");
+    } finally {
       held.load.release();
     }
   });

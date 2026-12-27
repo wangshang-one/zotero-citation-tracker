@@ -50,7 +50,6 @@ import {
 import { MAP_FILTER_CHOICES } from "../../src/modules/citationCenterView";
 import { RelationshipService } from "../../src/modules/relationshipService";
 import { OpenAlexRelationshipReader } from "../../src/modules/openAlexRelationships";
-import { supported, day, killedNow } from "../legacyImportFixtures";
 import type {
   CitationView,
   ObjectPath,
@@ -91,6 +90,8 @@ import {
   settledValue,
 } from "./fixtures";
 import { registerFixtureItemMenu, whenLatestMenuSettled } from "./menuFixture";
+import { killedNow } from "./installation";
+import { day, supported } from "./records";
 
 const effectCases = publicationCases("matrix");
 

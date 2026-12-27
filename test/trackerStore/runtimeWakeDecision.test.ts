@@ -38,7 +38,6 @@ import {
 } from "../../src/modules/resultsDialog";
 import { invalidateEffectiveMonitoringIndex } from "../../src/modules/effectiveMonitoring";
 import type { PaperSummary } from "../../src/modules/trackerStore/contract";
-import { day, supported } from "../legacyImportFixtures";
 import { check, PAPER_A, PAPER_B } from "../trackerStoreFixtures";
 import { pluginInstance } from "../pluginInstance";
 import { oldestCheckFirst, randomOrder } from "./checkOrder";
@@ -62,6 +61,7 @@ import {
   type PollResult,
 } from "./fixtures";
 import { observeCommandAlerts, registerFixtureItemMenu } from "./menuFixture";
+import { day, supported } from "./records";
 
 const effectCases = publicationCases("wake");
 

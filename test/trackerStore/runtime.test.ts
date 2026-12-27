@@ -16,20 +16,10 @@ import { assertRejects } from "../assertRejects";
 import { pluginInstance } from "../pluginInstance";
 import { watchForSecrets } from "../settingsPage";
 import { Prompts } from "./prompts";
-import { oldState, day } from "../legacyImportFixtures";
 import { activeTrackerRuntime } from "../../src/modules/trackerStoreAccess";
-import {
-  assertNothingInPlace,
-  assertOldFiles,
-  assertWritesNothing,
-  DIRECT,
-  killedNow,
-  pendingRecovery,
-} from "../legacyImportFixtures";
 import {
   expectStopped,
   open,
-  openStore,
   PAPER_A,
   pathOf,
   withConnection,
@@ -46,9 +36,10 @@ import {
   running,
   a,
   b,
-  initialState,
   settledValue,
 } from "./fixtures";
+import { assertOldFiles, killedNow } from "./installation";
+import { day, initialParts, records } from "./records";
 
 describe("tracker runtime startup and ownership", function () {
   this.timeout(120_000); // It only ends a case that hangs (runtimePass.test.ts).
@@ -66,17 +57,12 @@ describe("tracker runtime startup and ownership", function () {
     }
   });
 
-  it("imports before exposing reminders, and never starts empty after database loss", async function () {
+  it("never starts empty after database loss", async function () {
     assert.isTrue(trackerStoreEnabled(), "trackerStoreEnabled() must be true");
     const f = await fixture();
     const first = await running(f);
     await assertInitial(first);
     await assertFresh(f, first);
-    assert.equal(f.loads, 1, "f.loads must equal 1");
-    assert.isTrue(
-      await IOUtils.exists(f.files.receipt),
-      "await IOUtils.exists(f.files.receipt) must be true",
-    );
     await stopTrackerRuntime();
     await IOUtils.remove(pathOf(f.files, "database"));
     let chosen = false;
@@ -104,7 +90,6 @@ describe("tracker runtime startup and ownership", function () {
     };
     await inert(f);
     assert.isTrue(chosen, "chosen must be true");
-    assert.equal(f.loads, 1, "receipt avoids loading old state");
     assert.isFalse(
       await IOUtils.exists(pathOf(f.files, "database")),
       'await IOUtils.exists(pathOf(f.files, "database")) must be false',
@@ -138,7 +123,6 @@ describe("tracker runtime startup and ownership", function () {
     };
     await inert(f);
     assert.isTrue(chosen, "chosen must be true");
-    assert.equal(f.loads, 1, "f.loads must equal 1");
     assert.deepEqual(
       await IOUtils.read(pathOf(f.files, "database")),
       before,
@@ -172,118 +156,11 @@ describe("tracker runtime startup and ownership", function () {
     };
     await inert(f);
     assert.isTrue(choiceSeen, "choiceSeen must be true");
-    assert.equal(f.loads, 1, "f.loads must equal 1");
     assert.isFalse(
       await IOUtils.exists(pathOf(f.files, "database")),
       'await IOUtils.exists(pathOf(f.files, "database")) must be false',
     );
     await assertOldFiles(f.files);
-  });
-
-  it("refuses invalid old state without publishing or opening a store", async function () {
-    const f = await fixture(pendingRecovery());
-    await inert(f);
-    assert.lengthOf(f.notices, 1, "Expected lengthOf for f.notices, 1");
-    const notice = f.notices[0];
-    assert.equal(
-      notice.kind,
-      "import-failed",
-      'notice.kind must equal "import-failed"',
-    );
-    if (notice.kind !== "import-failed")
-      throw new Error("Expected import failure");
-    assert.equal(
-      notice.outcome.kind,
-      "refused",
-      'notice.outcome.kind must equal "refused"',
-    );
-    if (notice.outcome.kind !== "refused") throw new Error("Expected refusal");
-    assert.equal(
-      notice.outcome.reason,
-      "recovery-pending",
-      'notice.outcome.reason must equal "recovery-pending"',
-    );
-    await assertNothingInPlace(f.files, "refused");
-  });
-
-  it("does not open a converted store that fails independent comparison", async function () {
-    const f = await fixture();
-    f.files.worker = {
-      ...DIRECT,
-      compare: async () => ["one reminder missing"],
-    };
-    await inert(f);
-    assert.deepEqual(
-      f.notices,
-      [
-        {
-          kind: "import-failed",
-          outcome: { kind: "different", differences: ["one reminder missing"] },
-        },
-      ],
-      'f.notices must match [ { kind: "import-failed", outcome: { kind: "different", differences: ["one reminder missing"] }, }, ]',
-    );
-    await assertNothingInPlace(f.files, "different");
-    f.files.worker = DIRECT;
-    await stopTrackerRuntime();
-    await assertInitial(await running(f));
-  });
-
-  it("leaves an unrecorded store untouched, even if its database is valid", async function () {
-    const f = await fixture();
-    const store = await openStore(f.files);
-    await store.write({ papers: [{ path: PAPER_A, monitored: true }] });
-    await store.close();
-    await assertWritesNothing(f.files, () => inert(f));
-    assert.deepEqual(
-      f.notices,
-      [{ kind: "import-failed", outcome: { kind: "unrecorded-store" } }],
-      'f.notices must match [ { kind: "import-failed", outcome: { kind: "unrecorded-store" } }, ]',
-    );
-    assert.equal(f.loads, 0, "f.loads must equal 0");
-  });
-
-  it("retries conversion after an import failure before publication", async function () {
-    const f = await fixture();
-    f.files.onImportStep = async (step) => {
-      if (step === "before-rename") throw new Error("injected import failure");
-    };
-    await inert(f);
-    assert.equal(
-      f.notices[0]?.kind,
-      "import-failed",
-      'f.notices[0]?.kind must equal "import-failed"',
-    );
-    await assertNothingInPlace(f.files, "failed import");
-    await stopTrackerRuntime();
-    f.files.onImportStep = undefined;
-    await assertInitial(await running(f));
-    assert.equal(f.loads, 2, "f.loads must equal 2");
-  });
-
-  it("resumes a published import after failure before its receipt without reading old state again", async function () {
-    const f = await fixture();
-    f.files.onImportStep = async (step) => {
-      if (step === "before-receipt") throw new Error("receipt failure");
-    };
-    await inert(f);
-    assert.isTrue(
-      await IOUtils.exists(pathOf(f.files, "database")),
-      'await IOUtils.exists(pathOf(f.files, "database")) must be true',
-    );
-    assert.isFalse(
-      await IOUtils.exists(f.files.receipt),
-      "await IOUtils.exists(f.files.receipt) must be false",
-    );
-    await assertOldFiles(f.files);
-    await stopTrackerRuntime();
-    f.files.onImportStep = undefined;
-    await assertInitial(await running(f));
-    assert.equal(f.loads, 1, "f.loads must equal 1");
-    assert.isTrue(
-      await IOUtils.exists(f.files.receipt),
-      "await IOUtils.exists(f.files.receipt) must be true",
-    );
   });
 
   it("cancels an unanswered loss choice on shutdown and releases its claim", async function () {
@@ -326,59 +203,21 @@ describe("tracker runtime startup and ownership", function () {
     }
   });
 
-  it("an independent second load cannot open a store during import or after publication", async function () {
+  it("an independent second load cannot open the store of a running one", async function () {
     // Scaffold compiles each entry separately. This case requires another
     // entry's independently loaded runtime (e.g. runtimeCommands.test.ts).
     const startOther = otherStart();
     const f = await fixture();
-    const entered = deferred();
-    const release = deferred();
-    f.files.onImportStep = async (step) => {
-      if (step === "before-rename") {
-        entered.resolve();
-        await release.promise;
-      }
-    };
-    const start: Promise<RuntimeStart> = startTrackerRuntime(f.environment);
-    try {
-      await Promise.race([
-        entered.promise,
-        start.then(() => {
-          throw new Error("Startup completed before the gate");
-        }),
-      ]);
-      assert.isUndefined(
-        getCitationStatusForItem(library.items[0]),
-        "getCitationStatusForItem(library.items[0]) must be undefined",
-      );
-      const another = await fixture(undefined, f.files);
-      assert.equal(
-        (await startOther(another.environment)).kind,
-        "inert",
-        '(await startOther(another.environment)).kind must equal "inert"',
-      );
-      assert.isEmpty(another.notices, "another.notices must be empty");
-      assert.equal(another.loads, 0, "another.loads must equal 0");
-      assert.isFalse(
-        await IOUtils.exists(f.files.directory),
-        "await IOUtils.exists(f.files.directory) must be false",
-      );
-      release.resolve();
-      const first = await start;
-      if (first.kind !== "running") throw new Error(first.reason);
-      assert.equal(
-        (await startOther(another.environment)).kind,
-        "inert",
-        '(await startOther(another.environment)).kind must equal "inert"',
-      );
-      assert.isEmpty(another.notices, "another.notices must be empty");
-      assert.equal(another.loads, 0, "another.loads must equal 0");
-      await assertInitial(first.runtime);
-      await assertFresh(f, first.runtime);
-    } finally {
-      release.resolve();
-      await start;
-    }
+    const first = await running(f);
+    const another = await fixture(undefined, f.files);
+    assert.equal(
+      (await startOther(another.environment)).kind,
+      "inert",
+      '(await startOther(another.environment)).kind must equal "inert"',
+    );
+    assert.isEmpty(another.notices, "another.notices must be empty");
+    await assertInitial(first);
+    await assertFresh(f, first);
   });
 
   it("a second opening while running cannot claim the store or erase reminders", async function () {
@@ -404,7 +243,6 @@ describe("tracker runtime startup and ownership", function () {
     await stopTrackerRuntime();
     const restarted = await fixture(undefined, copy);
     const after = await running(restarted);
-    assert.equal(restarted.loads, 0, "restarted.loads must equal 0");
     assert.equal(
       settledValue(after.projection.summary(PAPER_A))?.unreadCount,
       0,
@@ -487,9 +325,9 @@ describe("tracker runtime startup and ownership", function () {
       Zotero.Users.getLocalUserKey = (() => "LOCAL123") as typeof getKey;
       if (failure === "projection")
         Zotero.URI.getLibraryPath = (() => local) as typeof getPath;
-      const state = initialState();
-      state.libraries = { "1": local };
-      const f = await fixture(state);
+      const f = await fixture(
+        records({ ...initialParts(), libraries: { "1": local } }),
+      );
       let acquired: TrackerStore | undefined;
       f.environment.onStoreOpened = (store: TrackerStore) => {
         acquired = store;
@@ -641,7 +479,7 @@ describe("tracker runtime startup and ownership", function () {
     const getKey = Zotero.Users.getLocalUserKey;
     Zotero.Users.getLocalUserKey = (() => "LOCAL123") as typeof getKey;
     try {
-      const state = oldState({
+      const rows = records({
         libraries: { "1": "users/local/LOCAL123" },
         papers: [a, b].map((item) => ({
           libraryID: 1,
@@ -659,7 +497,7 @@ describe("tracker runtime startup and ownership", function () {
         })),
         collections: [{ libraryID: 1, key: "CCCC3333", addedAt: day(1) }],
       });
-      const f = await fixture(state);
+      const f = await fixture(rows);
       const runtime = await running(f);
       await assertInitial(runtime);
       assert.deepEqual(

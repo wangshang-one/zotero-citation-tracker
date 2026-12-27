@@ -17,10 +17,10 @@ import {
   fakeCitingService,
   fakeItem,
   fakeLibrary,
-  fixture,
   running,
   settledValue,
 } from "./fixtures";
+import { importFixture } from "./importFixture";
 import { Prompts } from "./prompts";
 
 describe("the next check of a paper whose histories were left out", function () {
@@ -58,7 +58,7 @@ describe("the next check of a paper whose histories were left out", function () 
     // DOI is not looked up; an old history that refuses the work of the DOI; citations
     // that remind although they were there before; a paper that never reminds again.
     it(`takes the work of its DOI, and only what comes later reminds: ${name}`, async function () {
-      const f = await fixture(state);
+      const f = await importFixture(state);
       const runtime = await running(f);
       assert.lengthOf(prompts.alerts, 1, "told before the check");
       const before = settledValue(runtime.projection.summary(PAPER_A))!;
@@ -111,7 +111,7 @@ describe("the next check of a paper whose histories were left out", function () 
       key: `GRPP${2000 + i}`.replace(/[01]/g, (d) => "XY"[Number(d)]),
       addedAt: "2026-06-01T00:00:00.000Z",
     }));
-    await running(await fixture(oldState({ papers })));
+    await running(await importFixture(oldState({ papers })));
     assert.lengthOf(prompts.alerts, 1);
     const text = prompts.alerts[0].replace(/[\u2068\u2069]/g, "");
     assert.include(text, " on papers 1234, on collections 0.");

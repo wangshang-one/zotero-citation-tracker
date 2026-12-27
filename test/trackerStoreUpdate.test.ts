@@ -1,7 +1,7 @@
 /**
  * C6.9: Zotero ends the old plugin with writes still in progress, including
- * a change from a second computer. This runs in the default suite, which
- * starts the JSON service without the store.
+ * a change from a second computer. The cases start the JSON service of that
+ * plugin and write through it; the store is opened after it, by the update.
  */
 import { assert } from "chai";
 import { zoteroLocalStateGenerationIo } from "../src/modules/localStateGenerationIo";
@@ -16,12 +16,12 @@ import {
 } from "../src/modules/localStateService";
 import {
   readLocalStateSnapshot,
+  runSerializedLocalStateMutation,
   transactLocalState,
 } from "../src/modules/localStateAccess";
 import { config } from "../package.json";
-import { monitorPapers } from "../src/modules/monitoredPapers";
 import { stopTrackerRuntime } from "../src/modules/trackerStore/runtime";
-import { day, DEVICE, oldState } from "./legacyImportFixtures";
+import { DEVICE, oldState } from "./legacyImportFixtures";
 import {
   cleanupRuntime,
   deferred,
@@ -30,6 +30,7 @@ import {
   settledValue,
 } from "./trackerStore/fixtures";
 import { OldGeneration } from "./trackerStore/oldGeneration";
+import { day } from "./trackerStore/records";
 import { PAPER_A, PAPER_B } from "./trackerStoreFixtures";
 
 const HISTORY = {
@@ -89,9 +90,13 @@ describe("C6.9 the plugin is updated inside a running Zotero", function () {
     return { entered: entered.promise, release: () => release.resolve() };
   };
 
-  /** A result of the old synchronization: another computer has read W2. */
-  const synchronize = () => {
-    const state = oldState({
+  /** The papers' own state after `synchronize`, with these monitored. */
+  const synchronized = (paths: Record<string, string>) =>
+    oldState({
+      papers: Object.values(paths).map((key) => ({
+        ...{ libraryID: 1, key },
+        addedAt: day(1),
+      })),
       histories: [
         {
           libraryID: 1,
@@ -102,20 +107,47 @@ describe("C6.9 the plugin is updated inside a running Zotero", function () {
         },
       ],
       canonical: {
-        targets: { [PAPER_A]: { monitored: true, sequence: 11 } },
+        targets: Object.fromEntries(
+          Object.keys(paths).map((path, n) => [
+            path,
+            { monitored: true, sequence: 11 + n },
+          ]),
+        ),
         histories: {
           [PAPER_A]: { ...HISTORY, read: ["W1", "W2"], unread: [] },
         },
       },
-    });
+    }).payload;
+
+  /** A result of the old synchronization: another computer has read W2. */
+  const synchronize = () => {
+    const state = synchronized({ [PAPER_A]: "AAAA1111" });
     const transaction = transactLocalState(({ payload }) => ({
       ...payload,
-      citationState: state.payload.citationState,
-      syncCanonicalState: state.payload.syncCanonicalState,
+      citationState: state.citationState,
+      syncCanonicalState: state.syncCanonicalState,
     }));
     if (!transaction)
       throw new Error("The old service did not accept the write.");
     return transaction;
+  };
+
+  /** The click on Monitor for the second paper in the old plugin. */
+  const monitorSecond = () => {
+    const state = synchronized({
+      [PAPER_A]: "AAAA1111",
+      [PAPER_B]: "BBBB2222",
+    });
+    return runSerializedLocalStateMutation(async () => {
+      const transaction = transactLocalState(({ payload }) => ({
+        ...payload,
+        monitoredPapers: state.monitoredPapers,
+        syncCanonicalState: state.syncCanonicalState,
+      }));
+      if (!transaction)
+        throw new Error("The old service did not accept the click.");
+      await transaction;
+    });
   };
 
   const imported = async () => {
@@ -135,7 +167,7 @@ describe("C6.9 the plugin is updated inside a running Zotero", function () {
     const holding = holdWrite();
     const synchronizing = synchronize();
     await holding.entered;
-    const click = monitorPapers([library.items[1]]);
+    const click = monitorSecond();
     let ended = false;
     // Zotero waits for the end of the old plugin before it starts the new one.
     const ending = stopLocalStateService().then(() => (ended = true));
@@ -163,7 +195,7 @@ describe("C6.9 the plugin is updated inside a running Zotero", function () {
     );
     const before = await IOUtils.getChildren(generations);
     const holding = holdWrite(LOCAL_STATE_CURRENT_FILE);
-    const click = monitorPapers([library.items[1]]);
+    const click = monitorSecond();
     await holding.entered;
     const written = (await IOUtils.getChildren(generations)).filter(
       (one) => !before.includes(one),

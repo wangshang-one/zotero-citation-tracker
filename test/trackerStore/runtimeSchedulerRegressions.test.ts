@@ -19,7 +19,6 @@ import {
 import { invalidateEffectiveMonitoringIndex } from "../../src/modules/effectiveMonitoring";
 import { OpenAlexRequestError } from "../../src/modules/openalex";
 import { stopTrackerRuntime } from "../../src/modules/trackerStore/runtime";
-import { day, oldState, supported } from "../legacyImportFixtures";
 import { PAPER_A, PAPER_B } from "../trackerStoreFixtures";
 import { oldestCheckFirst, randomOrder } from "./checkOrder";
 import {
@@ -37,6 +36,7 @@ import {
   settledValue,
 } from "./fixtures";
 import { pluginInstance } from "../pluginInstance";
+import { day, records, supported } from "./records";
 
 describe("store scheduler failure and coverage eligibility", function () {
   this.timeout(30000);
@@ -115,7 +115,7 @@ describe("store scheduler failure and coverage eligibility", function () {
 
   async function targets(withHistory = true) {
     const f = await fixture(
-      oldState({
+      records({
         papers: [a, b].map((item) => ({
           libraryID: 1,
           key: item.key,

@@ -10,6 +10,7 @@ function fixture() {
     diagnostic: undefined,
     status: undefined,
     availability: { kind: "available" },
+    store: "current",
   };
   const exports = {};
   const modules = {
@@ -17,10 +18,10 @@ function fixture() {
       getCitationCheckDiagnostic: () => state.diagnostic,
     },
     "./citationState": { getCitationStatusForItem: () => state.status },
-    // As released: the tracker store is off.
     "./trackerStoreAccess": {
       trackerPaperMonitored: () => state.monitored,
-      trackerStoreEnabled: () => false,
+      trackerStoreEnabled: () => true,
+      trackerSummaryState: () => ({ availability: state.store }),
       registerUnreadView: (view) => view,
     },
     "../utils/locale": {
@@ -81,6 +82,19 @@ test("running precedes unavailable, which precedes failure", () => {
       kind === "not-found" ? "openalex-not-found" : "coverage-reason",
     );
   }
+});
+test("a store that cannot be read gives no value, but a running check shows", () => {
+  const f = fixture();
+  f.state.status = { unreadCount: 1 };
+  f.state.store = "updating";
+  assert.equal(f.read().kind, "unread");
+  f.state.store = "unavailable";
+  for (const kind of ["available", "missing-doi"]) {
+    f.state.availability = { kind, reason: "coverage-reason" };
+    assert.equal(f.read().kind, "store-unavailable");
+  }
+  f.state.diagnostic = { lastStatus: "running" };
+  assert.equal(f.read().kind, "checking");
 });
 test("failure diagnostics precede unread and select actionable messages", () => {
   for (const error of [

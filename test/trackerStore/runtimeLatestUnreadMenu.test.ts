@@ -31,7 +31,6 @@ import type {
 } from "../../src/modules/trackerStore/contract";
 import { citationStateItemIdentity } from "../../src/modules/citationState";
 import { getString } from "../../src/utils/locale";
-import { day, supported } from "../legacyImportFixtures";
 import { pluginInstance } from "../pluginInstance";
 import { check, JOURNAL, PAPER_A, PAPER_B } from "../trackerStoreFixtures";
 import {
@@ -49,6 +48,7 @@ import {
   until,
 } from "./fixtures";
 import { registerFixtureItemMenu, whenLatestMenuSettled } from "./menuFixture";
+import { day, supported } from "./records";
 
 type Menu = Awaited<ReturnType<typeof registerFixtureItemMenu>>;
 type Opening = ReturnType<Menu["open"]>;

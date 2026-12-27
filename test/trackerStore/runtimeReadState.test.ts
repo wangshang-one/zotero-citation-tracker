@@ -1,6 +1,5 @@
 import { assert } from "chai";
 import { fetchItemCitationCheck } from "../../src/modules/doi";
-import { oldState, day, supported } from "../legacyImportFixtures";
 import { pluginInstance } from "../pluginInstance";
 import { showCitationCenter } from "../../src/modules/resultsDialog";
 import {
@@ -61,6 +60,7 @@ import {
   pendingPrevious,
 } from "./fixtures";
 import { registerFixtureItemMenu, whenLatestMenuSettled } from "./menuFixture";
+import { day, records, supported } from "./records";
 
 describe("tracker runtime acknowledged reminders", function () {
   let library: ReturnType<typeof fakeLibrary>;
@@ -192,7 +192,7 @@ describe("tracker runtime acknowledged reminders", function () {
       );
       const ids = [...baseline, "W100", "W101"];
       const f = await fixture(
-        oldState({
+        records({
           papers: [{ libraryID: 1, key: a.key, addedAt: day(1) }],
           histories: [
             {
@@ -476,7 +476,7 @@ describe("tracker runtime acknowledged reminders", function () {
   it("a version split invalidates a counterpart-only paper and restores its reminder through the real check caller", async function () {
     this.timeout(30000);
     const f = await fixture(
-      oldState({
+      records({
         papers: [a, b].map((item) => ({
           libraryID: 1,
           key: item.key,

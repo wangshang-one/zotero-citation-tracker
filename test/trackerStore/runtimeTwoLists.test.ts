@@ -21,8 +21,6 @@ import type {
   RecordBatch,
   WorkId,
 } from "../../src/modules/trackerStore/contract";
-import type { LegacyState } from "../../src/modules/trackerStore/legacyImportContract";
-import { day, oldState, supported } from "../legacyImportFixtures";
 import { pluginInstance } from "../pluginInstance";
 import { watchForSecrets } from "../settingsPage";
 import {
@@ -43,13 +41,13 @@ import {
   fakeItem,
   fakeLibrary,
   fixture,
-  initialState,
   inert,
   running,
   settledValue,
   type Fixture,
 } from "./fixtures";
 import { Prompts } from "./prompts";
+import { day, initialParts, type Parts, records, supported } from "./records";
 
 const TOLD = `${config.prefsPrefix}.trackerTwoListsTold`;
 const local = (path: ObjectPath): ObjectPath =>
@@ -154,14 +152,16 @@ describe("the start after a sign-in with two lists of one paper", function () {
   const read = (): string[] =>
     prompts.alerts.splice(0).map((text) => text.replace(/[\u2068\u2069]/g, ""));
 
-  /** The papers A and B came with an import before Zotero was signed in, with lists of
+  /** The papers A and B were checked before Zotero was signed in, with lists of
    * W9001 and W9002, and later these rows. Now it is signed in. */
   const signInWith = async (
     rows: RecordBatch,
-    state: LegacyState = initialState(),
+    parts: Parts = initialParts(),
   ): Promise<Fixture> => {
     signedIn = false;
-    const f = await fixture({ ...state, libraries: { "1": LOCAL_LIBRARY } });
+    const f = await fixture(
+      records({ ...parts, libraries: { "1": LOCAL_LIBRARY } }),
+    );
     const runtime = await running(f);
     await runtime.apply(rows);
     await stopTrackerRuntime();
@@ -287,12 +287,9 @@ describe("the start after a sign-in with two lists of one paper", function () {
       ["W9102", "W9011"],
     ]) {
       // Another folder of the plugin in the same profile, as after a restored backup.
-      const state = initialState();
-      state.payload.citationState = state.payload.citationState.replaceAll(
-        "W9001",
-        here,
-      );
-      const f = await signInWith(ofAccount(PAPER_A, account), state);
+      const parts = initialParts();
+      parts.histories![0].seed = here;
+      const f = await signInWith(ofAccount(PAPER_A, account), parts);
       for (const messages of [[words(1, a.title)], []]) {
         await running(f);
         assert.deepEqual(read(), messages, `${here} and ${account}`);
@@ -568,15 +565,12 @@ describe("the start after a sign-in with two lists of one paper", function () {
   // Fault: a coverage of this computer that came with the move and names another work: it
   // is asked for, and the store refuses each check of the paper from then on.
   it("a local coverage that names another work than the account's list: the list's work is checked", async function () {
-    const f = await signInWith(
-      ofAccount(PAPER_A, "W9101"),
-      oldState({
-        papers: [{ libraryID: 1, key: a.key, addedAt: day(1) }],
-        coverage: [
-          { libraryID: 1, key: a.key, ...supported(a.doi, "W9001", day(9)) },
-        ],
-      }),
-    );
+    const f = await signInWith(ofAccount(PAPER_A, "W9101"), {
+      papers: [{ libraryID: 1, key: a.key, addedAt: day(1) }],
+      coverage: [
+        { libraryID: 1, key: a.key, ...supported(a.doi, "W9001", day(9)) },
+      ],
+    });
     const runtime = await running(f);
     assert.isEmpty(read(), "there is one list");
     const { seed, coverage } = settledValue(

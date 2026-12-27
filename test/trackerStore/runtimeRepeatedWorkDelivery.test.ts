@@ -19,7 +19,6 @@ import {
   whenUnreadViewSettled,
 } from "../../src/modules/trackerStoreAccess";
 import { pluginInstance } from "../pluginInstance";
-import { day, supported } from "../legacyImportFixtures";
 import { PAPER_A, PAPER_B } from "../trackerStoreFixtures";
 import {
   a,
@@ -34,6 +33,7 @@ import {
   controlStateTasks,
   fixtureNotifier,
 } from "./runtimeRepeatedWorkFixture";
+import { day, supported } from "./records";
 
 describe("F2 production refresh delivery", function () {
   this.timeout(45000);

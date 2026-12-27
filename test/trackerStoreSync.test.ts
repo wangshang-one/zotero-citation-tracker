@@ -19,7 +19,8 @@ import { importLegacyState } from "../src/modules/trackerStore/legacyImport";
 import { validateBatch } from "../src/modules/trackerStore/validation";
 import { assertRejects } from "./assertRejects";
 import mergeCases from "./fixtures/syncMergeCases.json";
-import { day, importTest, oldState, supported } from "./legacyImportFixtures";
+import { importTest, oldState } from "./legacyImportFixtures";
+import { day, supported } from "./trackerStore/records";
 import {
   ACCOUNT,
   COLLECTION_A,

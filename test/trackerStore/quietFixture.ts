@@ -16,7 +16,6 @@ import type {
   TrackerStore,
 } from "../../src/modules/trackerStore/contract";
 import type { TrackerRuntime } from "../../src/modules/trackerStore/runtimeContract";
-import { day, supported } from "../legacyImportFixtures";
 import { pluginInstance } from "../pluginInstance";
 import { JOURNAL, LOW_WRITER } from "../trackerStoreFixtures";
 import {
@@ -34,6 +33,7 @@ import {
   until,
   visible,
 } from "./fixtures";
+import { day, supported } from "./records";
 
 /** The size of the user's store on 2026-12-26. */
 export const PAPERS = 290;

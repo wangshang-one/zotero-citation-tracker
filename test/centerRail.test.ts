@@ -14,6 +14,7 @@ import {
 import { getString } from "../src/utils/locale";
 import { clearPref, getPref, setPref } from "../src/utils/prefs";
 import { pluginInstance } from "./pluginInstance";
+import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
 
 /** The rail of the real window: rules 2, 3, 5, 7 and 13 of
  * doc/design/MAIN_WINDOW_DESIGN.md. What it says of a running synchronization is in
@@ -45,13 +46,15 @@ describe("The rail of the main window", function () {
   let opened: { pane: string; scrollTo?: string }[];
   let openPreferences: unknown;
 
-  before(function () {
+  before(async function () {
     previous = { addon: globals.addon, ztoolkit: globals.ztoolkit };
     const plugin = pluginInstance()!;
     Object.assign(globals, { addon: plugin, ztoolkit: plugin.data.ztoolkit });
+    await startEmptyStore();
   });
 
-  after(function () {
+  after(async function () {
+    await cleanupRuntime();
     Object.assign(globals, previous);
   });
 

@@ -1,19 +1,67 @@
 import { assert } from "chai";
 import { convertLegacyState } from "../src/modules/trackerStore/legacyConversion";
-import { day, oldState } from "./legacyImportFixtures";
+import { oldState } from "./legacyImportFixtures";
+import { day } from "./trackerStore/records";
 import {
   recordCitationChecks,
   markCitationRead,
   markCitationUnread,
-  canUndoCitationRead,
   getCitationStateItemIndex,
+  type CitationSeedItem,
 } from "../src/modules/citationState";
-import { getPref, setPref } from "../src/utils/prefs";
-import { parseItemCitationState } from "../src/modules/itemCitationState";
+import type { TrackerRuntime } from "../src/modules/trackerStore/runtimeContract";
+import {
+  cleanupRuntime,
+  itemPath,
+  settledValue,
+  startEmptyStore,
+  unreadWorks,
+} from "./trackerStore/fixtures";
 
 describe("multiple Zotero items for one OpenAlex seed", function () {
+  let runtime: TrackerRuntime;
+  let getLibraryPath: typeof Zotero.URI.getLibraryPath;
+
+  beforeEach(async function () {
+    getLibraryPath = Zotero.URI.getLibraryPath;
+    // The library with the number 2 is a group.
+    Zotero.URI.getLibraryPath = (libraryID) =>
+      libraryID === 2
+        ? "groups/42"
+        : getLibraryPath.call(Zotero.URI, libraryID);
+    runtime = await startEmptyStore();
+  });
+
+  afterEach(async function () {
+    await cleanupRuntime();
+    Zotero.URI.getLibraryPath = getLibraryPath;
+  });
+
+  const paper = (
+    letter: string,
+    { libraryID = 1, doi = `10.1000/${letter.toLowerCase()}` } = {},
+  ): CitationSeedItem => ({
+    libraryID,
+    key: `${letter.repeat(4)}2222`,
+    title: letter,
+    doi,
+  });
+  /** One complete check for each of the papers. */
+  const check = (checks: [CitationSeedItem, seed: string, ids: string[]][]) =>
+    recordCitationChecks(
+      checks.map(([item, seedOpenAlexId, citingOpenAlexIds]) => ({
+        ...{ item, seedOpenAlexId, citingOpenAlexIds },
+        totalCount: citingOpenAlexIds.length,
+      })),
+    );
+  const cards = async (item: CitationSeedItem) =>
+    settledValue(await runtime.citations(itemPath(item)));
+  /** The works of a paper that the store knows, sorted. */
+  const known = async (item: CitationSeedItem) =>
+    (await cards(item)).map(({ work }) => work).sort();
+  const unread = (item: CitationSeedItem) => unreadWorks(runtime, item);
+
   it("rejects a check result after the item's DOI changes", async function () {
-    const saved = getPref("citationState");
     const original = Zotero.Items.getByLibraryAndKey;
     Zotero.Items.getByLibraryAndKey = () =>
       ({
@@ -21,19 +69,14 @@ describe("multiple Zotero items for one OpenAlex seed", function () {
         getField: () => "10.1000/new",
       }) as unknown as Zotero.Item;
     try {
-      setPref("citationState", '{"version":1,"seeds":{}}');
-      const before = getPref("citationState");
+      const item = paper("A", { doi: "10.1000/old" });
       try {
         await recordCitationChecks([
           {
-            item: {
-              libraryID: 1,
-              key: "AAAA2222",
-              title: "A",
-              doi: "10.1000/old",
-            },
+            item,
             seedOpenAlexId: "W123",
             citingOpenAlexIds: ["W456"],
+            totalCount: 1,
             expectedDoi: "10.1000/old",
           },
         ]);
@@ -41,198 +84,90 @@ describe("multiple Zotero items for one OpenAlex seed", function () {
       } catch (error) {
         assert.include(String(error), "target changed");
       }
-      assert.equal(getPref("citationState"), before);
+      assert.equal(getCitationStateItemIndex().size, 0);
+      assert.isEmpty(await known(item));
     } finally {
       Zotero.Items.getByLibraryAndKey = original;
-      setPref("citationState", saved);
     }
   });
 
   it("keeps check histories separate while reading a shared citing work together", async function () {
-    const saved = getPref("citationState"),
-      canonical = getPref("syncCanonicalState");
-    const a = {
-      libraryID: 1,
-      key: "AAAA2222",
-      title: "A",
-      doi: "10.1000/shared",
-    };
-    const b = { ...a, key: "BBBB2222", title: "B" };
-    try {
-      setPref("citationState", '{"version":1,"seeds":{}}');
-      setPref("syncCanonicalState", "");
-      await recordCitationChecks(
-        [a, b].map((item) => ({
-          item,
-          seedOpenAlexId: "W123",
-          citingOpenAlexIds: ["W456"],
-        })),
-      );
-      await recordCitationChecks(
-        [a, b].map((item) => ({
-          item,
-          seedOpenAlexId: "W123",
-          citingOpenAlexIds: ["W456", "W789"],
-        })),
-      );
-      assert.isTrue(await markCitationRead("W123", "W789", a));
-      const index = getCitationStateItemIndex();
-      assert.equal(index.get("1:AAAA2222")?.status.unreadCount, 0);
-      assert.equal(index.get("1:BBBB2222")?.status.unreadCount, 0);
-      assert.deepEqual(index.get("1:AAAA2222")?.snapshot.seenWorkIds, [
-        "W456",
-        "W789",
-      ]);
-      assert.deepEqual(index.get("1:BBBB2222")?.snapshot.seenWorkIds, [
-        "W456",
-        "W789",
-      ]);
-      assert.equal(
-        Object.keys(parseItemCitationState(getPref("citationState")).items)
-          .length,
-        2,
-      );
-      // A repeated collection membership is still the same item, not a third record.
-      await recordCitationChecks(
-        [a, a].map((item) => ({
-          item,
-          seedOpenAlexId: "W123",
-          citingOpenAlexIds: ["W456", "W789"],
-        })),
-      );
-      assert.equal(getCitationStateItemIndex().size, 2);
-      assert.equal(
-        getCitationStateItemIndex().get("1:AAAA2222")?.status.unreadCount,
-        0,
-      );
-    } finally {
-      setPref("citationState", saved);
-      setPref("syncCanonicalState", canonical);
-    }
+    const doi = "10.1000/shared";
+    const a = paper("A", { doi });
+    const b = paper("B", { doi });
+    await check([a, b].map((item) => [item, "W123", ["W456"]]));
+    await check([a, b].map((item) => [item, "W123", ["W456", "W789"]]));
+    for (const item of [a, b]) assert.deepEqual(await unread(item), ["W789"]);
+    assert.isTrue(await markCitationRead("W123", "W789", a));
+    const index = getCitationStateItemIndex();
+    assert.equal(index.get("1:AAAA2222")?.status.unreadCount, 0);
+    assert.equal(index.get("1:BBBB2222")?.status.unreadCount, 0);
+    assert.deepEqual(await known(a), ["W456", "W789"]);
+    assert.deepEqual(await known(b), ["W456", "W789"]);
+    assert.equal(index.size, 2);
+    // A repeated collection membership is still the same item, not a third record.
+    await check([a, a].map((item) => [item, "W123", ["W456", "W789"]]));
+    assert.equal(getCitationStateItemIndex().size, 2);
+    assert.equal(
+      getCitationStateItemIndex().get("1:AAAA2222")?.status.unreadCount,
+      0,
+    );
   });
 
   it("reverses only the alerts cleared by the last read across items", async function () {
-    const saved = getPref("citationState");
-    const canonical = getPref("syncCanonicalState");
-    const a = { libraryID: 1, key: "AAAA2222", title: "A", doi: "10.1000/a" };
-    const b = { libraryID: 1, key: "BBBB2222", title: "B", doi: "10.1000/b" };
-    const alreadyRead = {
-      libraryID: 2,
-      key: "CCCC2222",
-      title: "C",
-      doi: "10.1000/c",
-    };
-    try {
-      setPref("citationState", '{"version":1,"seeds":{}}');
-      setPref("syncCanonicalState", "");
-      await recordCitationChecks([
-        { item: a, seedOpenAlexId: "W100", citingOpenAlexIds: ["W200"] },
-        { item: b, seedOpenAlexId: "W101", citingOpenAlexIds: ["W200"] },
-        {
-          item: alreadyRead,
-          seedOpenAlexId: "W102",
-          citingOpenAlexIds: ["W300"],
-        },
-      ]);
-      await recordCitationChecks([
-        {
-          item: a,
-          seedOpenAlexId: "W100",
-          citingOpenAlexIds: ["W200", "W300"],
-        },
-        {
-          item: b,
-          seedOpenAlexId: "W101",
-          citingOpenAlexIds: ["W200", "W300"],
-        },
-      ]);
-      assert.isTrue(await markCitationRead("W100", "W300", a));
-      assert.isTrue(canUndoCitationRead("W300", a));
-      assert.isTrue(await markCitationUnread("W100", "W300", a));
-      assert.isFalse(canUndoCitationRead("W300", a));
-      assert.isFalse(await markCitationUnread("W100", "W300", a));
-      const index = getCitationStateItemIndex();
-      assert.deepEqual(index.get("1:AAAA2222")?.snapshot.unreadWorkIds, [
-        "W300",
-      ]);
-      assert.deepEqual(index.get("1:BBBB2222")?.snapshot.unreadWorkIds, [
-        "W300",
-      ]);
-      assert.deepEqual(index.get("2:CCCC2222")?.snapshot.unreadWorkIds, []);
-      assert.deepEqual(
-        parseItemCitationState(getPref("citationState")).items["2:CCCC2222"]
-          .seenWorkIds,
-        ["W300"],
-      );
-    } finally {
-      setPref("citationState", saved);
-      setPref("syncCanonicalState", canonical);
-    }
+    const [a, b] = [paper("A"), paper("B")];
+    const alreadyRead = paper("C", { libraryID: 2 });
+    await check([
+      [a, "W100", ["W200"]],
+      [b, "W101", ["W200"]],
+      [alreadyRead, "W102", ["W300"]],
+    ]);
+    await check([
+      [a, "W100", ["W200", "W300"]],
+      [b, "W101", ["W200", "W300"]],
+    ]);
+    assert.isTrue(await markCitationRead("W100", "W300", a));
+    for (const item of [a, b]) assert.isEmpty(await unread(item));
+    assert.isTrue(await markCitationUnread("W100", "W300", a));
+    assert.isFalse(await markCitationUnread("W100", "W300", a));
+    assert.deepEqual(await unread(a), ["W300"]);
+    assert.deepEqual(await unread(b), ["W300"]);
+    assert.isEmpty(await unread(alreadyRead));
+    assert.deepEqual(await known(alreadyRead), ["W300"]);
   });
 
-  it("acknowledges existing shared alerts across seeds and libraries without suppressing later relationships", async function () {
-    const saved = getPref("citationState"),
-      canonical = getPref("syncCanonicalState");
-    const items = [
-      { libraryID: 1, key: "AAAA2222", title: "A", doi: "10.1000/a" },
-      { libraryID: 1, key: "BBBB2222", title: "B", doi: "10.1000/b" },
-      { libraryID: 2, key: "CCCC2222", title: "C", doi: "10.1000/c" },
-      { libraryID: 1, key: "DDDD2222", title: "E", doi: "10.1000/e" },
-    ];
-    const seeds = ["W123", "W124", "W125", "W126"];
-    const check = (indices: number[], ids: string[][]) =>
-      recordCitationChecks(
-        indices.map((index, position) => ({
-          item: items[index],
-          seedOpenAlexId: seeds[index],
-          citingOpenAlexIds: ids[position],
-        })),
-      );
-    try {
-      setPref("citationState", '{"version":1,"seeds":{}}');
-      setPref("syncCanonicalState", "");
-      await check([0, 1, 2, 3], [["W456"], ["W456"], ["W456"], ["W456"]]);
-      await check(
-        [0, 1, 2],
-        [
-          ["W456", "W789"],
-          ["W456", "W789", "W900"],
-          ["W456", "W789"],
-        ],
-      );
-      assert.isTrue(await markCitationRead("W123", "W789", items[0]));
-      const afterRead = getCitationStateItemIndex();
-      assert.deepEqual(afterRead.get("1:AAAA2222")?.snapshot.unreadWorkIds, []);
-      assert.deepEqual(afterRead.get("1:BBBB2222")?.snapshot.unreadWorkIds, [
-        "W900",
-      ]);
-      assert.deepEqual(afterRead.get("2:CCCC2222")?.snapshot.unreadWorkIds, []);
-      assert.deepEqual(afterRead.get("1:DDDD2222")?.snapshot.seenWorkIds, [
-        "W456",
-      ]);
-      assert.isFalse(await markCitationRead("W123", "W789", items[0]));
+  // The user's decision of 2026-12-20 (STORAGE_SYNC_REDESIGN_PLAN.md, "Read state
+  // belongs to the citing work"): the mark is that of the work.
+  it("acknowledges a shared citing work across seeds and libraries, also where a later check finds it", async function () {
+    const [a, b, e] = [paper("A"), paper("B"), paper("D")];
+    const c = paper("C", { libraryID: 2 });
+    await check([
+      [a, "W123", ["W456"]],
+      [b, "W124", ["W456"]],
+      [c, "W125", ["W456"]],
+      [e, "W126", ["W456"]],
+    ]);
+    await check([
+      [a, "W123", ["W456", "W789"]],
+      [b, "W124", ["W456", "W789", "W900"]],
+      [c, "W125", ["W456", "W789"]],
+    ]);
+    assert.isTrue(await markCitationRead("W123", "W789", a));
+    assert.isEmpty(await unread(a));
+    assert.deepEqual(await unread(b), ["W900"]);
+    assert.isEmpty(await unread(c));
+    assert.deepEqual(await known(e), ["W456"]);
+    assert.isFalse(await markCitationRead("W123", "W789", a));
 
-      // E first discovers D after the acknowledgement. Its relationship is new.
-      await check([3], [["W456", "W789"]]);
-      assert.deepEqual(
-        getCitationStateItemIndex().get("1:DDDD2222")?.snapshot.unreadWorkIds,
-        ["W789"],
-      );
-      assert.isFalse(await markCitationRead("W123", "W789", items[0]));
-      assert.deepEqual(
-        getCitationStateItemIndex().get("1:DDDD2222")?.snapshot.unreadWorkIds,
-        ["W789"],
-        "a stale action on A cannot acknowledge E's later discovery",
-      );
-      assert.isTrue(await markCitationRead("W126", "W789", items[3]));
-      assert.deepEqual(
-        getCitationStateItemIndex().get("1:DDDD2222")?.snapshot.unreadWorkIds,
-        [],
-      );
-    } finally {
-      setPref("citationState", saved);
-      setPref("syncCanonicalState", canonical);
-    }
+    // E first finds the work after the acknowledgement, which covers it.
+    const [found] = await check([[e, "W126", ["W456", "W789", "W901"]]]);
+    assert.deepEqual(found.newWorkIds, ["W901"]);
+    assert.deepEqual(await known(e), ["W456", "W789", "W901"]);
+    assert.deepEqual(await unread(e), ["W901"]);
+    assert.isFalse(await markCitationRead("W126", "W789", e));
+    assert.isTrue(await markCitationRead("W126", "W901", e));
+    assert.isEmpty(await unread(e));
+    assert.deepEqual(await unread(b), ["W900"]);
   });
 
   it("preserves independent read states while applying both item paths", function () {

@@ -9,7 +9,7 @@ import {
   recordCitationCoverageUnavailable,
   shouldSkipAutomaticCitationCheck,
 } from "../src/modules/citationCoverageState";
-import { clearPref, getPref, setPref } from "../src/utils/prefs";
+import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
 
 function item(doi: string, itemType = "journalArticle"): Zotero.Item {
   return {
@@ -21,23 +21,20 @@ function item(doi: string, itemType = "journalArticle"): Zotero.Item {
 }
 
 describe("citation coverage state", function () {
-  let previous: string | undefined;
   let previousItemTypes: typeof Zotero.ItemTypes;
 
-  beforeEach(function () {
-    previous = getPref("citationCoverageState") || undefined;
-    clearPref("citationCoverageState");
+  beforeEach(async function () {
     previousItemTypes = Zotero.ItemTypes;
+    await startEmptyStore();
     (Zotero as { ItemTypes: typeof Zotero.ItemTypes }).ItemTypes = {
       getName: (id: number) => (id === 2 ? "patent" : "journalArticle"),
     } as typeof Zotero.ItemTypes;
   });
 
-  afterEach(function () {
+  afterEach(async function () {
     (Zotero as { ItemTypes: typeof Zotero.ItemTypes }).ItemTypes =
       previousItemTypes;
-    if (previous === undefined) clearPref("citationCoverageState");
-    else setPref("citationCoverageState", previous);
+    await cleanupRuntime();
   });
 
   it("recognizes missing, invalid, and patent coverage boundaries", function () {
@@ -106,7 +103,8 @@ describe("citation coverage state", function () {
       "W123456",
       "2026-09-02T00:00:00.000Z",
     );
-    const firstContent = getPref("citationCoverageState");
+    const first = getCitationCoverageRecord(target);
+    assert.equal(first?.assessedAt, "2026-09-02T00:00:00.000Z");
 
     await recordCitationCoverageSuccess(
       target,
@@ -114,7 +112,7 @@ describe("citation coverage state", function () {
       "2026-09-03T00:00:00.000Z",
     );
 
-    assert.equal(getPref("citationCoverageState"), firstContent);
+    assert.deepEqual(getCitationCoverageRecord(target), first);
   });
 
   it("keeps only currently checkable papers in normal Citation Center navigation", async function () {

@@ -17,19 +17,10 @@ import type {
 } from "../../src/modules/trackerStore/runtimeContract";
 import type {
   CitationView,
+  RecordBatch,
   StoreStep,
   WorkFacts,
 } from "../../src/modules/trackerStore/contract";
-import type { LegacyState } from "../../src/modules/trackerStore/legacyImportContract";
-import {
-  assertOldFiles,
-  EMPTY,
-  importTest,
-  killedNow,
-  oldState,
-  day,
-  type ImportTest,
-} from "../legacyImportFixtures";
 import {
   initializeOpenAlexCredential,
   clearOpenAlexCredentialCache,
@@ -43,40 +34,22 @@ import {
   PAPER_A,
   PAPER_B,
 } from "../trackerStoreFixtures";
+import {
+  assertOldFiles,
+  type Installation,
+  installed,
+  killedNow,
+  startOn,
+} from "./installation";
+import { day, initialParts, records } from "./records";
 
-export const initialState = () =>
-  oldState({
-    papers: [
-      { libraryID: 1, key: "AAAA1111", addedAt: day(1) },
-      { libraryID: 1, key: "BBBB2222", addedAt: day(1) },
-    ],
-    histories: [
-      {
-        libraryID: 1,
-        key: "AAAA1111",
-        seed: "W9001",
-        start: day(1),
-        check: day(2),
-        read: ["W1"],
-        unread: ["W2"],
-      },
-      {
-        libraryID: 1,
-        key: "BBBB2222",
-        seed: "W9002",
-        start: day(1),
-        check: day(2),
-        read: ["W1"],
-        unread: ["W2"],
-      },
-    ],
-  });
+/** Two papers that are monitored, each with W1 read and W2 unread. */
+export const initialRows = () => records(initialParts());
 
 export interface Fixture {
-  files: ImportTest;
+  files: Installation;
   environment: RuntimeEnvironment;
   notices: RuntimeNotice[];
-  loads: number;
 }
 
 export function settledValue<T>(read: TrackerRead<T>): T {
@@ -296,23 +269,19 @@ export function publicationCases<S extends Effect["suite"]>(suite: S) {
   }
   return cases;
 }
+/** The runtime of a computer whose store has these rows; with `files`, of these files as
+ * they are. */
 export async function fixture(
-  state: LegacyState = initialState(),
-  files?: ImportTest,
+  rows: RecordBatch = initialRows(),
+  files?: Installation,
 ): Promise<Fixture> {
-  const env = files ?? (await importTest());
+  const env = files ?? (await installed(rows));
   const notices: RuntimeNotice[] = [];
-  const result: Fixture = {
+  return {
     files: env,
     notices,
-    loads: 0,
     environment: {
-      store: env,
-      importer: env,
-      async loadLegacyState() {
-        result.loads++;
-        return state;
-      },
+      ...startOn(env),
       async choose() {
         assert.fail("Unexpected recovery choice");
         return "cancel";
@@ -322,11 +291,15 @@ export async function fixture(
       },
     },
   };
-  return result;
 }
+
+/** Also where the start does not mind the failure, it does not reach for the old state. */
+const assertNothingOldRead = (f: Fixture) =>
+  assert.equal(f.files.oldReads, 0, "the start reached for the old state");
 
 export async function running(f: Fixture): Promise<TrackerRuntime> {
   const result: RuntimeStart = await startTrackerRuntime(f.environment);
+  assertNothingOldRead(f);
   if (result.kind !== "running")
     throw new Error("Expected running: " + result.reason);
   assert.strictEqual(
@@ -389,6 +362,7 @@ export async function stageSignedInLibraryMove(
 
 export async function inert(f: Fixture): Promise<void> {
   const result: RuntimeStart = await startTrackerRuntime(f.environment);
+  assertNothingOldRead(f);
   assert.equal(result.kind, "inert", 'result.kind must equal "inert"');
   assert.isFalse(
     Boolean(trackerRuntime()?.projection.ready),
@@ -671,7 +645,61 @@ export async function cleanupRuntime() {
   }
 }
 
-export const emptyFixture = () => fixture(EMPTY.state);
+export const emptyFixture = () => fixture({});
+
+/** Starts a store without a row, for the cases that need no more of the runtime than
+ * that the plugin's functions work on it. `cleanupRuntime` ends it. */
+export const startEmptyStore = async () => running(await emptyFixture());
+
+/** The library path that the store files an object of Zotero under. */
+export const itemPath = ({
+  libraryID,
+  key,
+}: {
+  libraryID: number;
+  key: string;
+}) => `${Zotero.URI.getLibraryPath(libraryID)}/items/${key}`;
+
+/** Checks a paper as two passes would: `read` is there at the start of monitoring,
+ * `unread` is what the check at `at` finds beside it. */
+export async function recordHistory(
+  runtime: TrackerRuntime,
+  item: { libraryID: number; key: string },
+  history: {
+    seed: string;
+    read: readonly string[];
+    unread?: readonly string[];
+    start: string;
+    at: string;
+    totalCount?: number;
+  },
+): Promise<void> {
+  const { seed, read, unread = [], start, at } = history;
+  const paper = itemPath(item);
+  const complete = (
+    when: string,
+    works: readonly string[],
+    totalCount?: number,
+  ) =>
+    runtime.recordCheck({
+      ...{ paper, seed, at: when, complete: true },
+      totalCount: totalCount ?? works.length,
+      works: works.map((id) => ({ id })),
+    });
+  await complete(start, read);
+  await complete(at, [...read, ...unread], history.totalCount);
+}
+
+/** The works on the cards of a paper that are unread, sorted. */
+export async function unreadWorks(
+  runtime: TrackerRuntime,
+  item: { libraryID: number; key: string },
+): Promise<string[]> {
+  const cards = settledValue(await runtime.citations(itemPath(item)));
+  return sortedCards(cards)
+    .filter((card) => card.unread)
+    .map((card) => card.work);
+}
 
 export const a = {
   libraryID: 1,

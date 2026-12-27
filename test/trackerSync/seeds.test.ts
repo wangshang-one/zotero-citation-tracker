@@ -5,7 +5,6 @@ import type {
   RecordBatch,
   WorkId,
 } from "../../src/modules/trackerStore/contract";
-import { killedNow } from "../legacyImportFixtures";
 import {
   assertCounts,
   assertSame,
@@ -35,6 +34,7 @@ import {
   sql,
   when,
 } from "./fixtures";
+import { killedNow } from "../trackerStore/installation";
 
 const WEEK = 7 * 24 * 60 * 60_000;
 const OTHER_SEED = "W5001";

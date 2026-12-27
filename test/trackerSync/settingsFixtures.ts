@@ -8,22 +8,16 @@ import { registerPreferenceTrackerSyncController } from "../../src/modules/prefe
 import { ZoteroSupabaseRefreshTokenStore } from "../../src/modules/supabaseCredentialStore";
 import * as supabaseRuntime from "../../src/modules/supabaseRuntime";
 import type {
+  RecordBatch,
   StoreAccount,
   TrackerStore,
 } from "../../src/modules/trackerStore/contract";
-import type { LegacyState } from "../../src/modules/trackerStore/legacyImportContract";
 import {
   productionRuntimeEnvironment,
   stopTrackerRuntime,
   trackerRuntime,
   trackerSync,
 } from "../../src/modules/trackerStore/runtime";
-import {
-  assertOldFiles,
-  EMPTY,
-  type ImportTest,
-  killedNow,
-} from "../legacyImportFixtures";
 import { RealtimeServer } from "../realtimeServer";
 import {
   type AuthAnswer,
@@ -34,6 +28,12 @@ import {
 } from "../settingsPage";
 import { Clock } from "../testClock";
 import { type Fixture, fixture, running } from "../trackerStore/fixtures";
+import {
+  assertOldFiles,
+  type Installation,
+  killedNow,
+  startOn,
+} from "../trackerStore/installation";
 import {
   Account,
   assertSynced,
@@ -101,15 +101,15 @@ export class Installed {
     readonly f: Fixture,
   ) {}
 
-  /** A computer whose plugin was updated: it has this old state and is not linked. */
+  /** A computer whose store has these rows. It is not linked. */
   static async create({
-    state = EMPTY.state,
+    rows = {},
     joined = true,
-  }: { state?: LegacyState; joined?: boolean } = {}): Promise<Installed> {
+  }: { rows?: RecordBatch; joined?: boolean } = {}): Promise<Installed> {
     const installed = new Installed(
       await Account.create({ joined }),
       await Account.create(),
-      await fixture(state),
+      await fixture(rows),
     );
     installed.install();
     return installed;
@@ -224,7 +224,7 @@ export class Installed {
   }
 
   /** Zotero ends and starts again; the session is only in the saved token. */
-  async restart(files?: ImportTest): Promise<void> {
+  async restart(files?: Installation): Promise<void> {
     this.page?.leave();
     this.page = undefined;
     await stopTrackerRuntime();
@@ -233,8 +233,7 @@ export class Installed {
     for (const [email, token] of saved) this.saved.set(email, token);
     if (files) {
       this.f.files = files;
-      this.f.environment.store = files;
-      this.f.environment.importer = files;
+      Object.assign(this.f.environment, startOn(files));
     }
     await this.start();
   }

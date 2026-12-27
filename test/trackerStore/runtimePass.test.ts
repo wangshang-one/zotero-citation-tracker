@@ -11,7 +11,6 @@ import {
 } from "../../src/modules/openAlexCredentialStore";
 import { clearOpenAlexRequestAdmission } from "../../src/modules/openalex";
 import { stopTrackerRuntime } from "../../src/modules/trackerStore/runtime";
-import { oldState, day, supported } from "../legacyImportFixtures";
 import { PAPER_A, PAPER_B } from "../trackerStoreFixtures";
 import { oldestCheckFirst, randomOrder } from "./checkOrder";
 import {
@@ -26,6 +25,7 @@ import {
   running,
   settledValue,
 } from "./fixtures";
+import { day, records, supported } from "./records";
 
 describe("store-backed automatic pass", function () {
   // It only ends a case that hangs. Each opens stores and flushes them to the disk:
@@ -49,7 +49,7 @@ describe("store-backed automatic pass", function () {
       { item: b, seed: "W9002", lastCheck: hoursAgo(12) },
     ];
     const f = await fixture(
-      oldState({
+      records({
         papers: papers.map(({ item }) => ({
           libraryID: item.libraryID,
           key: item.key,
@@ -156,7 +156,7 @@ describe("store-backed automatic pass", function () {
         const originalRequest = Zotero.HTTP.request;
         const originalJoin = PathUtils.join;
         const f = await fixture(
-          oldState({
+          records({
             papers: [a, b].map((item) => ({
               libraryID: item.libraryID,
               key: item.key,

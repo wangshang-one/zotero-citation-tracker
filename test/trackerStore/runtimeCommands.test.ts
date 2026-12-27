@@ -417,8 +417,8 @@ describe("store-mode commands", function () {
     const { startTrackerRuntime } =
       await import("../../src/modules/trackerStore/runtime");
     const f = await fixture();
-    f.environment.loadLegacyState = async () => {
-      throw new Error("injected import failure");
+    f.files.onStep = async () => {
+      throw new Error("injected opening failure");
     };
     assert.equal((await startTrackerRuntime(f.environment)).kind, "inert");
     library.prefs.set(config.prefsPrefix + ".checkMode", "automatic");
@@ -436,8 +436,8 @@ describe("store-mode commands", function () {
   it("the startup hook stays inert after a refused store start", async function () {
     const { startRuntime } = await import("../../src/hooks");
     const f = await fixture();
-    f.environment.loadLegacyState = async () => {
-      throw new Error("injected import failure");
+    f.files.onStep = async () => {
+      throw new Error("injected opening failure");
     };
     const register = Zotero.MenuManager.registerMenu;
     const load = ZoteroOpenAlexCredentialStore.prototype.load;
@@ -467,7 +467,7 @@ describe("store-mode commands", function () {
       );
       assert.equal(menus, 0, "inert startup must not register menus");
       assert.isTrue(
-        f.notices.some((notice) => notice.kind === "import-failed"),
+        f.notices.some((notice) => notice.kind === "store-stopped"),
       );
     } finally {
       Zotero.MenuManager.registerMenu = register;
