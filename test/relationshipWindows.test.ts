@@ -1340,16 +1340,6 @@ describe("Citations & References Center native window integration", function () 
     const svg = (win: Window) =>
       win.document.querySelector("#citation-center-map .map-graph svg")!;
     const mode = (win: Window) => svg(win)?.getAttribute("data-map-lines");
-    const flowNote = (win: Window) =>
-      win.document.querySelector<HTMLElement>(".map-flow-note");
-    const noteVisible = (win: Window) => {
-      const note = flowNote(win);
-      return Boolean(
-        note &&
-        note.getBoundingClientRect().height > 0 &&
-        win.getComputedStyle(note)!.visibility === "visible",
-      );
-    };
     const openMap = async (
       direction: "references-map" | "citations-map" = "references-map",
     ) => {
@@ -1503,8 +1493,6 @@ describe("Citations & References Center native window integration", function () 
       await until(() => mode(win) === "flow", "default flow");
       await running(win);
       assert.include(tooltip(win), getString("map-lines-note"));
-      assert.equal(flowNote(win)?.textContent, getString("map-lines-note"));
-      assert.isTrue(noteVisible(win), "a drawn Flow explains its direction");
       const edge = () => svg(win).querySelector("path.map-edge")!;
       assert.equal(win.getComputedStyle(edge())!.markerEnd, "none");
       const canvas = win.document.querySelector(".map-graph canvas")!;
@@ -1525,7 +1513,6 @@ describe("Citations & References Center native window integration", function () 
         win.document.querySelector(".map-corner")!.contains(choice(win)),
       );
       await running(win);
-      assert.isTrue(noteVisible(win), "both Maps explain Flow direction");
       await travelsToward(win, "W1", "W3");
       for (const view of ["citations", "references"] as const) {
         chooseView(win.document, view);
@@ -1542,7 +1529,6 @@ describe("Citations & References Center native window integration", function () 
       await choose(win, "motion", "static");
       await until(() => mode(win) === "arrows", "effective arrows");
       assert.include(win.getComputedStyle(edge())!.markerEnd, "map-arrow");
-      assert.isFalse(noteVisible(win), "Arrows hide the Flow explanation");
       await stopped(win, "Arrows request no animation frame");
     });
 
@@ -1846,52 +1832,6 @@ describe("Citations & References Center native window integration", function () 
       assert.equal(expanded(), "false", "the next Escape does");
     });
 
-    it("hides the direction sentence while loading and when the Map has no drawn edges", async function () {
-      let release!: () => void;
-      let citingStarted = false;
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      read = async (query) => {
-        if (query.kind === "work") return work("W1");
-        if (query.kind === "citing") {
-          citingStarted = true;
-          await held;
-          return { results: [], meta: { count: 0, next_cursor: null } };
-        }
-        return { results: query.ids.map((id) => work(id)) };
-      };
-      try {
-        openWorkView({ id: "W1", title: "Fixture W1" }, "citations-map");
-        await until(
-          () => citingStarted && centers().length === 1,
-          "held Map read",
-        );
-        const win = centers()[0];
-        const pause = win.document.querySelector<HTMLButtonElement>(
-          "#citation-center-map-footer .cc-pane-progress button",
-        )!;
-        await until(() => !pause.hidden, "Map is visibly loading");
-        assert.isNotOk(svg(win)?.querySelector("path.map-edge"));
-        const loadingNote = noteVisible(win);
-        release();
-        await until(
-          () =>
-            Boolean(pause.hidden) &&
-            Boolean(svg(win)?.querySelector('[data-map-node="W1"]')),
-          "empty Map read completed",
-        );
-        assert.isNotOk(svg(win)?.querySelector("path.map-edge"));
-        assert.deepEqual(
-          { loading: loadingNote, empty: noteVisible(win) },
-          { loading: false, empty: false },
-          "the direction sentence requires at least one drawn edge",
-        );
-      } finally {
-        release();
-      }
-    });
-
     it("requests no frames while the Map is hidden, and resumes on return", async function () {
       const win = await openMap();
       await running(win);
@@ -2138,17 +2078,9 @@ describe("Citations & References Center native window integration", function () 
             .markerEnd,
           "map-arrow",
         );
-        assert.isFalse(
-          noteVisible(win),
-          `${condition} hides the Flow explanation`,
-        );
         await stopped(win, `${condition} requests no frame`);
         counter[setter](false);
         await until(() => mode(win) === "flow", "effective flow restored");
-        assert.isTrue(
-          noteVisible(win),
-          "effective flow explains its direction again",
-        );
         assert.include(tooltip(win), getString("map-lines-note"));
         assert.notInclude(tooltip(win), why);
         await running(win);
@@ -5915,7 +5847,7 @@ describe("Citations & References Center native window integration", function () 
               assert.isAtLeast(corner.left, surface.left);
               const marks = [
                 ...svg(win).querySelectorAll("[data-map-node], text"),
-                ...win.document.querySelectorAll(".map-scale, .map-flow-note"),
+                ...win.document.querySelectorAll(".map-legend"),
               ].filter((mark) => box(mark).width > 0);
               assert.isAbove(marks.length, 5);
               for (const mark of marks) {

@@ -531,10 +531,9 @@ export class MapPane {
   private readonly marks: Record<"unread" | "local", HTMLElement>;
   private readonly scrim: HTMLElement;
   private readonly graph: HTMLElement;
-  /** The light along the edges of the shown graph, and the line that says
+  /** The light along the edges of the shown graph. The tooltip of Lines says
    * which way it travels. */
   private readonly flow: CitationGraphFlow;
-  private readonly flowNote: HTMLElement;
   /** How the Maps show the direction of a citation: travelling light in one
    * of two looks, or arrows, and the colour of either. */
   private readonly linesMenu: WindowRadioMenu;
@@ -801,18 +800,14 @@ export class MapPane {
     const marks = this.element("div");
     marks.className = "map-marks";
     marks.append(this.marks.unread, this.marks.local);
-    this.flowNote = this.element("div", getString("map-lines-note"));
-    this.flowNote.className = "map-flow-note";
-    this.flowNote.hidden = true;
-    this.flow = new CitationGraphFlow(this.host.window, () => {
-      this.flowNote.hidden = !this.flow.directing;
-      this.describeLines();
-    });
+    this.flow = new CitationGraphFlow(this.host.window, () =>
+      this.describeLines(),
+    );
     // What explains the drawing, one below the other, at the leading end above
     // the room that every footer of one row fits in.
     const legend = this.element("div");
     legend.className = "map-legend";
-    legend.append(this.flowNote, marks, this.scale);
+    legend.append(marks, this.scale);
     this.surface.append(
       this.graph,
       this.spoken,

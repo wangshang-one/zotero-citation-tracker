@@ -450,6 +450,7 @@ enough not to repeat the crowding that withdrew a five-glyph key from the
 frame the same day. The number between the ends is a round one about the middle of the bar, at its true place on the curve
 (`graphCitationMiddle`), because with the ends alone the bar reads as even steps.
 
+The bar has its name above and its numbers below, and all of the legend begins at one edge (the user, 2026-12-27).
 Above the bar the **legend** names the two lights around a work, **Unread** and **In Library**, each with its light as the Map draws it and
 only while a drawn work has it. The breath of an unread work never fades to nothing, so that a still look finds it, too. The
 legend stands above a constant room at the bottom, which Fit leaves free of works as well: a footer that comes or goes covers and moves nothing.
@@ -507,8 +508,8 @@ colour are Dynamic, `arrows` is Static with Comet and Aurora behind it. Color al
 tints the resting arrowheads (`--map-arrow`); the lines and what marks a selection
 keep their colours. Light travels along the drawn curve from the cited work to the
 work that cites it, so it says what an arrow says; the lines then carry no
-arrowheads, and while an edge is drawn a sentence above the colour bar states
-the direction. With
+arrowheads, and the tooltip of Lines says which way it goes. No sentence stands in the
+Map for it (the user, 2026-12-27). With
 reduced motion, in forced colours or without a canvas the Map shows arrows
 whatever the choice, and follows those settings live. The menu does not change for
 it; while Dynamic is chosen the tooltip says why arrows are seen.

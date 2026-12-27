@@ -1470,23 +1470,28 @@
 /* The colour bar: a strip in the frame's bottom-left saying what the
  * tint and the node's size both mean. Small on purpose — the five-glyph
  * key that stood inside the frame was withdrawn on 2026-09-24 for
- * crowding the graph, and this is one strip with two numbers. It never
- * takes the pointer, so a drag that begins over it still pans. */
+ * crowding the graph, and this is one strip with its name above and its
+ * numbers below, all from one edge. It never takes the pointer, so a drag
+ * that begins over it still pans. */
 #citation-center-map .map-scale {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
+  display: grid;
+  gap: var(--ct-space-1);
+}
+#citation-center-map .map-scale[hidden] {
+  display: none;
 }
 #citation-center-map .map-scale-track {
   position: relative;
-  width: 140px;
-  padding-bottom: calc(var(--ct-type-detail) * var(--ct-line-detail));
+  width: 160px;
+  padding-bottom: calc(
+    var(--ct-type-detail) * var(--ct-line-detail) + var(--ct-space-1) / 2
+  );
 }
 #citation-center-map .map-scale-bar {
-  height: 9px;
-  margin-top: 4px;
+  height: 8px;
   box-sizing: border-box;
   border: 1px solid var(--map-contour);
+  border-radius: var(--ct-corner-round);
   /* The gradient is built from the same stops the nodes sample. */
 }
 /* Each number stands below its place on the bar. */
@@ -1502,9 +1507,9 @@
   left: auto;
   right: 0;
 }
-/* What explains the drawing, one below the other: which way the light travels,
- * the lights around a work, and the colour bar. It goes higher only for a footer
- * of more lines than the room below it has. */
+/* What explains the drawing, one below the other: the lights around a work, and
+ * the colour bar. It goes higher only for a footer of more lines than the room
+ * below it has. */
 #citation-center-map .map-legend {
   position: absolute;
   left: var(--ct-space-4);
@@ -1513,14 +1518,14 @@
   );
   z-index: 4;
   display: grid;
-  gap: var(--ct-space-1);
+  gap: var(--ct-space-2);
   pointer-events: none;
   font-size: var(--ct-type-detail);
   line-height: var(--ct-line-detail);
 }
 #citation-center-map .map-marks {
   display: flex;
-  gap: var(--ct-space-3);
+  gap: var(--ct-space-4);
 }
 #citation-center-map [data-map-mark] {
   display: inline-flex;

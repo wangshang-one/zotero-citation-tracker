@@ -120,6 +120,15 @@ export class SettingsPage {
     this.host.remove();
   }
 
+  /** The user comes back to the page from another one of the settings: what Zotero's
+   * preferences.js sends to the element of the page, and to nothing around it. */
+  showAgain(): void {
+    const { Event } = this.host.ownerGlobal as Window & typeof globalThis;
+    this.host
+      .querySelector(`.${config.addonRef}-preferences`)!
+      .dispatchEvent(new Event("showing"));
+  }
+
   /** At the end of a case, when nothing of the page is under way any more. */
   leave(): void {
     this.close();
@@ -179,11 +188,10 @@ export class SettingsPage {
     return true;
   }
 
-  /** The one word above the line, and the sign and colour that it has. */
-  get state(): { word: string; sign: string | undefined } {
-    assert.isTrue(this.visible("store-sync-state"), "the word is shown");
-    const state = this.element("store-sync-state");
-    return { word: state.textContent!.trim(), sign: state.dataset.sync };
+  /** The sign beside the line, that of the rail. */
+  get sign(): string | undefined {
+    assert.isTrue(this.visible("store-sync-status"), "the line is shown");
+    return this.element("store-sync-status").dataset.sync;
   }
 
   /** What linking means, as it stands beside the button; empty when it does not. */

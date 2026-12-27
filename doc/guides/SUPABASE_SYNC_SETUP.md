@@ -46,7 +46,7 @@ On the first computer, in **Supabase Connection**:
 2. Click **Sign In and Synchronize**. If you are signed in already, the button is called
    **Start Synchronizing**. This merges the data of this computer into the account, which
    cannot be taken back, and turns on **Automatic sync**.
-3. Wait until the line above the buttons says **Up to date**.
+3. Wait until the settings say **Up to date**.
 
 Then do the same on the other computers, one after the other. A new computer gets
 everything this way. The order does not matter for the result: what each computer has is

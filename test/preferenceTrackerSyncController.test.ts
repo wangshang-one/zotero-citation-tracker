@@ -325,7 +325,7 @@ describe("the page of the synchronization", function () {
       page.click("action");
       await settle();
       assert.equal(page.locked, user !== null);
-      assert.equal(page.button("signOut"), user ? "shown" : "disabled");
+      assert.equal(page.button("signOut"), user ? "shown" : "hidden");
       assert.equal(
         page.line.includes(getString("store-sync-failure-fields-locked")),
         user !== null,
@@ -929,32 +929,20 @@ describe("the page of the synchronization", function () {
     }
   });
 
-  // Faults: a state in the middle of a grey text; another word than the rail has for it;
-  // a state called good, or bad, while an act runs.
-  it("says first how the synchronization stands, in the word of the rail", async function () {
-    const is = (state: string | undefined, what: string) =>
-      assert.deepEqual(
-        page.state,
-        {
-          word: state ? getString(`center-rail-sync-${state}` as never) : "",
-          sign: state,
-        },
-        what,
-      );
+  // Faults: another sign than the rail has for it; a state called good, or bad,
+  // while an act runs; Manual said twice.
+  it("says how the synchronization stands with the sign of the rail", async function () {
+    const is = (sign: string | undefined, what: string) =>
+      assert.equal(page.sign, sign, what);
     await open(new Plugin());
-    const [word, line] = ["store-sync-state", "store-sync-status"].map((name) =>
-      page.element(name),
-    );
-    assert.strictEqual(word!.nextElementSibling, line, "right above the line");
     is("off", "not linked");
     page.leave();
 
-    // Fault: "Off" beside the time of the last synchronization.
     await open(new Plugin({ linked: linkedTo(X), user: X }));
-    is("manual", "linked, by hand, not yet since the start");
+    is(undefined, "linked, by hand, not yet since the start");
     plugin.cycleEnds(null);
     await settle();
-    is("manual", "linked, by hand");
+    is(undefined, "linked, by hand");
     page.leave();
 
     prefs.set("syncMode", "automatic");
@@ -982,22 +970,63 @@ describe("the page of the synchronization", function () {
     is("attention", "it was refused");
   });
 
-  // Fault: the note about Manual beside Automatic, or far from the choice.
-  it("says below the choice what Manual means, and only while it is chosen", async function () {
-    await open(new Plugin());
-    for (const mode of ["manual", "automatic", "manual"] as const) {
-      page.chooseMode(mode);
-      await settle();
-      assert.equal(
-        page.visible("store-sync-mode-note"),
-        mode === "manual",
-        mode,
-      );
+  // Faults (the user, 2026-12-27): the button far from the choice that it belongs to;
+  // the state between the buttons; a note about a Zotero without an account in one that has it.
+  it("keeps together what belongs together", async function () {
+    const { Users } = Zotero;
+    const { getCurrentUserID } = Users;
+    try {
+      for (const id of [undefined, 7]) {
+        Users.getCurrentUserID = (() => id) as typeof getCurrentUserID;
+        await open(new Plugin({ linked: linkedTo(X), user: X }));
+        assert.equal(page.visible("store-sync-no-account"), !id);
+        const [password, signOut, mode, now, line] = [
+          "supabase-password",
+          "supabase-sign-out",
+          "sync-mode",
+          "store-sync-now",
+          "store-sync-status",
+        ].map((name) => page.element(name));
+        assert.strictEqual(now!.parentElement, mode!.parentElement);
+        for (const [one, next] of [
+          [password, signOut],
+          [signOut, mode],
+          [mode, now],
+          [now, line],
+        ])
+          assert.isOk(
+            one!.compareDocumentPosition(next!) &
+              Node.DOCUMENT_POSITION_FOLLOWING,
+            `${one!.id}, ${next!.id}`,
+          );
+        page.leave();
+      }
+    } finally {
+      Users.getCurrentUserID = getCurrentUserID;
     }
-    const note = page.element("store-sync-mode-note");
-    assert.isTrue(
-      note.previousElementSibling!.contains(page.element("sync-mode")),
-    );
+  });
+
+  // Fault: the note of the opening stays while the user signs in to Zotero on another page
+  // of the settings, or out. Zotero tells a page with this event that it is shown again.
+  it("asks again for the account of Zotero when it is shown again", async function () {
+    const { Users } = Zotero;
+    const { getCurrentUserID } = Users;
+    const as = (id?: number) => {
+      Users.getCurrentUserID = (() => id) as typeof getCurrentUserID;
+    };
+    try {
+      as();
+      await open(new Plugin({ linked: linkedTo(X), user: X }));
+      const noted = () => page.visible("store-sync-no-account");
+      assert.isTrue(noted(), "at the opening");
+      for (const id of [7, undefined]) {
+        as(id);
+        page.showAgain();
+        assert.equal(noted(), !id, `signed in: ${!!id}`);
+      }
+    } finally {
+      Users.getCurrentUserID = getCurrentUserID;
+    }
   });
 
   // Fault: a page without a client, or whose store does not answer, that offers to link.

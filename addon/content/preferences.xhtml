@@ -11,10 +11,13 @@
     max-content max-content; align-items: center; gap: 6px; justify-content:
     start; } .citationtracker-field-row input { width: 300px; max-width: 100%;
     box-sizing: border-box; } .citationtracker-connection-fields { width: 590px;
-    max-width: 100%; align-items: center; column-gap: 6px; }
-    .citationtracker-connection-fields input { width: 100%; min-width: 0;
-    box-sizing: border-box; } .citationtracker-sync-state { display: flex;
-    align-items: center; gap: 6px; margin: 10px 0 0; font-weight: 600; }
+    max-width: 100%; align-items: center; column-gap: 6px;
+    grid-template-columns: minmax(11em, max-content) minmax(0, 1fr); }
+    .form-grid.citationtracker-connection-fields > label { justify-self: start;
+    margin-inline-end: 0; } .citationtracker-connection-fields input { width:
+    100%; min-width: 0; box-sizing: border-box; }
+    .citationtracker-sync-state[data-sync] { display: grid;
+    grid-template-columns: max-content minmax(0, 1fr); column-gap: 6px; }
     .citationtracker-sync-state[data-sync]::before { content: ""; width: 20px;
     height: 20px; background: var(--citationtracker-sign) center / 20px
     no-repeat; -moz-context-properties: fill; fill: currentColor; }
@@ -23,20 +26,21 @@
     .citationtracker-sync-state[data-sync="syncing"] { --citationtracker-sign:
     url("chrome://citationtracker/content/icons/sync-syncing.svg"); }
     .citationtracker-sync-state[data-sync="attention"] { --citationtracker-sign:
-    url("chrome://citationtracker/content/icons/sync-attention.svg"); color:
+    url("chrome://citationtracker/content/icons/sync-attention.svg"); }
+    .citationtracker-sync-state[data-sync="attention"]::before { color:
     light-dark(#854d00, #eeb04e); }
-    .citationtracker-sync-state:is([data-sync="unsynced"], [data-sync="manual"],
-    [data-sync="off"]) { --citationtracker-sign:
+    .citationtracker-sync-state:is([data-sync="unsynced"], [data-sync="off"]) {
+    --citationtracker-sign:
     url("chrome://citationtracker/content/icons/sync-off.svg"); } @media
-    (forced-colors) { .citationtracker-sync-state[data-sync="attention"] {
-    color: CanvasText; } } .citationtracker-openalex-connection-row { gap: 8px;
-    width: 590px; max-width: 100%; } .citationtracker-openalex-connection-row >
-    .citationtracker-field-row { flex: 1; min-width: 0; grid-template-columns:
-    max-content minmax(0, 1fr); } .citationtracker-openalex-connection-row input
-    { width: 100%; min-width: 0; } .citationtracker-openalex-status-grid {
-    display: grid; grid-template-columns: max-content minmax(0, 1fr);
-    column-gap: 5px; row-gap: 8px; margin-top: 12px; color:
-    var(--fill-secondary, #666); }
+    (forced-colors) { .citationtracker-sync-state[data-sync="attention"]::before
+    { color: CanvasText; } } .citationtracker-openalex-connection-row { gap:
+    8px; width: 590px; max-width: 100%; }
+    .citationtracker-openalex-connection-row > .citationtracker-field-row {
+    flex: 1; min-width: 0; grid-template-columns: minmax(11em, max-content)
+    minmax(0, 1fr); } .citationtracker-openalex-connection-row input { width:
+    100%; min-width: 0; } .citationtracker-openalex-status-grid { display: grid;
+    grid-template-columns: max-content minmax(0, 1fr); column-gap: 5px; row-gap:
+    8px; margin-top: 12px; color: var(--fill-secondary, #666); }
     #citationtracker-supabase-publishable-key::-moz-reveal { margin-inline: 10px
     6px; } .citationtracker-path-row { display: grid; grid-template-columns:
     max-content minmax(0, 1fr) max-content; align-items: center; gap: 6px; }
@@ -53,6 +57,7 @@
     var(--fill-secondary, #666); } .citationtracker-status-value {
     overflow-wrap: anywhere; } .citationtracker-actions { margin-top: 12px; }
     .citationtracker-mode-row { margin-top: 16px; gap: 6px; }
+    .citationtracker-mode-row button { margin-block: 0; }
     .citationtracker-mode-options { gap: 4px; margin-top: 4px; }
     .citationtracker-sync-status { display: block; margin-top: 8px; }
     .citationtracker-sync-diagnostics { margin: 6px 0 0 18px; padding-left:
@@ -92,12 +97,10 @@
           <radio value="manual" data-l10n-id="pref-manual-check" />
           <radio value="automatic" data-l10n-id="pref-automatic-check" />
         </radiogroup>
-      </hbox>
-      <vbox id="citationtracker-manual-check-options">
-        <hbox class="citationtracker-button-row citationtracker-actions">
+        <hbox id="citationtracker-manual-check-options">
           <button id="citationtracker-run-now" data-l10n-id="pref-run-now" />
         </hbox>
-      </vbox>
+      </hbox>
       <vbox
         id="citationtracker-automatic-check-options"
         class="citationtracker-mode-options"
@@ -254,56 +257,17 @@
           spellcheck="false"
         />
       </html:div>
-      <vbox id="citationtracker-store-sync" hidden="true">
-        <html:p
-          id="citationtracker-store-sync-state"
-          class="citationtracker-sync-state"
-          aria-live="polite"
-        ></html:p>
-        <html:p
-          id="citationtracker-store-sync-status"
-          class="citationtracker-note"
-          aria-live="polite"
-        ></html:p>
-        <html:p
-          id="citationtracker-store-sync-merge"
-          class="citationtracker-note citationtracker-warning"
-        ></html:p>
-        <hbox class="citationtracker-button-row citationtracker-actions">
-          <button
-            id="citationtracker-store-sync-action"
-            aria-describedby="citationtracker-store-sync-merge"
-          />
-          <button
-            id="citationtracker-store-sync-now"
-            data-l10n-id="store-sync-now"
-          />
-          <button
-            id="citationtracker-store-sync-again"
-            data-l10n-id="store-sync-again"
-          />
-          <button
-            id="citationtracker-store-sync-copy-sql"
-            data-l10n-id="store-sync-copy-sql"
-            aria-describedby="citationtracker-store-sync-copy-sql-note"
-          />
-        </hbox>
-        <html:p
-          id="citationtracker-store-sync-copy-sql-note"
-          class="citationtracker-note"
-          aria-live="polite"
-        ></html:p>
-        <html:p
-          id="citationtracker-store-sync-conflicts-note"
-          class="citationtracker-note"
-          data-l10n-id="store-sync-conflicts-note"
-        ></html:p>
-        <html:ul
-          id="citationtracker-store-sync-conflicts"
-          class="citationtracker-sync-result-list"
-        ></html:ul>
-      </vbox>
+      <html:p
+        id="citationtracker-store-sync-merge"
+        class="citationtracker-note citationtracker-warning"
+        hidden="hidden"
+      ></html:p>
       <hbox class="citationtracker-button-row citationtracker-actions">
+        <button
+          id="citationtracker-store-sync-action"
+          aria-describedby="citationtracker-store-sync-merge"
+          hidden="true"
+        />
         <button
           id="citationtracker-supabase-sign-in"
           class="citationtracker-old-sync"
@@ -315,31 +279,29 @@
           disabled="true"
         />
         <button
+          id="citationtracker-store-sync-copy-sql"
+          data-l10n-id="store-sync-copy-sql"
+          aria-describedby="citationtracker-store-sync-copy-sql-note"
+          hidden="true"
+        />
+        <button
           id="citationtracker-check-sync-configuration"
           class="citationtracker-old-sync"
           data-l10n-id="pref-sync-configuration-check"
           disabled="true"
         />
       </hbox>
+      <html:p
+        id="citationtracker-store-sync-copy-sql-note"
+        class="citationtracker-note"
+        aria-live="polite"
+        hidden="hidden"
+      ></html:p>
       <html:div
         id="citationtracker-sync-configuration-status"
         class="citationtracker-old-sync citationtracker-note citationtracker-sync-status"
         aria-live="polite"
       ></html:div>
-      <vbox id="citationtracker-store-sync-notes" hidden="true">
-        <html:p
-          class="citationtracker-note"
-          data-l10n-id="store-sync-note-no-account"
-        ></html:p>
-        <html:p
-          class="citationtracker-note"
-          data-l10n-id="store-sync-note-lost-computer"
-        ></html:p>
-        <html:p
-          class="citationtracker-note"
-          data-l10n-id="store-sync-note-earlier-reads"
-        ></html:p>
-      </vbox>
       <hbox class="citationtracker-mode-row" align="center">
         <html:span
           id="citationtracker-sync-mode-label"
@@ -353,13 +315,39 @@
           <radio value="manual" data-l10n-id="pref-manual-sync-enabled" />
           <radio value="automatic" data-l10n-id="pref-automatic-sync-enabled" />
         </radiogroup>
+        <button
+          id="citationtracker-store-sync-now"
+          data-l10n-id="store-sync-now"
+          hidden="true"
+        />
       </hbox>
-      <html:p
-        id="citationtracker-store-sync-mode-note"
-        class="citationtracker-note"
-        data-l10n-id="store-sync-note-manual"
-        hidden="hidden"
-      ></html:p>
+      <vbox id="citationtracker-store-sync" hidden="true">
+        <html:p
+          id="citationtracker-store-sync-status"
+          class="citationtracker-note citationtracker-sync-state"
+          aria-live="polite"
+        ></html:p>
+        <html:p
+          id="citationtracker-store-sync-conflicts-note"
+          class="citationtracker-note"
+          data-l10n-id="store-sync-conflicts-note"
+        ></html:p>
+        <html:ul
+          id="citationtracker-store-sync-conflicts"
+          class="citationtracker-sync-result-list"
+        ></html:ul>
+        <hbox class="citationtracker-button-row citationtracker-actions">
+          <button
+            id="citationtracker-store-sync-again"
+            data-l10n-id="store-sync-again"
+          />
+        </hbox>
+        <html:p
+          id="citationtracker-store-sync-no-account"
+          class="citationtracker-note"
+          data-l10n-id="store-sync-note-no-account"
+        ></html:p>
+      </vbox>
       <vbox
         id="citationtracker-manual-sync-options"
         class="citationtracker-old-sync citationtracker-mode-options"

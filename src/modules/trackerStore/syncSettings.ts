@@ -138,7 +138,7 @@ export function syncSettingsView(state: SyncSettingsState): SyncSettingsView {
       failure === "no-functions"
         ? shown
         : "hidden",
-    signOut: signedIn ? shown : "disabled",
+    signOut: signedIn ? shown : "hidden",
     conflicts: status.conflicts,
   };
 }
@@ -179,8 +179,8 @@ const STATES: Record<Message, RailSyncState> = {
   "store-sync-signed-in": "off",
 };
 
-/** What the settings say in one word above their line, as the rail says it; nothing
- * while an act runs. */
+/** The sign that the settings have beside their line, that of the rail; none while an
+ * act runs. */
 export function messageSyncState(
   id: SyncSettingsMessage["id"],
 ): RailSyncState | undefined {

@@ -16,10 +16,11 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 - **In,** all 2026-12-27: packages A to E (`4733c0e`, `4687c66`, `7778f73`, `cf52c4d`, `d52cf81`) and F, the details
   (`shell\f\report.md` of the records), each checked by Codex Sol. The faults that CI showed on Linux are repaired; Linux
   runs here too since 2026-12-27 (`linux-local\README.md`). Before a push run there what CI runs, `npm test -- --exit-on-finish`
-  (it begins with `test:node`, which no other local run includes), and `test:parallel`. On F: Windows 2945 passed, 2 pending;
-  Linux 2914 passed, 33 pending; `test:sync` 290, `test:server` and `test:old-tables` without a failure.
-- **Now the user** looks at the pictures of the real window (`shell\f\for-user\index.html`, shown on 2026-12-27). After their
-  yes: 0.25.0 by the [release checklist](doc/RELEASE_CHECKLIST.md). Before it, look at the CI run of the last commit.
+  (it begins with `test:node`, which no other local run includes), and `test:parallel`. On F also `test:server`
+  and `test:old-tables` without a failure; nothing they test has changed since.
+- **After the user saw the pictures** (`shell\f\for-user\index.html`), 2026-12-27: the legend and the order of the settings
+  changed as they asked (`shell\sol-check-g.md`, `sol-check-g2.md`). Windows 2945 passed, 2 pending; `test:sync` 290; what CI runs, on Linux, 2024.
+- **Now 0.25.0** by the [release checklist](doc/RELEASE_CHECKLIST.md): the user, 2026-12-27: "测试通过就发布，并推进后面的工作".
 - **After it:** the snapshot path of v2 goes from the code (critical; first add to
   `check-production-bundle.mjs` that `local-state-worker.js` is in the XPI), `doi-corrected`, `zotero-11`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in

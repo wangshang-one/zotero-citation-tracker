@@ -39,10 +39,13 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
     below shows through blurred, and their text stays legible over the fullest Map. The card has no colored ring any more.
   - **Add to Library** stands in the card of a work that none of your libraries has, in the Map as in Paper Info. While it is added there, References shows it too, and the other way round.
   - **The Map says what its marks mean:** the lights for Unread and In Library, and a number in the middle of the colour bar.
+    Which way the light travels stands in the tooltip of Lines alone; the sentence about it is gone from the Map.
     A read that stopped shows all that it had brought, and Fit View leaves room for the foot of the pane.
   - **The texts of the window say plainly what happens and what you can do,** in English and in Chinese, with one
     word for a thing everywhere: Map, Loaded Works, 14 of 90, Waiting for a computer that synchronizes later. Dates have no seconds.
-  - **The settings of the synchronization show the state first,** with the sign of the rail, and what cannot be undone beside its button.
+  - **The settings of the synchronization are in order:** what concerns the account below its fields, then Manual or Automatic with
+    Synchronize Now beside it, then one line that says how it stands, with the sign of the rail. Check Now stands beside its mode, too. What cannot be undone stands beside its
+    button, and notes that belong in the setup guide are gone. The names of the fields stand at the left, and all fields begin at one edge.
   - A paper without any citation says so, instead of blaming a filter.
   - Fixed: an answer about a paper's availability that comes after the plugin was switched off asks and stores nothing any more.
   - **The controls over a Map** stand together on one surface, with signs beside Orbits, Lines and
@@ -99,7 +102,7 @@ waits to open, opens, reads or shows something, in each view. Pictures of the re
 620 pixels, large type and forced colours.
 The details (2026-12-27, the same surroundings; the changed tests on Linux too): tests of the glass, its plates and its text over the brightest and the darkest crowd of works by
 calculation; of the way on after a stopped read in the list, the Maps and full view; of the legend, the scale and Fit with and without a foot; of
-adding from both cards; of the state in the settings; of an availability answer after the plugin has stopped. Pictures of the real window
+adding from both cards; of the state in the settings, whose fields were measured in both languages; of the legend with its parts at one edge; of an availability answer after the plugin has stopped. Pictures of the real window
 in both tones and languages.
 Not covered: the switches of Windows themselves, a contrast theme of Windows, Windows 10, a remote session, a
 scaled screen, macOS and a look at the window on Linux.

@@ -2265,7 +2265,7 @@ describe("The toolbar and the content of the main window", function () {
       await shows("both-map");
       const texts = [
         ...doc.querySelectorAll<HTMLElement>(
-          `${map} [data-map-side] > *, ${map} .map-legend span:not([data-map-mark]), ${map} .map-flow-note`,
+          `${map} [data-map-side] > *, ${map} .map-legend span:not([data-map-mark])`,
         ),
       ].filter(visible);
       assert.isAtLeast(texts.length, 8);
@@ -2509,9 +2509,19 @@ describe("The toolbar and the content of the main window", function () {
             ? box(`${map} .map-surface`).bottom
             : box(footer()).top) - 7.5,
         );
-        const [note, marks, scale] = $(legend).children;
-        assert.isAtMost(box(note).bottom, box(marks).top);
-        assert.isAtMost(box(marks).bottom, box(scale).top);
+        // No sentence among the signs (the user, 2026-12-27); the lights, the
+        // name, the bar and its numbers from one edge, none over another.
+        assert.lengthOf($(legend).children, 2);
+        const parts = [
+          ".map-marks",
+          ".map-scale > span",
+          ".map-scale-bar",
+          ".map-scale-track > span",
+        ].map((part) => box(`${legend} ${part}`));
+        for (const [n, part] of parts.entries()) {
+          assert.closeTo(part.left, box(legend).left, 0.6);
+          if (n) assert.isAtMost(parts[n - 1].bottom, part.top);
+        }
         return box(legend).bottom;
       };
       clear();

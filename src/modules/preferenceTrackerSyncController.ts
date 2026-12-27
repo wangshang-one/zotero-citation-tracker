@@ -157,19 +157,18 @@ export function registerPreferenceTrackerSyncController(
       ? getString("pref-supabase-password-session-active")
       : "";
     mode.value = state.automatic ? "automatic" : "manual";
-    part("store-sync-mode-note").hidden = state.automatic;
 
     const { id, args } = view.message;
     const line = [getString(id as FluentMessageId, { args })];
     if (view.fieldsLocked)
       line.push(getString("store-sync-failure-fields-locked"));
     if (view.notLinked) line.push(getString("store-sync-failure-not-linked"));
-    part("store-sync-status").textContent = joinSentences(line);
+    const says = part("store-sync-status");
+    says.textContent = joinSentences(line);
     const sync = messageSyncState(id);
-    const word = part("store-sync-state");
-    word.textContent = sync ? getString(`center-rail-sync-${sync}`) : "\u00a0";
-    if (sync) word.dataset.sync = sync;
-    else delete word.dataset.sync;
+    // The choice above says Manual already.
+    if (sync && sync !== "manual") says.dataset.sync = sync;
+    else delete says.dataset.sync;
     ({ action } = view);
     show("store-sync-action", action ? "shown" : "hidden");
     const label = action
@@ -191,6 +190,8 @@ export function registerPreferenceTrackerSyncController(
       getString("store-sync-copy-sql-note"),
     ]);
     show("supabase-sign-out", view.signOut);
+    // Only then is there a library whose papers stay on this computer.
+    part("store-sync-no-account").hidden = !!Zotero.Users.getCurrentUserID();
 
     const list = part("store-sync-conflicts");
     list.hidden = part("store-sync-conflicts-note").hidden =
@@ -380,8 +381,11 @@ export function registerPreferenceTrackerSyncController(
 
   for (const old of doc.querySelectorAll(`.${config.addonRef}-old-sync`))
     old.setAttribute("hidden", "true");
-  for (const name of ["store-sync", "store-sync-notes"])
-    part(name).hidden = false;
+  part("store-sync").hidden = false;
+  // Zotero sends it to the element of the page alone, whenever the user comes to it.
+  doc
+    .querySelector(`.${config.addonRef}-preferences`)
+    ?.addEventListener("showing", render);
   fillFields();
   render();
   void restore();

@@ -637,9 +637,8 @@ server failure separately; it must not be confused with source coverage.
       Color; Dynamic, Comet, Aurora is the first choice. It stays open after a
       choice and closes by Escape, a click outside or its button. Light Point and Comet
       in either colour send light along the lines from the cited work to the work
-      that cites it, behind the bodies, and the lines carry no arrowheads. While at
-      least one line is drawn, a sentence above the colour bar states that
-      direction; it is absent in an empty or loading Map and with **Static**.
+      that cites it, behind the bodies, and the lines carry no arrowheads. The tooltip of
+      **Lines** states that direction; no sentence stands in the Map.
       Static disables Light Point and Comet and has Arrows; back to Dynamic, the style
       and the colour are those from before. Every choice holds for all Maps and in
       a new window.

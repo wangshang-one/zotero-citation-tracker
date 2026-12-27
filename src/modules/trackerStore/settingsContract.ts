@@ -28,13 +28,15 @@
  * somebody is signed in, while the session is restored and while an act runs. Address,
  * key and e-mail are filled from the preferences when the page opens and whenever
  * somebody becomes signed in, so that they name the account that the button uses.
- * `citationtracker-store-sync` holds the rest, all named
- * `citationtracker-store-sync-<name>`:
- * - `state`: one word with its sign, that of the rail (`messageSyncState`); empty while
- *   an act runs;
- * - `status`: the one line, `SyncSettingsView.message`, then as further sentences the
- *   messages `store-sync-failure-fields-locked` when `SyncSettingsView.fieldsLocked` and
- *   `store-sync-failure-not-linked` when `SyncSettingsView.notLinked`;
+ * The rest is named `citationtracker-store-sync-<name>`. The box `citationtracker-store-sync`
+ * holds `status`, `conflicts` with its heading, `again` and `no-account`; the others stand
+ * outside it, `merge`, `action`, `copy-sql` and `copy-sql-note` below the fields and `now`
+ * in the row of the choice:
+ * - `status`: the one line, `SyncSettingsView.message`, with the sign of the rail
+ *   (`messageSyncState`; none while an act runs, and none for "manual", which the choice
+ *   says), then as further sentences the messages `store-sync-failure-fields-locked` when
+ *   `SyncSettingsView.fieldsLocked` and `store-sync-failure-not-linked` when
+ *   `SyncSettingsView.notLinked`;
  * - `action`: the main button, `SyncSettingsView.action`. Its label is the attribute
  *   `label` of the message `store-sync-action-<action>`;
  * - `merge`: the message `SyncSettingsView.merge`, that this computer's data is merged into
@@ -44,7 +46,12 @@
  * - `copy-sql-note`: the message `store-sync-copy-sql-note`, that the SQL needs
  *   PostgreSQL 16; after a copy that worked, until the next act, together with
  *   `store-sync-copy-sql-copied`, that the text is copied and where to run it;
- * - `conflicts`: the list, one child for each paper with its title.
+ * - `conflicts`: the list, one child for each paper with its title;
+ * - `no-account`: that papers without a Zotero account stay here, only while Zotero has
+ *   none; asked at each change of the page and whenever the user comes back to it.
+ * What concerns the account stands together below the fields: `merge`, `action`, Sign Out,
+ * which is hidden while nobody is signed in, and `copy-sql`. `now` stands beside the choice
+ * of `syncMode`, the line below both, and `again` below what it is about.
  * `merge` and what changes with the state is put there as text, so that it can be read at
  * once. No text of an error is shown.
  * Messages are named without the prefix of the plugin, as for `getString`.

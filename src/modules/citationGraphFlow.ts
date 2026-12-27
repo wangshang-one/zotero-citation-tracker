@@ -302,8 +302,6 @@ export class CitationGraphFlow {
   private tints?: Record<(typeof TINTS)[number], Tint>;
   private tracks: readonly FlowCurveTrack[] = [];
   private curves = new Map<string, FlowCurveTrack>();
-  /** Whether any edge is drawn. */
-  private drawn = false;
   /** Whether any of the tracks can carry light. */
   private carrying = false;
   private stale = true;
@@ -314,7 +312,7 @@ export class CitationGraphFlow {
 
   constructor(
     private readonly window: Window,
-    /** `directing` or `still` may have changed. */
+    /** `still` may have changed. */
     private readonly modeChanged: () => void,
   ) {
     this.canvas = window.document.createElementNS(
@@ -337,11 +335,6 @@ export class CitationGraphFlow {
     if (this.media?.reduced.matches) return "reduced";
     if (this.media?.forced.matches) return "forced";
     return this.context ? undefined : "canvas";
-  }
-
-  /** Whether light is what shows the direction of the drawn edges. */
-  get directing(): boolean {
-    return this.flowing && this.drawn;
   }
 
   setChoice(choice: MapLines): void {
@@ -372,7 +365,6 @@ export class CitationGraphFlow {
     if (this.source) this.source.flow = undefined;
     this.source = undefined;
     this.schedule = new FlowSchedule();
-    this.drawn = false;
     this.hide();
     this.modeChanged();
   }
@@ -497,10 +489,6 @@ export class CitationGraphFlow {
     );
     this.curves = new Map(this.tracks.map((track) => [track.key, track]));
     this.carrying = this.tracks.some((track) => carries(track, scene.selected));
-    const drawn = scene.tracks.some(({ curve }) => curve);
-    if (drawn === this.drawn) return;
-    this.drawn = drawn;
-    this.modeChanged();
   }
 
   private draw(signals: readonly FlowSignal[], ratio: number): void {

@@ -100,13 +100,17 @@ by Zotero. All visible strings must use Fluent localization in both `en-US` and
   already communicates their dependency; do not add a second indentation cue.
 - Keep HTML only where it provides a clear benefit, such as password inputs,
   long wrapping paths, structured diagnostics, and live status regions.
-- Show the state of synchronization first, on its own line with the sign and the word
-  of the main window's rail, and the sentence about it below; only what needs the user has a color.
+- Of the synchronization, keep together what belongs together (the user, 2026-12-27): below the
+  fields all that concerns the account, then one row with the mode and Synchronize Now, then one
+  line that says how it stands, with the sign of the main window's rail; only what needs the user
+  has a color. Do not say with a word what the chosen mode says already.
+- Show a note only where it applies to this computer and helps at that place. What is good to
+  know once belongs in the setup guide.
 - Present hosted connection fields as compact localized label/input rows with one
-  edge for the fields, in Zotero's own `form-grid`. Keep
-  sign-in actions together, never persist the password, and keep synchronization
-  status after the active mode's controls immediately before the next feature
-  group.
+  edge for the fields, in Zotero's own `form-grid`, but with the labels at the
+  leading edge like everything else in the pane, and with the edge of the fields that
+  the OpenAlex key has (the user, 2026-12-27). Keep
+  sign-in actions together and never persist the password.
 - Place a connection-check action beside the field it validates when both fit in
   one compact row. Present connection result, quota, last-check time, and a
   conditional retry time as separate aligned status fields rather than one
@@ -115,9 +119,9 @@ by Zotero. All visible strings must use Fluent localization in both `en-US` and
   confused with a connection health check. Do not repeat the Supabase signed-in
   state as body text when the stateful Sign In/Signed In button already conveys
   it; transient and failure feedback belongs in the adjacent live status region.
-- Align primary action buttons to the feature group's left content edge. Peer
-  actions such as Check Now and Sync Now use the same native button markup and
-  must not acquire different indentation or sizing.
+- Check Now and Synchronize Now stand in the row of their mode, right after the choice. Align other
+  action buttons to the feature group's left content edge. Peer actions use the same native button
+  markup and must not acquire different sizing.
 - Custom CSS may align label/field columns, wrap long paths, format diagnostics,
   and express the smaller subheading/note levels described above.
 - Never override top-level `groupbox` or `h2` typography and spacing without a
