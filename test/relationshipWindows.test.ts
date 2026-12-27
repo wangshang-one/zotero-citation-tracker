@@ -5031,9 +5031,11 @@ describe("Citations & References Center native window integration", function () 
           // The footer may still say that the read marks are being read.
           await until(
             () =>
-              win.document.querySelector<HTMLElement>(
-                "#citation-center-map-footer .cc-pane-footer",
-              )!.hidden,
+              Boolean(
+                win.document.querySelector<HTMLElement>(
+                  "#citation-center-map-footer .cc-pane-footer",
+                )!.hidden,
+              ),
             "nothing is to be seen",
           );
           assert.equal(spoken(win).getAttribute("role"), "status");
