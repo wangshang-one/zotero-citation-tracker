@@ -5028,10 +5028,12 @@ describe("Citations & References Center native window integration", function () 
           await until(() => whole(win), "both complete");
           assert.notInclude(footer(win), complete);
           await until(() => said.length > 0, "said to a screen reader");
-          assert.isTrue(
-            win.document.querySelector<HTMLElement>(
-              "#citation-center-map-footer .cc-pane-footer",
-            )!.hidden,
+          // The footer may still say that the read marks are being read.
+          await until(
+            () =>
+              win.document.querySelector<HTMLElement>(
+                "#citation-center-map-footer .cc-pane-footer",
+              )!.hidden,
             "nothing is to be seen",
           );
           assert.equal(spoken(win).getAttribute("role"), "status");
