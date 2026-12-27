@@ -7,22 +7,19 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-[`shell`](ROADMAP.md#shell), the new main window. Risk normal. 0.24.0 is published and accepted (2026-12-27, [changelog](CHANGELOG.md)).
+[`storage-sync`](ROADMAP.md#storage-sync), stage 3: the code keeps one way to hold the state. [Design](doc/design/ONE_STATE_DESIGN.md),
+2026-12-27, from a blind answer of Codex Sol (high) and the lead's (Claude Opus), confirmed by Codex Sol; an earlier one, which kept
+the import of old data, was discussed with Codex Astra and reviewed by Claude Fable, and fell with the fact below (records
+`old-way-out\`: `design-v2-with-import.md`, `design-v3.md`, `sol-v3-*.md`).
 
-- **Design:** version 20 (`shell\design.md` of the records, confirmed by Codex Sol; the user's words in `user-decisions.md`, the
-  accepted pictures `v21-*.png`). It is built in packages, A to E and the details F (`shell\packages.md`), each a working window with a commit
-  of its own: a Claude Opus (high) writes tests and code, Codex Sol (high, fresh) checks both, and Codex Sol confirms the
-  whole after E. **Nothing is published before the user has seen pictures of the real window and agreed.**
-- **In,** all 2026-12-27: packages A to E (`4733c0e`, `4687c66`, `7778f73`, `cf52c4d`, `d52cf81`) and F, the details
-  (`shell\f\report.md` of the records), each checked by Codex Sol. The faults that CI showed on Linux are repaired; Linux
-  runs here too since 2026-12-27 (`linux-local\README.md`). Before a push run there what CI runs, `npm test -- --exit-on-finish`
-  (it begins with `test:node`, which no other local run includes), and `test:parallel`. On F also `test:server`
-  and `test:old-tables` without a failure; nothing they test has changed since.
-- **After the user saw the pictures** (`shell\f\for-user\index.html`), 2026-12-27: the legend and the order of the settings
-  changed as they asked (`shell\sol-check-g.md`, `sol-check-g2.md`). Windows 2945 passed, 2 pending; `test:sync` 290; what CI runs, on Linux, 2024.
-- **Now 0.25.0** by the [release checklist](doc/RELEASE_CHECKLIST.md): the user, 2026-12-27: "测试通过就发布，并推进后面的工作".
-- **After it:** the snapshot path of v2 goes from the code (critical; first add to
-  `check-production-bundle.mjs` that `local-state-worker.js` is in the XPI), `doi-corrected`, `zotero-11`.
+- **The fact it rests on** (the user, 2026-12-27): they alone use the plugin, on two computers, both on the newest version.
+- **Step 1, now** (normal): the hosted v2 synchronization goes. Codex Sol writes, a Claude Opus checks. The table of the test cases is
+  made before it. Then step 2 (the default suite on the store) and step 3 (switch, JSON state and import; critical).
+- **0.25.0** with the new main window ([`shell`](ROADMAP.md#shell)) is published since 2026-12-27; the user: "最新插件测试了，流畅太多了". The
+  acceptance of the published package is under way (`shell\release-0250\`); its result goes to the [changelog](CHANGELOG.md).
+- Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`), and
+  `test:parallel` on Windows.
+- **After it:** `doi-corrected`, `zotero-11`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
   `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it. The old
   decisions are in the table `citation_tracker_old_decisions`, which stays.
@@ -45,7 +42,7 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 ## State of the tree and of the delivery
 
 - The repository starts with one commit of 2026-12-24.
-- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26) and 0.24.0 (2026-12-27) are published
+- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26), 0.24.0 and 0.25.0 (both 2026-12-27) are published
   ([changelog](CHANGELOG.md)). Zotero's own update brings a published version to every computer.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.

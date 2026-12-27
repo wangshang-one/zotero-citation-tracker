@@ -953,7 +953,8 @@ time can lack one, and the opening does not see it), and convergence within seco
 ### Stage 3: cleanup
 
 Removal of the v2 snapshot path and, by the user, of the hosted v2 tables. The old local
-generations stay: they are small and a second copy.
+generations stay: they are small and a second copy. The steps, and what of the import stays, are in the
+[design](../design/ONE_STATE_DESIGN.md) (2026-12-27).
 
 ## Open questions
 

@@ -172,9 +172,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
   since 0.23.0; the main window (`shell`) is built next; then the data of papers. The clean-up below, `doi-corrected` and `zotero-11` follow the main window.
 - **Remaining:** stage 3, the clean-up: the hosted v2 tables are gone (2026-12-26, by the user, with the
   [script](doc/design/OLD_TABLES_REMOVAL_DESIGN.md); the old decisions stay in one small table).
-  What remains: the snapshot path of v2 goes from the code, after a test that updates from the
-  real 0.21.0 without the old tables. The old local files stay. The way with an empty profile,
-  which the guide describes, has not been run by anybody.
+  What remains: the old way goes from the code, in the three steps of its [design](doc/design/ONE_STATE_DESIGN.md), the
+  taking over of data of 0.21.0 and older with it. It rests on a fact that the user stated on 2026-12-27: they
+  alone use the plugin, on two computers, both on the newest version. The old local files stay on the disk.
 - **Before it is called validated,** go through the scenarios of the
   [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) and the
   [lifecycle matrix](doc/validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md) and mark each
