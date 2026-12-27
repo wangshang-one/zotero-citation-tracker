@@ -24,8 +24,8 @@ const TOGETHER = [
   ["runtimeReadAPI", "runtime"],
   ["runtimeSync", "runtimeScale"],
 ];
-/** Files that fail without a visible window, because they look at the focus. */
-const WINDOWS = ["citationGraphSvg", "mainWindowFocusRetention"];
+/** The file that fails without a visible window, because it looks at the focus. */
+const WINDOWS = ["mainWindowFocusRetention"];
 /** The case that zotero-plugin.config.ts adds to every run. */
 const LOADED = "has loaded every test file";
 /** All other files of the default suite share this many Zoteros. */

@@ -6,7 +6,7 @@ import {
   scheduleAutomaticCheckAfterConfigurationChange,
 } from "./automaticCheck";
 import { getPref, setPref } from "../utils/prefs";
-import { getString, joinSentences } from "../utils/locale";
+import { getString, joinSentences, shownTime } from "../utils/locale";
 import { registerPreferenceDeveloperToolsController } from "./preferenceDeveloperToolsController";
 import { registerPreferenceHostedSyncController } from "./preferenceHostedSyncController";
 import { showOpenAlexPreferenceStatus } from "./preferenceOpenAlexPresentation";
@@ -38,7 +38,7 @@ function updateLastCheck(doc: Document): void {
   const lastCheckAt = getPref("autoCheckLastRun");
   value.removeAttribute("data-l10n-id");
   value.textContent = lastCheckAt
-    ? new Date(lastCheckAt).toLocaleString()
+    ? shownTime(lastCheckAt)
     : getString("pref-not-checked");
   const recoveryStatus = element<HTMLElement>(
     doc,
@@ -60,7 +60,7 @@ function updateLastCheck(doc: Document): void {
       getString("pref-check-recovery-retry", {
         args: {
           count: recovery.retryPending,
-          time: new Date(recovery.nextRetryAt).toLocaleString(),
+          time: shownTime(recovery.nextRetryAt),
         },
       }),
     );
@@ -183,10 +183,10 @@ export function registerPrefsScripts(window: Window): void {
               },
             })
           : undefined,
-      lastChecked: new Date(state.checkedAt).toLocaleString(),
+      lastChecked: shownTime(state.checkedAt),
       nextRetry:
         state.outcome === "failed" && state.nextCheckAt
-          ? new Date(state.nextCheckAt).toLocaleString()
+          ? shownTime(state.nextCheckAt)
           : undefined,
     });
   };

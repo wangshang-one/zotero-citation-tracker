@@ -3,8 +3,11 @@
  * order of the rows decides: where two apply, the first is the one that the user can do
  * something about.
  */
+import { shownTime } from "../../utils/locale";
+import type { RailSyncState } from "../centerRail";
 import type {
   SyncSettingsAction,
+  SyncSettingsFailure,
   SyncSettingsMessage,
   SyncSettingsState,
   SyncSettingsView,
@@ -82,7 +85,7 @@ function row(state: SyncSettingsState): Row {
     return [
       { id: automatic ? "store-sync-not-yet" : "store-sync-manual-not-yet" },
     ];
-  const time = new Date(status.lastSuccess).toLocaleString();
+  const time = shownTime(status.lastSuccess);
   return [
     {
       id: automatic ? "store-sync-up-to-date" : "store-sync-manual",
@@ -138,4 +141,52 @@ export function syncSettingsView(state: SyncSettingsState): SyncSettingsView {
     signOut: signedIn ? shown : "disabled",
     conflicts: status.conflicts,
   };
+}
+
+type Message = Exclude<
+  SyncSettingsMessage["id"],
+  | `store-sync-failure-${SyncSettingsFailure}`
+  | `${string}-unreachable`
+  | "store-sync-running"
+>;
+
+/** What the rail says of each line that the settings can show between two cycles. A tick needs
+ * proof that all is up to date; amber means that the user has to do something; what goes
+ * on by itself is `unsynced`. */
+const STATES: Record<Message, RailSyncState> = {
+  "store-sync-up-to-date": "synced",
+
+  "store-sync-stopped": "attention",
+  "store-sync-sign-in-again": "attention",
+  "store-sync-session-refused": "attention",
+  "store-sync-other-user": "attention",
+  "store-sync-other-user-unknown": "attention",
+  "store-sync-other-document": "attention",
+  "store-sync-no-functions": "attention",
+  "store-sync-refused": "attention",
+  "store-sync-differs": "attention",
+  "store-sync-conflicts-stand": "attention",
+  "store-sync-no-answer-manual": "attention",
+
+  "store-sync-no-answer": "unsynced",
+  "store-sync-not-yet": "unsynced",
+  "store-sync-working": "unsynced",
+
+  "store-sync-manual": "manual",
+  "store-sync-manual-not-yet": "manual",
+
+  "store-sync-not-linked": "off",
+  "store-sync-signed-in": "off",
+};
+
+/** What the settings say in one word above their line, as the rail says it; nothing
+ * while an act runs. */
+export function messageSyncState(
+  id: SyncSettingsMessage["id"],
+): RailSyncState | undefined {
+  if (id === "store-sync-working") return undefined;
+  if (id === "store-sync-running") return "syncing";
+  return id.startsWith("store-sync-failure-") || id.endsWith("-unreachable")
+    ? "attention"
+    : STATES[id as Message];
 }

@@ -1,3 +1,4 @@
+import { shownTime } from "../utils/locale";
 import type { GraphProjection } from "./citationGraph";
 import {
   nativeTypographyScale,
@@ -201,6 +202,22 @@ export function graphCitationFraction(
   const top = Math.max(0, maximum);
   if (top <= 0) return 0;
   return Math.log1p(Math.max(0, Math.min(citedBy ?? 0, top))) / Math.log1p(top);
+}
+
+/** A round count about the middle of the scale: with the ends alone the bar
+ * reads as even steps, which it does not have. None where every one would
+ * stand too near to an end. */
+export function graphCitationMiddle(maximum: number): number | undefined {
+  let middle: number | undefined;
+  let nearest = 0.2;
+  for (let power = 1; power < maximum; power *= 10)
+    for (const step of [1, 2, 2.5, 5]) {
+      const count = step * power;
+      if (!Number.isInteger(count) || count >= maximum) continue;
+      const from = Math.abs(graphCitationFraction(count, maximum) - 0.5);
+      if (from < nearest) [middle, nearest] = [count, from];
+    }
+  return middle;
 }
 
 export function graphNodeRadius(
@@ -807,8 +824,9 @@ export class CitationGraphSvg implements FlowSource {
 
   /** The whole graph in the surface, or only the works named: the camera is
    * fitted to their points, then widened by the largest node's screen size at
-   * that scale. */
-  fit(ids?: ReadonlySet<string>): void {
+   * that scale. The room at the bottom stays free of them, so that a footer that
+   * comes covers none; it is given in pixels of the screen. */
+  fit(ids?: ReadonlySet<string>, room = 0): void {
     this.endDrag();
     const points = [...this.places]
       .filter(([id]) => !ids || ids.has(id))
@@ -846,7 +864,18 @@ export class CitationGraphSvg implements FlowSource {
       };
     };
     this.readerView = false;
-    this.camera = frame(24 + (MAX_NODE_RADIUS + 24) / this.scale(frame(24)));
+    const { clientWidth, clientHeight } = this.svg;
+    // A low surface keeps most of its height for the works.
+    const left = clientHeight - Math.min(room, clientHeight / 4);
+    const scaleOf = ({ width, height }: GraphCamera) =>
+      clientWidth && clientHeight
+        ? Math.min(clientWidth / width, left / height)
+        : 1;
+    const works = frame(24 + (MAX_NODE_RADIUS + 24) / scaleOf(frame(24)));
+    this.camera = {
+      ...works,
+      height: works.height + (clientHeight - left) / scaleOf(works),
+    };
   }
 
   /** Screen pixels per world unit under a camera and the current surface. */
@@ -1469,7 +1498,7 @@ export class CitationGraphSvg implements FlowSource {
     const evidenceDate = (time: number): string => {
       let formatted = evidenceDates.get(time);
       if (formatted === undefined) {
-        formatted = new Date(time).toLocaleString();
+        formatted = shownTime(time);
         evidenceDates.set(time, formatted);
       }
       return formatted;

@@ -12,52 +12,13 @@ import {
   subscribeHostedSyncSessionState,
 } from "../supabaseRuntime";
 import type { TrackerSync } from "./scheduleContract";
-import type {
-  SignedInUser,
-  SyncSettingsFailure,
-  SyncSettingsMessage,
-} from "./settingsContract";
+import type { SignedInUser } from "./settingsContract";
 import type { SyncStatus } from "./syncContract";
-import { syncSettingsView } from "./syncSettings";
+import { messageSyncState, syncSettingsView } from "./syncSettings";
 
 /** So long the last result stands while a cycle runs: many end at once, without having
  * asked the server, and would make the sign flash. */
 const ARROWS_AFTER_MS = 200;
-
-type Message = Exclude<
-  SyncSettingsMessage["id"],
-  | `store-sync-failure-${SyncSettingsFailure}`
-  | `${string}-unreachable`
-  | "store-sync-running"
->;
-
-/** What the rail says of each line that the settings can show between two cycles. A tick needs
- * proof that all is up to date; amber means that the user has to do something; what goes
- * on by itself is `unsynced`. */
-const STATES: Record<Message, RailSyncState> = {
-  "store-sync-up-to-date": "synced",
-
-  "store-sync-stopped": "attention",
-  "store-sync-sign-in-again": "attention",
-  "store-sync-session-refused": "attention",
-  "store-sync-other-user": "attention",
-  "store-sync-other-user-unknown": "attention",
-  "store-sync-other-document": "attention",
-  "store-sync-no-functions": "attention",
-  "store-sync-refused": "attention",
-  "store-sync-differs": "attention",
-  "store-sync-conflicts-stand": "attention",
-  "store-sync-no-answer-manual": "attention",
-
-  "store-sync-no-answer": "unsynced",
-  "store-sync-not-yet": "unsynced",
-  "store-sync-working": "unsynced",
-
-  "store-sync-not-linked": "off",
-  "store-sync-signed-in": "off",
-  "store-sync-manual": "off",
-  "store-sync-manual-not-yet": "off",
-};
 
 /** The state between two cycles. */
 export function railSyncState(
@@ -65,14 +26,17 @@ export function railSyncState(
   user: SignedInUser | null,
   signedOut: boolean,
   automatic: boolean,
+  linkedBefore = false,
 ): RailSyncState {
   if (!status) return "attention";
   const { linked, problem, ended } = status;
   // Their citation lists stay on this computer until a new join finds no conflict; the
   // first line of the settings says so, unless something else has to be done before.
   if (status.conflicts.length) return "attention";
-  // The client looks at the store with its first cycle, which only the user starts here.
-  if (linked === null && !automatic && !problem) return "off";
+  // The client looks at the store with its first cycle, which only the user starts here;
+  // until then the settings remember whether an account was linked.
+  if (linked === null && !automatic && !problem)
+    return linkedBefore ? "manual" : "off";
   // Of another account than the linked one the client says `other-account`, so the id
   // that the store holds is not needed.
   const id = user?.id ?? "";
@@ -94,7 +58,7 @@ export function railSyncState(
     failure: null,
     failedLink: false,
   });
-  return STATES[message.id as Message];
+  return messageSyncState(message.id) ?? "unsynced";
 }
 
 /** Tells the state now and after each change, until the returned function is called.
@@ -125,6 +89,7 @@ export function watchRailSyncState(
       hostedSyncUser(),
       hostedSyncSignedOut(),
       getPref("syncMode") === "automatic",
+      Boolean(getPref("trackerSyncAccount")),
     );
   };
   const look = () => {

@@ -861,7 +861,12 @@ function mapGraphic(graphic: CollectedGraphic): MapGraphic {
   // The line Zotero draws between two groups of a menu, in the theme's colour.
   if (pseudo && element.localName === "menuseparator")
     return { slot: "menuseparator", token };
+  // The opaque plate below the controls, for a computer without the material.
+  if (pseudo && element.classList.contains("map-corner-place"))
+    return { slot: "map-corner-plate", token };
   if (pseudo) return fixed;
+  const kind = element.parentElement?.getAttribute("data-map-mark");
+  if (kind) return { slot: "map-mark:" + kind, token };
   const role = [...element.classList].find((name) =>
     [
       "map-ring",
@@ -892,11 +897,9 @@ function mapGraphic(graphic: CollectedGraphic): MapGraphic {
       ? "path"
       : role === "map-reticle"
         ? "line"
-        : role === "map-scale-bar"
-          ? "span"
-          : role === "map-corner"
-            ? "div"
-            : "circle";
+        : role === "map-scale-bar" || role === "map-corner"
+          ? "div"
+          : "circle";
   assert.equal(
     element.localName,
     primitive,
@@ -990,6 +993,7 @@ function fixtureMapNodes(
 function expectedMapArtwork(
   { root, seeds, works }: ReturnType<typeof fixtureMapNodes>,
   unread: readonly string[],
+  membershipKnown = true,
 ): MapArtworkExpectation {
   const nodes = [...seeds, ...works];
   const edges = works.length * seeds.length + (seeds.length === 2 ? 1 : 0);
@@ -1002,9 +1006,13 @@ function expectedMapArtwork(
     ...unread
       .filter((id) => nodes.includes(id))
       .map((id) => "map-alert-glow:" + id),
+    // The legend names the lights that these works have.
+    ...(membershipKnown ? ["map-mark:local"] : []),
+    ...(unread.some((id) => nodes.includes(id)) ? ["map-mark:unread"] : []),
     ...Array.from({ length: 4 }, () => "map-reticle:" + root),
     // The ground of the controls.
     "map-corner",
+    "map-corner-plate",
     // Between the three groups of the Lines menu.
     "menuseparator",
     "menuseparator",
@@ -1272,6 +1280,10 @@ function expectedCardPaint(
 function sortedCards(cards: readonly CardState[]): CardState[] {
   return [...cards].sort((a, b) => a.work.localeCompare(b.work));
 }
+const emptyList = (cards: readonly CitationView[]) =>
+  getString(
+    cards.some((card) => card.listed) ? "result-no-matches" : "result-none",
+  );
 function fixtureCardsUnderFilter(
   cards: readonly CitationView[],
   filter: string,
@@ -1298,7 +1310,7 @@ function expectedCenterFilterPaint(
             ) || a.work.localeCompare(b.work),
         )
         .flatMap((card) => expectedCardPaint(card, cards).paint)
-    : [getString("result-no-matches")];
+    : [emptyList(cards)];
 }
 
 // The oracle reads the unwrapped store. The toolbar choice may select which
@@ -1478,7 +1490,7 @@ async function expectedCurrent(
       const listed = fixtureCardsUnderFilter(cards, filter);
       value = sortedCards(listed.map((card) => expectedCardPaint(card, cards)));
       actionsEnabled = listed.some((card) => card.unread || card.alert);
-      extra = listed.length ? [] : [getString("result-no-matches")];
+      extra = listed.length ? [] : [emptyList(cards)];
     } else {
       const visibleUnread = mapNodes
         ? unread.filter((id) =>
@@ -1523,8 +1535,18 @@ async function expectedCurrent(
             // Gecko exposes the empty alt of the two signs in CSSOM.
             "::before:-moz-alt-content",
             "::before:-moz-alt-content",
+            ...(mapNodes &&
+            unread.some((id) =>
+              [...mapNodes.seeds, ...mapNodes.works].includes(id),
+            )
+              ? [getString("result-filter-new")]
+              : []),
+            ...(options.membershipKnown === false
+              ? []
+              : [getString("reference-center-filter-local")]),
             getString("map-scale-cited-by"),
             getString("map-scale-none"),
+            getString("map-scale-max", { args: { count: 1 } }),
             getString("map-scale-max", { args: { count: 3 } }),
           ]
         : undefined;
@@ -1541,7 +1563,13 @@ async function expectedCurrent(
       ...(independentMarks ? { independentMarks } : {}),
       ...(independentText ? { independentText } : {}),
       ...(mapNodes && descriptor.id === "unread-nodes"
-        ? { mapArtworkExpected: expectedMapArtwork(mapNodes, unread) }
+        ? {
+            mapArtworkExpected: expectedMapArtwork(
+              mapNodes,
+              unread,
+              options.membershipKnown,
+            ),
+          }
         : {}),
       paths:
         row.id === "collection-badges"
@@ -1593,9 +1621,19 @@ function expectedUnavailable(
           mapArtworkExpected: {
             ...field.mapArtworkExpected,
             required: field.mapArtworkExpected.required.filter(
-              (slot) => !slot.startsWith("map-alert-glow:"),
+              (slot) =>
+                !slot.startsWith("map-alert-glow:") &&
+                slot !== "map-mark:unread",
             ),
           },
+        }
+      : {}),
+    // The legend names no light that no work has.
+    ...(field.independentText
+      ? {
+          independentText: field.independentText.filter(
+            (text) => text !== getString("result-filter-new"),
+          ),
         }
       : {}),
     actionsEnabled: false,

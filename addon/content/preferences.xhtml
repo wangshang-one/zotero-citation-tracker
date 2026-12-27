@@ -10,11 +10,27 @@
     .citationtracker-field-row { display: grid; grid-template-columns:
     max-content max-content; align-items: center; gap: 6px; justify-content:
     start; } .citationtracker-field-row input { width: 300px; max-width: 100%;
-    box-sizing: border-box; } .citationtracker-sync-field-row { width: 590px;
-    max-width: 100%; grid-template-columns: max-content minmax(0, 1fr); }
-    .citationtracker-sync-field-row input { width: 100%; min-width: 0; }
-    .citationtracker-openalex-connection-row { gap: 8px; width: 590px;
-    max-width: 100%; } .citationtracker-openalex-connection-row >
+    box-sizing: border-box; } .citationtracker-connection-fields { width: 590px;
+    max-width: 100%; align-items: center; column-gap: 6px; }
+    .citationtracker-connection-fields input { width: 100%; min-width: 0;
+    box-sizing: border-box; } .citationtracker-sync-state { display: flex;
+    align-items: center; gap: 6px; margin: 10px 0 0; font-weight: 600; }
+    .citationtracker-sync-state[data-sync]::before { content: ""; width: 20px;
+    height: 20px; background: var(--citationtracker-sign) center / 20px
+    no-repeat; -moz-context-properties: fill; fill: currentColor; }
+    .citationtracker-sync-state[data-sync="synced"] { --citationtracker-sign:
+    url("chrome://citationtracker/content/icons/sync-synced.svg"); }
+    .citationtracker-sync-state[data-sync="syncing"] { --citationtracker-sign:
+    url("chrome://citationtracker/content/icons/sync-syncing.svg"); }
+    .citationtracker-sync-state[data-sync="attention"] { --citationtracker-sign:
+    url("chrome://citationtracker/content/icons/sync-attention.svg"); color:
+    light-dark(#854d00, #eeb04e); }
+    .citationtracker-sync-state:is([data-sync="unsynced"], [data-sync="manual"],
+    [data-sync="off"]) { --citationtracker-sign:
+    url("chrome://citationtracker/content/icons/sync-off.svg"); } @media
+    (forced-colors) { .citationtracker-sync-state[data-sync="attention"] {
+    color: CanvasText; } } .citationtracker-openalex-connection-row { gap: 8px;
+    width: 590px; max-width: 100%; } .citationtracker-openalex-connection-row >
     .citationtracker-field-row { flex: 1; min-width: 0; grid-template-columns:
     max-content minmax(0, 1fr); } .citationtracker-openalex-connection-row input
     { width: 100%; min-width: 0; } .citationtracker-openalex-status-grid {
@@ -26,8 +42,8 @@
     max-content minmax(0, 1fr) max-content; align-items: center; gap: 6px; }
     .citationtracker-path-row input { width: 100%; min-width: 0; box-sizing:
     border-box; } .citationtracker-note { margin: 4px 0 0; color:
-    var(--fill-secondary, #666); line-height: 1.45; }
-    .citationtracker-group-note { margin: 0 0 10px; }
+    var(--fill-secondary, #666); line-height: 1.45; } .citationtracker-warning {
+    color: inherit; } .citationtracker-group-note { margin: 0 0 10px; }
     .citationtracker-subheading { margin: 16px 0 6px; font-size: 1em;
     font-weight: 600; } .citationtracker-first-subheading { margin-top: 0; }
     .citationtracker-button-row { gap: 8px; } .citationtracker-button-row >
@@ -197,54 +213,53 @@
       ></html:h2>
     </label>
     <vbox class="indented-pref">
-      <html:label
-        class="citationtracker-field-row citationtracker-sync-field-row"
-        for="citationtracker-supabase-project-url"
-      >
-        <html:span data-l10n-id="pref-supabase-project-url"></html:span>
+      <html:div class="form-grid citationtracker-connection-fields">
+        <html:label
+          for="citationtracker-supabase-project-url"
+          data-l10n-id="pref-supabase-project-url"
+        ></html:label>
         <html:input
           id="citationtracker-supabase-project-url"
           type="text"
           spellcheck="false"
         />
-      </html:label>
-      <html:label
-        class="citationtracker-field-row citationtracker-sync-field-row"
-        for="citationtracker-supabase-publishable-key"
-      >
-        <html:span data-l10n-id="pref-supabase-publishable-key"></html:span>
+        <html:label
+          for="citationtracker-supabase-publishable-key"
+          data-l10n-id="pref-supabase-publishable-key"
+        ></html:label>
         <html:input
           id="citationtracker-supabase-publishable-key"
           type="password"
           autocomplete="off"
           spellcheck="false"
         />
-      </html:label>
-      <html:label
-        class="citationtracker-field-row citationtracker-sync-field-row"
-        for="citationtracker-supabase-email"
-      >
-        <html:span data-l10n-id="pref-supabase-email"></html:span>
+        <html:label
+          for="citationtracker-supabase-email"
+          data-l10n-id="pref-supabase-email"
+        ></html:label>
         <html:input
           id="citationtracker-supabase-email"
           type="email"
           autocomplete="username"
           spellcheck="false"
         />
-      </html:label>
-      <html:label
-        class="citationtracker-field-row citationtracker-sync-field-row"
-        for="citationtracker-supabase-password"
-      >
-        <html:span data-l10n-id="pref-supabase-password"></html:span>
+        <html:label
+          for="citationtracker-supabase-password"
+          data-l10n-id="pref-supabase-password"
+        ></html:label>
         <html:input
           id="citationtracker-supabase-password"
           type="password"
           autocomplete="current-password"
           spellcheck="false"
         />
-      </html:label>
+      </html:div>
       <vbox id="citationtracker-store-sync" hidden="true">
+        <html:p
+          id="citationtracker-store-sync-state"
+          class="citationtracker-sync-state"
+          aria-live="polite"
+        ></html:p>
         <html:p
           id="citationtracker-store-sync-status"
           class="citationtracker-note"
@@ -252,7 +267,7 @@
         ></html:p>
         <html:p
           id="citationtracker-store-sync-merge"
-          class="citationtracker-note"
+          class="citationtracker-note citationtracker-warning"
         ></html:p>
         <hbox class="citationtracker-button-row citationtracker-actions">
           <button
@@ -311,6 +326,20 @@
         class="citationtracker-old-sync citationtracker-note citationtracker-sync-status"
         aria-live="polite"
       ></html:div>
+      <vbox id="citationtracker-store-sync-notes" hidden="true">
+        <html:p
+          class="citationtracker-note"
+          data-l10n-id="store-sync-note-no-account"
+        ></html:p>
+        <html:p
+          class="citationtracker-note"
+          data-l10n-id="store-sync-note-lost-computer"
+        ></html:p>
+        <html:p
+          class="citationtracker-note"
+          data-l10n-id="store-sync-note-earlier-reads"
+        ></html:p>
+      </vbox>
       <hbox class="citationtracker-mode-row" align="center">
         <html:span
           id="citationtracker-sync-mode-label"
@@ -325,24 +354,12 @@
           <radio value="automatic" data-l10n-id="pref-automatic-sync-enabled" />
         </radiogroup>
       </hbox>
-      <vbox id="citationtracker-store-sync-notes" hidden="true">
-        <html:p
-          class="citationtracker-note"
-          data-l10n-id="store-sync-note-manual"
-        ></html:p>
-        <html:p
-          class="citationtracker-note"
-          data-l10n-id="store-sync-note-no-account"
-        ></html:p>
-        <html:p
-          class="citationtracker-note"
-          data-l10n-id="store-sync-note-lost-computer"
-        ></html:p>
-        <html:p
-          class="citationtracker-note"
-          data-l10n-id="store-sync-note-earlier-reads"
-        ></html:p>
-      </vbox>
+      <html:p
+        id="citationtracker-store-sync-mode-note"
+        class="citationtracker-note"
+        data-l10n-id="store-sync-note-manual"
+        hidden="hidden"
+      ></html:p>
       <vbox
         id="citationtracker-manual-sync-options"
         class="citationtracker-old-sync citationtracker-mode-options"

@@ -192,9 +192,9 @@ describe("Citation Status tooltip presentation", function () {
   it("places each Chinese sentence on its own line", function () {
     assert.equal(
       formatCitationStatusTooltip(
-        "当前无法监测这条文献的引用。OpenAlex 目前不收录专利。",
+        "当前无法监控这条文献的引用。OpenAlex 目前不收录专利。",
       ),
-      "当前无法监测这条文献的引用。\nOpenAlex 目前不收录专利。",
+      "当前无法监控这条文献的引用。\nOpenAlex 目前不收录专利。",
     );
   });
 

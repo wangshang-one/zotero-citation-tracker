@@ -5,6 +5,7 @@ import {
   graphCitationColor,
   graphCitationFraction,
   graphCitationMaximum,
+  graphCitationMiddle,
   graphCitationRamp,
   GRAPH_CITATION_COLORS,
 } from "../src/modules/citationGraphSvg";
@@ -274,7 +275,10 @@ describe("Citation Map SVG in the native document environment", function () {
     assert.include(edge.textContent!, graph.edges[0]!.referenced);
     assert.include(
       edge.textContent!,
-      new Date(graph.edges[0]!.evidence[0]!.retrievedAt).toLocaleString(),
+      new Date(graph.edges[0]!.evidence[0]!.retrievedAt).toLocaleString(
+        Zotero.locale,
+        { dateStyle: "medium", timeStyle: "short" },
+      ),
     );
     const body = renderer.svg.querySelector('[data-map-node="W2"]')!;
     const layers = body.querySelectorAll(".map-sphere, .map-selection");
@@ -1119,6 +1123,23 @@ describe("Citation Map SVG in the native document environment", function () {
     );
   });
 
+  it("names a round count about the middle of the scale, at its place on the curve, or none", function () {
+    for (const [maximum, middle] of [
+      [1, undefined],
+      [2, 1],
+      [10, 2],
+      [100, 10],
+      [512, 20],
+      [40_000, 200],
+    ] as const)
+      assert.equal(graphCitationMiddle(maximum), middle, `up to ${maximum}`);
+    for (let maximum = 6; maximum < 1_000_000; maximum = 1 + maximum * 1.7) {
+      const middle = graphCitationMiddle(Math.round(maximum))!;
+      const at = graphCitationFraction(middle, Math.round(maximum));
+      assert.closeTo(at, 0.5, 0.2, `${middle} of ${maximum}`);
+    }
+  });
+
   it("scales a body against its own graph's highest citation count", function () {
     // User question 2026-09-24: the scale's top is the graph's own highest
     // count, not a fixed ceiling, and the curve is logarithmic so one
@@ -1638,7 +1659,7 @@ describe("Citation Map SVG in the native document environment", function () {
       assert.closeTo(Math.max(...reaches), 5.5, 0.5);
       assert.closeTo(
         Math.min(...strengths) / Math.max(...strengths),
-        0.3,
+        0.6,
         0.03,
       );
       assert.closeTo(bandAtLargestGlow, largestGlow + 1.5, 0.5);

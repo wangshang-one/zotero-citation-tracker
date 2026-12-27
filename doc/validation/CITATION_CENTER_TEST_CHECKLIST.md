@@ -215,7 +215,7 @@ server failure separately; it must not be confused with source coverage.
       and Refresh follow the view (All
       Citations / Unread Citations / In Library / Not in Library against All
       References / In Library / Not in Library / Unresolved; Refresh
-      Citations / Refresh References, Continue / Retry, Reload Source), and
+      Citations / Refresh References, Continue, Read Again), and
       a Map view shows the menu of its shown works, Year, Level
       and Refresh Map. A remote work opened from a card and an
       unmonitored paper have no row; the footer of the list names them with Not monitored. They open a read-only Citation
@@ -533,7 +533,7 @@ server failure separately; it must not be confused with source coverage.
       and reused click/context-menu actions use current paper data. Keyboard
       focus and the citation reading anchor remain usable after updates.
 - [ ] Right-clicking a node opens its card over the dimmed graph: title,
-      authors, date · venue, DOI, the four figures (Cited By, Cites in Map,
+      authors, date · venue, DOI, the four figures (Cited by, Cites in Map,
       Cited in Map, Published), the badges and the actions. No native
       context menu appears. Focus a node with Tab and press the
       context-menu key: the same card opens. Star
@@ -551,9 +551,10 @@ server failure separately; it must not be confused with source coverage.
       the other direction or paper. Centre and scale remain stable. Zero-size
       and repeated same-size notifications cannot alter zoom; fullscreen and
       explicit Fit still behave correctly.
-- [ ] An interrupted read of the star or of another source is counted in the
-      pane's footer with one Continue for all of them, also while its work is not
-      drawn; the card of the work has a Continue for its own.
+- [ ] An interrupted read of the star or of another source is named in the
+      pane's footer, also while its work is not drawn, and the toolbar has one amber Continue for all of them
+      with Refresh Map beside it; in full view Continue stands in the footer. The card of the work has a
+      Continue for its own. The list of references has the same form. What had been read when it stopped is in sight.
 - [ ] Moving the divider or resizing the window widens the
       frame without moving the graph; the target fits and
       centres the whole graph, the arrows outward show the pane alone in the window, the
@@ -561,12 +562,18 @@ server failure separately; it must not be confused with source coverage.
       layout (Escape closes an open node card first).
 - [ ] A pane footer that appears (a progress row, a status, a notice)
       overlays the bottom of its pane and never shrinks the content above
-      it; it leaves when empty. In light and dark themes its nearly
-      opaque ground hides what is below while text/buttons remain sharp.
+      it; it leaves when empty. In light and dark themes its frosted
+      ground blurs what is below, which never shines through sharp, while text/buttons remain sharp.
       Check scrolling and animated Maps with a visible footer for smoothness.
       Unsupported engines or reduced transparency retain an opaque backdrop.
       At the end of a list of results the last row stands clear of a read that runs, and of a condition with an error below it;
-      in a Map the scale stands above it.
+      in a Map the legend stands above it, and Pause, a message or the end of a read moves neither the legend nor the works.
+- [ ] Open the card of a work over a dense part of a large Map, in the light and the dark theme: the Map below is blurred, also where its
+      light moves, and every word is easy to read. The same for Paper Info and the controls over the Map. No ring
+      stands around the card; opened with the keys, the ring is on its first button. With Transparency effects off in Windows all
+      of them are opaque.
+- [ ] The card of a work in none of your libraries has **Add to Library** first; after adding, it shows its place. The
+      legend names Unread and In Library only while the Map has such a work, and the colour bar has a number near its middle.
 - [ ] In the combined Map the two captions stand at one height below the controls: at the least
       width, with enlarged type and in full view. The years are legible where lines cross them,
       and the captions and the legend where works lie below them.

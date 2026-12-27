@@ -2,6 +2,7 @@ import { assert } from "chai";
 import {
   clearCitationCheckDiagnostic,
   getCitationCheckDiagnostic,
+  recordCitationCheckError,
 } from "../src/modules/citationCheckDiagnostics";
 import {
   CitationCoverageUnavailableError,
@@ -14,7 +15,10 @@ import {
   resolveItemOpenAlexIdentity,
 } from "../src/modules/doi";
 import { OpenAlexRequestError } from "../src/modules/openalex";
+import { askAvailability } from "../src/modules/availabilityQuestion";
+import { runExclusiveCitationChecks } from "../src/modules/citationCheckCoordinator";
 import { clearPref, getPref, setPref } from "../src/utils/prefs";
+import { pluginInstance } from "./pluginInstance";
 
 function item(): Zotero.Item {
   return {
@@ -51,6 +55,156 @@ describe("citation availability recheck", function () {
     if (previousDiagnostics === undefined)
       clearPref("citationCheckDiagnostics");
     else setPref("citationCheckDiagnostics", previousDiagnostics);
+  });
+
+  for (const [answer, recheck] of [
+    ["found", async () => ({ id: "W123456", cited_by_count: 7 })],
+    [
+      "not found",
+      async () => {
+        throw new OpenAlexRequestError("not-found", 404);
+      },
+    ],
+    [
+      "failed",
+      async () => {
+        throw Object.assign(new Error("offline"), { status: 0 });
+      },
+    ],
+  ] as const)
+    it(`says and opens nothing after the plugin has stopped: ${answer}`, async function () {
+      const ask = async (stop?: "lookup" | "question", yes = true) => {
+        const done: string[] = [];
+        let running = true;
+        // The texts are those of the plugin beside the test.
+        const globals = globalThis as unknown as Record<string, unknown>;
+        const { addon } = globals;
+        globals.addon = pluginInstance();
+        await askAvailability(
+          item(),
+          {
+            running: () => running,
+            tell: () => done.push("tell"),
+            ask: () => {
+              done.push("ask");
+              if (stop === "question") running = false;
+              return yes;
+            },
+            check: async () => void done.push("check"),
+          },
+          (paper) =>
+            recheckItemCitationAvailability(paper, async () => {
+              if (stop === "lookup") running = false;
+              return recheck();
+            }),
+        ).finally(() => (globals.addon = addon));
+        return done.join(" ");
+      };
+      assert.equal(await ask("lookup"), "", "stopped during the lookup");
+      if (answer !== "found") {
+        assert.equal(await ask(), "tell");
+        return;
+      }
+      assert.equal(await ask("question"), "ask", "stopped at the question");
+      assert.equal(await ask(), "ask check");
+      assert.equal(await ask(undefined, false), "ask");
+    });
+
+  /** Asks as the menu does, for a plugin that can be stopped. */
+  function asking(lookup: () => Promise<{ id: string }>) {
+    let running = true;
+    const asked = askAvailability(
+      item(),
+      {
+        running: () => running,
+        tell: () => assert.fail("nothing is said"),
+        ask: () => assert.fail("nothing is asked"),
+        check: async () => assert.fail("nothing is opened"),
+      },
+      (paper, _lookup, alive) =>
+        recheckItemCitationAvailability(
+          paper,
+          async () => ({ cited_by_count: 7, ...(await lookup()) }),
+          alive,
+        ),
+    );
+    return { asked, stop: () => (running = false) };
+  }
+  const stored = () => [
+    getPref("citationCoverageState"),
+    getPref("citationCheckDiagnostics"),
+  ];
+  /** An earlier check: no such work, then no connection. */
+  async function checkedBefore(): Promise<void> {
+    await recordCitationCoverageUnavailable(
+      item(),
+      "openalex-not-found",
+      "2026-09-02T00:00:00.000Z",
+    );
+    recordCitationCheckError(
+      item(),
+      Object.assign(new Error("offline"), { status: 0 }),
+      "2026-09-03T00:00:00.000Z",
+    );
+  }
+
+  // Fault: an answer for a plugin that has stopped, kept all the same.
+  for (const before of [false, true])
+    for (const [answer, settle] of [
+      ["found", async () => ({ id: "W123456" })],
+      [
+        "not found",
+        async () => {
+          throw new OpenAlexRequestError("not-found", 404);
+        },
+      ],
+      [
+        "failed",
+        async () => {
+          throw Object.assign(new Error("offline"), { status: 0 });
+        },
+      ],
+    ] as const)
+      it(`keeps nothing of an answer that comes after the stop: ${answer}, ${before ? "with an earlier failure" : "never checked"}`, async function () {
+        if (before) await checkedBefore();
+        const earlier = stored();
+        const failure = getCitationCheckDiagnostic(item());
+        let answers!: () => void;
+        const held = new Promise<void>((resolve) => (answers = resolve));
+        let lookups = 0;
+        const { asked, stop } = asking(async () => {
+          lookups++;
+          await held;
+          return settle();
+        });
+        while (!lookups) await Promise.resolve();
+        stop();
+        answers();
+        await asked;
+        assert.deepEqual(stored(), earlier);
+        assert.deepEqual(getCitationCheckDiagnostic(item()), failure);
+      });
+
+  // Fault: a recheck that waited for another check, begun after the stop.
+  it("does not start a waiting recheck after the stop", async function () {
+    await checkedBefore();
+    const earlier = stored();
+    let release!: () => void;
+    const other = runExclusiveCitationChecks(
+      [item()],
+      () => new Promise<void>((resolve) => (release = resolve)),
+    );
+    let lookups = 0;
+    const { asked, stop } = asking(async () => {
+      lookups++;
+      return { id: "W123456" };
+    });
+    while (!release) await Promise.resolve();
+    stop();
+    release();
+    await Promise.all([other, asked]);
+    assert.equal(lookups, 0);
+    assert.deepEqual(stored(), earlier);
   });
 
   it("marks a DOI recognized by OpenAlex as available without fetching citations", async function () {

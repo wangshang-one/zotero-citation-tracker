@@ -21,7 +21,10 @@ import type {
   TrackerSyncControllerOptions,
 } from "./trackerStore/settingsContract";
 import type { SyncStatus } from "./trackerStore/syncContract";
-import { syncSettingsView } from "./trackerStore/syncSettings";
+import {
+  messageSyncState,
+  syncSettingsView,
+} from "./trackerStore/syncSettings";
 
 const NO_CLIENT: SyncStatus = {
   linked: null,
@@ -154,6 +157,7 @@ export function registerPreferenceTrackerSyncController(
       ? getString("pref-supabase-password-session-active")
       : "";
     mode.value = state.automatic ? "automatic" : "manual";
+    part("store-sync-mode-note").hidden = state.automatic;
 
     const { id, args } = view.message;
     const line = [getString(id as FluentMessageId, { args })];
@@ -161,6 +165,11 @@ export function registerPreferenceTrackerSyncController(
       line.push(getString("store-sync-failure-fields-locked"));
     if (view.notLinked) line.push(getString("store-sync-failure-not-linked"));
     part("store-sync-status").textContent = joinSentences(line);
+    const sync = messageSyncState(id);
+    const word = part("store-sync-state");
+    word.textContent = sync ? getString(`center-rail-sync-${sync}`) : "\u00a0";
+    if (sync) word.dataset.sync = sync;
+    else delete word.dataset.sync;
     ({ action } = view);
     show("store-sync-action", action ? "shown" : "hidden");
     const label = action

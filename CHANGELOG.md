@@ -9,7 +9,7 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 - **The Citation Tracker has a new look.** On Windows 11 the window lies on the translucent material
   of the system, in the light and the dark theme; elsewhere, and when Windows reduces transparency or
   uses a contrast theme, its colours are opaque. Teal marks what is selected and what a button does,
-  the Map has no box around it any more, and the menus of the window fit to it. The title bar shows the
+  the Map has no box around it any more, and the menus of the window are frosted as Zotero's are. The title bar shows the
   icon of the plugin and its name in every view, and the taskbar has a button for the window. The
   other windows of Zotero do not change.
   - **The list on the left has two parts, All and Unread,** in every view, with **Check All** beside them.
@@ -22,12 +22,12 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
     of the list names it and says why: not monitored, not among the unread, or its citations are not
     confirmed, as after a change of its DOI.
   - **A rail stands at the left edge:** Citations, the open part; Data, which is greyed and comes in a
-    later version; and at its foot whether this computer is synchronized, at work, needs you (also
-    for papers in conflict) or is not synchronized, and the settings. A press on the state opens the sync settings. Full
+    later version; and at its foot whether this computer is synchronized, at work, waiting, needs you (also
+    for papers in conflict), synchronized by hand only or off, and the settings. A press on the state opens the sync settings. Full
     view of the Map hides the rail.
   - **A toolbar over the content** has two switches, **List | Map** and **Citations | References |
     Both**, in place of the menu View, then the filters, and at its end **Paper Info** and Refresh, the
-    one filled button; it is amber after a read that stopped. In a narrow window it takes more
+    one filled button. After a read that stopped it is an amber **Continue**, in the list and in a Map, with Refresh beside it, and the bar grows by no line for it at the usual width. In a narrow window it takes more
     lines and nothing is cut, and the content can be as narrow as 480 pixels.
   - **Paper Info** opens a card about the open work, the same as that of the star in a Map, now
     with the dates of its monitoring. After a change of the DOI it leaves out what belongs to the earlier work. The block about the paper above the results is gone, and Show in
@@ -35,10 +35,20 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   - **A result is one row** with its authors and how often it is cited; places and buttons stand below each other in all
     rows, and marking one as read or unread moves nothing. **Open** is a menu with the official page and OpenAlex, and in References with the
     four entries of the former More. Authors and count appear with the next check of a paper.
+  - **The card of a work, Paper Info, the controls over a Map and the feet of the panes are frosted glass** on Windows 11: what lies
+    below shows through blurred, and their text stays legible over the fullest Map. The card has no colored ring any more.
+  - **Add to Library** stands in the card of a work that none of your libraries has, in the Map as in Paper Info. While it is added there, References shows it too, and the other way round.
+  - **The Map says what its marks mean:** the lights for Unread and In Library, and a number in the middle of the colour bar.
+    A read that stopped shows all that it had brought, and Fit View leaves room for the foot of the pane.
+  - **The texts of the window say plainly what happens and what you can do,** in English and in Chinese, with one
+    word for a thing everywhere: Map, Loaded Works, 14 of 90, Waiting for a computer that synchronizes later. Dates have no seconds.
+  - **The settings of the synchronization show the state first,** with the sign of the rail, and what cannot be undone beside its button.
+  - A paper without any citation says so, instead of blaming a filter.
+  - Fixed: an answer about a paper's availability that comes after the plugin was switched off asks and stores nothing any more.
   - **The controls over a Map** stand together on one surface, with signs beside Orbits, Lines and
     Years. In the Map of Both the captions of its two sides stand at one height below them and name a
     stopped read in amber. They, the legend and the years on the rings stay legible over lines and works.
-  - **The foot of every pane** has one form, and what stopped stands there in amber beside Continue. The last
+  - **The foot of every pane** has one form, and what stopped stands there in amber. The last
     row of a list can be scrolled clear of what lasts there, and a foot that comes or goes moves nothing.
   - **With the keyboard you keep your place when a read ends or stops:** the focus goes from Pause or
     Cancel to Continue, Retry or Refresh, in a complete Map to the star, and to the chosen view where
@@ -87,8 +97,12 @@ after the last result, with each error; of the focus after Pause, Cancel, Contin
 elsewhere or in another window, while Check All runs, without the paper and by real presses of the mouse; of a window that ends while it
 waits to open, opens, reads or shows something, in each view. Pictures of the real window with each Map, full view, a read at work and stopped, both cards, 480 and
 620 pixels, large type and forced colours.
+The details (2026-12-27, the same surroundings; the changed tests on Linux too): tests of the glass, its plates and its text over the brightest and the darkest crowd of works by
+calculation; of the way on after a stopped read in the list, the Maps and full view; of the legend, the scale and Fit with and without a foot; of
+adding from both cards; of the state in the settings; of an availability answer after the plugin has stopped. Pictures of the real window
+in both tones and languages.
 Not covered: the switches of Windows themselves, a contrast theme of Windows, Windows 10, a remote session, a
-scaled screen, macOS and Linux.
+scaled screen, macOS and a look at the window on Linux.
 
 ## 0.24.0 - 2026-12-27
 

@@ -19,6 +19,21 @@ export function citationImportOwner(document: Document): string {
   return id;
 }
 
+const CARD = "-card";
+
+/** The card of a view is an owner of its own: it tells its outcomes itself. */
+export function citationImportCardOwner(document: Document): string {
+  return citationImportOwner(document) + CARD;
+}
+
+/** Whether two owners are in one window, which offers a work once. */
+export function sameImportWindow(one: string, other: string): boolean {
+  const [a, b] = [one, other].map((owner) =>
+    owner.endsWith(CARD) ? owner.slice(0, -CARD.length) : owner,
+  );
+  return a === b;
+}
+
 // Plugin sandboxes do not necessarily expose window.structuredClone.
 // This DTO contains scalars and two locations with one nested source object.
 function copyLocation(
@@ -53,6 +68,11 @@ export interface CitationImportExecutor {
 export class CitationImportOperations {
   private records = new Map<number, CitationImportOperation>();
   private active = new Map<string, number>();
+  /** The works whose destination is being chosen, each with who asks. */
+  private choices = new Set<{
+    readonly owner: string;
+    readonly work: string;
+  }>();
   private listeners = new Set<() => void>();
   private sequence = 0;
   private generation = 0;
@@ -85,6 +105,22 @@ export class CitationImportOperations {
         }
       }
     }
+  }
+  /** Tells every view that `owner` asks where a work goes, until the returned
+   * end is called. */
+  choose(owner: string, work: string): () => void {
+    const choice = { owner, work };
+    this.choices.add(choice);
+    this.emit();
+    return () => {
+      if (this.choices.delete(choice)) this.emit();
+    };
+  }
+  /** Whether the window of `owner` is asking where a work goes. */
+  choosing(owner: string, work: string): boolean {
+    return [...this.choices].some(
+      (choice) => choice.work === work && sameImportWindow(choice.owner, owner),
+    );
   }
   /** Bind preflight and execution to one service lifetime, independently of views. */
   captureGuard(): () => void {
@@ -175,6 +211,7 @@ export class CitationImportOperations {
     this.listeners.clear();
     this.records.clear();
     this.active.clear();
+    this.choices.clear();
   }
 }
 

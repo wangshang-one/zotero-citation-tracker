@@ -7,8 +7,12 @@
  */
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
-import type { ZoteroNavigationDestination } from "./citationNavigation";
+import {
+  zoteroNavigationMenuKind,
+  type ZoteroNavigationDestination,
+} from "./citationNavigation";
 import { showPaperLocation } from "./citationCenterView";
+import { showActionLabel } from "./citationWorkActions";
 import { normalizePublicHttpUrl } from "./externalUrl";
 import { renderTitle, titleText } from "./richTitle";
 import { htmlElement } from "./windowDom";
@@ -21,12 +25,10 @@ const NAMED_AUTHORS = 6;
 /** Marks what has the focus, so that it is found in a card filled anew. */
 const FOCUS = "data-map-focus-action";
 
-export function authorsLine(
-  names: readonly string[],
-  separator = " | ",
-): string {
+/** The authors of a work, alike in every list and card. */
+export function authorsLine(names: readonly string[]): string {
   return (
-    names.slice(0, NAMED_AUTHORS).join(separator) +
+    names.slice(0, NAMED_AUTHORS).join(", ") +
     (names.length > NAMED_AUTHORS ? " et al." : "")
   );
 }
@@ -55,6 +57,13 @@ export interface WorkCardContent {
   locations(): readonly ZoteroNavigationDestination[];
   /** Where a failure to show a place is told. */
   feedback(): Element | null;
+  /** A work that is in no library can be added to one, as in the lists. */
+  readonly add?: {
+    readonly label: string;
+    /** It is being added. */
+    readonly busy: boolean;
+    run(): unknown;
+  };
   readonly url: string;
   readonly openAlexId: string;
   /** The dates of a monitored work. */
@@ -195,12 +204,12 @@ export function workCardParts(
     );
   rows.append(library);
 
-  /** A symbol of Zotero's own set, which says where it opens, and its name.
+  /** A symbol of Zotero's own set, which says what it does, and its name.
    * Without an action it is disabled. */
   const open = (
     key: string,
     label: string,
-    symbol: "folder" | "open-link",
+    symbol: "folder" | "open-link" | "plus",
     action: false | (() => unknown),
   ) => {
     const element = button("", () => action && action());
@@ -214,23 +223,31 @@ export function workCardParts(
     return element;
   };
   // Always these three in this order: one without a target is disabled, so
-  // that the others keep their places (user decision 2026-12-26).
-  const location = open(
-    "location",
-    getString("citation-action-show-in-library"),
-    "folder",
-    destinations.length > 0 &&
-      (() =>
-        showPaperLocation(location, content.locations(), content.feedback())),
-  );
-  location.dataset.mapDetailAction = "location";
-  if (destinations.length > 1) {
-    location.setAttribute("aria-haspopup", "menu");
-    const chooser = htmlElement(document, "span", "▾");
-    chooser.className = "map-card-mark";
-    chooser.setAttribute("aria-hidden", "true");
-    location.append(chooser);
-  }
+  // that the others keep their places (user decision 2026-12-26). The first
+  // shows the work in the library, or adds one that is not there (user decision
+  // 2026-12-27); it says so in the words of the lists.
+  const add =
+    !destinations.length && membership === "absent" ? content.add : undefined;
+  const location: HTMLButtonElement = add
+    ? open("location", add.label, "plus", () => !add.busy && add.run())
+    : open(
+        "location",
+        destinations.length
+          ? showActionLabel(zoteroNavigationMenuKind(destinations))
+          : getString("citation-action-show-in-library"),
+        "folder",
+        destinations.length > 0 &&
+          (() =>
+            showPaperLocation(
+              location,
+              content.locations(),
+              content.feedback(),
+            )),
+      );
+  location.dataset.mapDetailAction = add ? "add" : "location";
+  // Greyed while the work is added, it keeps the focus.
+  if (add?.busy) location.setAttribute("aria-disabled", "true");
+  if (destinations.length > 1) location.setAttribute("aria-haspopup", "menu");
   const url = normalizePublicHttpUrl(content.url);
   const { openAlexId } = content;
   rows.append(
@@ -279,6 +296,31 @@ export function workCardElement(document: Document): HTMLElement {
   return card;
 }
 
+/** The place of a card in its pane. It has what lies directly below the frosted
+ * card (citationCenter.css), and no z-index of its own. */
+export function workCardPlace(card: HTMLElement): HTMLElement {
+  const place = htmlElement(card.ownerDocument!, "div");
+  place.className = "cc-card-place";
+  place.append(card);
+  return place;
+}
+
+/** What takes the focus in a card that was opened with the keys: the first
+ * thing that can be used. The card itself shows no ring. */
+export function workCardFocus(card: HTMLElement): HTMLElement {
+  return card.querySelector<HTMLElement>("button:not(:disabled)") ?? card;
+}
+
+/** A card that has just opened takes the focus: opened with the keys, on the
+ * first thing that can be used, with its ring; else on the card itself, so that
+ * Escape and Tab go on from there and no ring appears. */
+export function focusWorkCard(
+  card: HTMLElement,
+  keys = Boolean(card.ownerDocument!.activeElement?.matches(":focus-visible")),
+): void {
+  (keys ? workCardFocus(card) : card).focus({ preventScroll: true });
+}
+
 /** Brings an open card up to date in its place: what had the focus in it has
  * it afterwards, and it stays scrolled where it was. */
 export function fillWorkCard(
@@ -289,6 +331,7 @@ export function fillWorkCard(
   const document = card.ownerDocument!;
   const active = document.activeElement;
   const inside = document.hasFocus() && card.contains(active);
+  const itself = active === card;
   const action = active?.getAttribute(FOCUS);
   const { scrollTop } = card;
   card.setAttribute("aria-label", titleText(title));
@@ -298,5 +341,10 @@ export function fillWorkCard(
   const next = action
     ? card.querySelector<HTMLButtonElement>(`[${FOCUS}="${action}"]`)
     : null;
-  (next && !next.disabled ? next : card).focus({ preventScroll: true });
+  const target = itself
+    ? card
+    : next && !next.disabled
+      ? next
+      : workCardFocus(card);
+  target.focus({ preventScroll: true });
 }

@@ -3,9 +3,11 @@ import {
   CITATION_RESULT_BATCH_SIZE,
   CitationResultListModel,
   applyCitationResultLibraryStatusChange,
+  bindCitationResultList,
   citationResultListElements,
   type CitationResultListEntry,
 } from "../src/modules/citationResultList";
+import { getString } from "../src/utils/locale";
 
 interface FixtureValue {
   index: number;
@@ -53,6 +55,51 @@ describe("citation result list", function () {
     assert.equal(elements[2].properties?.textContent, "Load More");
     // The filter is the pane's dropdown, not a chip row in the list.
     assert.notInclude(JSON.stringify(elements), "data-citation-result-filter");
+  });
+
+  // Fault: a filter is blamed where there is nothing to filter.
+  it("says that no citations were found when there are none, and names the filter only when it hides some", async function () {
+    const { document } = Zotero.getMainWindow();
+    const globals = globalThis as unknown as Record<string, unknown>;
+    const previous = [globals.addon, globals.ztoolkit];
+    const instance = (Zotero as unknown as Record<string, any>).CitationTracker;
+    [globals.addon, globals.ztoolkit] = [instance, instance.data.ztoolkit];
+    const host = document.createElementNS(
+      "http://www.w3.org/1999/xhtml",
+      "div",
+    );
+    document.documentElement!.append(host);
+    try {
+      for (const [entries, filter, message] of [
+        [[], "all", "result-none"],
+        [[], "in-library", "result-none"],
+        [[entry(1)], "in-library", "result-no-matches"],
+      ] as const) {
+        host.replaceChildren(
+          ...["status", "items", "more"].map((part) => {
+            const element = document.createElementNS(
+              "http://www.w3.org/1999/xhtml",
+              "div",
+            );
+            element.id = `none-results-${part}`;
+            return element;
+          }),
+        );
+        const model = new CitationResultListModel([...entries]);
+        model.setFilter(filter);
+        bindCitationResultList(document, "none-results", model, () => {
+          throw new Error("no row is shown");
+        })();
+        assert.equal(
+          host.querySelector(".cc-empty")?.textContent,
+          getString(message),
+          `${entries.length} under ${filter}`,
+        );
+      }
+    } finally {
+      host.remove();
+      [globals.addon, globals.ztoolkit] = previous;
+    }
   });
 
   it("renders high-citation fixtures in batches of 50", function () {

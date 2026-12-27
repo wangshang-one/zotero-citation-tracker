@@ -892,7 +892,7 @@ describe("real tracker-store user actions", function () {
             ...win.document.querySelectorAll(
               '[data-feedback-scope="sidebar"] .cc-pane-message',
             ),
-          ].map((message) => message.textContent!.replace(/×$/, ""));
+          ].map((message) => message.textContent!.replace(/✕$/, ""));
         await until(() => !button.disabled, "Check All is offered");
         /** The word that is seen, and what turns beside it. */
         const looks = () => [

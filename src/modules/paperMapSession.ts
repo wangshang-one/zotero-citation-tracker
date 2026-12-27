@@ -34,6 +34,8 @@ export interface MapSide {
   /** What is shown of the list belongs to an earlier read, which a Refresh has
    * not replaced yet. */
   readonly previous: boolean;
+  /** How many works OpenAlex has for the list, once it has said so. */
+  readonly total?: number;
   readonly error?: unknown;
 }
 
@@ -129,6 +131,7 @@ const sideOf = (p: Progress, found: boolean): MapSide =>
         ? !p.hydrate.length || p.hydrate.length < p.hydrationTotal
         : p.done || p.received > 0),
     previous: Boolean(p.replaces) && (!p.done || p.phase === "unavailable"),
+    total: p.total,
     error: p.error,
   });
 

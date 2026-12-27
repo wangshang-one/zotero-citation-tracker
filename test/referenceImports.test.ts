@@ -313,6 +313,67 @@ describe("Reference import ownership and capabilities", function () {
     f.service.stop();
   });
 
+  // Faults: a card and the list of one window that each offer the same work
+  // while the other adds it; the end of it told by both.
+  for (const starter of ["list", "card"] as const)
+    it(`shows in the ${starter === "list" ? "card" : "list"} what the ${starter} of the same window adds, and tells the end once`, async function () {
+      const f = fixture(),
+        choice = deferred<CitationDestination | undefined>();
+      let choices = 0;
+      f.adapter.choose = async () => {
+        choices++;
+        return choice.promise;
+      };
+      let painted: string | undefined;
+      const card = new ReferenceImports(f.service, "window-a-card", {
+        ...f.adapter,
+        choose: () => f.adapter.choose(),
+        changed: () => {
+          painted = other.phase(work.id);
+          f.adapter.changed();
+        },
+      });
+      const [one, other] = starter === "list" ? [f.view, card] : [card, f.view];
+      const elsewhere = new ReferenceImports(f.service, "window-b", f.adapter);
+      const adding = one.start(work, "source-A");
+      await tick();
+      const changed = f.changes();
+      for (const phase of ["choosing", "importing", "finding-pdf"] as const) {
+        if (phase === "importing") {
+          choice.resolve({ libraryID: 2 });
+          await adding;
+          await tick();
+        }
+        if (phase === "finding-pdf") f.progress();
+        assert.equal(one.phase(work.id), phase);
+        assert.equal(other.phase(work.id), phase, "the other says it too");
+        assert.equal(painted, phase, "and is painted again");
+        assert.isUndefined(elsewhere.phase(work.id), "another window may join");
+        await other.start(work, "source-A");
+        assert.equal(choices, 1, "no second choice");
+      }
+      assert.isAbove(f.changes(), changed);
+      f.saved.resolve(result());
+      await tick();
+      assert.equal(one.outcome?.phase, "complete");
+      assert.isUndefined(other.outcome);
+      assert.isUndefined(other.phase(work.id));
+      assert.lengthOf(f.accepted, 1);
+      for (const view of [f.view, card, elsewhere]) view.close();
+      f.service.stop();
+    });
+
+  it("offers the work again on both when the choice is cancelled", async function () {
+    const f = fixture();
+    f.adapter.choose = async () => undefined;
+    const card = new ReferenceImports(f.service, "window-a-card", f.adapter);
+    await card.start(work, "source-A");
+    assert.isUndefined(card.phase(work.id));
+    assert.isUndefined(f.view.phase(work.id));
+    for (const view of [f.view, card]) view.close();
+    f.service.stop();
+  });
+
   it("follows an existing Citation import even when it stores a short OpenAlex ID", async function () {
     const f = fixture();
     f.service.start(

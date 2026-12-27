@@ -5,6 +5,7 @@ import type { LocalCitationLibraryIndex } from "./citationLibrary";
 import {
   zoteroNavigationDestinationsForItems,
   zoteroNavigationDestinationsForMatches,
+  zoteroNavigationMenuKind,
   type ZoteroNavigationDestination,
 } from "./citationNavigation";
 import {
@@ -37,9 +38,11 @@ import type { RelationshipWork } from "./relationshipData";
 import { RelationshipCapacityError } from "./relationshipQueue";
 import { showItemInZotero } from "./zoteroItemNavigator";
 import { citationImportOutcomeText } from "./citationImportPresentation";
+import { showActionLabel } from "./citationWorkActions";
 import {
   type ReferenceImports,
   referenceImportLibraries,
+  writableLibraries,
 } from "./referenceImports";
 import type { PaneFooter } from "./paneFooter";
 import { openCitationCenterReferences } from "./resultsDialog";
@@ -95,6 +98,11 @@ export interface ReferencePopupEntry {
 function isReading({ session }: ReferenceEntry): boolean {
   const phase = session?.state?.phase;
   return phase === "loading" || phase === "refreshing";
+}
+
+/** Whether a reference list was read and is still kept. */
+function holdsReferenceList(state: ReferenceReadState | undefined): boolean {
+  return state?.source?.value.references.status === "complete";
 }
 
 /**
@@ -162,10 +170,15 @@ export class ReferencePane {
     this.updateView({ filter });
   }
 
-  /** The host's read button: Refresh, Continue / Retry or Reload Source,
-   * whichever the last render reported. */
+  /** The host's main button: Refresh, Continue or Read Again, whichever the
+   * last render reported. */
   read(): unknown {
     return this.readAction?.();
+  }
+
+  /** Refresh beside Continue: the whole list is read anew. */
+  refresh(): unknown {
+    return this.readAction && this.host.model?.refresh();
   }
 
   forgetPosition(key: string): void {
@@ -263,8 +276,8 @@ export class ReferencePane {
     const busy = isReading(entry);
     const available = entry.source.kind === "remote" || Boolean(local);
     // The read state (disabled while a read runs and the footer's progress
-    // row carries Pause; Continue / Retry after an interrupted, budget-limited
-    // or failed read; Reload Source after an identity change; otherwise
+    // row carries Pause; Continue after an interrupted, budget-limited or
+    // failed read; Read Again after an identity change; otherwise
     // Refresh References) goes to the host's toolbar.
     const resumable =
       !entry.stale &&
@@ -296,6 +309,8 @@ export class ReferencePane {
     // Unresolved filter choice (user decision 2026-09-23). Errors stay until
     // the condition clears.
     const error = entry.error ?? state?.error;
+    // Only a list that is there can be called the earlier one.
+    const listed = holdsReferenceList(state);
     const stopped =
       !error && state && !entry.stale
         ? phase === "paused"
@@ -303,7 +318,11 @@ export class ReferencePane {
             ? getString("reference-center-state-paused", {
                 args: { pending: state.pendingIds.length },
               })
-            : getString("reference-center-state-interrupted")
+            : getString(
+                listed
+                  ? "reference-center-state-interrupted"
+                  : "reference-center-state-stopped",
+              )
           : phase === "partial"
             ? getString("reference-center-state-partial", {
                 args: { missing: state.missingIds.length },
@@ -312,10 +331,14 @@ export class ReferencePane {
         : "";
     const condition = !available
       ? getString("reference-center-source-removed")
-      : entry.stale || phase === "stale"
-        ? getString("reference-center-stale")
-        : !referenceSourceIdentity(entry.source)
-          ? getString("reference-center-no-doi")
+      : !referenceSourceIdentity(entry.source)
+        ? getString("reference-center-no-doi")
+        : entry.stale || phase === "stale"
+          ? getString(
+              listed
+                ? "reference-center-stale"
+                : "reference-center-stale-unread",
+            )
           : phase === "unavailable"
             ? getString("reference-center-state-unavailable")
             : stopped;
@@ -363,7 +386,7 @@ export class ReferencePane {
   ): void {
     // While a load is running, unresolved IDs stay hidden and cards stream in
     // as their metadata resolves. ID placeholders appear only once loading
-    // stops, where Continue / Retry can act on them; rendering the whole raw
+    // stops, where Continue can act on them; rendering the whole raw
     // ID list first flashed a page of identifiers on every warm open.
     const shownRows = busy ? visible.filter((row) => row.work) : visible;
     // The chip counts already summarize the list; this line appears only when
@@ -458,7 +481,7 @@ export class ReferencePane {
     }
     this.footer.setProgress({
       text: getString(
-        state.phase === "refreshing"
+        state.phase === "refreshing" && holdsReferenceList(state)
           ? "reference-center-progress-refresh"
           : "reference-center-progress-list",
       ),
@@ -571,7 +594,7 @@ export class ReferencePane {
                 ? [
                     rowButton(
                       "show",
-                      this.locationLabel(destinations),
+                      showActionLabel(zoteroNavigationMenuKind(destinations)),
                       "folder",
                       (button) => this.showLocation(button, destinations),
                       { attributes: { title: places.join("\n") } },
@@ -637,24 +660,6 @@ export class ReferencePane {
     );
   }
 
-  private locationLabel(
-    destinations: readonly ZoteroNavigationDestination[],
-  ): string {
-    return destinations.length > 1
-      ? getString(
-          destinations.every(
-            (destination) => destination.collectionID !== undefined,
-          )
-            ? "citation-action-show-in-collections"
-            : "citation-action-show-in-locations",
-        )
-      : getString(
-          destinations[0].collectionID
-            ? "citation-action-show-in-collection"
-            : "citation-action-show-in-library",
-        );
-  }
-
   private showLocation(
     button: HTMLElement,
     destinations: readonly ZoteroNavigationDestination[],
@@ -680,17 +685,16 @@ export class ReferencePane {
     destinations: ZoteroNavigationDestination[],
   ): void {
     if (!destinations.length) return;
-    const button = this.button(this.locationLabel(destinations), () =>
-      this.showLocation(button, destinations),
+    const button = this.button(
+      showActionLabel(zoteroNavigationMenuKind(destinations)),
+      () => this.showLocation(button, destinations),
     );
     button.title = destinations.map(({ label }) => label).join("\n");
     parent.append(button);
   }
 
   writableLibraries(): number[] {
-    return Zotero.Libraries.getAll()
-      .filter((library) => library.libraryType !== "feed" && library.editable)
-      .map((library) => library.libraryID);
+    return writableLibraries();
   }
 
   /** The views of a referenced work itself, which the menus of a paper offer

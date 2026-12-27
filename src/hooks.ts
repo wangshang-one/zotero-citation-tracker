@@ -114,12 +114,8 @@ import {
   initializeCollectionMonitoringObserver,
 } from "./modules/collectionMonitoringObserver";
 import { getCitationCheckDiagnostic } from "./modules/citationCheckDiagnostics";
-import {
-  citationCoverageUnavailableMessage,
-  getCitationAvailability,
-} from "./modules/citationCoverageState";
-import { recheckItemCitationAvailability } from "./modules/doi";
-import { openAlexErrorMessage } from "./modules/openalex";
+import { getCitationAvailability } from "./modules/citationCoverageState";
+import { askAvailability } from "./modules/availabilityQuestion";
 import { createZoteroAbortController } from "./modules/zoteroRuntime";
 import {
   startSyncOperationRuntime,
@@ -577,35 +573,17 @@ function confirmLocalStateStartupRetry(
 async function recheckSelectedPaperAvailability(): Promise<void> {
   const item = selectedPaper();
   if (!item) return;
-  let result: Awaited<ReturnType<typeof recheckItemCitationAvailability>>;
-  try {
-    result = await recheckItemCitationAvailability(item);
-  } catch (error) {
-    Zotero.logError(error as Error);
-    showCitationAvailabilityMessage(
-      `${getString("citation-availability-check-failed")}\n\n${openAlexErrorMessage(error)}`,
-    );
-    return;
-  }
-
-  if (result.kind === "unavailable") {
-    showCitationAvailabilityMessage(
-      result.reason === "openalex-not-found"
-        ? `${getString("citation-availability-not-found", {
-            args: { doi: result.doi },
-          })}\n\n${getString("citation-availability-not-found-next")}`
-        : `${getString("citation-availability-unavailable")}\n\n${citationCoverageUnavailableMessage(result.reason)}`,
-    );
-    return;
-  }
-
-  if (confirmCitationCheckNow(result.doi)) {
-    await showCitationCenter({
-      focusedItem: item,
-      refreshFocused: true,
-      view: "citations",
-    });
-  }
+  await askAvailability(item, {
+    running: () => !["stopping", "stopped"].includes(runtimeLifecycle.phase),
+    tell: showCitationAvailabilityMessage,
+    ask: confirmCitationCheckNow,
+    check: (paper) =>
+      showCitationCenter({
+        focusedItem: paper,
+        refreshFocused: true,
+        view: "citations",
+      }),
+  });
 }
 
 function selectedPaperNeedsAvailabilityRecheck(item: Zotero.Item): boolean {

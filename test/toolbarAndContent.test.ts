@@ -9,6 +9,7 @@ import {
 } from "../src/modules/citationState";
 import { notifyCitationUiChanged } from "../src/modules/citationUiInvalidation";
 import { CitationUiConsumer } from "../src/modules/citationUiConsumer";
+import { citationImportOperations } from "../src/modules/citationImportOperations";
 import {
   CENTER_VIEW_CHOICES,
   centerViewMenuLabel,
@@ -18,6 +19,10 @@ import {
   initializeMonitoringState,
   setPapersMonitored,
 } from "../src/modules/monitoringState";
+import {
+  CitationGraphSvg,
+  GraphRenderingLimit,
+} from "../src/modules/citationGraphSvg";
 import { clearOpenAlexRequestAdmission } from "../src/modules/openalex";
 import {
   clearOpenAlexCredentialCache,
@@ -56,6 +61,8 @@ interface Remote {
   doi?: string;
   authors?: number;
   citedBy?: number;
+  year?: number;
+  day?: string;
 }
 const WORKS: Remote[] = [
   { id: "W9101", title: "The open work", doi: "10.1234/tac-1", citedBy: 49 },
@@ -69,11 +76,19 @@ const WORKS: Remote[] = [
   { id: "W9103", title: "Nobody's own", doi: "10.1234/tac-3", authors: 8 },
   { id: "W9104", title: "Without a DOI", citedBy: 1234 },
 ];
-const remote = ({ id, title, doi, authors = 2, citedBy }: Remote) => ({
+const remote = ({
+  id,
+  title,
+  doi,
+  authors = 2,
+  citedBy,
+  year = 2021,
+  day = "11-07",
+}: Remote) => ({
   id: `https://openalex.org/${id}`,
   title,
   doi: doi ? `https://doi.org/${doi}` : null,
-  publication_date: "2021-11-07",
+  publication_date: `${year}-${day}`,
   referenced_works: id === "W9101" ? ["W9102", "W9103", "W9104"] : [],
   authorships: Array.from({ length: authors }, (_, n) => ({
     author: { display_name: `Author ${n + 1}` },
@@ -121,6 +136,16 @@ describe("The toolbar and the content of the main window", function () {
   const signals: AbortSignal[] = [];
   /** What OpenAlex cannot answer. */
   let fails: ((query: RelationshipQuery) => boolean) | undefined;
+  /** Whether OpenAlex has no list of references for a work. */
+  let listless = false;
+  /** More works in each list of the open work, with every count of citations. */
+  let crowd = 0;
+  /** How often each of the crowd is cited; without it they differ. */
+  let cites: number | undefined;
+  /** Their day in each year; late in December they stand lowest. */
+  let day: string | undefined;
+  const crowded = (first: number) =>
+    Array.from({ length: crowd }, (_, n) => `W${first + n}`);
   let collection: Zotero.Collection;
   /** Monitored; saved, and cited by the open work; not monitored; without a DOI. */
   let open: Zotero.Item, saved: Zotero.Item;
@@ -136,20 +161,31 @@ describe("The toolbar and the content of the main window", function () {
         await held;
         if (fails?.(query)) throw new Error("offline");
         const known = (id: string) =>
-          remote(WORKS.find((work) => work.id === id) ?? { id, title: id });
+          remote(
+            WORKS.find((work) => work.id === id) ?? {
+              id,
+              title: id,
+              citedBy: cites ?? Math.round(1.12 ** (Number(id.slice(-2)) || 0)),
+              year: 2021 - (Number(id.slice(-2)) % 14),
+              day,
+            },
+          );
         if (query.kind === "batch") return { results: query.ids.map(known) };
         if (query.kind === "citing")
           return {
-            results: ["W9102", "W9103", "W9104"].map(known),
-            meta: { count: 3, next_cursor: null },
+            results: ["W9102", "W9103", "W9104", ...crowded(20_000)].map(known),
+            meta: { count: 3 + crowd, next_cursor: null },
           };
         const { value } = query.target;
-        return remote(
+        const work = remote(
           WORKS.find(({ id, doi }) => id === value || doi === value) ?? {
             ...WORKS[0],
             doi: value,
           },
         );
+        if (work.referenced_works.length)
+          work.referenced_works.push(...crowded(30_000));
+        return listless ? { ...work, referenced_works: null } : work;
       }),
     );
     speak();
@@ -233,6 +269,10 @@ describe("The toolbar and the content of the main window", function () {
     signals.length = 0;
     go();
     fails = undefined;
+    listless = false;
+    crowd = 0;
+    day = undefined;
+    cites = undefined;
     speak();
   });
 
@@ -326,7 +366,7 @@ describe("The toolbar and the content of the main window", function () {
     ).getBoundingClientRect();
   const visible = (element: Element) => {
     const { width, height } = box(element);
-    return width > 0 && height > 0;
+    return width > 0 && height > 0 && css(element).visibility === "visible";
   };
   const pick = (value: string) => {
     const filter = $<XULMenuListElement>("[data-center-filter]");
@@ -579,8 +619,14 @@ describe("The toolbar and the content of the main window", function () {
         const both = viewEntry(doc, "both");
         const map = view.endsWith("-map");
         assert.equal(both.getAttribute("aria-disabled"), map ? null : "true");
-        const why = $(".cc-switch-note");
-        assert.equal(visible(why), !map, "the reason is in sight");
+        const why = $(".cc-switch .cc-hint");
+        assert.isFalse(visible(why), "no words beside it");
+        for (const state of [":hover", ":focus-visible"])
+          assert.equal(
+            under(both, [state], () => visible(why)),
+            !map,
+            `the reason, ${state}`,
+          );
         if (map) continue;
         assert.equal(both.getAttribute("aria-describedby"), why.id);
         assert.equal(why.textContent, getString("center-relation-map-only"));
@@ -602,6 +648,7 @@ describe("The toolbar and the content of the main window", function () {
           ...["list", "map", "citations", "references", "both"],
           ...["menulist", "menulist", "menulist"],
           "citation-center-paper-info-button",
+          "citation-center-refresh-again",
           "citation-center-refresh-selected",
         ],
         "keys meet the controls as the eye does",
@@ -727,6 +774,7 @@ describe("The toolbar and the content of the main window", function () {
             args: {
               time: new Date(status.initializedAt).toLocaleString(
                 Zotero.locale,
+                { dateStyle: "medium", timeStyle: "short" },
               ),
             },
           }),
@@ -734,6 +782,7 @@ describe("The toolbar and the content of the main window", function () {
             args: {
               time: new Date(status.lastCheckedAt).toLocaleString(
                 Zotero.locale,
+                { dateStyle: "medium", timeStyle: "short" },
               ),
             },
           }),
@@ -779,7 +828,15 @@ describe("The toolbar and the content of the main window", function () {
           ),
         "it is in no library",
       );
-      assert.isTrue(action("location").disabled);
+      // Point 9: the first of the three places adds it.
+      const add = action("location");
+      assert.isFalse(add.disabled);
+      assert.equal(add.dataset.mapDetailAction, "add");
+      assert.equal(
+        add.textContent,
+        getString("citation-action-add-to-library"),
+      );
+      assert.include(add.querySelector("img")!.src, "/plus.svg");
       assert.isFalse(action("openalex").disabled);
       disposeCitationCenter();
       await until(() => win.closed, "the window closes");
@@ -826,6 +883,78 @@ describe("The toolbar and the content of the main window", function () {
       await shows("references-map");
       if (card().hidden) info().click();
       assert.equal(cited(), "49", "the same in a Map");
+    });
+
+    // Fault: a list called the previous one, or that of the old DOI, over a
+    // pane that never had one; a button named that cannot be pressed.
+    it("speaks of an earlier reference list only where there is one", async function () {
+      const old = String(loose.getField("DOI"));
+      const name = async (value: string) => {
+        loose.setField("DOI", value);
+        await loose.saveTx();
+      };
+      const foot = "#citation-center-references-footer";
+      // The rows of the footer that are there now; a message goes by itself.
+      const says = async (key: Parameters<typeof getString>[0]) => {
+        const told = new Set<string>();
+        await until(() => {
+          const text = $(`${foot} .cc-pane-footer`)?.textContent ?? "";
+          told.add(text);
+          return text.includes(getString(key));
+        }, key).catch(() =>
+          assert.fail(`${key} is not told, but: ${[...told].join(" | ")}`),
+        );
+      };
+      const button = () =>
+        $<HTMLButtonElement>("#citation-center-refresh-selected");
+      const pauses = () =>
+        $<HTMLButtonElement>(`${foot} .cc-pane-progress button`).click();
+      await name("10.1234/tac-1");
+      try {
+        hold();
+        await start(loose, "references");
+        await says("reference-center-progress-list");
+        pauses();
+        await says("reference-center-state-stopped");
+        await name("10.1234/tac-3");
+        await says("reference-center-stale-unread");
+        assert.isFalse(button().disabled);
+        assert.equal(
+          button().textContent,
+          getString("reference-center-reload"),
+        );
+        await name("");
+        await says("reference-center-no-doi");
+        assert.isTrue(button().disabled);
+        await name("10.1234/tac-1");
+        await until(() => !button().disabled, "Read Again");
+        go();
+        button().click();
+        await shows("references");
+        const { length } = rows();
+        hold();
+        await until(() => !button().disabled, "Refresh");
+        button().click();
+        await says("reference-center-progress-refresh");
+        pauses();
+        await says("reference-center-state-interrupted");
+        await name("10.1234/tac-3");
+        await says("reference-center-stale");
+        assert.lengthOf(rows(), length, "the earlier list is there");
+        // OpenAlex knows this work, and no list of it.
+        go();
+        listless = true;
+        await inThisWindow(saved);
+        await says("reference-center-state-unavailable");
+        hold();
+        button().click();
+        await says("reference-center-progress-list");
+        pauses();
+        await says("reference-center-state-stopped");
+      } finally {
+        go();
+        await name(old);
+      }
     });
 
     // Fault: what was read of the work of the old DOI, beside the new one.
@@ -962,7 +1091,8 @@ describe("The toolbar and the content of the main window", function () {
         button.focus();
         button.click();
         isOpen(true);
-        assert.strictEqual(doc.activeElement, card(), "a key goes in");
+        const first = card().querySelector("button:not(:disabled)");
+        assert.strictEqual(doc.activeElement, first, "a key goes in");
         leave();
         isOpen(false);
         assert.strictEqual(doc.activeElement, button);
@@ -1157,7 +1287,11 @@ describe("The toolbar and the content of the main window", function () {
             [...one.querySelectorAll(".cc-state, .cc-result-column, h3")].map(
               (part) => {
                 const { left, top, height } = box(part);
-                return [left, top, height].map(Math.round).join();
+                // The lighter title may need a line less in its own box; the
+                // room for the heavier one stays, so nothing below it moves.
+                return [left, top, ...(part.matches("h3") ? [] : [height])]
+                  .map(Math.round)
+                  .join();
               },
             ),
           );
@@ -1652,11 +1786,12 @@ describe("The toolbar and the content of the main window", function () {
       }
     });
 
-    // Real presses of the mouse: on Windows a button takes the focus with them.
+    // Real presses of the mouse: on Windows and Linux a button takes the focus
+    // with them, before it is released.
     it("shows no ring and scrolls nothing after a press of the mouse, and leaves a focus that the press did not take", async function () {
-      const click = (target: Element) => {
+      const click = (target: Element, pressed?: () => void) => {
         const { left, top, width, height } = box(target);
-        for (const type of ["mousedown", "mouseup"])
+        for (const type of ["mousedown", "mouseup"]) {
           win.windowUtils.sendMouseEvent(
             type,
             left + width / 2,
@@ -1665,6 +1800,8 @@ describe("The toolbar and the content of the main window", function () {
             1,
             0,
           );
+          if (type === "mousedown") pressed?.();
+        }
       };
       const ring = () => doc.querySelector(":focus-visible");
       await start(open, "references");
@@ -1677,6 +1814,9 @@ describe("The toolbar and the content of the main window", function () {
         for (const takes of [true, false]) {
           const what = `${view}, ${takes ? "takes" : "does not take"} the focus`;
           await until(() => !off(refresh()) && !stopButton(), what);
+          // On a Linux display without a window manager the window goes to the
+          // back when its size changes, and a window behind passes no focus on.
+          await foreground();
           const place = viewEntry(doc, "references");
           // By the mouse, so that no ring is there before.
           click(place);
@@ -1698,10 +1838,17 @@ describe("The toolbar and the content of the main window", function () {
             pressed++;
             if (!takes) event.preventDefault();
           });
-          click(stop);
+          click(stop, () =>
+            assert.strictEqual(
+              doc.activeElement,
+              takes ? stop : place,
+              `${what}: the press`,
+            ),
+          );
           assert.equal(pressed, 1, `${what}: the press arrives`);
           await until(() => !stopButton(), `${what}: it stops`);
           await Zotero.Promise.delay(50);
+          assert.isTrue(doc.hasFocus(), `${what}: the window is in front`);
           const active = doc.activeElement!;
           if (takes) {
             assert.notStrictEqual(active, place, what);
@@ -1777,7 +1924,7 @@ describe("The toolbar and the content of the main window", function () {
       dismiss().focus();
       enter();
       await until(() => !dismiss(), "it goes");
-      await isOn(refresh, "after ×");
+      await isOn(refresh, "after ✕");
     });
 
     // Fault: a focus that is still to be passed on when the window ends.
@@ -1853,6 +2000,12 @@ describe("The toolbar and the content of the main window", function () {
       doc.querySelector(`${map} .map-graph svg`) as unknown as SVGSVGElement;
     const years = () => [...graph().querySelectorAll(".map-ring-label")];
     const footer = () => $("#citation-center-map-footer .cc-pane-footer");
+    const main = () =>
+      $<HTMLButtonElement>("#citation-center-refresh-selected");
+    /** Continue is the main button. */
+    const stopped = () =>
+      main().textContent === getString("reference-center-continue") &&
+      !main().disabled;
     const full = async (on: boolean) => {
       $(`${map} [data-map-fullscreen]`).click();
       await until(
@@ -1868,8 +2021,7 @@ describe("The toolbar and the content of the main window", function () {
       const [bar, pane] = [box(corner()), box(`${map} .map-surface`)];
       assert.closeTo(bar.top, pane.top + 8, 0.6, what);
       assert.closeTo(bar.right, pane.right - 16, 0.6, what);
-      // The years stand in the middle: the controls keep to their half.
-      assert.isAtLeast(bar.left, pane.left + pane.width / 2, what);
+      assert.isAtLeast(bar.left, pane.left + 15.5, what);
       const lines = new Map<number, DOMRect[]>();
       for (const control of controls()) {
         const at = box(control);
@@ -1884,6 +2036,14 @@ describe("The toolbar and the content of the main window", function () {
         const top = Math.round(at.top);
         lines.set(top, [...(lines.get(top) ?? []), at]);
       }
+      // Point 11: another line only where the pane has no room for one.
+      const alone = controls().reduce(
+        (sum, control) => sum + box(control).width + 8,
+        2,
+      );
+      const room = pane.width - 32;
+      if (alone <= (fullView ? 0.65 * room : room))
+        assert.equal(lines.size, 1, `${what}: one line`);
       let above: DOMRect | undefined;
       for (const line of lines.values()) {
         if (above) assert.closeTo(line[0].top - above.bottom, 8, 0.6, what);
@@ -1921,10 +2081,7 @@ describe("The toolbar and the content of the main window", function () {
         fails = ({ kind }) => kind === "citing";
         await start(open, "both-map");
         await shows("both-map");
-        await until(
-          () => footer().querySelector("[data-pane-status] button"),
-          "the read that failed",
-        );
+        await until(stopped, "the read that failed");
         for (const scale of ["1.00", "1.50"]) {
           await type(scale);
           for (const wide of [false, true]) {
@@ -1982,18 +2139,41 @@ describe("The toolbar and the content of the main window", function () {
           assert.isNotEmpty(control.title);
           assert.equal(control.getAttribute("aria-label"), control.title);
         }
-      const overlay = (element: Element) => {
+      const glass = (element: Element, edge: string, round: string) => {
         const style = css(element);
-        assert.equal(style.backgroundColor, role("--ct-overlay"));
-        assert.equal(style.borderTopColor, role("--ct-frame"));
-        assert.equal(style.borderTopLeftRadius, "8px");
+        assert.equal(style.backgroundColor, role("--ct-glass-ground"));
+        assert.equal(style.borderTopColor, role(edge));
+        assert.equal(style.borderTopLeftRadius, round);
         assert.notEqual(style.boxShadow, "none");
       };
-      overlay(corner());
+      glass(corner(), "--ct-frame", "8px");
       // Point 5 of rule 6: both cards of a work.
-      overlay(card());
-      overlay($(`${map} [data-map-card="node"]`));
-      assert.equal(css(footer()).backgroundColor, role("--ct-overlay"));
+      const cards = [card(), $(`${map} [data-map-card="node"]`)];
+      for (const one of cards) glass(one, "--ct-glass-edge", "12px");
+      assert.equal(css(footer()).backgroundColor, role("--ct-glass-ground"));
+      // Seen in a real window: glass shows the Map sharp when a canvas below it
+      // is composited on its own, and when what lies below is not opaque.
+      const mica = win.matchMedia(
+        "(-moz-windows-mica) and (not (prefers-reduced-transparency)) and (not (forced-colors))",
+      )!.matches;
+      const canvases = [
+        ...doc.querySelectorAll<HTMLCanvasElement>(`${map} canvas`),
+      ];
+      assert.isNotEmpty(canvases);
+      for (const canvas of canvases)
+        assert.equal(css(canvas).maskImage !== "none", mica);
+      for (const [part, place] of [
+        [corner(), corner().parentElement!],
+        ...cards.map((one) => [one, one.parentElement!]),
+        [footer(), footer().parentElement!],
+      ]) {
+        assert.equal(css(part).backdropFilter !== "none", mica);
+        const plate = win.getComputedStyle(place, "::before")!;
+        assert.equal(plate.backgroundColor, role("--ct-halo"));
+        assert.match(plate.backgroundColor, /^rgb\(/, "opaque");
+        assert.equal(plate.zIndex, "-1");
+        assert.equal(css(place).zIndex, "auto");
+      }
       for (const control of controls()) {
         assert.equal(css(control).backgroundColor, "rgba(0, 0, 0, 0)");
         const fill = (...states: string[]) =>
@@ -2015,7 +2195,7 @@ describe("The toolbar and the content of the main window", function () {
           () => win.matchMedia("(prefers-reduced-transparency)")!.matches,
           "no transparency",
         );
-        for (const element of [corner(), footer()])
+        for (const element of [corner(), footer(), ...cards])
           assert.equal(
             css(element).backgroundColor,
             role("--ct-overlay-solid"),
@@ -2024,7 +2204,8 @@ describe("The toolbar and the content of the main window", function () {
         Services.prefs.clearUserPref("ui.prefersReducedTransparency");
       }
       await forcedColours();
-      assert.equal(css(corner()).backgroundColor, role("Canvas"));
+      for (const element of [corner(), footer(), ...cards])
+        assert.equal(css(element).backgroundColor, role("Canvas"));
       assert.equal(css(corner()).borderTopColor, role("ButtonBorder"));
       for (const control of controls())
         assert.equal(css(control).color, role("CanvasText"));
@@ -2084,10 +2265,10 @@ describe("The toolbar and the content of the main window", function () {
       await shows("both-map");
       const texts = [
         ...doc.querySelectorAll<HTMLElement>(
-          `${map} [data-map-side] > *, ${map} .map-scale > span:not(.map-scale-bar), ${map} .map-flow-note`,
+          `${map} [data-map-side] > *, ${map} .map-legend span:not([data-map-mark]), ${map} .map-flow-note`,
         ),
       ].filter(visible);
-      assert.isAtLeast(texts.length, 7);
+      assert.isAtLeast(texts.length, 8);
       for (const text of texts) {
         const what = text.textContent!;
         const { left, top, width, height } = box(text);
@@ -2126,10 +2307,15 @@ describe("The toolbar and the content of the main window", function () {
           [0, 1, 2].map((part) => data[4 * (y * canvas.width + x) + part]);
         const like = (one: number[], other: number[], by: number) =>
           one.every((value, part) => Math.abs(value - other[part]) <= by);
-        const colour = css(text.querySelector("span") ?? text)
-          .color.match(/[\d.]+/g)!
-          .slice(0, 3)
-          .map(Number);
+        // The letters are painted over their outline: a translucent colour shows
+        // it through.
+        const [halo, [red, green, blue, alpha = 1]] = [
+          role("--ct-halo"),
+          css(text.querySelector("span") ?? text).color,
+        ].map((value) => value.match(/[\d.]+/g)!.map(Number));
+        const colour = [red, green, blue].map(
+          (value, part) => alpha * value + (1 - alpha) * halo[part],
+        );
         let ink = 0;
         let bare = 0;
         // Two pixels of the picture are one of the window. The outline and the
@@ -2162,28 +2348,148 @@ describe("The toolbar and the content of the main window", function () {
       await shows("both-map");
       const status = () =>
         footer().querySelector<HTMLElement>(".cc-pane-status");
-      await until(() => status()?.querySelector("button"), "Continue");
-      const [title, dot, state] =
-        caption("citing").querySelectorAll("strong > span");
+      await until(() => stopped() && status(), "Continue");
+      const parts = (side: "references" | "citing") => [
+        ...caption(side).querySelectorAll<HTMLElement>("strong > span"),
+      ];
+      // Point 14: name and state in one order on both sides, the arrow outside.
+      const [title, state, arrow] = parts("citing");
       assert.equal(
-        `${title.textContent}${dot.textContent}${state.textContent}`,
-        `${title.textContent} · ${getString("map-side-failed")}`,
+        title.textContent,
+        `${getString("map-side-citing", { args: { count: "—" } })}\u00a0·`,
       );
+      assert.equal(state.textContent, getString("map-side-failed"));
+      assert.equal(arrow.textContent, "→");
       assert.equal(css(state).color, role("--ct-amber"));
+      const sign = win.getComputedStyle(state, "::before")!;
+      assert.include(sign.backgroundImage, "warning.svg");
       assert.equal(css(title).color, role("--map-side-down"));
-      assert.isBelow(box(state).right, box(title).left, "the arrow points out");
       const other = caption("references").querySelector("strong")!;
       assert.equal(css(other).color, role("--map-side-up"));
-      assert.equal(css(status()!.firstElementChild!).color, role("--ct-amber"));
+      assert.deepEqual(
+        parts("references").map(({ textContent }) => textContent),
+        ["←", getString("map-side-references", { args: { count: 3 } })],
+      );
+      const text = status()!.firstElementChild!;
+      assert.equal(css(text).color, role("--ct-glass-amber"));
+      // Point 4: Continue is the main button, with Refresh beside it.
+      const again = $<HTMLButtonElement>("#citation-center-refresh-again");
+      assert.isTrue(visible(again));
+      assert.equal(again.textContent, getString("map-refresh"));
+      assert.equal(main().dataset.attention, "true");
+      const filter = $('[data-center-filter] menuitem[value="map-all"]');
+      assert.include(
+        filter.getAttribute("label"),
+        getString("map-filter-loaded-works"),
+      );
       fails = undefined;
-      status()!.querySelector("button")!.click();
-      await until(() => !status(), "everything is read");
-      assert.lengthOf(caption("citing").querySelectorAll("strong > span"), 1);
+      hold();
+      main().click();
+      await until(
+        () => parts("citing")[1]?.dataset.mapRead === "loading",
+        "it reads on",
+      );
+      const reading = parts("citing")[1];
+      assert.equal(css(reading).color, role("--ct-text"), "nothing to see to");
+      assert.equal(
+        win.getComputedStyle(reading, "::before")!.content,
+        "none",
+        "no sign",
+      );
+      go();
+      await until(() => parts("citing").length === 2, "everything is read");
+      assert.isNotOk(status());
+      assert.isFalse(visible(again));
+      assert.equal(main().textContent, getString("map-refresh"));
+      assert.include(
+        filter.getAttribute("label"),
+        getString("map-filter-all-works"),
+      );
     });
 
-    // Faults: rows of three builds; a text that is cut; the scale of the Map
-    // under the footer; a Map that jumps when the footer comes.
-    it("has one build for all rows at the foot, which lift the scale and move no work", async function () {
+    // Fault: a Map that jumps down by a row of the toolbar when a read fails.
+    it("keeps the toolbar on one line when Continue comes, at the usual width, in both languages", async function () {
+      for (const language of ["en-US", "zh-CN"]) {
+        speak(language);
+        await start(open, "both-map");
+        await shows("both-map");
+        await until(() => !main().disabled, "all is read");
+        // The bar on one line, with room for one sign more and not for its word.
+        await widen(1400);
+        const groups = [...$(".cc-detail-toolbar").children].map(
+          (group) => box(group).width,
+        );
+        const narrow = Math.ceil(
+          groups.reduce((sum, width) => sum + width, 32 + 3 * 16 + 44),
+        );
+        // The content of a window of 1440 pixels, where the font of the system
+        // has that room there.
+        await widen(Math.max(1026, narrow));
+        const line = () => [
+          box(".cc-detail-toolbar").height,
+          box(`${map} .map-surface`).top,
+        ];
+        const were = line();
+        assert.isBelow(were[0], 60, "one line");
+        fails = ({ kind }) => kind === "citing";
+        main().click();
+        await until(() => stopped(), "Continue");
+        const again = $("#citation-center-refresh-again");
+        const word = again.lastElementChild!;
+        assert.deepEqual(line(), were, language);
+        await widen(narrow);
+        await until(() => !visible(word), "the sign alone");
+        assert.deepEqual(line(), were, language);
+        assert.isTrue(visible(again));
+        assert.isAtLeast(box(again).width, 28);
+        assert.equal(
+          again.getAttribute("aria-label"),
+          getString("map-refresh"),
+        );
+        assert.equal(again.title, getString("map-refresh"));
+        // With room for it the word comes back.
+        await widen(narrow + 200);
+        await until(() => visible(word), "the word");
+        assert.deepEqual(line(), were, "still one line");
+        fails = undefined;
+        disposeCitationCenter();
+        await until(() => win.closed, "the window closes");
+      }
+    });
+
+    // Fault: works that have come after the first drawing out of sight, until
+    // the reader presses Fit.
+    it("has every work in sight when one of the lists stops", async function () {
+      crowd = 8;
+      day = "12-28";
+      // The list is there before the years of its works.
+      fails = ({ kind }) => {
+        if (kind === "work") hold();
+        return kind === "citing";
+      };
+      await start(open, "both-map");
+      const works = () => [
+        ...(doc.querySelectorAll(`${map} [data-map-node]`) ?? []),
+      ];
+      await until(() => works().length > crowd, "the list");
+      go();
+      await until(() => stopped(), "Continue");
+      const surface = box($(`${map} .map-surface`));
+      const nodes = works().map(box);
+      // Point 2: Fit leaves the room of the footer free of the works.
+      const free = parseFloat(
+        css($(`${map} .map-surface`)).scrollPaddingBottom,
+      );
+      assert.isAbove(free, 28 + 8);
+      for (const { top, bottom } of nodes) {
+        assert.isAtLeast(top, surface.top);
+        assert.isAtMost(bottom, surface.bottom - free + 1);
+      }
+    });
+
+    // Faults: rows of three builds; a text that is cut; the legend of the Map
+    // under the footer; a Map or a legend that jumps when the footer comes.
+    it("has one build for all rows at the foot, which move neither the legend nor a work", async function () {
       await start(open, "both-map");
       await shows("both-map");
       await until(() => footer().hidden, "everything is read");
@@ -2195,41 +2501,45 @@ describe("The toolbar and the content of the main window", function () {
         box(`${map} .map-surface`).height,
       ];
       const were = places();
-      const scale = `${map} .map-scale`;
+      const legend = `${map} .map-legend`;
       const clear = () => {
         assert.isAtMost(
-          box(scale).bottom,
+          box(legend).bottom,
           (footer().hidden
             ? box(`${map} .map-surface`).bottom
             : box(footer()).top) - 7.5,
         );
-        assert.isAtMost(box(`${map} .map-flow-note`).bottom, box(scale).top);
+        const [note, marks, scale] = $(legend).children;
+        assert.isAtMost(box(note).bottom, box(marks).top);
+        assert.isAtMost(box(marks).bottom, box(scale).top);
+        return box(legend).bottom;
       };
       clear();
       const look = (row: HTMLElement) => {
         const { minHeight, fontSize, lineHeight } = css(row);
         const text = row.querySelector<HTMLElement>(".cc-pane-text")!;
         assert.isAtMost(text.scrollWidth, text.clientWidth + 1, "whole");
+        assert.isAtLeast(box(text).left, box(footer()).left + 15.5);
+        assert.isAtMost(box(row).right, box(footer()).right + 0.5);
         const buttons = [...row.querySelectorAll("button")];
-        const last = box(buttons.at(-1)!);
-        assert.closeTo(last.right, box(footer()).right - 16, 0.6);
-        assert.closeTo(box(text).left, box(footer()).left + 16, 0.6);
-        assert.isAtLeast(last.height, 28);
-        assert.isAtLeast(last.width, 28);
-        for (const button of buttons)
+        for (const button of buttons) {
           assert.equal(css(button).color, role("--ct-text"));
+          assert.isAtLeast(box(button).height, 28);
+          assert.isAtLeast(box(button).width, 28);
+          assert.isAtMost(box(button).right, box(footer()).right - 15.5);
+        }
         return [minHeight, fontSize, lineHeight].join();
       };
       await widen(480);
       const narrow = places();
+      const place = clear();
       const looks: string[] = [];
       hold();
       fails = () => true;
       $("#citation-center-refresh-selected").click();
       const progress = `#citation-center-map-footer .cc-pane-progress`;
       await until(() => visible($(progress)), "the read");
-      await until(() => box(scale).bottom <= box(footer()).top, "it is lifted");
-      clear();
+      assert.closeTo(clear(), place, 0.6, "the legend stays");
       looks.push(look($(progress)));
       // Fault: the bar of the system, green in the light tone.
       const bar = $(`${progress} progress`);
@@ -2242,18 +2552,519 @@ describe("The toolbar and the content of the main window", function () {
       const row = (kind: string) =>
         footer().querySelector<HTMLElement>(`.cc-pane-${kind}`);
       await until(
-        () => row("status")?.querySelector("button") && row("message"),
+        () => stopped() && row("status") && row("message"),
         "what stopped, and why",
       );
+      // Point 16: both in one line where they fit.
+      await widen(1000);
+      const [what, why] = [box(row("status")!), box(row("message")!)];
+      assert.closeTo(what.top, why.top, 0.6, "one line");
+      assert.isAtMost(what.right, why.left);
+      assert.closeTo(
+        box($(`#citation-center-map-footer .cc-pane-dismiss`)).right,
+        box(footer()).right - 16,
+        0.6,
+      );
+      assert.closeTo(clear(), place, 0.6, "the legend stays");
+      await widen(480);
       looks.push(look(row("status")!), look(row("message")!));
       assert.lengthOf(new Set(looks), 1, looks.join(" | "));
-      await until(() => box(scale).bottom <= box(footer()).top, "still lifted");
+      await until(() => box(legend).bottom <= box(footer()).top, "clear of it");
       clear();
       assert.deepEqual(places(), narrow, "the works stand where they stood");
       assert.lengthOf(were, narrow.length);
       fails = undefined;
-      row("status")!.querySelector("button")!.click();
+      main().click();
     });
+
+    // Faults: a light around a work that nothing names; one named that no work
+    // has; a colour bar with its ends alone, which reads as even steps.
+    it("names in its legend the lights that its works have, and a count between the ends of the scale", async function () {
+      crowd = 90;
+      await start(open, "both-map");
+      await shows("both-map");
+      await until(() => footer().hidden && !main().disabled, "all is read");
+      const mark = (kind: string) => $(`${map} [data-map-mark="${kind}"]`);
+      assert.isTrue(visible(mark("unread")));
+      assert.isTrue(visible(mark("local")));
+      assert.equal(mark("unread").textContent, getString("result-filter-new"));
+      assert.equal(
+        mark("local").textContent,
+        getString("reference-center-filter-local"),
+      );
+      const light = (kind: string) =>
+        css(mark(kind).querySelector("i")!).backgroundImage;
+      assert.include(light("unread"), role("--map-alert"));
+      assert.include(light("local"), role("--map-air"));
+      const track = $(`${map} .map-scale-track`);
+      const middle = track.querySelector("[data-map-scale-middle]")!;
+      const top = track.querySelector("[data-map-scale-max]")!;
+      const [count, most] = [middle, top].map((one) =>
+        Number(one.textContent!.replace(/\D/g, "")),
+      );
+      assert.isAbove(count, 0);
+      assert.isBelow(count, most);
+      const { left, width } = box(track);
+      const at = box(middle);
+      assert.closeTo(
+        (at.left + at.width / 2 - left) / width,
+        Math.log1p(count) / Math.log1p(most),
+        0.01,
+        "at its place on the scale",
+      );
+      assert.isBelow(at.right, box(top).left);
+      // What a work cites is never unread.
+      await shows("references-map");
+      await until(() => !visible(mark("unread")), "no work has this light");
+      assert.isTrue(visible(mark("local")));
+      assert.isBelow(
+        box(mark("local")).left,
+        box(track).right,
+        "at the leading end",
+      );
+    });
+
+    // Fault: a Map that is not drawn, and a list promised that is not there or
+    // holds other works.
+    for (const language of ["en-US", "zh-CN"])
+      for (const kind of ["error", "limit"] as const)
+        it(`says of a Map that is not drawn only what helps: ${kind}, ${language}`, async function () {
+          speak(language);
+          const prototype = CitationGraphSvg.prototype;
+          const { render } = prototype;
+          prototype.render = () => {
+            throw kind === "limit"
+              ? new GraphRenderingLimit()
+              : new Error("no drawing");
+          };
+          const status = () =>
+            doc.querySelector('[data-pane-status="render-error"]');
+          try {
+            await start(open, "both-map");
+            await until(status, "the failure is told");
+            const text = status()!.textContent!;
+            assert.include(text, getString(`map-render-${kind}`));
+            assert.notMatch(text, /list|列表/i);
+            const again = getString("map-retry-render");
+            assert.include(
+              getString(`map-render-${kind}`),
+              again,
+              "the way out has the name of the button",
+            );
+            if (kind === "limit")
+              assert.match(text, /filter|筛选/, "and what makes it smaller");
+            assert.isNull($(map).querySelector("[data-map-node]"));
+            const refresh = $<HTMLButtonElement>(
+              "#citation-center-refresh-selected",
+            );
+            await until(() => !refresh.disabled, "Refresh");
+            hold();
+            refresh.click();
+            const progress = "#citation-center-map-footer .cc-pane-progress";
+            const reads = () =>
+              $(progress)?.textContent!.includes(getString("map-read-source"));
+            await until(reads, "the read");
+            await Zotero.Promise.delay(300);
+            assert.isTrue(reads(), "never that an earlier version is in sight");
+            go();
+            prototype.render = render;
+            status()!.querySelector("button")!.click();
+            await shows("both-map");
+            assert.isNull(status());
+          } finally {
+            prototype.render = render;
+          }
+        });
+
+    // Fault: a work that can be added from the list, and from its card not; a
+    // card that says what it said before.
+    it("adds a work to the library from its card, with the question of the lists, and the card shows it there", async function () {
+      const prototype = Zotero.Translate.Search.prototype;
+      const own = Object.getOwnPropertyDescriptor(prototype, "getTranslators");
+      // No translator and no network: the work is saved as OpenAlex tells it.
+      prototype.getTranslators = async () => [];
+      citationImportOperations.restart();
+      const items: Zotero.Item[] = [];
+      const unsubscribe = citationImportOperations.subscribe(() => {
+        for (const { result } of citationImportOperations.snapshot())
+          if (result?.item) items.push(result.item);
+      });
+      try {
+        await start(open, "references-map");
+        await shows("references-map");
+        const popup = $(`${map} [data-map-card="node"]`);
+        const first = () =>
+          popup.querySelector<HTMLButtonElement>(
+            '[data-map-focus-action="location"]',
+          )!;
+        const opens = async (id: string) => {
+          $(`${map} [data-map-node="${id}"]`).dispatchEvent(
+            new win.MouseEvent("contextmenu", { bubbles: true }),
+          );
+          await until(
+            () =>
+              popup.getAttribute("aria-label") ===
+              WORKS.find((work) => work.id === id)!.title,
+            id,
+          );
+        };
+        await opens("W9102");
+        assert.equal(first().dataset.mapDetailAction, "location");
+        await opens("W9104");
+        assert.isTrue(first().disabled, "nothing finds one without a DOI");
+        await opens("W9103");
+        assert.equal(first().dataset.mapDetailAction, "add");
+        assert.equal(
+          first().textContent,
+          getString("citation-action-add-to-library"),
+        );
+        first().focus();
+        first().click();
+        const chooser = () =>
+          windows.find(
+            (window) =>
+              !window.closed &&
+              window.document.documentElement?.hasAttribute(
+                "data-destination-ready",
+              ),
+          );
+        await until(chooser, "the question where to");
+        assert.equal(first().textContent, getString("add-to-zotero-adding"));
+        assert.equal(first().getAttribute("aria-disabled"), "true");
+        chooseView(doc, "references");
+        await shows("references");
+        const inList = row("W9103").querySelector<HTMLButtonElement>(
+          '[data-card-action="add"]',
+        )!;
+        assert.isTrue(inList.disabled, "the list asks no second time");
+        assert.include(inList.textContent, getString("add-to-zotero-adding"));
+        chooseView(doc, "references-map");
+        await shows("references-map");
+        if (popup.hidden) await opens("W9103");
+        const { document } = chooser()!;
+        const target = document.querySelector(
+          `#citationDestinationCollection menuitem[value="C${collection.id}"]`,
+        )!;
+        const event = document.createEvent("Event");
+        event.initEvent("command", true, true);
+        target.dispatchEvent(event);
+        (
+          document.getElementById("citationDestinationDialog") as Element & {
+            acceptDialog(): void;
+          }
+        ).acceptDialog();
+        await until(
+          () =>
+            first().dataset.mapDetailAction === "location" && !first().disabled,
+          "the card shows the new state",
+        );
+        assert.isFalse(popup.hidden, "in place");
+        assert.equal(
+          first().textContent,
+          getString("citation-action-show-in-collection"),
+        );
+        assert.include(popup.textContent, collection.name);
+        assert.lengthOf(new Set(items), 1);
+        assert.equal(items[0].getField("DOI"), "10.1234/tac-3");
+        assert.isOk(footer().querySelector(".cc-pane-message"), "it is told");
+      } finally {
+        unsubscribe();
+        citationImportOperations.stop();
+        if (own) Object.defineProperty(prototype, "getTranslators", own);
+        else Reflect.deleteProperty(prototype, "getTranslators");
+        for (const item of new Set(items)) await item.eraseTx();
+      }
+    });
+
+    // Faults: a ring around the card itself; a card that a screen reader does
+    // not name; the focus of a reader with the pointer on a button of it.
+    it("opens the card without a ring around it, with the pointer and with the keys", async function () {
+      await start(open, "references-map");
+      await shows("references-map");
+      win.focus();
+      await until(() => doc.hasFocus(), "the window in front");
+      const popup = $<HTMLElement>(`${map} [data-map-card="node"]`);
+      const node = $(`${map} [data-map-node="W9102"]`);
+      const close = async () => {
+        escape();
+        await until(() => popup.hidden, "closed");
+      };
+      const { left, top, width, height } = box(node);
+      for (const type of ["mousedown", "mouseup", "contextmenu"])
+        win.windowUtils.sendMouseEvent(
+          type,
+          left + width / 2,
+          top + height / 2,
+          2,
+          1,
+          0,
+        );
+      await until(() => !popup.hidden, "by the pointer");
+      assert.strictEqual(doc.activeElement, popup);
+      assert.equal(css(popup).outlineStyle, "none");
+      assert.isNull(doc.querySelector(":focus-visible:not([data-map-card])"));
+      assert.equal(popup.getAttribute("role"), "dialog");
+      assert.equal(popup.getAttribute("aria-label"), WORKS[1].title);
+      await close();
+      const press = keyboard(win);
+      press("Tab", win.KeyEvent.DOM_VK_TAB);
+      (node as unknown as HTMLElement).focus();
+      // The key for the menu, which Gecko delivers as this event.
+      node.dispatchEvent(new win.MouseEvent("contextmenu", { bubbles: true }));
+      await until(() => !popup.hidden, "by the keys");
+      const first = popup.querySelector("button:not(:disabled)")!;
+      assert.strictEqual(doc.activeElement, first);
+      assert.isTrue(first.matches(":focus-visible"), "with its ring");
+      assert.equal(css(first).outlineStyle, "solid");
+      assert.equal(css(popup).outlineStyle, "none");
+      await close();
+    });
+
+    // Fault: a ground so thin that a text on it is lost over some place of a
+    // Map. The glass blurs what is below it, so the picture of a full Map is
+    // blurred alike here and every place of it is measured. The values of the
+    // glass stand on every system, also where its ground is opaque.
+    for (const tone of ["light", "dark"] as const)
+      it(`keep every text on the glass at 4.5:1 and the focus at 3:1 over the worst place of a full Map, ${tone}`, async function () {
+        this.timeout(180_000);
+        // The colours of the Map that are farthest from those of the tone.
+        crowd = 90;
+        cites = tone === "dark" ? 10_000 : 0;
+        await start(open, "both-map");
+        await shows("both-map");
+        (
+          win.browsingContext as unknown as {
+            top: { prefersColorSchemeOverride: string };
+          }
+        ).top.prefersColorSchemeOverride = tone;
+        await until(
+          () => win.matchMedia(`(prefers-color-scheme: ${tone})`)!.matches,
+          tone,
+        );
+        await until(() => footer().hidden && !main().disabled, "all is read");
+        await widen(1000);
+        type Colour = [number, number, number, number];
+        const paper = (width: number, height: number) => {
+          const canvas = doc.createElementNS(
+            "http://www.w3.org/1999/xhtml",
+            "canvas",
+          ) as HTMLCanvasElement;
+          [canvas.width, canvas.height] = [width, height];
+          return canvas.getContext("2d") as unknown as CanvasRenderingContext2D;
+        };
+        const dot = paper(1, 1);
+        /** Any colour of a style, also one that is mixed. */
+        const rgba = (colour: string): Colour => {
+          dot.clearRect(0, 0, 1, 1);
+          dot.fillStyle = colour;
+          dot.fillRect(0, 0, 1, 1);
+          const [r, g, b, a] = dot.getImageData(0, 0, 1, 1).data;
+          return [r, g, b, a / 255];
+        };
+        const over = (below: number[], top: Colour): Colour => [
+          ...([0, 1, 2].map(
+            (n) => top[n] * top[3] + below[n] * (1 - top[3]),
+          ) as [number, number, number]),
+          1,
+        ];
+        const luminance = (colour: number[]) => {
+          const [r, g, b] = colour.slice(0, 3).map((value) => {
+            const c = value / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const contrast = (one: number[], other: number[]) => {
+          const [high, low] = [luminance(one), luminance(other)].sort(
+            (a, b) => b - a,
+          );
+          return (high + 0.05) / (low + 0.05);
+        };
+
+        /** The places of the Map as they are below a frosted ground. */
+        const surface = $(`${map} .map-surface`);
+        const shot = async (veil?: string) => {
+          const { left, top, width, height } = box(surface);
+          const picture = await (
+            win.browsingContext as unknown as {
+              currentWindowGlobal: {
+                drawSnapshot(
+                  rect: DOMRect,
+                  scale: number,
+                  ground: string,
+                ): Promise<ImageBitmap>;
+              };
+            }
+          ).currentWindowGlobal.drawSnapshot(
+            new win.DOMRect(left, top, width, height),
+            1,
+            role("--ct-halo"),
+          );
+          const plain = paper(picture.width, picture.height);
+          plain.drawImage(picture, 0, 0);
+          if (veil) {
+            plain.fillStyle = veil;
+            plain.fillRect(0, 0, picture.width, picture.height);
+          }
+          const frosted = paper(picture.width, picture.height);
+          frosted.filter = css(doc.documentElement!)
+            .getPropertyValue("--ct-glass-frost")
+            .trim();
+          assert.match(frosted.filter, /^blur/);
+          frosted.drawImage(plain.canvas!, 0, 0);
+          // The edge of a picture is blurred with nothing beside it.
+          const edge = 90;
+          const { data } = frosted.getImageData(
+            edge,
+            edge,
+            picture.width - 2 * edge,
+            picture.height - 2 * edge,
+          );
+          const places = new Map<string, number[]>();
+          for (let n = 0; n < data.length; n += 4 * 7) {
+            assert.equal(data[n + 3], 255);
+            const place = [data[n], data[n + 1], data[n + 2]];
+            places.set(place.join(), place);
+          }
+          return [...places.values()];
+        };
+        const hides = [
+          corner(),
+          $(`${map} .map-sides`),
+          $(`${map} .map-legend`),
+        ];
+        const maps: number[][] = [];
+        const veiled: number[][] = [];
+        const veil = role("--map-popup-scrim");
+        for (const one of hides) one.style.visibility = "hidden";
+        for (const wheel of [0, 240, 240, -720]) {
+          const { left, top, width, height } = graph().getBoundingClientRect();
+          if (wheel)
+            graph().dispatchEvent(
+              new win.WheelEvent("wheel", {
+                deltaY: wheel,
+                clientX: left + width / 2,
+                clientY: top + height / 2,
+                bubbles: true,
+                cancelable: true,
+              }),
+            );
+          await Zotero.Promise.delay(100);
+          maps.push(...(await shot()));
+          veiled.push(...(await shot(veil)));
+        }
+        for (const one of hides) one.style.removeProperty("visibility");
+
+        const least: Record<string, [number, string]> = {};
+        /** Each text of a part, on what lies between it and the glass. */
+        const ask = (part: string, root: HTMLElement, places: number[][]) => {
+          const named = (name: string) => {
+            const probe = doc.createElementNS(
+              "http://www.w3.org/1999/xhtml",
+              "span",
+            ) as HTMLElement;
+            probe.style.setProperty("color", name, "important");
+            root.append(probe);
+            const { color } = css(probe);
+            probe.remove();
+            return color;
+          };
+          const glass = rgba(
+            named(
+              `color-mix(in srgb, var(--ct-glass) var(--ct-glass-tint), transparent)`,
+            ),
+          );
+          assert.isBelow(glass[3], 0.95, `${part} is glass`);
+          // Where the ground is opaque, the controls of the glass stand in.
+          root.style.setProperty(
+            "--ct-glass-control",
+            "var(--ct-glass-control-tint)",
+          );
+          const pairs = new Map<string, [Colour, Colour[], string]>();
+          const add = (colour: string, grounds: Colour[], what: string) =>
+            pairs.set(`${colour} ${grounds.join("/")} ${what === "focus"}`, [
+              rgba(colour),
+              grounds,
+              what,
+            ]);
+          for (const one of root.querySelectorAll<HTMLElement>("*")) {
+            const text = [...one.childNodes]
+              .filter(({ nodeType }) => nodeType === 3)
+              .map(({ textContent }) => textContent!.trim())
+              .join("");
+            if (!text || !visible(one)) continue;
+            // What is switched off is no text to be read.
+            if (one.closest(":disabled, [aria-disabled=true]")) continue;
+            const grounds: Colour[] = [];
+            for (
+              let element: Element | null = one;
+              element && element !== root;
+              element = element.parentElement
+            ) {
+              const ground = rgba(css(element).backgroundColor);
+              if (ground[3]) grounds.unshift(ground);
+            }
+            add(css(one).color, grounds, text);
+          }
+          for (const state of ["", "-pointer", "-pressed"])
+            add(
+              css(root).color,
+              [rgba(named(`var(--ct-control${state})`))],
+              `a control${state}`,
+            );
+          for (const name of ["secondary", "teal", "green", "blue", "amber"])
+            add(named(`var(--ct-glass-${name})`), [], name);
+          add(named("var(--ct-focus)"), [], "focus");
+          root.style.removeProperty("--ct-glass-control");
+          for (const [colour, grounds, what] of pairs.values()) {
+            const needs = what === "focus" ? 3 : 4.5;
+            for (const place of places) {
+              let ground = over(place, glass);
+              for (const one of grounds) ground = over(ground, one);
+              const found = contrast(over(ground, colour), ground);
+              const key = `${part} ${needs}`;
+              if (!least[key] || found < least[key][0])
+                least[key] = [found, `${what} over ${place.join()}`];
+            }
+          }
+        };
+        const popup = $<HTMLElement>(`${map} [data-map-card="node"]`);
+        for (const id of ["W9101", "W9102", "W9103"]) {
+          $(`${map} [data-map-node="${id}"]`).dispatchEvent(
+            new win.MouseEvent("contextmenu", { bubbles: true }),
+          );
+          await until(() => !popup.hidden, id);
+          ask("card", popup, veiled);
+        }
+        info().click();
+        await until(() => visible(card()), "Paper Info");
+        ask("card", card(), maps);
+        info().click();
+        ask("tools", corner(), maps);
+        hold();
+        fails = () => true;
+        main().click();
+        const progress = "#citation-center-map-footer .cc-pane-progress";
+        await until(() => visible($(progress)), "the read");
+        ask("foot", footer(), maps);
+        go();
+        await until(() => stopped(), "it failed");
+        ask("foot", footer(), maps);
+        assert.sameMembers(
+          Object.keys(least),
+          ["card", "tools", "foot"].flatMap((part) => [
+            `${part} 3`,
+            `${part} 4.5`,
+          ]),
+        );
+        const said = Object.entries(least).map(
+          ([key, [ratio, what]]) => `${key}: ${ratio.toFixed(2)}, ${what}`,
+        );
+        const weak = Object.entries(least).filter(
+          ([key, [ratio]]) => ratio < Number(key.split(" ")[1]),
+        );
+        assert.isEmpty(weak, said.join("; "));
+      });
   });
 
   // Faults: a last row that cannot be scrolled out from under the footer, and

@@ -15,6 +15,7 @@ import {
   relationshipDoi,
   relationshipWorkId,
   type RelationshipIdentity,
+  type RelationshipWork,
 } from "./relationshipData";
 import type { WorkCardContent } from "./workCard";
 import type { RelationshipService } from "./relationshipService";
@@ -72,6 +73,8 @@ export interface CenterMapViewHost {
   paperTitle?(): string;
   /** The dates of monitoring of the open work, as its card says them. */
   monitoringDates?(): readonly string[];
+  /** How a card adds a work to a library, where that is possible. */
+  adding?(work: RelationshipWork, star: boolean): WorkCardContent["add"];
   /** The card of a work in the Map has opened. */
   cardOpened?(): void;
   /** What the card of the star says may have changed. */
@@ -124,7 +127,14 @@ export class CenterMapView {
     placement.after.after(this.main);
     this.footer = new PaneFooter(document, {
       scope: this.main,
-      next: () => [...this.pane.focusTargets(), host.refreshButton?.()],
+      next: () => [
+        // In full view, where the toolbar is not in sight, it is at the foot.
+        this.toolbarState?.canContinue && !this.isFullscreen
+          ? host.refreshButton?.()
+          : undefined,
+        ...this.pane.focusTargets(),
+        host.refreshButton?.(),
+      ],
     });
     this.footerHost = html("div");
     this.footerHost.id = "citation-center-map-footer";
@@ -173,6 +183,7 @@ export class CenterMapView {
         toggleFullscreen: () => this.setFullscreen(!this.isFullscreen),
         starTitle: () => host.paperTitle?.() ?? "",
         monitoringDates: () => host.monitoringDates?.() ?? [],
+        adding: (work, star) => host.adding?.(work, star),
         cardOpened: () => host.cardOpened?.(),
         drawn: () => {
           if (!this.disposed && !host.closed) host.starChanged?.();
@@ -283,6 +294,12 @@ export class CenterMapView {
       return;
     }
     void this.explorations.get(this.shown)?.refresh();
+  }
+
+  /** Goes on with the reads of the shown graph that stopped. */
+  continueShown(): void {
+    if (this.disposed || this.host.closed || !this.shown) return;
+    void this.explorations.get(this.shown)?.continueByUser();
   }
 
   /** What the card of the star shows, while a graph is drawn. */

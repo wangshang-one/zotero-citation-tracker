@@ -61,7 +61,9 @@ function button(
   );
 }
 
-function showActionLabel(kind: ZoteroNavigationMenuKind): string {
+/** What a button that shows a work in Zotero says: one word for its place,
+ * in every list and card. */
+export function showActionLabel(kind: ZoteroNavigationMenuKind): string {
   if (kind === "direct-collection") {
     return getString("citation-action-show-in-collection");
   }

@@ -176,23 +176,31 @@ function assertLookupKeepsWork(item: Zotero.Item, found: string): void {
 
 /**
  * Rechecks only whether OpenAlex can identify the selected paper. It does not
- * request citing works or mutate citation baselines and unread state.
+ * request citing works or mutate citation baselines and unread state. Once
+ * `running` says that the plugin has stopped, a recheck that still waits asks
+ * nothing, and an answer that comes then is not kept.
  */
 export async function recheckItemCitationAvailability(
   item: Zotero.Item,
   lookup: (
     doi: string,
   ) => Promise<{ id: string; cited_by_count: number }> = getOpenAlexWorkByDoi,
+  running: () => boolean = () => true,
 ): Promise<ItemCitationAvailabilityResult> {
   return runExclusiveCitationChecks([item], () =>
-    recheckItemCitationAvailabilityExclusive(item, lookup),
+    recheckItemCitationAvailabilityExclusive(item, lookup, running),
   );
 }
 
 async function recheckItemCitationAvailabilityExclusive(
   item: Zotero.Item,
   lookup: (doi: string) => Promise<{ id: string; cited_by_count: number }>,
+  running: () => boolean,
 ): Promise<ItemCitationAvailabilityResult> {
+  const assertRunning = () => {
+    if (!running()) throw new OpenAlexRequestCancelledError();
+  };
+  assertRunning();
   const immediateReason = immediateCoverageReason(item);
   const doi = getItemDoi(item);
   if (immediateReason) {
@@ -207,7 +215,8 @@ async function recheckItemCitationAvailabilityExclusive(
   try {
     const resolved = await resolveItemOpenAlexIdentity(item, {
       force: true,
-      lookup,
+      // Neither an answer nor a failure goes further after the stop.
+      lookup: (value) => lookup(value).finally(assertRunning),
     });
     safelyRecordDiagnostic(() =>
       recordCitationCheckCompletion(target, "success"),
@@ -218,6 +227,11 @@ async function recheckItemCitationAvailabilityExclusive(
       seedOpenAlexId: resolved.seedOpenAlexId,
     };
   } catch (error) {
+    if (!running()) {
+      // Only the attempt ends; what was stored before it stays.
+      safelyRecordDiagnostic(() => clearCitationCheckDiagnostic(target, true));
+      throw error;
+    }
     if (
       error instanceof CitationCoverageUnavailableError &&
       error.reason === "openalex-not-found"

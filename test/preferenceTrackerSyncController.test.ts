@@ -476,7 +476,12 @@ describe("the page of the synchronization", function () {
     await settle();
     page.assertLine({
       id: "store-sync-up-to-date",
-      args: { time: new Date(1_800_000_000_000).toLocaleString() },
+      args: {
+        time: new Date(1_800_000_000_000).toLocaleString(Zotero.locale, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+      },
     });
     assert.isNull(page.action);
     assert.equal(prefs.get("syncMode"), "automatic");
@@ -924,6 +929,77 @@ describe("the page of the synchronization", function () {
     }
   });
 
+  // Faults: a state in the middle of a grey text; another word than the rail has for it;
+  // a state called good, or bad, while an act runs.
+  it("says first how the synchronization stands, in the word of the rail", async function () {
+    const is = (state: string | undefined, what: string) =>
+      assert.deepEqual(
+        page.state,
+        {
+          word: state ? getString(`center-rail-sync-${state}` as never) : "",
+          sign: state,
+        },
+        what,
+      );
+    await open(new Plugin());
+    const [word, line] = ["store-sync-state", "store-sync-status"].map((name) =>
+      page.element(name),
+    );
+    assert.strictEqual(word!.nextElementSibling, line, "right above the line");
+    is("off", "not linked");
+    page.leave();
+
+    // Fault: "Off" beside the time of the last synchronization.
+    await open(new Plugin({ linked: linkedTo(X), user: X }));
+    is("manual", "linked, by hand, not yet since the start");
+    plugin.cycleEnds(null);
+    await settle();
+    is("manual", "linked, by hand");
+    page.leave();
+
+    prefs.set("syncMode", "automatic");
+    await open(new Plugin({ linked: linkedTo(X), user: X }));
+    is("unsynced", "no cycle has ended yet");
+    plugin.cycleEnds(null);
+    await settle();
+    is("synced", "all is up to date");
+    plugin.tell({ linked: true, conflicts: [PAPER_A] });
+    await settle();
+    is("attention", "papers with another work");
+    page.leave();
+
+    await open(new Plugin());
+    page.fill({ ...FIELDS, email: X.email });
+    const signIn = deferred();
+    plugin.held.set("sign-in", signIn.promise);
+    page.click("action");
+    await settle();
+    page.assertLine({ id: "store-sync-working" });
+    is(undefined, "nothing is known while an act runs");
+    signIn.reject(ofKind("network"));
+    await settle();
+    page.assertRefused("no-answer", "link");
+    is("attention", "it was refused");
+  });
+
+  // Fault: the note about Manual beside Automatic, or far from the choice.
+  it("says below the choice what Manual means, and only while it is chosen", async function () {
+    await open(new Plugin());
+    for (const mode of ["manual", "automatic", "manual"] as const) {
+      page.chooseMode(mode);
+      await settle();
+      assert.equal(
+        page.visible("store-sync-mode-note"),
+        mode === "manual",
+        mode,
+      );
+    }
+    const note = page.element("store-sync-mode-note");
+    assert.isTrue(
+      note.previousElementSibling!.contains(page.element("sync-mode")),
+    );
+  });
+
   // Fault: a page without a client, or whose store does not answer, that offers to link.
   it("offers nothing when the store has stopped", async function () {
     plugin = new Plugin({ user: X });
@@ -955,7 +1031,13 @@ describe("the page of the synchronization", function () {
     prefs.set("autoCheckLastRun", time);
     page = await SettingsPage.open(registerPrefsScripts);
     await settle();
-    assert.equal(value(), new Date(time).toLocaleString());
+    assert.equal(
+      value(),
+      new Date(time).toLocaleString(Zotero.locale, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }),
+    );
   });
 
   // C6.11. Fault: a build for users that shows a part nothing stands behind.

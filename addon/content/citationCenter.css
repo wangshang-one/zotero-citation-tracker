@@ -118,7 +118,8 @@
 [data-sync="attention"] > .cc-rail-sign {
   --cc-rail-sign: url("chrome://citationtracker/content/icons/sync-attention.svg");
 }
-:is([data-sync="unsynced"], [data-sync="off"]) > .cc-rail-sign {
+:is([data-sync="unsynced"], [data-sync="manual"], [data-sync="off"])
+  > .cc-rail-sign {
   --cc-rail-sign: url("chrome://citationtracker/content/icons/sync-off.svg");
 }
 .cc-rail-entry[data-sync="attention"]:not(:active) {
@@ -159,28 +160,38 @@
 #citation-center-rail-sync:not([data-sync="syncing"]) [data-word="syncing"],
 #citation-center-rail-sync:not([data-sync="attention"]) [data-word="attention"],
 #citation-center-rail-sync:not([data-sync="unsynced"]) [data-word="unsynced"],
+#citation-center-rail-sync:not([data-sync="manual"]) [data-word="manual"],
 #citation-center-rail-sync:not([data-sync="off"]) [data-word="off"] {
   visibility: hidden;
 }
-/* Below its entry and over the list; the scrolling rail does not cut what is
- * fixed. A tooltip of the system does not come for the keys. */
-.cc-rail-hint {
-  position: fixed;
+/* Why a thing cannot be chosen, below it. A tooltip of the system does not come
+ * for the keys. */
+:is(.cc-rail-hint, .cc-hint) {
+  position: absolute;
   z-index: 10;
   visibility: hidden;
   margin-top: var(--ct-space-1);
   padding: var(--ct-space-1) var(--ct-space-2);
   border: 1px solid var(--ct-frame);
   border-radius: var(--ct-corner-control);
-  background: var(--ct-overlay);
-  backdrop-filter: var(--ct-frost);
+  background: var(--ct-overlay-solid);
+  color: var(--ct-text);
   box-shadow: var(--ct-overlay-shadow);
   font-size: var(--ct-type-detail);
   line-height: var(--ct-line-detail);
   white-space: nowrap;
   pointer-events: none;
 }
-.cc-rail-entry:is(:hover, :focus-visible) + .cc-rail-hint {
+/* Over the list; the scrolling rail does not cut what is fixed. */
+.cc-rail-hint {
+  position: fixed;
+}
+.cc-hint {
+  top: 100%;
+  inset-inline-end: 0;
+}
+.cc-rail-entry:is(:hover, :focus-visible) + .cc-rail-hint,
+[data-map-only]:is(:hover, :focus-visible) ~ .cc-hint {
   visibility: visible;
 }
 
@@ -262,6 +273,9 @@
     no-repeat;
   -moz-context-properties: fill;
   fill: currentColor;
+}
+.cc-sign[data-sign="continue"] {
+  background-image: url("chrome://zotero/skin/16/universal/play.svg");
 }
 .cc-sign[data-sign="info"] {
   background-image: url("chrome://zotero/skin/16/universal/info.svg");
@@ -457,13 +471,24 @@
   margin-inline-start: auto;
 }
 .cc-toolbar-group.cc-switch {
+  position: relative;
   gap: 0;
 }
 .cc-detail-toolbar button {
   gap: 6px;
   white-space: nowrap;
 }
-/* Both together are a Map only; the words after it say so undimmed. */
+/* Beside Continue, Refresh gives up its word where that saves the bar a line. */
+.cc-detail-toolbar[data-narrow] #citation-center-refresh-again {
+  min-width: var(--ct-toolbar-control-height);
+  padding: 0;
+}
+.cc-detail-toolbar[data-narrow]
+  #citation-center-refresh-again
+  > span:not(.cc-sign) {
+  display: none;
+}
+/* Both together are a Map only; the hint says so. */
 .cc-switch button[data-map-only] > .cc-part {
   opacity: var(--ct-disabled);
 }
@@ -471,13 +496,6 @@
 .cc-switch button[data-map-only]:is(:hover, :active) {
   background-color: transparent;
   cursor: default;
-}
-.cc-switch-note {
-  align-self: center;
-  padding-inline: 2px 10px;
-  color: var(--ct-text-secondary);
-  font-size: var(--ct-type-detail);
-  line-height: var(--ct-line-detail);
 }
 /* Quiet: no frame until the pointer is on it. */
 .cc-detail-toolbar .cc-plain,
@@ -503,6 +521,7 @@
 .cc-detail-pane,
 .cc-sidebar {
   position: relative;
+  z-index: 0;
 }
 .cc-detail-pane > #citation-center-detail-footer,
 .cc-detail-pane > #citation-center-references-footer,
@@ -512,13 +531,47 @@
   left: 0;
   right: 0;
   bottom: 0;
+}
+.cc-pane-footer {
+  position: relative;
   z-index: 8;
+}
+/* Glass blurs what lies below it. Over the material of the system the content is
+ * translucent, and Gecko would show it a second time, sharp, through the glass.
+ * So each part of glass has a place around it, and the place an opaque plate
+ * below the content of the pane, exactly as large as the glass: nothing beside it
+ * changes. A place has no z-index, so that its plate belongs to the pane. */
+:is(
+  .cc-card-place,
+  .map-corner-place,
+  #citation-center-detail-footer,
+  #citation-center-references-footer,
+  #citation-center-map-footer,
+  #citation-center-sidebar-footer
+)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ct-halo);
+  pointer-events: none;
+}
+.cc-card-place {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ct-corner-card);
+}
+.cc-card-place:has(> [hidden]) {
+  display: none;
 }
 /* The card of the open work lies over the content, below its button
  * (paperInfoCard.ts sets where that ends). */
-#citation-center-host .cc-paper-info {
-  position: absolute;
+#citation-center-host .cc-paper-info > .cc-work-card {
   z-index: 10;
+}
+#citation-center-host .cc-card-place.cc-paper-info {
   top: calc(var(--cc-info-top, var(--ct-toolbar-height)) + var(--ct-space-1));
   inset-inline-end: var(--ct-space-4);
   width: min(344px, calc(100% - 2 * var(--ct-space-4)));
@@ -613,7 +666,7 @@
   height: 10px;
   margin: 0 auto -10px;
   padding: 0 6px;
-  background: var(--ct-overlay);
+  background: var(--ct-overlay-solid);
   white-space: nowrap;
   font-size: var(--ct-type-detail);
   line-height: 10px;
@@ -800,28 +853,37 @@
 }
 /* The card of a work over the Map: centred over the frame, never taller than
  * it. */
+#citation-center-map .cc-card-place {
+  inset: var(--ct-space-4);
+  width: min(560px, 100% - 2 * var(--ct-space-4));
+  height: fit-content;
+  max-height: calc(100% - 2 * var(--ct-space-4));
+  margin: auto;
+}
 #citation-center-map .map-popup {
-  position: absolute;
   z-index: 9;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: min(560px, calc(100% - 32px));
-  max-height: calc(100% - 32px);
 }
 /* The card of a work, in both of its places (workCard.ts): its own scroller
  * when a long work needs one. */
 #citation-center-host .cc-work-card {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
   color: var(--ct-text);
   overflow-y: auto;
   scrollbar-width: thin;
   box-sizing: border-box;
   padding: 14px 16px;
-  border-radius: var(--ct-corner-surface);
-  border: 1px solid var(--ct-frame);
-  background: var(--ct-overlay);
+  border-radius: var(--ct-corner-card);
+  border: 1px solid var(--ct-glass-edge);
+  background: var(--ct-glass-ground);
   backdrop-filter: var(--ct-frost);
-  box-shadow: var(--ct-overlay-shadow);
+  box-shadow: var(--ct-glass-shadow);
+}
+/* The card has the focus only until the first key goes on from it; the ring
+ * stands on what can be used (workCard.ts). */
+#citation-center-host .cc-work-card:focus-visible {
+  outline: none;
 }
 #citation-center-host .cc-work-card p {
   margin: 0 0 var(--ct-space-2);
@@ -921,9 +983,6 @@
   height: 14px;
   -moz-context-properties: fill;
   fill: currentColor;
-}
-#citation-center-host .cc-work-card .map-card-mark {
-  opacity: 0.7;
 }
 /* A state has the colour of its word alone. Not in Library or Unresolved stands
  * where a path would. */
@@ -1039,12 +1098,12 @@
   flex-direction: column;
   gap: var(--ct-space-2);
   pointer-events: none;
+}
+#citation-center-map .map-top > :not(.map-bar) {
+  position: relative;
   z-index: 6;
 }
-/* A title that opens lies over the captions. */
 #citation-center-map .map-bar {
-  position: relative;
-  z-index: 1;
   display: flex;
   align-items: flex-start;
   gap: var(--ct-space-4);
@@ -1052,22 +1111,32 @@
 #citation-center-map .map-bar > * {
   pointer-events: auto;
 }
-/* The controls keep to the trailing half, because the years stand in the middle,
- * and take more lines where that is too narrow. */
+/* The controls stand at the trailing end in one line and take more lines only
+ * where the whole width is too narrow, or in full view, where the title of the
+ * star needs a part of it. */
+#citation-center-map .map-corner-place {
+  position: relative;
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-inline-start: auto;
+  border-radius: var(--ct-corner-surface);
+}
+#citation-center-map .map-star-title:not([hidden]) + .map-corner-place {
+  max-width: 65%;
+}
 #citation-center-map .map-corner {
+  position: relative;
+  z-index: 7;
   box-sizing: border-box;
   display: flex;
-  flex: 0 0 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: var(--ct-space-2);
-  max-width: calc(50% - 32px);
-  margin-inline-start: auto;
   padding: var(--ct-space-1);
   border: 1px solid var(--ct-frame);
   border-radius: var(--ct-corner-surface);
-  background: var(--ct-overlay);
+  background: var(--ct-glass-ground);
   backdrop-filter: var(--ct-frost);
   box-shadow: var(--ct-overlay-shadow);
 }
@@ -1077,6 +1146,9 @@
   --map-title-line: calc(
     var(--ct-toolbar-control-height) + 2 * var(--ct-space-1)
   );
+  /* Opened, it lies over the captions. */
+  position: relative;
+  z-index: 7;
   flex: 0 1 auto;
   min-width: 0;
   height: var(--map-title-line);
@@ -1214,6 +1286,17 @@
   min-height: 0;
   position: relative;
   overflow: hidden;
+  /* Always, so that a footer that comes or goes moves nothing: as much room as a
+   * read that runs needs there with two lines of text. Fit counts it in
+   * (mapPane.ts). */
+  --cc-foot-room: calc(
+    max(
+        var(--ct-toolbar-control-height),
+        2 * var(--ct-type-detail) * var(--ct-line-detail)
+      ) +
+      21px
+  );
+  scroll-padding-bottom: var(--cc-foot-room);
   --map-arrow: var(--map-arrow-aurora);
   color: var(--map-text);
 }
@@ -1244,7 +1327,7 @@
 }
 /* The ground around the captions and the legend, as around the years: works and
  * lines pass below them. */
-#citation-center-map :is([data-map-side], .map-scale > span, .map-flow-note) {
+#citation-center-map :is([data-map-side], .map-legend) {
   -webkit-text-stroke: 4px var(--map-canvas);
   stroke-linejoin: round;
   paint-order: stroke fill;
@@ -1261,18 +1344,32 @@
   color: var(--map-year);
   font-size: min(var(--ct-type-detail), 2.8cqi);
 }
-/* The relation stands at the outer end, before its state on the left and after
- * it on the right. */
-#citation-center-map [data-map-side] > strong {
-  display: flex;
-  flex-wrap: wrap;
-  white-space: pre-wrap;
-}
-#citation-center-map [data-map-side="citing"] > strong {
-  flex-direction: row-reverse;
-}
+/* How far the list has come: a read that runs is nothing to see to; what stopped
+ * has the colour for it, and what failed a sign as well. */
 #citation-center-map .map-side-state {
+  color: var(--map-text);
+  font-weight: 400;
+}
+#citation-center-map .map-side-state:not([data-map-read="loading"]) {
   color: var(--ct-amber);
+  font-weight: 600;
+}
+#citation-center-map
+  .map-side-state:is(
+    [data-map-read="failed"],
+    [data-map-read="incomplete"],
+    [data-map-read="unavailable"]
+  )::before {
+  content: "";
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 3px;
+  vertical-align: -0.125em;
+  background: url("chrome://global/skin/icons/warning.svg") center / contain
+    no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
 }
 #citation-center-map .map-unread-unavailable {
   font-size: var(--ct-type-detail);
@@ -1294,6 +1391,8 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
+  /* Else the frosted grounds over the Map show it sharp (windowValues.css). */
+  mask-image: var(--ct-frost-canvas);
 }
 #citation-center-map svg {
   width: 100%;
@@ -1374,33 +1473,76 @@
  * crowding the graph, and this is one strip with two numbers. It never
  * takes the pointer, so a drag that begins over it still pans. */
 #citation-center-map .map-scale {
-  position: absolute;
-  left: var(--ct-space-4);
-  bottom: calc(var(--cc-map-foot, 0px) + var(--ct-space-2));
-  z-index: 4;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  pointer-events: none;
-  font-size: var(--ct-type-detail);
-  opacity: 0.85;
 }
-/* One line above the colour bar that says which way the light travels. */
-#citation-center-map .map-flow-note {
+#citation-center-map .map-scale-track {
+  position: relative;
+  width: 140px;
+  padding-bottom: calc(var(--ct-type-detail) * var(--ct-line-detail));
+}
+#citation-center-map .map-scale-bar {
+  height: 9px;
+  margin-top: 4px;
+  box-sizing: border-box;
+  border: 1px solid var(--map-contour);
+  /* The gradient is built from the same stops the nodes sample. */
+}
+/* Each number stands below its place on the bar. */
+#citation-center-map .map-scale-track > span {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+}
+#citation-center-map .map-scale-track > [data-map-scale-middle] {
+  transform: translateX(-50%);
+}
+#citation-center-map .map-scale-track > [data-map-scale-max] {
+  left: auto;
+  right: 0;
+}
+/* What explains the drawing, one below the other: which way the light travels,
+ * the lights around a work, and the colour bar. It goes higher only for a footer
+ * of more lines than the room below it has. */
+#citation-center-map .map-legend {
   position: absolute;
   left: var(--ct-space-4);
   bottom: calc(
-    var(--cc-map-foot, 0px) + var(--ct-space-3) + 1.5 * var(--ct-type-detail)
+    max(var(--cc-map-foot, 0px), var(--cc-foot-room)) + var(--ct-space-2)
   );
   z-index: 4;
+  display: grid;
+  gap: var(--ct-space-1);
   pointer-events: none;
   font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
 }
-#citation-center-map .map-scale-bar {
-  width: 140px;
-  height: 9px;
-  border: 1px solid var(--map-contour);
-  /* The gradient is built from the same stops the nodes sample. */
+#citation-center-map .map-marks {
+  display: flex;
+  gap: var(--ct-space-3);
+}
+#citation-center-map [data-map-mark] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ct-space-1);
+}
+/* A work without a count and the light around it, as the Map draws them. */
+#citation-center-map [data-map-mark] > i {
+  --map-mark-light: var(--map-air);
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--ct-corner-round);
+  background: radial-gradient(
+    circle closest-side,
+    var(--map-unknown) 48%,
+    var(--map-mark-light) 52%,
+    transparent
+  );
+}
+#citation-center-map [data-map-mark="unread"] > i {
+  --map-mark-light: var(--map-alert);
 }
 /* A node is a small sphere (user decision 2026-09-24, replacing the ring,
  * the centre dot, the monitoring halo and the red star). Its size and its
@@ -1469,7 +1611,7 @@
   0%,
   100% {
     transform: scale(var(--map-glow-low));
-    opacity: calc(0.3 * var(--map-alert-strength, 1));
+    opacity: calc(0.6 * var(--map-alert-strength, 1));
   }
   50% {
     transform: scale(1);
@@ -1662,9 +1804,6 @@
 #citation-center-map :is(.map-monitored, .map-unread) .map-atmosphere {
   opacity: calc(var(--map-air-active) * var(--map-state-opacity));
 }
-#citation-center-map .map-scale {
-  opacity: 1;
-}
 @media (forced-colors: active) {
   /* No tint tells there that its card is open. */
   .cc-detail-toolbar .cc-plain[aria-expanded="true"] {
@@ -1712,8 +1851,17 @@
     opacity: 1;
   }
   #citation-center-map .map-alert-glow {
-    stroke: var(--map-alert);
     stroke-dasharray: 3 2;
+  }
+  #citation-center-map .map-edge-up {
+    stroke-dasharray: 7 4;
+  }
+  #citation-center-map [data-map-mark] > i {
+    border: 1.5px solid var(--map-text);
+    background: none;
+  }
+  #citation-center-map [data-map-mark="unread"] > i {
+    border-style: dashed;
   }
   #citation-center-map
     svg[data-map-motion="on"]

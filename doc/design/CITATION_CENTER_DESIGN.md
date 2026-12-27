@@ -62,8 +62,8 @@ core paper, [Map design](CITATION_MAP_DESIGN.md)), the
 dropdown taking the pressed look whenever a narrowing choice is active so
 a filtered list is visible at the control (user decision 2026-09-24),
 **Paper Info**, which opens the card of the open work, and a read button
-(Refresh Citations; Refresh References, Continue / Retry or Reload Source
-with the pane's state; Refresh Map), the read button disabled while a run is
+(Refresh Citations; Refresh References, or Read Again after a changed DOI;
+Refresh Map; after a read that stopped, Continue with Refresh as an ordinary button before it), the read button disabled while a run is
 active.
 The dropdowns use shared native XUL menulists (`windowDropdown.ts`) with
 plugin-scoped outer styling. Explicit citation/reference list filter choices
@@ -157,14 +157,13 @@ single place for transient information: a progress row with the control that
 stops the run (Cancel for a citation check or a Check All batch, Pause for
 a reference read or a Map refresh), status
 rows only for a condition that carries its remedy (a failed library check
-with Retry Local Status, a Map drawing failure with Retry, an open paper whose
+with Check Library Again, a Map drawing failure with Draw Again, an open paper whose
 citations are not confirmed) or a scan in progress, and dismissible messages capped at three. Everything else is a
 brief notice (`PaneFooter.announce`, five seconds, once per appearance of
 the condition; failures stay until the condition clears): a paused, partial
 or interrupted read, a stale or removed source, a read-only list, an import
-outcome, the Map's scope and budget notices. The lasting reminder lives on
-the control instead (user decision 2026-09-23): the read button and the
-Map's Refresh Map turn amber (`data-attention`)
+outcome, the Map's scope and budget notices. A notice speaks of an earlier list only where one is kept. The lasting reminder lives on
+the control instead (user decision 2026-09-23): the main button of the toolbar is an amber Continue (`data-attention`)
 while a read stopped short or failed, and the References filter offers an
 Unresolved choice with its count. The left footer carries list-level
 matters (Check All progress and failure counts, the index scan, the
@@ -485,9 +484,8 @@ The user reaffirmed this priority on 2026-09-27: appearing or disappearing
 must not move cards, add dynamic trailing scroll space or automatically scroll
 the list. Since the new main window every list has a constant room after its last row
 ([rule 6](MAIN_WINDOW_DESIGN.md#6-what-lies-over-other-content)); possible temporary coverage beyond it is an accepted presentation tradeoff.
-Their ground is the overlay's tint of 97 % over a 16px backdrop blur with 150%
-saturation, because a lighter tint does not hide what is below on a translucent
-window. Without the window material, with reduced transparency and in forced
+Their ground is the [frosted glass](MAIN_WINDOW_DESIGN.md#6-what-lies-over-other-content) of all that lies over other
+content. Without the window material, with reduced transparency and in forced
 colours it is opaque. There is no blur
 animation or change to footer timing, card geometry or scrolling space.
 

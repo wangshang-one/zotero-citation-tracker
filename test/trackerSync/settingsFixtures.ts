@@ -312,7 +312,12 @@ export class Installed {
         this.prefs.get("syncMode") === "automatic"
           ? "store-sync-up-to-date"
           : "store-sync-manual",
-      args: { time: new Date(lastSuccess!).toLocaleString() },
+      args: {
+        time: new Date(lastSuccess!).toLocaleString(Zotero.locale, {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }),
+      },
     });
   }
 

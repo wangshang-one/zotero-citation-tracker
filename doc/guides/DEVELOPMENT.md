@@ -92,8 +92,11 @@ The groups are in scripts/test-parallel/plan.mjs.
 - **One file again:** npm run test:parallel -- typography runtimeUi. A part of a file
   has the name that the output gives it, such as runtimeUi-2of3. Run a file that
   failed again alone before looking for a cause, and record the first failure.
-- **Windows:** only the group default-windows opens any, for about 20 seconds at the
-  end, because its cases look at the focus.
+- **Windows:** only the group default-windows opens any, at the end, because its one
+  file, mainWindowFocusRetention, looks at the focus. For pictures of a window, open it as
+  an ordinary one, put it behind all others (SetWindowPos with HWND_BOTTOM), give the
+  focus back and take it with PrintWindow. Windows moved off the screen put their menus
+  onto it, and on a desktop of their own (CreateDesktop) their content stays blank.
 - **Results:** .scaffold/logs/test-parallel-<time>/ has the log of each group, each
   result with its reason and stack (.jsonl) and all results in results.txt.
 

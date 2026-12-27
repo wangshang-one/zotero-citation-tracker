@@ -1,7 +1,7 @@
 import { config } from "../../package.json";
 import { FluentMessageId } from "../../typings/i10n";
 
-export { initLocale, getString, getLocaleID, joinSentences };
+export { initLocale, getString, getLocaleID, joinSentences, shownTime };
 
 /**
  * Initialize locale data
@@ -99,6 +99,14 @@ function joinSentences(sentences: string[]): string {
   return sentences.reduce((text, next) =>
     /[。！？；：]$/.test(text) ? text + next : `${text} ${next}`,
   );
+}
+
+/** A date and a time of day as every text says them: without seconds. */
+function shownTime(date: string | number): string {
+  return new Date(date).toLocaleString(Zotero.locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 }
 
 function getLocaleID(id: FluentMessageId) {

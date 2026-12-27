@@ -54,6 +54,16 @@ test("a named file runs alone, with the file it needs", () => {
   assert.throws(() => chosenGroups(same, []), /Two test files/);
 });
 
+test("only a file that needs a real window is not run headless", () => {
+  const named = { default: ["citationGraphSvg", "mainWindowFocusRetention"] };
+  for (const groups of [allGroups, (all) => chosenGroups(all, [])]) {
+    const shown = groups({ ...named, store: ["e"] })
+      .filter((group) => group.window)
+      .flatMap((group) => group.files);
+    assert.deepEqual(shown, ["mainWindowFocusRetention"]);
+  }
+});
+
 test("a named suite runs all its files and no others, and never none", () => {
   const every = allGroups(suites).filter(({ suite }) => suite === "store");
   assert.deepEqual(chosenGroups(suites, ["store"]), every);

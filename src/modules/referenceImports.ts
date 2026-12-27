@@ -5,9 +5,10 @@ import type { RelationshipWork } from "./relationshipData";
 import { referenceWorkDoi } from "./referenceCenterModel";
 import type { LocalCitationLibraryIndex } from "./citationLibrary";
 import type { CitationDestination } from "./citationDestination";
-import type {
-  CitationImportOperations,
-  CitationImportOperation,
+import {
+  sameImportWindow,
+  type CitationImportOperations,
+  type CitationImportOperation,
 } from "./citationImportOperations";
 
 export function referenceImportWork(
@@ -46,6 +47,13 @@ export function referenceImportLibraries(
   return writable.filter((id) => !present.has(id));
 }
 
+/** The libraries that a work can be added to. */
+export function writableLibraries(): number[] {
+  return Zotero.Libraries.getAll()
+    .filter((library) => library.libraryType !== "feed" && library.editable)
+    .map((library) => library.libraryID);
+}
+
 interface ReferenceImportAdapter {
   choose(preferredLibraryID?: number): Promise<CitationDestination | undefined>;
   index(): Promise<LocalCitationLibraryIndex>;
@@ -58,7 +66,6 @@ interface ReferenceImportAdapter {
  * settled records. Closing this view only detaches presentation; accepted saves
  * continue under the import service's guard, never under a read-session signal. */
 export class ReferenceImports {
-  readonly choosing = new Set<string>();
   private readonly unsubscribe: () => void;
   private closed = false;
   outcome?: CitationImportOperation;
@@ -84,13 +91,20 @@ export class ReferenceImports {
       .filter((operation) => operation.owners.has(this.owner));
   }
 
+  /** What this window does with a work, whether its list or its card began it.
+   * Each tells the outcome of its own alone. */
   phase(id: string): "choosing" | "importing" | "finding-pdf" | undefined {
-    if (this.choosing.has(id)) return "choosing";
-    const operation = this.operations().find(
-      (record) =>
-        normalizeOpenAlexWorkId(record.work.id) === id &&
-        (record.phase === "importing" || record.phase === "finding-pdf"),
-    );
+    if (this.service.choosing(this.owner, id)) return "choosing";
+    const operation = this.service
+      .snapshot()
+      .find(
+        (record) =>
+          [...record.owners].some((owner) =>
+            sameImportWindow(owner, this.owner),
+          ) &&
+          normalizeOpenAlexWorkId(record.work.id) === id &&
+          (record.phase === "importing" || record.phase === "finding-pdf"),
+      );
     return operation?.phase as "importing" | "finding-pdf" | undefined;
   }
 
@@ -101,8 +115,7 @@ export class ReferenceImports {
   ): Promise<void> {
     if (this.closed || this.phase(work.id) || !referenceWorkDoi(work)) return;
     const guard = this.service.captureGuard();
-    this.choosing.add(work.id);
-    this.adapter.changed();
+    const chosen = this.service.choose(this.owner, work.id);
     try {
       const index = await this.adapter.index();
       if (this.closed) return;
@@ -144,8 +157,7 @@ export class ReferenceImports {
         parent,
       );
     } finally {
-      this.choosing.delete(work.id);
-      if (!this.closed) this.adapter.changed();
+      chosen();
     }
   }
 
@@ -156,7 +168,6 @@ export class ReferenceImports {
   close(): void {
     this.closed = true;
     this.unsubscribe();
-    this.choosing.clear();
     this.outcome = undefined;
   }
 }

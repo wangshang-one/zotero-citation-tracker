@@ -417,7 +417,11 @@ export function bindCitationResultList<T>(
             tag: "p",
             namespace: "html",
             classList: ["cc-empty"],
-            properties: { textContent: getString("result-no-matches") },
+            properties: {
+              textContent: getString(
+                snapshot.totalCount ? "result-no-matches" : "result-none",
+              ),
+            },
           },
           container,
         );

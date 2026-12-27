@@ -3,7 +3,7 @@
  * (doc/design/MAIN_WINDOW_DESIGN.md, "Paper Info"). It is the card that the
  * star of a Map has (workCard.ts), so that both say the same.
  */
-import { getString } from "../utils/locale";
+import { getString, shownTime } from "../utils/locale";
 import { runAsyncUiAction } from "./asyncUiAction";
 import type { LocalCitationLibraryIndex } from "./citationLibrary";
 import {
@@ -17,8 +17,10 @@ import type { RelationshipWork } from "./relationshipData";
 import { htmlElement } from "./windowDom";
 import {
   fillWorkCard,
+  focusWorkCard,
   workCardElement,
   workCardParts,
+  workCardPlace,
   type WorkCardContent,
 } from "./workCard";
 
@@ -28,9 +30,7 @@ export function monitoringDates(
   status: { initializedAt: string; lastCheckedAt: string } | undefined,
 ): string[] {
   if (!status?.initializedAt || !status.lastCheckedAt) return [];
-  const time = (date: string) => ({
-    args: { time: new Date(date).toLocaleString(Zotero.locale) },
-  });
+  const time = (date: string) => ({ args: { time: shownTime(date) } });
   return [
     getString("result-baseline-established-at", time(status.initializedAt)),
     getString("result-last-successful-check-at", time(status.lastCheckedAt)),
@@ -66,6 +66,8 @@ export function listedWorkCard(paper: {
   /** Which items hold a work; none while they are searched. */
   index?: LocalCitationLibraryIndex;
   feedback(): Element | null;
+  /** How the work is added to a library, where that is possible. */
+  add?: WorkCardContent["add"];
 }): WorkCardContent {
   const { item, work, doi, index } = paper;
   const matches = !item && doi ? index?.get(doi) : undefined;
@@ -113,6 +115,7 @@ export function listedWorkCard(paper: {
     destinations,
     locations,
     feedback: paper.feedback,
+    add: paper.add,
     url: work?.landingPageUrl || (doi ? `https://doi.org/${doi}` : ""),
     openAlexId: /W\d+$/.exec(work?.id || paper.openAlexId)?.[0] ?? "",
     monitoring: paper.dates,
@@ -138,6 +141,7 @@ export interface PaperInfoCardHost {
 
 export class PaperInfoCard {
   readonly element: HTMLElement;
+  private readonly placed: HTMLElement;
   /** The work of the open card, and what the card says of it. */
   private open?: { key: string; said: string };
   private readonly observer?: ResizeObserver;
@@ -146,8 +150,9 @@ export class PaperInfoCard {
     const { document, button } = host;
     this.element = workCardElement(document);
     this.element.id = "citation-center-paper-info";
-    this.element.classList.add("cc-paper-info");
-    host.toolbar.after(this.element);
+    this.placed = workCardPlace(this.element);
+    this.placed.classList.add("cc-paper-info");
+    host.toolbar.after(this.placed);
     button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-expanded", "false");
     button.setAttribute("aria-controls", this.element.id);
@@ -214,8 +219,7 @@ export class PaperInfoCard {
     this.element.scrollTop = 0;
     this.place();
     // A press of a key has no count of clicks.
-    if ((event as MouseEvent).detail === 0)
-      this.element.focus({ preventScroll: true });
+    if ((event as MouseEvent).detail === 0) focusWorkCard(this.element, true);
   };
 
   private fill(): void {
@@ -259,7 +263,7 @@ export class PaperInfoCard {
     if (!this.open) return;
     const { bottom } = this.host.button.getBoundingClientRect();
     const { top } = this.host.pane.getBoundingClientRect();
-    this.element.style.setProperty("--cc-info-top", `${bottom - top}px`);
+    this.placed.style.setProperty("--cc-info-top", `${bottom - top}px`);
   }
 
   private readonly escape = (event: KeyboardEvent): void => {

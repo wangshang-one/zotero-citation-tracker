@@ -418,11 +418,7 @@ describe("Language of the main window", function () {
         try {
           await until(() => list.matches === missing, what);
           assert.deepEqual(ground(window), opaque, what);
-          assert.equal(
-            rgba(role(window, "--ct-overlay"))[3],
-            1,
-            `the overlays, ${what}`,
-          );
+          assert.equal(rgba(role(window, "--ct-glass-ground"))[3], 1, what);
         } finally {
           off();
         }
@@ -757,6 +753,40 @@ describe("Language of the main window", function () {
         assert.deepEqual(weak, []);
       });
 
+    // Fault: a menu so thin that a word is lost over a white or a black page.
+    // What the material of the system adds is not known, so it is left out:
+    // only the tint stands between the text and what lies below.
+    for (const dark of [true, false])
+      it(`keeps the texts of a frosted menu at 4.5:1 over white and over black, ${dark ? "dark" : "light"}`, async function () {
+        const window = await openCenter();
+        await theme(window, dark);
+        const value = (name: string) => rgba(role(window, name));
+        const share =
+          parseFloat(
+            css(window.document.documentElement!).getPropertyValue(
+              "--ct-menu-tint",
+            ),
+          ) / 100;
+        assert.isBelow(share, 1, "a frosted ground");
+        let least = Infinity;
+        for (const below of [
+          [0, 0, 0, 1],
+          [255, 255, 255, 1],
+        ] as Rgba[]) {
+          const plain = over(below, value("--ct-glass"), share);
+          const pointed = over(plain, value("--ct-pointer"));
+          for (const [on, name] of [
+            [plain, "--ct-text"],
+            [plain, "--ct-glass-secondary"],
+            [plain, "--ct-glass-teal"],
+            [pointed, "--ct-text"],
+            [pointed, "--ct-glass-teal"],
+          ] as const)
+            least = Math.min(least, contrast(over(on, value(name)), on));
+        }
+        assert.isAtLeast(least, 4.5);
+      });
+
     it("paints the states of the controls with them", async function () {
       const window = await openCenter();
       const document = window.document;
@@ -864,7 +894,8 @@ describe("Language of the main window", function () {
         ["--ct-text-secondary", "CanvasText"],
         ["--ct-ground", "Canvas"],
         ["--ct-content", "Canvas"],
-        ["--ct-overlay", "Canvas"],
+        ["--ct-glass-ground", "Canvas"],
+        ["--map-edge-up", "LinkText"],
         ["--ct-selection", "Highlight"],
         ["--ct-on-selection", "HighlightText"],
         ["--ct-green", "CanvasText"],
@@ -964,7 +995,41 @@ describe("Language of the main window", function () {
           assert.deepEqual(look(own), look(foreign));
           return;
         }
+        // Frosted by the system, as Zotero's own; opaque where it is not to be.
+        const frosted = () =>
+          window.matchMedia(
+            "(-moz-windows-mica-popups) and (not (prefers-reduced-transparency))",
+          )!.matches;
+        assert.equal(
+          frosted(),
+          main.matchMedia("(-moz-windows-mica-popups)")!.matches,
+        );
+        const glass = look(own);
+        if (frosted()) {
+          assert.equal(glass.appearance, "auto");
+          assert.include(glass.panel, "transparent");
+          assert.equal(glass.chosen.color, role(window, "--ct-glass-teal"));
+        }
+        const before = look(foreign);
+        Services.prefs.setIntPref(REDUCED, 1);
+        await until(
+          () =>
+            window.matchMedia("(prefers-reduced-transparency)")!.matches &&
+            !frosted(),
+          "opaque",
+        );
         const ours = look(own);
+        Services.prefs.clearUserPref(REDUCED);
+        await until(() => look(own).appearance === glass.appearance, "back");
+        assert.deepEqual(look(foreign), before, "no menu of Zotero changes");
+        // The rules stand in a file that no other document loads.
+        const sheets = (one: Window) =>
+          [...one.document.styleSheets].filter(({ href }) =>
+            href?.endsWith("/windowMenus.css"),
+          ).length;
+        assert.equal(sheets(window), 1);
+        for (const other of Services.wm.getEnumerator(""))
+          if (other !== window) assert.equal(sheets(other as Window), 0);
         assert.equal(ours.appearance, "none");
         assert.equal(ours.chosen.color, role(window, "--ct-teal"));
         assert.equal(ours.chosen.fontWeight, "600");
@@ -992,6 +1057,7 @@ describe("Language of the main window", function () {
         (own as XULMenuPopupElement).hidePopup();
         const theirs = look(foreign);
         assert.notEqual(theirs.panel, ours.panel);
+        assert.notEqual(theirs.panel, glass.panel);
         assert.notEqual(theirs.chosen.color, ours.chosen.color);
         assert.equal(theirs.chosen.mark, "none");
 
@@ -1019,7 +1085,10 @@ describe("Language of the main window", function () {
       )!;
       const chosen = selector.querySelector('menuitem[selected="true"]')!;
       const other = selector.querySelector('menuitem:not([selected="true"])')!;
-      assert.equal(css(chosen).color, role(window, "--ct-teal"));
+      assert.include(
+        [role(window, "--ct-teal"), role(window, "--ct-glass-teal")],
+        css(chosen).color,
+      );
       assert.include(css(chosen, "::before").backgroundImage, "menu-check");
       assert.notInclude(css(other, "::before").backgroundImage, "menu-check");
       assert.equal(css(other, "::before").width, "16px");
@@ -1046,14 +1115,20 @@ describe("Language of the main window", function () {
               "citationtracker:destination",
             ) as Window | null
           )?.document.querySelector("menulist > menupopup");
-          if (popup) seen = css(popup).appearance;
-          return seen === "none";
+          if (popup) seen = css(popup).getPropertyValue("--menuitem-padding");
+          return seen?.trim() === "0 16px 0 8px";
         }, "the menus of the chooser");
       } finally {
         disposeCitationDestinations();
         await result;
       }
-      assert.equal(seen, "none");
+      assert.notEqual(
+        css(
+          Zotero.getMainWindow().document.querySelector("menupopup")!,
+        ).getPropertyValue("--menuitem-padding"),
+        seen,
+        "they are ours",
+      );
     });
   });
 

@@ -160,10 +160,10 @@ before N have their complete list and finished metadata. The footer reports it b
 requested Level, with the pending and the unresolved sources, sub-cores among them, each
 counted once; what is drawn changes neither. Before the first graph the base counts as one
 pending source, or as one unresolved when its read failed. The row is there only while a source is
-pending or unresolved, because it lies over the legend. It has the footer's only Continue, for
-the base and all other sources together, whenever no run goes on and one of them is
-pending, failed or stopped short; so a read that stopped can always go on, whatever is
-drawn. Refresh can be pressed whenever no read runs, also after a Refresh that was paused or
+pending or unresolved. At Level 1 without planets there is one list, which the row names as in the Map of both.
+Whenever no run goes on and a source is pending, failed or stopped short, the main button of the
+toolbar is the one Continue, for the base and all other sources together; so a read that stopped can always go on,
+whatever is drawn. Full view hides the toolbar, and there it stands in the footer. Refresh can be pressed whenever no read runs, also after a Refresh that was paused or
 failed; the graph from before stands until the new one is accepted. The progress row is
 visible only while a run goes on, also in the short turn between two of its sources, so that Pause
 stays under the reader's hand. Source lookup is indeterminate until a count
@@ -445,9 +445,14 @@ single classic of fifty thousand would have left a hundred-citation work
 at 0.045, indistinguishable from an uncited one.
 
 A **colour bar** in the frame's bottom-left names the scale from 0 to that
-top, built from the same samples; it is one strip with two numbers, small
+top, built from the same samples; it is one strip with three numbers, small
 enough not to repeat the crowding that withdrew a five-glyph key from the
-frame the same day.
+frame the same day. The number between the ends is a round one about the middle of the bar, at its true place on the curve
+(`graphCitationMiddle`), because with the ends alone the bar reads as even steps.
+
+Above the bar the **legend** names the two lights around a work, **Unread** and **In Library**, each with its light as the Map draws it and
+only while a drawn work has it. The breath of an unread work never fades to nothing, so that a still look finds it, too. The
+legend stands above a constant room at the bottom, which Fit leaves free of works as well: a footer that comes or goes covers and moves nothing.
 
 **A selection does not repaint anything's resting marks.** It dims what it
 does not touch and lights its own edges, orange for what the selected work
@@ -663,7 +668,8 @@ year stands in the tooltip, the card and the accessible name.
   and the drop itself places and draws the graph anew. The drawing that ends the
   first read fits the view once, after the drop if a drag is under way, unless the
   reader has panned or zoomed since the last fit; a press on Fit View is a fit, and
-  dragging a work moves no view. A read that
+  dragging a work moves no view. A read that stops before that end fits once in the same way, so that what it has
+  brought is in sight. A read that
   passes 200 works keeps the places of its last drawing. Afterwards, also
   in a later expansion or Refresh Map, every work keeps its place and new ones
   come beside it.
@@ -685,7 +691,7 @@ below serves that. The two Maps of one direction do not change.
   planets, so Level and Planet are greyed; those of the other Maps are kept.
 - _One side's trouble leaves the other._ Each side has a state of its own: loading, complete, paused,
   failed or unavailable. An empty list is complete, not unavailable. A failed lookup of the star stops
-  both. Continue, in the footer and on the star's card, goes on with both sides, repeats what failed and
+  both. Continue, in the toolbar and on the star's card, goes on with both sides, repeats what failed and
   skips what is complete; missing details are asked for without reading the list again. An unavailable list
   is asked for again by Refresh alone. Refresh keeps the accepted list of a side until its
   replacement is complete.
@@ -709,9 +715,9 @@ below serves that. The two Maps of one direction do not change.
 - _Dragging._ A work stays on its half arc, clear of the labels, or on its side of the gap; beyond the
   end it stays at that end. The bounds hold for kept places and for the pass that removes collisions.
 - _Headings._ They belong to the frame and count the accepted works of a side after the chosen
-  list and Year, before the bound of the drawing; a shared work counts in both. A side that is not complete adds its state, and the
-  number is called loaded during a first read and previously loaded while a replacement is under way
-  or has failed, also when the earlier read was not complete. They stand below the corner controls and wrap before they meet.
+  list and Year, before the bound of the drawing; a shared work counts in both. A side whose list is not complete counts what is
+  loaded out of the whole list, as 14 of 90, and adds its state. While a replacement is under way or has failed the
+  number is that of the earlier list, and the state says so: updating, update paused, update failed. They stand below the corner controls and wrap before they meet.
 - _Colours._ The star's lines to its references are orange (`--map-edge-up`), those to its citing works
   blue (`--map-edge-down`), with arrow or light, whatever is selected. All other lines and their
   light are as in the other Maps, and so is the number of lights.
@@ -721,11 +727,11 @@ below serves that. The two Maps of one direction do not change.
   The selected work and the one with the focus are always drawn: a citing work that becomes shared
   moves to a side that may be full.
 - _Footer and keyboard._ Tab goes from the star to the references, the shared works and then the works that
-  only cite. The footer names the side that is not complete, and announces a change without moving the
+  only cite. The footer names the side that stopped, and announces a change without moving the
   focus. When both are complete it shows nothing, and a screen reader is told once.
 
-In every Map the focus goes from **Pause** in the footer to **Continue** when the read stops there or
-fails ([rule 5](MAIN_WINDOW_DESIGN.md#5-controls) for all footers). **Continue** is one button over all changes of its row. While its read runs it
+In every Map the focus goes from **Pause** in the footer to **Continue** in the toolbar, or in the footer in full view, when the read stops or
+fails ([rule 5](MAIN_WINDOW_DESIGN.md#5-controls) for all footers). **Continue** is one button over all its changes. While its read runs it
 stays there, greyed, as long as it has the focus, so that after another failure it can be pressed
 again. When everything is read the focus goes from either of them to the star, or to the card over it;
 a reader who has moved on keeps their place.
@@ -791,7 +797,7 @@ behind a scrim ([mapPane.ts](../../src/modules/mapPane.ts)). It is a `role="dial
 and not `aria-modal`, because the toolbar, the sidebar and the footer
 stay reachable. It carries the work's title, up to six authors,
 "date · venue" and DOI; four figures, each number meaning one thing —
-OpenAlex's Cited By, Cites in Map and Cited in Map from the visible edges,
+OpenAlex's Cited by, Cites in Map and Cited in Map from the visible edges,
 and Published; Monitored and New Citation, as the graph draws them, each in the colour of its word. When a filter
 hides the work, a sentence says so with **Show in Map** beside it.
 
@@ -847,7 +853,7 @@ so callbacks and displayed facts stay current; no card cache is introduced.
 Fullscreen changes nothing but the frame's
 size. The lasting conditions the graph card used to hold are one footer status
 instead: while something is pending or unresolved, the star's own read included, it reports the
-requested and the fully read level with the counts, and has the one Continue for all of it. The
+requested and the fully read level with the counts. The
 operation in progress is the footer's progress row and clears at completion.
 There is no Map window,
 mode dropdown, Graph / List choice, More Information panel, Back history,

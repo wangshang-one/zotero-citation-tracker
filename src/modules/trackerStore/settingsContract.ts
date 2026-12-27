@@ -30,6 +30,8 @@
  * somebody becomes signed in, so that they name the account that the button uses.
  * `citationtracker-store-sync` holds the rest, all named
  * `citationtracker-store-sync-<name>`:
+ * - `state`: one word with its sign, that of the rail (`messageSyncState`); empty while
+ *   an act runs;
  * - `status`: the one line, `SyncSettingsView.message`, then as further sentences the
  *   messages `store-sync-failure-fields-locked` when `SyncSettingsView.fieldsLocked` and
  *   `store-sync-failure-not-linked` when `SyncSettingsView.notLinked`;

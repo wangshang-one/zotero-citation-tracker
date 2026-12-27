@@ -460,12 +460,17 @@ export interface CitationCenterDetailToolbar {
   readonly level: WindowDropdown;
   /** Opens the card of the open work. */
   readonly info: HTMLButtonElement;
+  /** The main button: Refresh, or Continue after a read that stopped. */
   readonly refresh: HTMLButtonElement;
+  /** Refresh beside Continue. */
+  readonly again: HTMLButtonElement;
   /** Shows a view in the switches, and its filters. */
   setView(view: CenterViewChoice): void;
   /** Without the reader of relations there is the Citation List alone. */
   setOnlyList(): void;
-  setRefreshLabel(text: string): void;
+  /** What the main button says. With `again` it goes on with a read that
+   * stopped, and Refresh, which begins anew, stands beside it. */
+  setRefreshLabel(text: string, again?: string): void;
   /** Turned off while its read runs, it keeps the focus that it has. */
   setRefreshEnabled(enabled: boolean): void;
   /** Names the open work to a screen reader. */
@@ -505,14 +510,24 @@ const MAP_FILTER_ALL = {
   references: "reference-center-filter-all-references",
   both: "map-filter-all-works",
 } as const satisfies Record<MapKind, string>;
+/** While not every list has been read to its end. */
+const MAP_FILTER_LOADED = {
+  citing: "map-filter-loaded-citations",
+  references: "map-filter-loaded-references",
+  both: "map-filter-loaded-works",
+} as const satisfies Record<MapKind, string>;
 
-export function mapFilterLabel(filter: MapFilter, kind: MapKind): string {
+export function mapFilterLabel(
+  filter: MapFilter,
+  kind: MapKind,
+  partial = false,
+): string {
   return getString(
     filter === "unread"
       ? "result-filter-new-citations"
       : filter !== "all"
         ? `reference-center-filter-${filter}`
-        : MAP_FILTER_ALL[kind],
+        : (partial ? MAP_FILTER_LOADED : MAP_FILTER_ALL)[kind],
   );
 }
 
@@ -558,6 +573,8 @@ export function buildCitationCenterDetailToolbar(
     setYear(value: string): void;
     setLevel(value: string): void;
     refresh(): void;
+    /** Reads anew instead of going on. */
+    refreshAgain(): void;
   },
 ): CitationCenterDetailToolbar {
   const html = <K extends keyof HTMLElementTagNameMap>(tag: K) =>
@@ -620,10 +637,11 @@ export function buildCitationCenterDetailToolbar(
       ),
     );
   const both = entries.at(-1)!.button;
-  // Why Both cannot be chosen in a list, in sight and for a screen reader.
+  // Why Both cannot be chosen in a list, on pointing, on focus and for a screen
+  // reader, as with Data in the rail.
   const mapOnly = html("span");
   mapOnly.id = "citation-center-map-only";
-  mapOnly.className = "cc-switch-note";
+  mapOnly.className = "cc-hint";
   mapOnly.textContent = getString("center-relation-map-only");
   relations.append(mapOnly);
 
@@ -688,22 +706,50 @@ export function buildCitationCenterDetailToolbar(
   const infoWord = html("span");
   infoWord.textContent = getString("center-paper-info");
   info.append(sign("info"), infoWord);
+  const again = html("button");
+  again.type = "button";
+  again.id = "citation-center-refresh-again";
+  again.hidden = true;
+  const againWord = html("span");
+  again.append(sign("refresh"), againWord);
+  again.addEventListener("click", () => actions.refreshAgain());
   const refresh = html("button");
   refresh.type = "button";
   refresh.id = "citation-center-refresh-selected";
   refresh.setAttribute("data-center-refresh", "true");
+  const refreshSign = sign("refresh");
   const refreshWord = html("span");
-  refresh.append(sign("refresh"), refreshWord);
+  refresh.append(refreshSign, refreshWord);
   refresh.addEventListener("click", () => {
     if (!refresh.hasAttribute("aria-disabled")) actions.refresh();
   });
   const trailing = group("actions", "");
-  trailing.append(info, refresh);
+  trailing.append(info, again, refresh);
 
   const element = html("div");
   element.className = "cc-detail-toolbar";
   element.setAttribute("role", "group");
   element.append(displays, relations, filters, trailing);
+
+  // The word of Refresh beside Continue goes only where that saves a line, so that
+  // Continue does not move what lies below the bar.
+  const fit = () => {
+    element.removeAttribute("data-narrow");
+    if (again.hidden) return;
+    const height = element.clientHeight;
+    element.toggleAttribute("data-narrow", true);
+    if (element.clientHeight >= height) element.removeAttribute("data-narrow");
+  };
+  // The filters change with the view and the size of the text, the pane with the
+  // window. The bar itself is not observed, because `fit` changes it.
+  const Resize = (
+    document.defaultView as unknown as {
+      ResizeObserver?: typeof ResizeObserver;
+    }
+  ).ResizeObserver;
+  const sizes = Resize && new Resize(fit);
+  sizes?.observe(filters);
+  let pane: Element | null = null;
 
   // Refresh and a filter are turned off while what they started runs. Refresh
   // keeps the focus until it is moved. With a filter it would be lost; it comes
@@ -750,6 +796,7 @@ export function buildCitationCenterDetailToolbar(
     level,
     info,
     refresh,
+    again,
     setView: (current) => {
       view = current;
       for (const { button, target } of entries)
@@ -781,10 +828,32 @@ export function buildCitationCenterDetailToolbar(
       displays.hidden = true;
       relations.hidden = true;
     },
-    setRefreshLabel: (text) => {
-      if (refreshWord.textContent !== text) refreshWord.textContent = text;
+    setRefreshLabel: (text, other) => {
+      if (element.parentElement && !pane) {
+        pane = element.parentElement;
+        sizes?.observe(pane);
+      }
+      if (
+        refreshWord.textContent === text &&
+        again.hidden === !other &&
+        (!other || againWord.textContent === other)
+      )
+        return;
+      refreshWord.textContent = text;
+      refreshSign.dataset.sign = other ? "continue" : "refresh";
+      if (other) {
+        againWord.textContent = other;
+        again.setAttribute("aria-label", other);
+        again.title = other;
+      }
+      // Pressed, it begins the read that the main button then stands for.
+      else if (document.activeElement === again)
+        refresh.focus({ preventScroll: true });
+      again.hidden = !other;
+      fit();
     },
     setRefreshEnabled: (enabled) => {
+      again.disabled = !enabled;
       const keeps = !enabled && document.activeElement === refresh;
       refresh.disabled = !enabled && !keeps;
       if (keeps) refresh.setAttribute("aria-disabled", "true");

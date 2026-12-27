@@ -1,13 +1,13 @@
 /* The menus of the plugin's own windows on Windows: the native element with
  * the named values of windowValues.css, set through the toolkit's properties.
- * Only our documents load this file, so Zotero's menus stay as they are. On
- * macOS and Linux, and in forced colours, the menus keep the system's look. */
+ * Only our documents load this file, so Zotero's menus stay as they are. Where
+ * Zotero's menus are frosted, these are too; with reduced transparency and before
+ * Windows 11 22H2 they are opaque. On macOS and Linux, and in forced colours, the
+ * menus keep the system's look. */
 @namespace url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");
 
 @media (-moz-platform: windows) and (not (forced-colors)) {
   menupopup {
-    /* Zotero's frosted menus are drawn by the system; with that drawing none of
-     * these values would show. */
     appearance: none;
     --panel-background: var(--ct-overlay-solid);
     --panel-color: var(--ct-text);
@@ -75,5 +75,23 @@
   /* The toolkit and Zotero draw their marks where an entry has its symbol. */
   menupopup > menuitem:not([image]) > .menu-icon {
     display: none !important;
+  }
+}
+
+/* The system draws the material, the corner, the line around it and the shadow of
+ * the popup, as for Zotero's own menus; the tint lies on it. */
+@media (-moz-platform: windows) and (-moz-windows-mica-popups) and (not (prefers-reduced-transparency)) and (not (forced-colors)) {
+  menupopup {
+    appearance: auto;
+    --ct-text-secondary: var(--ct-glass-secondary);
+    --ct-teal: var(--ct-glass-teal);
+    --panel-background: color-mix(
+      in srgb,
+      var(--ct-glass) var(--ct-menu-tint),
+      transparent
+    ) !important;
+    --panel-border-color: transparent;
+    --panel-shadow: none;
+    --panel-shadow-margin: 0px;
   }
 }

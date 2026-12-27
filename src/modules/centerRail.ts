@@ -10,6 +10,7 @@ export const RAIL_SYNC_STATES = [
   "syncing",
   "attention",
   "unsynced",
+  "manual",
   "off",
 ] as const;
 export type RailSyncState = (typeof RAIL_SYNC_STATES)[number];

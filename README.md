@@ -107,11 +107,11 @@ source still supports local navigation.
 facts. While a read runs the button is greyed and the pane's bottom footer
 shows a progress bar with **Pause** — the reference list being read, then
 resolved / total references; after a pause, the per-run batch limit or a
-failure the button reads **Continue / Retry**, turns
-amber, and a brief footer notice says how many references remain; the
-**Unresolved** filter choice lists them. **Reload Source** replaces the button
+failure the main button is an amber **Continue**, with Refresh beside it as an ordinary
+button, and a brief footer notice says how many references remain; the
+**Unresolved** filter choice lists them. **Read Again** replaces the button
 after a changed DOI. Leaving References for another view pauses its read and
-retains accepted data; returning waits for **Continue / Retry**. Confirmed imports
+retains accepted data; returning waits for **Continue**. Confirmed imports
 continue independently. The left footer shows a brief line while the local library index is
 checked. **Show More** displays already loaded rows without another network
 request. Filter counts describe OpenAlex's reported references, which may not
@@ -177,7 +177,8 @@ years on the rings), and two buttons with a sign alone: **Fit View** (a
 target: the whole graph, or with In Library the shown works, centred in the
 frame at a fitting size, the view a graph opens with) and **Fullscreen** (arrows outward),
 which shows the pane alone in the window, with the title of the star, until the same button (arrows
-inward) or Escape restores the layout.
+inward) or Escape restores the layout. At the bottom left stand what the light around a work means,
+**Unread** or **In Library**, and the colour bar of the citation counts.
 
 The graph is meant to be read as structure and trend, so nodes carry no
 labels. In the layout **Orbits**, the default, the selected paper sits at the centre of faint concentric rings,
@@ -281,11 +282,12 @@ Clearing selection restores the ordinary presentation.
 **Right-clicking a node opens its card** over the graph, with the rest of
 the frame dimmed (the context-menu key does the same on a focused node).
 The card gives the work's title, authors, date · venue and
-DOI; four figures — **Cited By** on OpenAlex, **Cites in Map**, **Cited in
+DOI; four figures — **Cited by** on OpenAlex, **Cites in Map**, **Cited in
 Map** and **Published**; whether it is monitored or a new citation; and below them
 what you can do with the work. **Library** names its places in your library, or says
 that it is not there or, without a DOI or during a check of the library, **Unresolved**. **Open** has **Show in Library** (with ▾ a choice of several places),
-**Official Page** and **OpenAlex**; one that leads nowhere is greyed. **Position**
+**Official Page** and **OpenAlex**; one that leads nowhere is greyed. For a work in none of your
+libraries the first of the three is **Add to Library**, which adds it as in the lists. **Position**
 has three buttons, **Star**, **Planet** and **Moon**. The symbol of each shows the centre and two
 orbits with its own place in orange; the button of the work's present position is
 marked, and a click on another one moves the work there. **Star** draws the Map around

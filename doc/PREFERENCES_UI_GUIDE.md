@@ -41,7 +41,7 @@ already supplies the relevant behavior.
    or borders merely to express nesting.
 6. **Explanatory or status text.** Keep it adjacent to the control it explains,
    use secondary text color, and give it less spacing than a new setting or
-   subheading. Long paths and diagnostics may use custom wrapping.
+   subheading. What cannot be undone stands beside its button in normal text color. Long paths and diagnostics may use custom wrapping.
 
 Place each feature's complete content below its title in one native
 `indented-pref` container. Sync Data uses **Local Data** and **Cloud Data** as peer `h3`
@@ -100,7 +100,10 @@ by Zotero. All visible strings must use Fluent localization in both `en-US` and
   already communicates their dependency; do not add a second indentation cue.
 - Keep HTML only where it provides a clear benefit, such as password inputs,
   long wrapping paths, structured diagnostics, and live status regions.
-- Present hosted connection fields as compact localized label/input rows. Keep
+- Show the state of synchronization first, on its own line with the sign and the word
+  of the main window's rail, and the sentence about it below; only what needs the user has a color.
+- Present hosted connection fields as compact localized label/input rows with one
+  edge for the fields, in Zotero's own `form-grid`. Keep
   sign-in actions together, never persist the password, and keep synchronization
   status after the active mode's controls immediately before the next feature
   group.

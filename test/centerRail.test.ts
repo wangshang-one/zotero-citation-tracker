@@ -424,7 +424,7 @@ describe("The rail of the main window", function () {
     } finally {
       globals.addon!.data.locale = locale;
     }
-    assert.deepEqual([...words], ["Citations", "引文"]);
+    assert.deepEqual([...words], ["Citations", "引用"]);
   });
 
   it("paints its states with the named values, the signs in the colour of the text, also in forced colours", async function () {

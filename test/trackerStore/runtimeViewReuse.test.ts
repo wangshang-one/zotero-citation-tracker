@@ -927,7 +927,12 @@ describe("tracker store view reuse", function () {
           kind: "current",
           count: "",
           text: getString("tracking-tooltip-current", {
-            args: { time: new Date(day(2)).toLocaleString() },
+            args: {
+              time: new Date(day(2)).toLocaleString(Zotero.locale, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }),
+            },
           }),
         },
         { item: hidden, kind: undefined, count: "", text: "" },

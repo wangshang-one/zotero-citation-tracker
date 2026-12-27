@@ -6,7 +6,7 @@ import {
   trackerStoreEnabled,
   registerUnreadView,
 } from "./trackerStoreAccess";
-import { getString } from "../utils/locale";
+import { getString, shownTime } from "../utils/locale";
 import type { CitationUiChangeTarget } from "./citationUiInvalidation";
 import {
   refreshMonitoringIndicators,
@@ -218,7 +218,7 @@ function statusTooltip(
       });
     case "current":
       return getString("tracking-tooltip-current", {
-        args: { time: new Date(detail).toLocaleString() },
+        args: { time: shownTime(detail) },
       });
     default:
       return "";

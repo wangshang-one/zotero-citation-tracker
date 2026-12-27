@@ -196,6 +196,12 @@ export class CenterReferenceView {
     void this.pane.read();
   }
 
+  /** Reads the list anew where Continue would go on with it. */
+  refresh(): void {
+    if (this.disposed || this.host.closed) return;
+    void this.pane.refresh();
+  }
+
   setFilter(choice: ReferenceFilterChoice): void {
     if (this.disposed || this.host.closed) return;
     this.pane.setFilter(choice);

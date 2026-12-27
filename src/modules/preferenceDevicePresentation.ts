@@ -1,5 +1,5 @@
 import type { SupabaseSyncDevice } from "./supabaseSyncClient";
-import { getString } from "../utils/locale";
+import { getString, shownTime } from "../utils/locale";
 import type { FluentMessageId } from "../../typings/i10n";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
@@ -90,7 +90,7 @@ export function renderHostedSyncDevices(
       const lastSeen = doc.createElementNS(HTML_NS, "span");
       lastSeen.className = "citationtracker-device-detail";
       lastSeen.textContent = localize("pref-sync-device-last-seen", {
-        args: { time: new Date(device.lastSeenAt).toLocaleString() },
+        args: { time: shownTime(device.lastSeenAt) },
       });
       summary.append(lastSeen);
     }

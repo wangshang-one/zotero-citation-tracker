@@ -20,8 +20,10 @@ import {
 import {
   CitationGraphSvg,
   GraphRenderingLimit,
+  graphCitationFraction,
   graphCitationRamp,
   graphCitationMaximum,
+  graphCitationMiddle,
   type GraphCamera,
 } from "./citationGraphSvg";
 import {
@@ -34,7 +36,7 @@ import {
   MAP_LINES_CHOICES,
   type MapLines,
 } from "./citationGraphFlow";
-import { relationshipDoi } from "./relationshipData";
+import { relationshipDoi, type RelationshipWork } from "./relationshipData";
 import { indexedItem, type LocalCitationLibraryIndex } from "./citationLibrary";
 import { zoteroNavigationDestinationsForItems } from "./citationNavigation";
 import { openAlexErrorMessage } from "./openalex";
@@ -79,7 +81,10 @@ import {
 import { renderTitle, titleText } from "./richTitle";
 import {
   fillWorkCard,
+  focusWorkCard,
   workCardElement,
+  workCardFocus,
+  workCardPlace,
   workCardParts,
   workCardRow,
   type WorkCardContent,
@@ -94,8 +99,12 @@ export interface MapToolbarState {
   readonly filter: MapFilter;
   readonly counts: Record<MapFilter, number>;
   readonly refreshEnabled: boolean;
-  /** A read failed: Refresh Map carries the Unresolved colour. */
+  /** A read stopped or failed: the main button carries the Unresolved colour. */
   readonly attention: boolean;
+  /** What stopped can go on: Continue is the main button. */
+  readonly canContinue: boolean;
+  /** Not every list has been read to its end, so All means what is loaded. */
+  readonly partial: boolean;
   readonly year: MapYearRange;
   readonly level: MapLevel;
   readonly completeLevel: number;
@@ -196,6 +205,9 @@ export interface MapPaneHost {
   /** The lines that say since when the open work is monitored and when it was
    * last checked. */
   monitoringDates(): readonly string[];
+  /** How the card adds a work to a library, where that is possible; the star
+   * is the open work, which can be an item under another DOI. */
+  adding(work: RelationshipWork, star: boolean): WorkCardContent["add"];
   /** The card of a work has opened: another open card closes. */
   cardOpened(): void;
   /** The shown graph has been drawn, or is no longer there. */
@@ -231,8 +243,11 @@ interface MapView {
   /** The camera still has to be fitted, once works are shown. */
   unfitted: boolean;
   /** The camera was fitted to places that were not final. Unless the
-   * reader moves it, it is fitted once more when they are. */
+   * reader moves it, it is fitted once more when they are, and when the read
+   * stops before that. */
   provisional: boolean;
+  /** The graph that the camera was last fitted to. */
+  fitted?: PaperMapState["graph"];
   renderingError?: "limit" | "error";
   /** Only graph/index/filter/mark changes require rebuilding the SVG. */
   drawing?: {
@@ -294,6 +309,28 @@ const MAP_SIDE_NAMES = {
   references: "map-references",
   citing: "map-citing",
 } as const;
+
+/** What stands beside the number of a list that is not complete. After a
+ * Refresh that has not brought the new list yet, the number is the earlier one. */
+function mapSideStateText(
+  state: Exclude<MapSideState, "complete">,
+  previous: boolean,
+): string {
+  return getString(
+    previous &&
+      (state === "loading" || state === "paused" || state === "failed")
+      ? `map-side-previous-${state}`
+      : `map-side-${state}`,
+  );
+}
+
+/** How many of its works a list has that was not read to its end: of how many,
+ * or that OpenAlex has not said it. */
+function mapReadCount(count: number, total: number | undefined): string {
+  return total !== undefined && total > count
+    ? getString("map-side-loaded", { args: { count, total } })
+    : getString("map-side-loaded-unknown", { args: { count } });
+}
 
 function mapSideLists(graph: GraphState, root: string): MapSideLists {
   const list = (key: string) => {
@@ -485,10 +522,13 @@ export class MapPane {
   readonly surface: HTMLElement;
   /** The popup card over the graph and the scrim that closes it. */
   private readonly card: HTMLElement;
-  /** The colour bar: what the nodes' colour and size both mean, and the
-   * top of this graph's own scale, which it names. */
+  /** The colour bar: what the nodes' colour and size both mean, a count about
+   * its middle and the top of this graph's own scale, which it names. */
   private readonly scale: HTMLElement;
+  private readonly scaleMiddle: HTMLElement;
   private readonly scaleMaximum: HTMLElement;
+  /** The two lights around a work, each named while a drawn work has it. */
+  private readonly marks: Record<"unread" | "local", HTMLElement>;
   private readonly scrim: HTMLElement;
   private readonly graph: HTMLElement;
   /** The light along the edges of the shown graph, and the line that says
@@ -676,7 +716,11 @@ export class MapPane {
     this.starName.hidden = true;
     const bar = this.element("div");
     bar.className = "map-bar";
-    bar.append(this.starName, corner);
+    // The place of the controls has what lies directly below their glass.
+    const place = this.element("div");
+    place.className = "map-corner-place";
+    place.append(corner);
+    bar.append(this.starName, place);
     this.headings = this.element("div");
     this.headings.className = "map-sides";
     this.headings.hidden = true;
@@ -717,7 +761,9 @@ export class MapPane {
     this.scale.className = "map-scale";
     this.scale.dataset.mapScale = "true";
     this.scale.hidden = true;
-    const ramp = this.element("span");
+    const track = this.element("div");
+    track.className = "map-scale-track";
+    const ramp = this.element("div");
     ramp.className = "map-scale-bar";
     ramp.setAttribute("aria-hidden", "true");
     // The bar is the scale the nodes sample, so it is built by sampling it:
@@ -725,14 +771,36 @@ export class MapPane {
     // and a bar built from the raw stops would show a black no body can take
     // and misplace every colour after it.
     ramp.style.backgroundImage = `linear-gradient(to right, ${graphCitationRamp().join(", ")})`;
+    this.scaleMiddle = this.element("span");
+    this.scaleMiddle.dataset.mapScaleMiddle = "true";
     this.scaleMaximum = this.element("span");
     this.scaleMaximum.dataset.mapScaleMax = "true";
-    this.scale.append(
-      this.element("span", getString("map-scale-cited-by")),
-      this.element("span", getString("map-scale-none")),
+    track.append(
       ramp,
+      this.element("span", getString("map-scale-none")),
+      this.scaleMiddle,
       this.scaleMaximum,
     );
+    this.scale.append(
+      this.element("span", getString("map-scale-cited-by")),
+      track,
+    );
+    const mark = (kind: "unread" | "local", label: string) => {
+      const entry = this.element("span");
+      entry.dataset.mapMark = kind;
+      entry.hidden = true;
+      const sign = this.element("i");
+      sign.setAttribute("aria-hidden", "true");
+      entry.append(sign, this.element("span", label));
+      return entry;
+    };
+    this.marks = {
+      unread: mark("unread", getString("result-filter-new")),
+      local: mark("local", getString("reference-center-filter-local")),
+    };
+    const marks = this.element("div");
+    marks.className = "map-marks";
+    marks.append(this.marks.unread, this.marks.local);
     this.flowNote = this.element("div", getString("map-lines-note"));
     this.flowNote.className = "map-flow-note";
     this.flowNote.hidden = true;
@@ -740,14 +808,18 @@ export class MapPane {
       this.flowNote.hidden = !this.flow.directing;
       this.describeLines();
     });
+    // What explains the drawing, one below the other, at the leading end above
+    // the room that every footer of one row fits in.
+    const legend = this.element("div");
+    legend.className = "map-legend";
+    legend.append(this.flowNote, marks, this.scale);
     this.surface.append(
       this.graph,
       this.spoken,
       this.top,
-      this.flowNote,
-      this.scale,
+      legend,
       this.scrim,
-      this.card,
+      workCardPlace(this.card),
     );
     container.append(this.surface);
     container.addEventListener("keydown", this.keyDown);
@@ -918,6 +990,8 @@ export class MapPane {
     this.fullscreenButton.setAttribute("aria-pressed", String(on));
     this.starName.hidden = !on;
     this.nameStar();
+    // Continue goes to the foot, or back to the toolbar.
+    if (this.session) this.host.scheduleRender();
   }
 
   private nameStar(): void {
@@ -1165,8 +1239,14 @@ export class MapPane {
       this.chosen(view) === "local" && shown
         ? new Set(shown.map((node) => node.id))
         : undefined,
+      // The room of the style sheet, which grows with the type.
+      parseFloat(
+        this.host.window.getComputedStyle(this.surface)?.scrollPaddingBottom ??
+          "",
+      ) || 0,
     );
     view.provisional = Boolean(view.drawing?.settling);
+    view.fitted = view.drawing?.graph;
   }
 
   /** Unread and Not in Library narrow the view of All and share its camera. */
@@ -1593,14 +1673,14 @@ export class MapPane {
   }
 
   /** Where the reader goes on when a control of the footer went with the focus
-   * on it: from Continue when the read stopped, else from the card or the
-   * star. */
+   * on it: in full view from Continue when the read stopped, else from the card
+   * or the star. */
   focusTargets(): (FocusTarget | null | undefined)[] {
     const root = this.shownGraph?.root;
     return [
       this.footer.action("map-level"),
       this.footer.action("render-error"),
-      this.card.hidden ? undefined : this.card,
+      this.card.hidden ? undefined : workCardFocus(this.card),
       root ? this.nodeGroup(root) : undefined,
     ];
   }
@@ -1640,63 +1720,107 @@ export class MapPane {
   ): void {
     for (const side of MAP_SIDES) {
       const list = lists[side];
-      const key = side === "citing" ? "expand:" : "base";
-      let count: string | number = getString("map-figure-unknown");
-      if (list) {
-        count = visible!.nodes.filter(({ id }) => list.has(id)).length;
-        const { previous } = state.sides![side];
-        if (
-          previous ||
-          state.graph!.neighborhoods.find((n) => n.key.startsWith(key))!
-            .status !== "complete"
-        )
-          count = getString(
-            previous ? "map-side-previous" : "map-side-loaded",
-            { args: { count } },
-          );
-      }
-      // How far the list has come has a colour of its own: the colour of the
-      // relation says which lines the caption stands for.
-      const parts = [getString(`map-side-${side}`, { args: { count } })];
-      if (states[side] !== "complete")
-        parts.push(" · ", getString(`map-side-${states[side]}`));
-      const element = this.headings.querySelector(
+      const { previous, total } = state.sides![side];
+      const read = states[side];
+      const count = !list
+        ? getString("map-figure-unknown")
+        : previous || this.listRead(state, side)
+          ? visible!.nodes.filter(({ id }) => list.has(id)).length
+          : mapReadCount(list.size, total);
+      const element = this.headings.querySelector<HTMLElement>(
         `[data-map-side="${side}"] > strong`,
       )!;
-      if (element.textContent !== parts.join(""))
-        element.replaceChildren(
-          ...parts.map((part, index) => {
-            const span = this.element("span", part);
-            if (index === 2) span.className = "map-side-state";
-            return span;
-          }),
-        );
+      // Name, then state, then the arrow on the right; the arrow on the left
+      // comes first. So both sides read alike and point outwards.
+      const parts: [string, string][] = [
+        ["name", getString(`map-side-${side}`, { args: { count } })],
+      ];
+      if (read !== "complete") {
+        // The dot stays with the name where the line breaks.
+        parts[0][1] += "\u00a0·";
+        parts.push(["state", mapSideStateText(read, previous)]);
+      }
+      if (side === "references") parts.unshift(["arrow", "←"]);
+      else parts.push(["arrow", "→"]);
+      const said = JSON.stringify([read, parts]);
+      if (element.dataset.said === said) continue;
+      element.dataset.said = said;
+      element.replaceChildren(
+        ...parts.flatMap(([kind, text], index) => {
+          const span = this.element("span", text);
+          span.className = `map-side-${kind}`;
+          if (kind === "arrow") span.setAttribute("aria-hidden", "true");
+          // The colour of the relation says which lines the caption stands for;
+          // what stopped has its own, and a sign.
+          if (kind === "state") span.dataset.mapRead = read;
+          return index ? [" ", span] : [span];
+        }),
+      );
     }
   }
 
-  /** What the footer says of both lists: it names those that are not complete.
-   * When both are, there is nothing to see, and a screen reader is told once. */
-  private describeSides(
-    view: MapView,
-    states: Record<GraphDirection, MapSideState>,
+  /** Whether every work of a list is known, also where details are missing. */
+  private listRead(state: PaperMapState, side: GraphDirection): boolean {
+    const key = side === "citing" && state.sides ? "expand:" : "base";
+    const list = state.graph?.neighborhoods.find((n) => n.key.startsWith(key));
+    if (!list) return false;
+    const { total } = state.sides?.[side] ?? state;
+    return (
+      list.status === "complete" ||
+      (total !== undefined && new Set(list.ids).size >= total)
+    );
+  }
+
+  /** What the footer says of one list that stopped short: its name, what became
+   * of the read, and how much of it is there. */
+  private stoppedList(
+    state: PaperMapState,
+    side: GraphDirection,
+    read: Exclude<MapSideState, "complete">,
   ): string {
-    const text = MAP_SIDES.filter((side) => states[side] !== "complete")
-      .map((side) =>
-        getString("map-side-state", {
+    const list = state.graph?.neighborhoods.find((n) =>
+      n.key.startsWith(side === "citing" && state.sides ? "expand:" : "base"),
+    );
+    const one = state.sides?.[side];
+    const args = {
+      side: getString(MAP_SIDE_NAMES[side]),
+      state: mapSideStateText(read, one?.previous ?? false),
+    };
+    return !list || one?.previous || this.listRead(state, side)
+      ? getString("map-side-state", { args })
+      : getString("map-side-state-count", {
           args: {
-            side: getString(MAP_SIDE_NAMES[side]),
-            state: getString(
-              `map-side-${states[side] as Exclude<MapSideState, "complete">}`,
+            ...args,
+            count: mapReadCount(
+              new Set(list.ids).size,
+              one ? one.total : state.total,
             ),
           },
-        }),
-      )
+        });
+  }
+
+  /** What the footer says of the lists of the star: it names those that stopped.
+   * One that is read has its caption and the bar. When both of a Map of both are
+   * complete, there is nothing to see, and a screen reader is told once. */
+  private describeLists(
+    view: MapView,
+    state: PaperMapState,
+    states: Partial<Record<GraphDirection, MapSideState>>,
+  ): string {
+    const open = MAP_SIDES.flatMap((side) => {
+      const read = states[side];
+      return read && read !== "complete" ? [{ side, read }] : [];
+    });
+    if (state.sides) {
+      if (open.length) this.spoken.textContent = "";
+      else if (view.incomplete)
+        this.spoken.textContent = getString("map-sides-complete");
+      view.incomplete = open.length > 0;
+    }
+    return open
+      .filter(({ read }) => read !== "loading")
+      .map(({ side, read }) => this.stoppedList(state, side, read))
       .join("; ");
-    if (text) this.spoken.textContent = "";
-    else if (view.incomplete)
-      this.spoken.textContent = getString("map-sides-complete");
-    view.incomplete = Boolean(text);
-    return text;
   }
 
   render(): void {
@@ -1733,6 +1857,14 @@ export class MapPane {
     this.scaleMaximum.textContent = getString("map-scale-max", {
       args: { count: citationMaximum },
     });
+    const middle = graphCitationMiddle(citationMaximum);
+    this.scaleMiddle.hidden = middle === undefined;
+    if (middle !== undefined) {
+      this.scaleMiddle.textContent = getString("map-scale-max", {
+        args: { count: middle },
+      });
+      this.scaleMiddle.style.left = `${100 * graphCitationFraction(middle, citationMaximum)}%`;
+    }
     const states = this.nodeStates(scope);
     const currentYear = new Date().getFullYear();
     this.calendarYear = currentYear;
@@ -1953,11 +2085,14 @@ export class MapPane {
         : null,
     );
     const levelProgress = exploration?.progress(state, scope);
+    const canContinue = exploration?.canContinue(state, scope) ?? false;
     this.host.toolbar({
       filter,
       counts,
       refreshEnabled: state.phase !== "loading" && state.phase !== "disposed",
-      attention: reads.some(({ error }) => Boolean(error)),
+      attention: canContinue || reads.some(({ error }) => Boolean(error)),
+      canContinue,
+      partial: exploration ? !exploration.listsRead(state, scope) : false,
       year: exploration?.year ?? "all",
       level: exploration?.level ?? 1,
       ...(levelProgress ?? {
@@ -1984,25 +2119,35 @@ export class MapPane {
           : "unavailable",
     );
     if (!sideStates) this.spoken.textContent = "";
-    const reading = sideStates
-      ? this.describeSides(view, sideStates)
-      : exploration &&
-          levelProgress &&
-          (levelProgress.pending || levelProgress.failed)
-        ? getString("map-level-state", {
-            args: {
-              complete: levelProgress.completeLevel,
-              target: exploration.level,
-              pending: levelProgress.pending,
-              failed: levelProgress.failed,
+    const reading =
+      sideStates || (exploration && exploration.level === 1 && !subCores.size)
+        ? this.describeLists(
+            view,
+            state,
+            sideStates ?? {
+              [session.direction]: exploration!.sideState(
+                state,
+                session.direction,
+              ),
             },
-          })
-        : "";
+          )
+        : exploration &&
+            levelProgress &&
+            (levelProgress.pending || levelProgress.failed)
+          ? getString("map-level-state", {
+              args: {
+                complete: levelProgress.completeLevel,
+                target: exploration.level,
+                pending: levelProgress.pending,
+                failed: levelProgress.failed,
+              },
+            })
+          : "";
     this.footer.setStatus(
       "map-level",
-      // Nothing to say when all is read: the row lies over the legend.
       reading || null,
-      exploration?.canContinue(state, scope)
+      // Continue is the main button of the toolbar, which full view hides.
+      canContinue && !this.starName.hidden
         ? {
             label: getString("reference-center-continue"),
             run: () => {
@@ -2011,8 +2156,17 @@ export class MapPane {
             },
           }
         : undefined,
+      canContinue,
     );
     this.nameStar();
+    const drawnNodes = overview?.visible.nodes ?? [];
+    this.marks.unread.hidden = !drawnNodes.some(({ id }) =>
+      states.unread.has(id),
+    );
+    this.marks.local.hidden = !drawnNodes.some(
+      (node) =>
+        states.monitored.has(node.id) || this.membership(node) === "local",
+    );
     if (!scope || !visible || !displayScope) {
       this.applyNotices(
         notices,
@@ -2153,6 +2307,15 @@ export class MapPane {
           };
           this.syncCamera(view);
         }
+        // What a read that stopped has brought is in sight as well.
+        if (
+          state.phase !== "loading" &&
+          view.provisional &&
+          view.fitted !== view.drawing!.graph &&
+          !view.renderer.readerView &&
+          !view.renderer.dragging
+        )
+          this.fitView(view);
       } catch (error) {
         view.drawing = undefined;
         view.renderingError =
@@ -2190,25 +2353,18 @@ export class MapPane {
       state.active && !lists
         ? getString("map-active-expansion", {
             args: {
-              source: this.workTitle(state, state.active.source),
-              direction: getString(
-                state.active.direction === "references"
-                  ? "map-references"
-                  : "map-citing",
-              ),
+              source: titleText(this.workTitle(state, state.active.source)),
             },
           })
         : "";
     this.applyNotices(
       notices,
       state.phase === "loading"
-        ? [
-            this.readProgressText(state),
-            activeBranch ||
-              (state.refreshing ? getString("map-refreshing") : ""),
-          ]
-            .filter(Boolean)
-            .join(" · ")
+        ? state.refreshing && !view.renderingError
+          ? getString("map-refreshing")
+          : [this.readProgressText(state), activeBranch]
+              .filter(Boolean)
+              .join(" · ")
         : undefined,
     );
     this.shownGraph = {
@@ -2281,7 +2437,7 @@ export class MapPane {
     // leaves the focus where the user put it.
     if (previous === selected.id && previousSession === this.session) return;
     this.card.scrollTop = 0;
-    if (document.hasFocus()) this.card.focus({ preventScroll: true });
+    if (document.hasFocus()) focusWorkCard(this.card);
     this.host.cardOpened();
   }
 
@@ -2402,6 +2558,10 @@ export class MapPane {
       destinations: places(),
       locations: places,
       feedback: () => this.host.feedbackAnchor(),
+      add:
+        data && !items.length
+          ? this.host.adding(data, node.id === root)
+          : undefined,
       url: data?.landingPageUrl || data?.doi || "",
       openAlexId: localOnly ? "" : node.id,
       monitoring: node.id === root ? this.host.monitoringDates() : [],

@@ -242,9 +242,7 @@ export function resultRow(
 ): TagElementProps {
   const unread = getString("result-unread-label");
   const read = getString("result-read-label");
-  const details = [authorsLine(row.authors, ", "), ...row.details].filter(
-    Boolean,
-  );
+  const details = [authorsLine(row.authors), ...row.details].filter(Boolean);
   return {
     tag: "article",
     namespace: "html",

@@ -1,7 +1,7 @@
 import { installStorageStatistics } from "./preferenceStorageStatistics";
 import packageJson from "../../package.json";
 import { getPref, setPref } from "../utils/prefs";
-import { getString } from "../utils/locale";
+import { getString, shownTime } from "../utils/locale";
 import { citationHistoryRecoveryPending } from "./citationState";
 import { finishCitationHistoryRecovery } from "./citationRecovery";
 import { localStateRuntimeEpoch } from "./localStateAccess";
@@ -302,7 +302,7 @@ export function registerPreferenceHostedSyncController(
       return getString("sync-recovery-retry", {
         args: {
           attempts: health.attemptCount || 1,
-          time: new Date(health.nextAttemptAt).toLocaleString(),
+          time: shownTime(health.nextAttemptAt),
         },
       });
     }
@@ -341,7 +341,7 @@ export function registerPreferenceHostedSyncController(
         currentAppVersion: packageJson.version,
         currentConnectionStatus: currentDeviceConnectionStatus(),
         currentLastSync: lastSuccessAt
-          ? new Date(lastSuccessAt).toLocaleString()
+          ? shownTime(lastSuccessAt)
           : getString("sync-last-never"),
       },
       {

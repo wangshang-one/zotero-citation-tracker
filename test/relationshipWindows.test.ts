@@ -456,6 +456,12 @@ describe("Citations & References Center native window integration", function () 
       readButton().textContent,
       getString("reference-center-continue"),
     );
+    const again = center.document.getElementById(
+      "citation-center-refresh-again",
+    ) as HTMLButtonElement;
+    assert.isAbove(again.getBoundingClientRect().width, 0);
+    assert.isFalse(again.disabled);
+    assert.equal(again.textContent, getString("reference-center-refresh"));
     assert.exists(pausedNotice(), "the pause is announced");
     assert.equal(pausedNotice()!.getAttribute("role"), "status");
     // One inset per pane: the button row, the cards and the footer rows
@@ -503,6 +509,8 @@ describe("Citations & References Center native window integration", function () 
       "Refresh References after completion",
     );
     assert.isFalse(progressShown());
+    assert.equal(readButton().textContent, again.textContent, "Refresh alone");
+    assert.equal(again.getBoundingClientRect().width, 0);
     assert.isUndefined(pausedNotice(), "the notice clears once resolved");
     assert.isFalse(readButton().hasAttribute("data-attention"));
     // The fixture works carry no DOI, so their library membership stays
@@ -838,7 +846,13 @@ describe("Citations & References Center native window integration", function () 
     assert.equal(card.textContent, inCitations);
     chooseView(doc, "citations");
     info.click();
-    assert.strictEqual(info.nextElementSibling, refresh);
+    assert.deepEqual(
+      [...info.parentElement!.children].filter(
+        (button) => !(button as HTMLElement).hidden,
+      ),
+      [info, refresh],
+      "Refresh alone, while nothing has stopped",
+    );
     assert.isNull(
       doc.querySelector("[data-center-fit]"),
       "no Fit View in the row",
@@ -989,7 +1003,7 @@ describe("Citations & References Center native window integration", function () 
       doc.querySelector("#citation-center-map [data-map-frame-handle]"),
     );
     assert.strictEqual(
-      nodeCard.parentElement,
+      nodeCard.parentElement!.parentElement,
       doc.querySelector("#citation-center-map .map-surface"),
       "the popup sits inside the frame",
     );
@@ -3106,7 +3120,7 @@ describe("Citations & References Center native window integration", function () 
         assert.isUndefined(nowhere(win), "the path says it");
         const show = action(win, "location");
         assert.isFalse(show.disabled);
-        assert.include(show.textContent!, "Show in Library");
+        assert.equal(show.textContent, "Show in Collection");
         assert.notInclude(show.textContent!, "▾");
         assert.deepEqual(await navigated(() => show.click()), [parent.id]);
         assert.isNull(popup(win), "no chooser for one place");
@@ -3140,8 +3154,7 @@ describe("Citations & References Center native window integration", function () 
           await openCard(win, id);
           assert.deepEqual(lines(win), [...shown]);
           const show = action(win, "location");
-          assert.include(show.textContent!, "Show in Library");
-          assert.include(show.textContent!, "▾");
+          assert.equal(show.textContent, "Show in Collections…");
           show.click();
           await until(() => Boolean(popup(win)), "chooser");
           const offered = [...popup(win)!.querySelectorAll("menuitem")].slice(
@@ -3187,7 +3200,7 @@ describe("Citations & References Center native window integration", function () 
         try {
           for (const [id, membership, disabled] of [
             ["W2", "local", []],
-            ["W3", "absent", ["location"]],
+            ["W3", "absent", []],
             // Without a DOI there is no page and no way to find a copy.
             ["W4", "unknown", ["location", "official"]],
           ] as const) {
@@ -3213,7 +3226,11 @@ describe("Citations & References Center native window integration", function () 
             const open = row(win, "links")!;
             // Each with its symbol before its name, and no other sign.
             for (const [key, name, file] of [
-              ["location", "Show in Library", "folder"],
+              id === "W2"
+                ? ["location", "Show in Collection", "folder"]
+                : id === "W3"
+                  ? ["location", "Add to Library…", "plus"]
+                  : ["location", "Show in Library", "folder"],
               ["official", "Official Page", "open-link"],
               ["openalex", "OpenAlex", "open-link"],
             ] as const) {
@@ -3239,9 +3256,9 @@ describe("Citations & References Center native window integration", function () 
               id,
             );
           }
+          action(win, "location").click();
           await openCard(win, "W3");
-          for (const key of ["location", "official", "openalex"])
-            action(win, key).click();
+          for (const key of ["official", "openalex"]) action(win, key).click();
           await until(() => launched.length === 2, "two pages");
           assert.match(launched[0]!, /^https:\/\/doi\.org\/10\.1234\//);
           assert.equal(launched[1], "https://openalex.org/W3");
@@ -3428,13 +3445,22 @@ describe("Citations & References Center native window integration", function () 
         );
       });
 
-      it("offers Continue in the footer while reads are pending and none runs", async function () {
+      it("makes Continue the main button while reads are pending and none runs, at the foot in full view", async function () {
         await fixture();
         const win = await openMap();
         const status = () =>
           win.document.querySelector('[data-pane-status="map-level"]');
-        const resume = () => status()?.querySelector("button");
+        const main = win.document.getElementById(
+          "citation-center-refresh-selected",
+        ) as HTMLButtonElement;
+        const again = win.document.getElementById(
+          "citation-center-refresh-again",
+        ) as HTMLButtonElement;
+        const resume = () =>
+          main.textContent === getString("reference-center-continue");
         assert.isNotOk(status(), "everything is read");
+        assert.equal(main.textContent, getString("map-refresh"));
+        assert.isTrue(again.hidden);
         let release!: () => void;
         const held = new Promise<void>((resolve) => (release = resolve));
         let reading = false;
@@ -3449,23 +3475,45 @@ describe("Citations & References Center native window integration", function () 
         try {
           pick(win, "[data-map-level]", "2");
           await until(() => reading, "a read at Level 2");
-          assert.isNotOk(resume(), "the run goes on by itself");
+          assert.isFalse(resume(), "the run goes on by itself");
           win.document
             .querySelector<HTMLButtonElement>(
               "#citation-center-map-footer .cc-pane-progress button",
             )!
             .click();
-          await until(() => Boolean(resume()), "Continue after the pause");
-          assert.match(status()!.textContent!, /[1-9] sources pending/);
-          assert.equal(
-            resume()!.textContent,
-            getString("reference-center-continue"),
+          await until(resume, "Continue after the pause");
+          assert.match(status()!.textContent!, /[1-9] works still to read/);
+          assert.isTrue(status()!.hasAttribute("data-stopped"));
+          assert.isNull(status()!.querySelector("button"), "one Continue");
+          assert.isFalse(again.hidden, "Refresh stands beside it");
+          assert.equal(again.textContent, getString("map-refresh"));
+          assert.isAtMost(
+            again.getBoundingClientRect().right,
+            main.getBoundingClientRect().left,
+          );
+          // Full view hides the toolbar.
+          const full = win.document.querySelector<HTMLElement>(
+            "[data-map-fullscreen]",
+          )!;
+          full.click();
+          await until(
+            () =>
+              status()?.querySelector("button")?.textContent ===
+              getString("reference-center-continue"),
+            "Continue at the foot",
+          );
+          full.click();
+          await until(
+            () => !status()?.querySelector("button"),
+            "Continue in the toolbar alone",
           );
         } finally {
           release();
         }
-        resume()!.click();
+        main.click();
         await until(() => !status(), "gone when everything is read");
+        assert.equal(main.textContent, getString("map-refresh"));
+        assert.isTrue(again.hidden);
         assert.isOk(node(win, "W6"), "Level 2 is shown");
       });
 
@@ -3476,20 +3524,34 @@ describe("Citations & References Center native window integration", function () 
           ) as HTMLButtonElement;
         const status = (win: Window) =>
           win.document.querySelector('[data-pane-status="map-level"]');
-        /** The one Continue of the footer. */
+        /** Nothing is read and nothing has stopped. */
+        const done = (win: Window) =>
+          !status(win) &&
+          !refresh(win).disabled &&
+          !refresh(win).hasAttribute("aria-disabled");
+        /** Reads anew where the main button goes on. */
+        const again = (win: Window) =>
+          win.document.getElementById(
+            "citation-center-refresh-again",
+          ) as HTMLButtonElement;
+        /** Continue, the main button. */
         const proceed = async (win: Window) => {
-          const buttons = () => [
-            ...win.document.querySelectorAll<HTMLButtonElement>(
+          const button = refresh(win);
+          await until(
+            () =>
+              button.textContent === getString("reference-center-continue") &&
+              !button.disabled,
+            "Continue in the toolbar",
+          );
+          assert.isFalse(again(win).hidden);
+          assert.isFalse(again(win).disabled, "Refresh Map can be pressed");
+          assert.isNull(
+            win.document.querySelector(
               "#citation-center-map-footer [data-pane-status] button",
             ),
-          ];
-          await until(() => buttons().length > 0, "Continue in the footer");
-          assert.isFalse(refresh(win).disabled, "Refresh Map can be pressed");
-          assert.deepEqual(
-            buttons().map((button) => button.textContent),
-            [getString("reference-center-continue")],
+            "one Continue",
           );
-          return buttons()[0];
+          return button;
         };
         const pause = async (win: Window) => {
           const button = () =>
@@ -3540,7 +3602,7 @@ describe("Citations & References Center native window integration", function () 
               lookup.end();
               button.click();
               await until(() => Boolean(node(win, "W2")), "the Map");
-              await until(() => !status(win), "everything is read");
+              await until(() => done(win), "everything is read");
             } finally {
               lookup.end();
             }
@@ -3578,8 +3640,8 @@ describe("Citations & References Center native window integration", function () 
                 const button = await proceed(win);
                 assert.equal(nodes(win).sort().join(), all, "the Map stands");
                 last.end();
-                (next === "Continue" ? button : refresh(win)).click();
-                await until(() => !status(win), "everything is read");
+                (next === "Continue" ? button : again(win)).click();
+                await until(() => done(win), "everything is read");
                 assert.equal(nodes(win).sort().join(), all);
                 assert.isFalse(refresh(win).disabled);
               } finally {
@@ -3654,17 +3716,14 @@ describe("Citations & References Center native window integration", function () 
                 )!;
                 if (moves) {
                   other.focus();
-                  await until(
-                    () => !status(win)?.querySelector("button"),
-                    "nothing to press, nothing to see",
-                  );
+                  await until(() => button.disabled, "nothing to press");
                 }
                 end();
-                await until(() => !status(win), "everything is read");
+                await until(() => done(win), "everything is read");
                 await settled(win);
-                if (moves) assert.strictEqual(active(), other);
-                else
-                  assert.equal(active()?.getAttribute("data-map-node"), "W1");
+                assert.strictEqual(active(), moves ? other : button);
+                assert.equal(button.textContent, getString("map-refresh"));
+                assert.isFalse(button.disabled);
               } finally {
                 end();
               }
@@ -3717,9 +3776,10 @@ describe("Citations & References Center native window integration", function () 
                 );
                 assert.strictEqual(active(), button, "while it is read");
                 held.end();
-                await until(() => !status(win), "everything is read");
+                await until(() => done(win), "everything is read");
                 await settled(win);
-                assert.equal(active()?.getAttribute("data-map-node"), "W1");
+                assert.strictEqual(active(), button);
+                assert.equal(button.textContent, getString("map-refresh"));
               } finally {
                 held.end();
               }
@@ -3780,7 +3840,10 @@ describe("Citations & References Center native window integration", function () 
               await settled(win);
               assert.isNotOk(status(win));
               if (over)
-                assert.strictEqual(win.document.activeElement, card(win));
+                assert.strictEqual(
+                  win.document.activeElement,
+                  card(win).querySelector("button:not(:disabled)"),
+                );
               else
                 assert.equal(
                   win.document.activeElement?.getAttribute("data-map-node"),
@@ -3897,7 +3960,7 @@ describe("Citations & References Center native window integration", function () 
               asked.length = 0;
               const before = requests.length;
               button.click();
-              await until(() => !row(win, "read") && !status(win), "all read");
+              await until(() => !row(win, "read") && done(win), "all read");
               assert.equal(requests.length, before + 1, "one request");
               if (!short) assert.deepEqual(asked, [again], "where it stopped");
               assert.equal(nodes(win).sort().join(), "W1,W2,W3,W4,W5");
@@ -3932,7 +3995,7 @@ describe("Citations & References Center native window integration", function () 
             const button = await proceed(win);
             assert.match(
               status(win)!.textContent!,
-              /0 sources pending, 1 unresolved/,
+              /0 works still to read, 1 could not be read/,
             );
             assert.isNull(node(win, "W5"), "its card cannot be opened");
             assert.equal(asked, 1);
@@ -3943,7 +4006,7 @@ describe("Citations & References Center native window integration", function () 
             assert.equal(asked, 2, "it is not repeated by itself");
             read = answer;
             again.click();
-            await until(() => !status(win), "everything is read");
+            await until(() => done(win), "everything is read");
             pick(win, "[data-map-year]", "all");
             await until(() => Boolean(node(win, "W7")), "W7");
           });
@@ -4495,13 +4558,36 @@ describe("Citations & References Center native window integration", function () 
       const titled = (
         side: Side,
         count: number | string,
-        state?: "loading" | "paused" | "failed" | "unavailable" | "incomplete",
+        state?:
+          | "loading"
+          | "paused"
+          | "failed"
+          | "unavailable"
+          | "incomplete"
+          | "previous-loading"
+          | "previous-paused"
+          | "previous-failed",
       ) => {
         const text = getString(`map-side-${side}`, { args: { count } });
-        return state ? `${text} · ${getString(`map-side-${state}`)}` : text;
+        const said = state
+          ? `${text}\u00a0· ${getString(`map-side-${state}`)}`
+          : text;
+        return side === "references" ? `← ${said}` : `${said} →`;
       };
+      const stopped = (win: Window) =>
+        refresh(win).textContent === getString("reference-center-continue") &&
+        !refresh(win).disabled;
       const row = (win: Window) =>
         win.document.querySelector('[data-pane-status="map-level"]');
+      /** Both lists are read to their end. */
+      const whole = (win: Window) =>
+        !row(win) &&
+        !refresh(win).disabled &&
+        !refresh(win).hasAttribute("aria-disabled") &&
+        // Between the two reads the button is free for a moment.
+        (["references", "citing"] as const).every((side) =>
+          /^[^·]*\d[^·]*$/.test(title(win, side) ?? ""),
+        );
       /** What only a screen reader is told. */
       const spoken = (win: Window) =>
         win.document.querySelector<HTMLElement>(
@@ -4735,7 +4821,7 @@ describe("Citations & References Center native window integration", function () 
             ];
             await relations(references, citing);
             const win = await openBoth();
-            await until(() => !row(win), "both complete");
+            await until(() => whole(win), "both complete");
             assert.include(nodes(win), "W999");
             await front(win);
             if (selected) {
@@ -4936,7 +5022,7 @@ describe("Citations & References Center native window integration", function () 
           };
           const other = failing === "citing" ? "references" : "citing";
           const win = await openBoth();
-          await until(() => Boolean(row(win)?.querySelector("button")), "row");
+          await until(() => Boolean(row(win)) && stopped(win), "row");
           assert.equal(
             title(win, failing),
             titled(failing, failing === "citing" ? "—" : 3, "failed"),
@@ -4955,15 +5041,8 @@ describe("Citations & References Center native window integration", function () 
           );
           assert.notInclude(row(win)!.textContent!, text(other));
           assert.notInclude(footer(win), getString("map-sides-complete"));
-          const buttons = [
-            ...win.document.querySelectorAll<HTMLButtonElement>(
-              "#citation-center-map-footer [data-pane-status] button",
-            ),
-          ];
-          assert.deepEqual(
-            buttons.map((button) => button.textContent),
-            [getString("reference-center-continue")],
-          );
+          assert.isNull(row(win)!.querySelector("button"));
+          assert.isTrue(row(win)!.hasAttribute("data-stopped"));
           assert.equal(row(win)!.getAttribute("role"), "status");
           assert.equal(refresh(win).dataset.attention, "true");
           await openCard(win, "W1");
@@ -4997,8 +5076,8 @@ describe("Citations & References Center native window integration", function () 
               subtree: true,
             },
           );
-          buttons[0].click();
-          await until(() => !row(win), "both complete");
+          refresh(win).click();
+          await until(() => whole(win), "both complete");
           assert.notInclude(footer(win), complete);
           await until(() => said.length > 0, "said to a screen reader");
           assert.isTrue(
@@ -5028,7 +5107,7 @@ describe("Citations & References Center native window integration", function () 
           );
         });
 
-      it("calls the number of a first read loaded and that of a replaced list previously loaded", async function () {
+      it("says how much of a list a first read has, and of a replaced list that it is updated", async function () {
         const citing = Array.from({ length: 150 }, (_, i) => `W${i + 100}`);
         await relations(["W2", "W3"], citing);
         const answer = read;
@@ -5048,12 +5127,10 @@ describe("Citations & References Center native window integration", function () 
         gate();
         const win = await openBoth(false);
         try {
-          const loaded = (key: "loaded" | "previous", count: number) =>
-            getString(`map-side-${key}`, { args: { count } });
           await until(
             () =>
               title(win, "citing") ===
-              titled("citing", loaded("loaded", 100), "loading"),
+              titled("citing", "100 of 150", "loading"),
             "the first page",
           );
           assert.equal(title(win, "references"), titled("references", 2));
@@ -5073,7 +5150,7 @@ describe("Citations & References Center native window integration", function () 
             () =>
               waiting &&
               title(win, "citing") ===
-                titled("citing", loaded("previous", 150), "loading"),
+                titled("citing", 150, "previous-loading"),
             "the replacement under way",
           );
           win.document
@@ -5083,8 +5160,7 @@ describe("Citations & References Center native window integration", function () 
             .click();
           await until(
             () =>
-              title(win, "citing") ===
-              titled("citing", loaded("previous", 150), "paused"),
+              title(win, "citing") === titled("citing", 150, "previous-paused"),
             "paused",
           );
         } finally {
@@ -5092,17 +5168,19 @@ describe("Citations & References Center native window integration", function () 
         }
       });
 
-      it("calls the first page of a paused read previously loaded once Refresh replaces it, and loaded when nothing was there", async function () {
+      it("says of the first page of a paused read that it is updated once Refresh replaces it, and how much there is when nothing was there", async function () {
         const citing = Array.from({ length: 150 }, (_, i) => `W${i + 100}`);
         await relations(["W2", "W3"], citing);
         const answer = read;
-        const loaded = (key: "loaded" | "previous") =>
-          getString(`map-side-${key}`, { args: { count: 100 } });
         const is = (
           win: Window,
           key: "loaded" | "previous",
           state: "loading" | "paused" | "failed",
-        ) => title(win, "citing") === titled("citing", loaded(key), state);
+        ) =>
+          title(win, "citing") ===
+          (key === "loaded"
+            ? titled("citing", "100 of 150", state)
+            : titled("citing", 100, `previous-${state}`));
         /** Citing pages from this cursor on wait for `end`. */
         const hold = (from: string) => {
           let end!: () => void;
@@ -5129,7 +5207,11 @@ describe("Citations & References Center native window integration", function () 
           await until(() => is(win, "loaded", "paused"), "paused");
           end();
           end = hold("*");
-          refresh(win).click();
+          (
+            win.document.getElementById(
+              "citation-center-refresh-again",
+            ) as HTMLButtonElement
+          ).click();
           await until(
             () => is(win, "previous", "loading"),
             "the replacement under way",
@@ -5243,7 +5325,7 @@ describe("Citations & References Center native window integration", function () 
           return answer(query);
         };
         const win = await openBoth();
-        await until(() => Boolean(row(win)?.querySelector("button")), "row");
+        await until(() => Boolean(row(win)) && stopped(win), "row");
         assert.equal(
           title(win, "references"),
           titled("references", 3, "failed"),
@@ -5256,7 +5338,7 @@ describe("Citations & References Center native window integration", function () 
             '[data-map-focus-action="continue-core"]',
           )!
           .click();
-        await until(() => !row(win), "both complete");
+        await until(() => whole(win), "both complete");
         assert.equal(title(win, "references"), titled("references", 3));
         assert.equal(title(win, "citing"), titled("citing", 3));
         assert.isNull(
@@ -6628,7 +6710,7 @@ describe("Citations & References Center native window integration", function () 
       chooseView(center.document, "references-map");
       const proceed = () =>
         doc.querySelector<HTMLButtonElement>(
-          '[data-pane-status="map-level"] button',
+          "#citation-center-refresh-selected",
         );
       await until(
         () => proceed()?.textContent === getString("reference-center-continue"),
@@ -6686,7 +6768,8 @@ describe("Citations & References Center native window integration", function () 
       )!;
       assert.equal(progressRow.querySelector("progress")!.value, 0);
       assert.equal(progressRow.querySelector("progress")!.max, 1);
-      assert.include(progressRow.textContent!, "0/1");
+      assert.include(progressRow.textContent!, "Details of 0 of 1 works read");
+      assert.include(progressRow.textContent!, "around “Fixture W2”");
       const fullscreen = doc.querySelector<HTMLButtonElement>(
         "#citation-center-map [data-map-fullscreen]",
       )!;

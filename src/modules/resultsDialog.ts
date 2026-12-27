@@ -6,6 +6,7 @@ import {
 import { notifyCitationUiChanged } from "./citationUiInvalidation";
 import { CitationCenterHost } from "./citationCenterHost";
 import { CenterLayout } from "./centerLayout";
+import { CardImports } from "./cardImports";
 import { CenterMapView } from "./centerMapView";
 import { mapLines, mapLinesValue } from "./citationGraphFlow";
 import { mapLayoutChoice } from "./citationGraphLayout";
@@ -22,7 +23,7 @@ import {
   type RelationshipIdentity,
   type RelationshipWork,
 } from "./relationshipData";
-import { PaneFooter } from "./paneFooter";
+import { PaneFooter, paneFooterFor } from "./paneFooter";
 import {
   isOpenAlexRequestCancelled,
   openAlexErrorMessage,
@@ -1319,6 +1320,8 @@ async function openCitationCenterDialog(
           dates: openWorkDates(paper),
           index: libraryIndex.current,
           feedback: contentScroller,
+          // Your own item can have another DOI than the work.
+          add: work && !item ? cardImports.adding(work) : undefined,
         });
       };
       /** The work that the present DOI of a local paper is confirmed to name, with
@@ -1360,7 +1363,7 @@ async function openCitationCenterDialog(
         paper?.monitored === true
           ? monitoringDates(confirmedCheck(paper)?.entry?.status)
           : [];
-      const contentScroller = () =>
+      const contentScroller = (): Element | null =>
         isMapView(currentView)
           ? mapView.main
           : currentView === "references"
@@ -1413,11 +1416,16 @@ async function openCitationCenterDialog(
         setLevel: (value) => mapView.setLevel(Number(value) as 1 | 2 | 3),
         refresh: () => {
           if (isMapView(currentView)) {
-            mapView.refreshShown();
+            if (mapView.toolbar?.canContinue) mapView.continueShown();
+            else mapView.refreshShown();
             return;
           }
           if (currentView === "references") referenceView.read();
           else refreshSelectedPaper();
+        },
+        refreshAgain: () => {
+          if (isMapView(currentView)) mapView.refreshShown();
+          else referenceView.refresh();
         },
       });
       const toolbarHost = document.getElementById(
@@ -1439,6 +1447,22 @@ async function openCitationCenterDialog(
           reportCitationWindowError(contentScroller(), error),
       });
       cleanup.register("paperInfo", () => paperInfo.dispose());
+      const cardImports: CardImports = new CardImports({
+        window,
+        document,
+        index: () => libraryIndex.current,
+        parent: () => {
+          const paper = openWork();
+          return { key: selectedKey, libraryID: paper?.item?.libraryID };
+        },
+        footer: () => paneFooterFor(contentScroller()),
+        changed: () => {
+          if (dialogClosed) return;
+          paperInfo.update();
+          mapView.scheduleRender();
+        },
+      });
+      cleanup.register("cardImports", () => cardImports.dispose());
 
       // Stage 3d of doc/archive/CENTER_MERGE_PLAN.md: the References View is the
       // References Center pane hosted here. The model, the imports service
@@ -1463,6 +1487,7 @@ async function openCitationCenterDialog(
           renderReferenceIndexStatus();
           referenceView.scheduleRender();
           mapView.scheduleRender();
+          paperInfo.update();
         },
       });
       cleanup.register("index", () => libraryIndex.dispose());
@@ -1512,7 +1537,7 @@ async function openCitationCenterDialog(
       // The Map views: the region, one session per paper and direction, and
       // the fullscreen the region can take (doc/plans/CENTER_DECOMPOSITION_PLAN.md,
       // step 3).
-      const mapView = new CenterMapView(
+      const mapView: CenterMapView = new CenterMapView(
         {
           window,
           document,
@@ -1544,6 +1569,8 @@ async function openCitationCenterDialog(
           toolbarChanged: () => applyToolbarState(),
           paperTitle: () => openWork()?.title ?? "",
           monitoringDates: () => openWorkDates(openWork()),
+          adding: (work, star) =>
+            star && openWork()?.item ? undefined : cardImports.adding(work),
           cardOpened: () => paperInfo.close(),
           starChanged: () => paperInfo.update(),
           relayout: () => {
@@ -1663,7 +1690,7 @@ async function openCitationCenterDialog(
           if (toolbar.filter.value !== filterValue)
             toolbar.filter.value = filterValue;
           for (const value of MAP_FILTER_CHOICES) {
-            const label = mapFilterLabel(value, kind);
+            const label = mapFilterLabel(value, kind, state?.partial);
             // Until the cards of every monitored paper in view have been
             // read, the unread count is not confirmed: it says whether it is
             // still arriving or unavailable instead of showing a number.
@@ -1698,7 +1725,12 @@ async function openCitationCenterDialog(
             Boolean(state && !state.unreadReady),
           );
           delete refresh.dataset.referenceRead;
-          toolbar.setRefreshLabel(getString("map-refresh"));
+          if (state?.canContinue)
+            toolbar.setRefreshLabel(
+              getString("reference-center-continue"),
+              getString("map-refresh"),
+            );
+          else toolbar.setRefreshLabel(getString("map-refresh"));
           toolbar.setRefreshEnabled(
             Boolean(state?.refreshEnabled) && !activeBatchController,
           );
@@ -1726,7 +1758,12 @@ async function openCitationCenterDialog(
               }),
             );
           const readState = state?.read ?? "refresh";
-          toolbar.setRefreshLabel(getString(`reference-center-${readState}`));
+          toolbar.setRefreshLabel(
+            getString(`reference-center-${readState}`),
+            readState === "continue"
+              ? getString("reference-center-refresh")
+              : undefined,
+          );
           refresh.dataset.referenceRead = readState;
           toolbar.setRefreshEnabled(
             Boolean(state?.readEnabled) && !activeBatchController,

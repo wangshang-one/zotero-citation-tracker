@@ -738,7 +738,14 @@ describe("Paper Map read sessions", function () {
       "",
     );
     let sent = 0;
-    Zotero.HTTP.request = (async () => {
+    Zotero.HTTP.request = (async (
+      method: string,
+      url: string,
+      options: object,
+    ) => {
+      // Zotero and the reporter of the tests use it too.
+      if (!url.startsWith("https://api.openalex.org"))
+        return original.call(Zotero.HTTP, method, url, options);
       sent++;
       if (sent < 3)
         throw { status: 500, xmlhttp: { getResponseHeader: () => null } };

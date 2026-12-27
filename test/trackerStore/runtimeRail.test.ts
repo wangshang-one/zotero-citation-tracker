@@ -52,6 +52,7 @@ const SIGNS: Record<RailSyncState, string> = {
   syncing: "sync-syncing.svg",
   attention: "sync-attention.svg",
   unsynced: "sync-off.svg",
+  manual: "sync-off.svg",
   off: "sync-off.svg",
 };
 
@@ -267,7 +268,7 @@ describe("the state of the synchronization in the rail", function () {
 
     tell(DONE);
     Zotero.Prefs.set(MODE, "manual", true);
-    shows("off", "on manual nobody looks whether all is up to date");
+    shows("manual", "nobody looks whether all is up to date");
     Zotero.Prefs.set(MODE, "automatic", true);
     shows("synced", "on automatic again");
     Zotero.Prefs.set(MODE, "manual", true);
@@ -278,7 +279,12 @@ describe("the state of the synchronization in the rail", function () {
     tell({ ...DONE, problem: "offline" });
     shows("attention", "on manual it does not try again by itself");
     tell({});
-    shows("off", "on manual, before the first cycle");
+    shows("off", "on manual, before the first cycle, no account is known");
+    const known = pref("trackerSyncAccount");
+    library.prefs.set(known, JSON.stringify({ id: "x", email: "x@y" }));
+    tell({});
+    shows("manual", "the same, once linked");
+    library.prefs.delete(known);
     assert.isEmpty(asked, "the rail asks for nothing");
 
     assert.isNotEmpty(listeners);

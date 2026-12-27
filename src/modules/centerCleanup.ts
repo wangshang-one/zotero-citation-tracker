@@ -6,6 +6,7 @@ const ownerOrder = [
   "sidebar",
   "referenceIndexSubscription",
   "references",
+  "cardImports",
   "paperInfo",
   "map",
   "index",

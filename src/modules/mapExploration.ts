@@ -222,12 +222,36 @@ export class MapExploration {
     };
   }
 
+  /** Of one list of a Map of both, or of the list of any other Map. */
   sideState(state: PaperMapState, side: GraphDirection): MapSideState {
-    const status = this.statusOf(state)(side === "citing" ? CITING : "base");
+    const { sides } = state;
+    const status = this.statusOf(state)(
+      sides && side === "citing" ? CITING : "base",
+    );
     if (status === "pending") return this.reading ? "loading" : "paused";
-    return status === "failed" && state.sides![side].phase === "partial"
-      ? "incomplete"
-      : status;
+    const phase = sides ? sides[side].phase : state.basePhase;
+    return status === "failed" && phase === "partial" ? "incomplete" : status;
+  }
+
+  /** Whether every list that the Map shows has been read to its end. Details of
+   * the works can still be missing, and during a Refresh the lists are those of
+   * the earlier read. */
+  listsRead(state: PaperMapState, projection?: GraphProjection): boolean {
+    const { graph, sides } = state;
+    const read = new Set(
+      graph?.neighborhoods
+        .filter(({ status }) => status === "complete")
+        .map(({ key }) => key),
+    );
+    const root = graph?.scope.kind === "paper" ? graph.scope.root : "";
+    return [
+      "base",
+      ...(sides
+        ? [`expand:${root}:citing`]
+        : [...this.requiredSources(state, projection)].map(
+            (id) => `expand:${id}:${this.session.direction}`,
+          )),
+    ].every((key) => read.has(key));
   }
 
   /** Whether a read has stopped that Continue can bring further. It depends on

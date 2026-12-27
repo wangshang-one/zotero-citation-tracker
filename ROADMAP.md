@@ -210,9 +210,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
 ### `shell`
 
 - **Purpose.** The main window of `main-window` above.
-- **State.** Designed with pictures (records: `shell\design.md`, `user-decisions.md`) and built in five packages, A to E
+- **State.** Designed with pictures (records: `shell\design.md`, `user-decisions.md`) and built in six packages, A to F
   (`shell\packages.md`). Nothing of it is published before the user has seen pictures of the real window.
-  It also takes over the keyboard's focus that is lost when Pause or Cancel goes in a footer (package E).
+  It also takes over the keyboard's focus that is lost when Pause or Cancel goes in a footer (package E). Package F repaired the details that an examination of the window found.
 - **Order.** Now, before every other item (the user, 2026-12-26).
 - **Ends when** it is published and the user has accepted it.
 - **Function:** support.
@@ -322,6 +322,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
     why an action is not offered, a command that brings the focus into a large overview,
     bodies that collide, and the contour of a branch. Safe limits for large graphs need
     native evidence; no present guard counts as measured capacity.
+  - Every Map keeps its works a little off the year marks, as the Map of both directions does already, so that
+    a year is not written under a work (looked at in the details of `shell`, 2026-12-27; works of late December
+    and early January move a little).
 - **Order.** After `map-acceptance`, because it can change the same drawing.
 - **Ends when** each point is built, or dropped by the user.
 - **Function:** support.
@@ -390,6 +393,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
   not by a forced step back.
 - **Test files** ([audit](doc/validation/TEST_SUITE_AUDIT.md)): taking helpers out of the
   large files and renaming the startup files are optional.
+- **Two small things from the check of package F** (2026-12-27): the buttons of the Citations list do not show an import
+  that the card of the same work began and can open a second choice (`citationWorkActions.ts`); when a DOI is removed, its
+  old reference list stays in sight and the footer says only that there is no valid DOI.
 - **Ends when** each point is done or closed with its reason. The dependencies come back.
 - **Function:** edge.
 

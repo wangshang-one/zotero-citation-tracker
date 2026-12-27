@@ -179,6 +179,13 @@ export class SettingsPage {
     return true;
   }
 
+  /** The one word above the line, and the sign and colour that it has. */
+  get state(): { word: string; sign: string | undefined } {
+    assert.isTrue(this.visible("store-sync-state"), "the word is shown");
+    const state = this.element("store-sync-state");
+    return { word: state.textContent!.trim(), sign: state.dataset.sync };
+  }
+
   /** What linking means, as it stands beside the button; empty when it does not. */
   get merge(): string {
     if (!this.visible("store-sync-merge")) return "";

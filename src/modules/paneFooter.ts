@@ -175,11 +175,13 @@ export class PaneFooter {
   /** A persistent condition (text or rich content); null removes it. A text
    * can have an action. Its button is one and the same over all changes of the
    * row, so that it keeps the focus; without an action it stays, greyed, until
-   * the focus leaves it. */
+   * the focus leaves it. What stopped is amber, also where the button that goes
+   * on stands elsewhere. */
   setStatus(
     key: string,
     text: string | readonly Node[] | null,
     action?: PaneFooterAction,
+    stopped = Boolean(action),
   ): void {
     const existing = this.statuses.get(key);
     if (action) this.actions.set(key, action.run);
@@ -190,6 +192,7 @@ export class PaneFooter {
       return;
     }
     if (existing) {
+      existing.toggleAttribute("data-stopped", stopped);
       if (typeof text === "string")
         this.writeStatus(existing, key, text, action);
       else existing.replaceChildren(...text);
@@ -202,6 +205,7 @@ export class PaneFooter {
     row.className = "cc-pane-status";
     row.setAttribute("role", "status");
     row.dataset.paneStatus = key;
+    row.toggleAttribute("data-stopped", stopped);
     if (typeof text === "string") this.writeStatus(row, key, text, action);
     else row.replaceChildren(...text);
     this.statuses.set(key, row);
@@ -292,7 +296,7 @@ export class PaneFooter {
     const dismiss = html("button");
     dismiss.type = "button";
     dismiss.className = "cc-quiet cc-pane-dismiss";
-    dismiss.textContent = "×";
+    dismiss.textContent = "✕";
     dismiss.setAttribute("aria-label", getString("citation-feedback-dismiss"));
     dismiss.addEventListener("click", () => this.removeRow(row), {
       once: true,

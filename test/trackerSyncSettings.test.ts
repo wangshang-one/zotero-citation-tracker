@@ -78,7 +78,12 @@ const other = {
   id: "store-sync-other-user",
   args: { email: Y.email, linked: X.email },
 } as const;
-const args = { time: new Date(TIME).toLocaleString() };
+const args = {
+  time: new Date(TIME).toLocaleString(Zotero.locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }),
+};
 const upToDate = { id: "store-sync-up-to-date", args } as const;
 const manual = { id: "store-sync-manual", args } as const;
 const manualNotYet = { id: "store-sync-manual-not-yet" } as const;
@@ -412,8 +417,8 @@ const RAIL: Partial<Record<SyncSettingsMessage["id"], RailSyncState>> = {
   "store-sync-not-linked": "off",
   "store-sync-not-linked-unreachable": "off",
   "store-sync-signed-in": "off",
-  "store-sync-manual": "off",
-  "store-sync-manual-not-yet": "off",
+  "store-sync-manual": "manual",
+  "store-sync-manual-not-yet": "manual",
 };
 
 const FAILURES: SyncSettingsFailure[] = [

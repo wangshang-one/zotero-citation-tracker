@@ -428,8 +428,40 @@
   scrollbar-width: thin;
   border-top: 1px solid var(--ct-line);
   /* An overlay over the pane's content (2026-09-24). */
-  background: var(--ct-overlay);
+  background: var(--ct-glass-ground);
   backdrop-filter: var(--ct-frost);
+}
+/* What stopped and a message stand in one line where both have room. */
+.cc-pane-footer {
+  flex-flow: row wrap;
+}
+.cc-pane-footer > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+.cc-pane-footer > .cc-pane-progress {
+  flex-basis: 100%;
+}
+.cc-pane-footer > :is(.cc-pane-statuses, .cc-pane-messages):empty {
+  display: none;
+}
+/* The colours of text on the glass; the opaque ground takes them as well. */
+.cc-pane-footer,
+.cc-work-card,
+.map-corner {
+  --ct-text-secondary: var(--ct-glass-secondary);
+  --ct-teal: var(--ct-glass-teal);
+  --ct-green: var(--ct-glass-green);
+  --ct-blue: var(--ct-glass-blue);
+  --ct-amber: var(--ct-glass-amber);
+  --ct-control: var(--ct-glass-control);
+  --ct-control-pointer: color-mix(in srgb, var(--ct-control), var(--ct-ink) 8%);
+  --ct-control-pressed: color-mix(
+    in srgb,
+    var(--ct-control),
+    var(--ct-ink) 14%
+  );
 }
 /* One build for every row: the text, whole, and what can be done at the trailing
  * edge. A read that runs has its bar above them. */
@@ -465,8 +497,9 @@
 .cc-pane-footer button + button {
   margin-inline-start: 0;
 }
-/* What stopped is named in the colour of its word. */
-.cc-pane-status:has(> button:not([aria-disabled="true"])) > .cc-pane-text {
+/* What stopped is named in the colour of its word, also where the button that
+ * goes on stands in the toolbar. */
+.cc-pane-status[data-stopped] > .cc-pane-text {
   color: var(--ct-amber);
   font-weight: 600;
 }
