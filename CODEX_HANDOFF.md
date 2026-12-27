@@ -19,8 +19,6 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
   Linux 2914 passed, 33 pending; `test:sync` 290, `test:server` and `test:old-tables` without a failure.
 - **Now the user** looks at the pictures of the real window (`shell\f\for-user\index.html`, shown on 2026-12-27). After their
   yes: 0.25.0 by the [release checklist](doc/RELEASE_CHECKLIST.md). Before it, look at the CI run of the last commit.
-- **Then** the repository gets its skill for the interface (`citation-tracker-ui`, an entry for each product that points to
-  `doc/design/MAIN_WINDOW_DESIGN.md` and the named values), by section 4 of `skills/ui-design.md` in agent-config.
 - **After it:** the snapshot path of v2 goes from the code (critical; first add to
   `check-production-bundle.mjs` that `local-state-worker.js` is in the XPI), `doi-corrected`, `zotero-11`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in

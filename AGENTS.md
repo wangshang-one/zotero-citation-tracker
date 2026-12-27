@@ -50,6 +50,8 @@
 - `doc/README.md` says which document in `doc/` still binds, which describes
   current behaviour, and which is a frozen record of one version. Check it
   before treating anything in `doc/` as an instruction.
+- Before changing anything visible, read the skill
+  [`citation-tracker-ui`](.agents/skills/citation-tracker-ui/SKILL.md): it leads to the design and to the named values.
 - Before changing the settings pane, read `doc/PREFERENCES_UI_GUIDE.md` and
   follow its Zotero-native hierarchy, spacing, localization, and review rules.
 - This is a Zotero plugin written in TypeScript. Preserve native Zotero behavior
