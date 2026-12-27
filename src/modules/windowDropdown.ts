@@ -103,6 +103,8 @@ export function createWindowRadioMenu(
     /** The data attribute naming this control. */
     readonly data: string;
     readonly label: string;
+    /** The sign before the word. */
+    readonly image: string;
     readonly groups: readonly WindowRadioGroup[];
     /** An entry's name where its heading is not read with it. */
     readonly entryName: (heading: string, entry: string) => string;
@@ -117,6 +119,7 @@ export function createWindowRadioMenu(
   control.setAttribute("type", "menu");
   control.setAttribute(options.data, "true");
   control.setAttribute("label", options.label);
+  control.setAttribute("image", options.image);
   const popup = doc.createXULElement("menupopup");
   const items = new Map<string, Element[]>();
   for (const { name, heading, choices } of options.groups) {

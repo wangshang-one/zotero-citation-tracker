@@ -11,11 +11,10 @@ what is built. What the views do is owned by
 | B       | The list: All and Unread, no viewing history, the number of unread citations, its footer, no folding, its rows | Built   |
 | C       | The rail: the parts of the program, the state of the synchronization, the settings; the first copied signs     | Built   |
 | D       | Toolbar and content: switches, filters, Paper Info, rows of results, wrapping, narrow windows                  | Built   |
-| E       | Over the Map: controls, captions, years, footers, focus after Pause or Cancel                                  | To come |
+| E       | Over the Map: controls, captions, years, footers, focus after Pause or Cancel                                  | Built   |
 | Later   | The data part                                                                                                  | To come |
 
-A rule marked **(E)** or **(data)** is decided and not built. Until its package, the present
-form stays as [the Center design](CITATION_CENTER_DESIGN.md) describes it. Decisions of the user are
+With E the window for the citations is complete. A rule marked **(data)** is decided and not built. Decisions of the user are
 marked **user**; they are from 2026-12-26 unless a date says otherwise.
 
 ## What it is for
@@ -52,8 +51,8 @@ At Zotero's default size of 13:
 - Rows at least 32 in a table **(data)**, 56 for a result, 64 for a paper; they grow with
   their text.
 - Shadow on overlays only. No motion but a fade of 120 ms, the turning arrows of a check or read
-  that runs, and the Maps' own. With reduced motion there is no fade and the arrows stand still; the word
-  says what runs.
+  that runs, the bar in a footer while its length is not known, and the Maps' own. With reduced motion there is no
+  fade, and arrows and bar stand still; the word says what runs.
 - The ends of a pane: 12 in the list, its head included; 16 in the content, its overlays included,
   counted from the line between list and content.
 
@@ -112,7 +111,7 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
 - The Maps keep orange and blue, orange for the chosen position of a work, and the citation ramp.
   Chart series: ochre circle, violet triangle, rose square; the chosen point has a double ring
   **(data)**.
-- **Contrast:** text 4.5:1; signs, focus and lines that mean something 3:1; the years of a Map 4.5:1 with an
+- **Contrast:** text 4.5:1; signs, focus and lines that mean something 3:1; the years, captions and legend of a Map 4.5:1 with an
   opaque halo of 2 px. It is measured where the text stands: on ground, tint, selection and pointer.
   So in the light tone teal is `#006B62`, green `#176B38`, amber `#854D00` and the years of a Map
   `#535E6B`.
@@ -124,13 +123,20 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
 ## 5. Controls
 
 - One filled teal button, at the end of the toolbar: Refresh in the views of citations, the next step
-  in the data. Continue stays in the footer, which names what stopped.
+  in the data. After a read of References that stopped it is **Continue / Retry**; in a Map, where several
+  reads can stop, Continue stands in the footer, which names them.
 - **States, the same everywhere:** pointer 8 % (none on a selected row, whose text would fall below 4.5:1),
   pressed 14 % with plain text, on a selected control over its tint, disabled at reduced strength, keyboard focus a teal ring of 2 px with a
   gap of 2 px, so that it shows on the teal and the amber button too, the same on a selected entry. The splitter has the ring inside
   its 8 px, and a row that reaches the edges of its list inside the row. A label of a button breaks between words only.
 - An interrupted read marks Refresh amber; the relation keeps its colour in the captions of the combined
-  Map.
+  Map. There and in the footer the words that say what stopped are amber.
+- **The focus of the keys never falls away with a control.** When Pause, Cancel, Continue, Retry or a message of a
+  footer goes while it has the focus, the focus goes to what is there in its place: Continue or Retry; else the main
+  button; in a Map whose read is complete the star, or the card over it. Where none of these can be used, as
+  in References while Check All runs or once the paper has gone, it goes to the chosen display in the toolbar, else to the open paper in the list. A main button is greyed while its read runs, and keeps the
+  focus if it had it. Someone who works elsewhere keeps their place, and a window behind another gets the focus when it comes
+  to the front. One rule for all footers, [passFocus.ts](../../src/modules/passFocus.ts).
 - Selectors with a frame for filters; the action of a list's head has the same frame, with sign and
   word. Quiet buttons for the rest, without a frame until the pointer is on them.
 - Every action in a toolbar, a list's head or a card has sign and word. Exceptions: Mark as Read or
@@ -145,8 +151,17 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
 - **Frost** for the card of a work, the small controls over a Map and the footers: a tint of 97 %
   (`#2c2c30` dark, `#ffffff` light) with a blur behind it. A lighter tint left 3.7:1 for text under the pointer.
   Where what is below still disturbs the text the tint is raised to opaque. No refraction.
-  The card keeps its build and texts. Lists, tables and the inspector are no frosted panes. The controls
-  over a Map get it with **(E)**.
+  The card keeps its build and texts. Lists, tables and the inspector are no frosted panes.
+- **The controls over a Map** stand in one surface at the top of the trailing side: Orbits or Clusters, Lines and Years with
+  sign and word, centre and full view with the sign alone. They are 28 high and 8 apart. They take more lines
+  instead of passing the middle, where the years stand. In full view the last one is shown as chosen.
+- **The years of a Map** lie over the lines at rest and under the works, with a halo of 2 px at every zoom. The lines of a
+  selected work and its light pass over them.
+- **Footers** have one build in all panes: rows at least 36 high, the whole text, which wraps, and what can be done at the
+  trailing edge. The bar of a read is teal and drawn here, because the bar of Windows is green in the light tone. A footer lies over the end of its pane and moves nothing, also at the end of a
+  list (user, 2026-09-27). Every list therefore has a constant room after its last row, which grows with the type: in the content 113 px, enough
+  for the two rows that can last together, a condition with its button in two lines and an error in four; on the left 77 px, enough for the open work without a row, with two lines of title and two of the reason. What
+  stands there for a time beyond that, as Check All over the open work, can cover the last row until it goes. In a Map the scale and the note on the light stand above the footer, and dragging the Map brings out a work below it.
 - **Menus** stay the native element, opaque. On Windows our documents give them their own colours, corner 8,
   a quiet border and shadow, entries of 28 px, a gray entry under the pointer and the chosen one in
   teal behind a column of 16 px for its mark. This goes through the toolkit's properties with
@@ -214,7 +229,7 @@ reader it says that it comes in a later version. No second word stands in the 64
   Where the head is too narrow, Check All keeps its sign alone, with name and tooltip; where that has no
   room either, with enlarged type and long numbers, it goes to a second line and the head of the list grows.
 - The number's ground is opaque, so that it is as legible in the open row and under the pointer. The footer of
-  the list, like every footer, lies over the end of the list, which keeps as much room free below its last row as the footer is high.
+  the list lies over its end, where the list always has room for the open work that it names (rule 6).
 - No search and no grouping.
 
 ## 9. Content
@@ -230,8 +245,8 @@ The titles of works stand as published.
 there (user): the list names it, or the list's footer when it has no row there. A row scrolled out of sight gets no
 second place: a footer would come and go with every scrolling, and Paper Info names the work. The toolbar carries the title of the open work in its
 name for a screen reader. The order for keys and screen readers is that of the eye, also when the toolbar wraps, and
-a change of the work leaves the focus where it is. A control that is off while its read runs gets the focus
-back that it had.
+a change of the work leaves the focus where it is. A control that is greyed while its read runs keeps the focus
+that it had.
 
 - _Views._ List and Map, then Citations, References and Both. Both is a Map only: over a list it is greyed, says
   **Map only** beside it and to a screen reader, and does nothing. List, pressed in the Map of both, leads to the
@@ -285,7 +300,9 @@ fit, else wrapped between their parts, with at most six authors, then "et al."; 
   fit one line even alone, with enlarged type, single actions go on and the row grows.
 - Authors and count come with the check of a paper. A list that 0.24.0 or an earlier version checked shows neither until the next check.
 
-**The combined Map (E):** its two captions stand at one height, below the controls.
+**The combined Map:** its two captions stand at one height, 8 below the controls, also where these take more lines, with
+enlarged type and in full view. What a side's read is at stands beside its number, in amber where it is not complete. On the light ground the orange, on the
+dark one the blue of a caption is a shade stronger than that of its lines, for the contrast of rule 4.
 
 ## 10. Data (data)
 
@@ -316,13 +333,13 @@ windows: the badges in Zotero's list of collections, the column of its list of i
 
 ## 13. Signs
 
-Signs come from two sets and are not drawn by hand, in the rail, the head of the list, the content and its cards, and over a Map with **(E)**: Zotero's own where it has one (Citations,
+Signs come from two sets and are not drawn by hand, in the rail, the head of the list, the content and its cards, and over a Map: Zotero's own where it has one (Citations,
 Settings, refresh, folder, add, open, export, pause), so that they match the program around them, and Fluent UI
 System Icons (MIT; files of the plugin, each named in [the notices](../../addon/THIRD_PARTY_LICENSES.txt), which the build checks) for the rest (Data and Table, the four sync states,
-List, Map as connected points, Chart, centre, full view, Save Version, Check, PDF). The plugin's rings stand for the layout Orbits and the position of a work only. 20 px in the
+List, Map as connected points, Chart, centre, full view and back, Lines, Years, Save Version, Check, PDF). The plugin's rings stand for the layout Orbits and the position of a work only. 20 px in the
 rail, 16 elsewhere, in the colour of their text.
 
 ## Not tried on a real system
 
 The switch for transparency, a contrast theme, battery saver, a remote session, Windows 10, a light
-Windows, a scaled screen and macOS. The first two are covered by tests that give Gecko the same signal.
+Windows, a scaled screen and macOS. The first two are covered by tests that give Gecko the same signal, for what lies over a Map too.

@@ -596,9 +596,9 @@ describe("Citation Center native resize", function () {
     assert.closeTo(
       detail.getBoundingClientRect().bottom -
         card.getBoundingClientRect().bottom,
-      0,
+      113,
       1,
-      "the last row ends with the content (rule 4: no room around a row)",
+      "nothing but the constant room of a footer follows the last row",
     );
   });
 
@@ -886,60 +886,100 @@ describe("Citation Center native resize", function () {
     assert.closeTo(holds("short again"), 48, 0.5);
   });
 
-  it("keeps as much room below the last row as the footer of the list is high", async function () {
+  // Faults: a last row that cannot be scrolled out from under the open work; a
+  // list that jumps, or gets another length, when a footer comes or goes.
+  it("lets the last row clear the open work at the foot, which comes and goes without a move", async function () {
+    this.timeout(60_000);
+    const FONT_SIZE = "extensions.zotero.fontSize";
+    setPref("citationCenterSidebarRatio", "0.05");
     const window = await openCenter();
     const { document } = window;
     const list = document.getElementById("citation-center-paper-list")!;
     const footer = paneFooterFor(
       document.querySelector('[data-feedback-scope="sidebar"]')!,
     )!;
-    const rows = Array.from({ length: 30 }, (_, index) => {
-      const row = document.createElementNS(
+    const html = (name: string, className: string, text = "") => {
+      const element = document.createElementNS(
         "http://www.w3.org/1999/xhtml",
-        "button",
+        name,
       ) as HTMLElement;
-      row.className = "cc-paper-row";
-      row.textContent = `Paper ${index}`;
-      return row;
-    });
+      element.className = className;
+      element.textContent = text;
+      return element;
+    };
+    const rows = Array.from({ length: 30 }, (_, index) =>
+      html("button", "cc-paper-row", `Paper ${index}`),
+    );
     list.replaceChildren(...rows);
-    const heights: number[] = [];
-    const reaches = async (what: string) => {
-      await frame(window);
-      const foot = footer.element.getBoundingClientRect();
-      heights.push(foot.height);
-      list.scrollTop = list.scrollHeight;
-      await frame(window);
-      assert.closeTo(
-        rows.at(-1)!.getBoundingClientRect().bottom,
-        foot.height ? foot.top : list.getBoundingClientRect().bottom,
-        1,
-        what,
+    const place = () => [list.scrollTop, list.scrollHeight];
+    const words = (language: string) => {
+      const texts = new Localization(
+        [`${config.addonRef}-addon.ftl`],
+        true,
+        undefined,
+        [language],
+      );
+      return [
+        "not-monitored",
+        "not-unread",
+        "doi-changed",
+        "not-confirmed",
+      ].map((reason) =>
+        texts.formatValueSync(
+          `${config.addonRef}-citation-center-open-${reason}`,
+        )!,
       );
     };
-    await reaches("no footer");
-    footer.setStatus("open-work", "The open work");
-    await reaches("the open work");
-    footer.setProgress({
-      text: "Checking 1/30",
-      value: 1,
-      max: 30,
-      control: { label: "Cancel", action() {} },
-    });
-    await reaches("with the progress of Check All");
-    footer.setStatus("open-work", null);
-    footer.setProgress(null);
-    await reaches("no footer again");
-    const [none, work, both, again] = heights as [
-      number,
-      number,
-      number,
-      number,
-    ];
-    assert.equal(none, 0);
-    assert.isAbove(work, 0);
-    assert.isAbove(both, work);
-    assert.equal(again, 0);
+    const heights = new Set<number>();
+    try {
+      for (const scale of ["1.00", "1.50"]) {
+        Services.prefs.setStringPref(FONT_SIZE, scale);
+        await Zotero.Promise.delay(100);
+        for (const language of ["en-US", "zh-CN"])
+          for (const reason of words(language)) {
+            const what = `${language} ${scale} ${reason}`;
+            assert.isNotEmpty(reason);
+            const work = html("span", "cc-open-work");
+            work.append(
+              html("span", "cc-open-work-title", "A long title ".repeat(30)),
+              html("span", "", reason),
+            );
+            for (const end of [true, false]) {
+              list.scrollTop = end ? list.scrollHeight : 100;
+              await frame(window);
+              const was = place();
+              const same = async (step: string) => {
+                await frame(window);
+                assert.deepEqual(place(), was, `${what}, ${step}`);
+              };
+              footer.setStatus("open-work", [work]);
+              await same("the open work");
+              const { top, height } = footer.element.getBoundingClientRect();
+              assert.isAbove(height, 0);
+              heights.add(height);
+              if (end)
+                assert.isAtMost(
+                  rows.at(-1)!.getBoundingClientRect().bottom,
+                  top + 0.6,
+                  what,
+                );
+              footer.setProgress({
+                text: "Checking 1/30",
+                value: 1,
+                max: 30,
+                control: { label: "Cancel", action() {} },
+              });
+              await same("with the progress of Check All");
+              footer.setProgress(null);
+              footer.setStatus("open-work", null);
+              await same("no footer again");
+            }
+          }
+      }
+      assert.isAbove(heights.size, 1, "it grows with the type");
+    } finally {
+      Services.prefs.clearUserPref(FONT_SIZE);
+    }
   });
 
   it("goes back to the fitted width by a double click, and by Escape to the width before a drag", async function () {

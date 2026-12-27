@@ -226,8 +226,9 @@ server failure separately; it must not be confused with source coverage.
       its row to the top of the list without reordering (scrolling up shows
       the newer papers). Under Unread a selected paper without unread citations has no row: the
       footer names it with Not among the unread until All is chosen or another paper is
-      opened. The right pane keeps the paper all the while. The last rows can be scrolled out
-      from under the footer, also while Check All runs.
+      opened. The right pane keeps the paper all the while. The last row can be scrolled out
+      from under the footer; Check All can cover it while it runs. Neither moves the list when it comes or goes,
+      also at its very end.
 - [ ] Change the DOI of an open monitored paper: its row goes, All and Unread count
       their rows, the footer says that the DOI changed, and the right pane says what to do.
 - [ ] The heads of both panes end on one line; the
@@ -554,10 +555,9 @@ server failure separately; it must not be confused with source coverage.
       pane's footer with one Continue for all of them, also while its work is not
       drawn; the card of the work has a Continue for its own.
 - [ ] Moving the divider or resizing the window widens the
-      frame without moving the graph; the ring-with-a-dot button fits and
-      centres the whole graph, the single square (the window's maximize
-      glyph) shows the pane alone in the window, the
-      two overlapping squares (the restore glyph) or Escape restore the
+      frame without moving the graph; the target fits and
+      centres the whole graph, the arrows outward show the pane alone in the window, the
+      arrows inward or Escape restore the
       layout (Escape closes an open node card first).
 - [ ] A pane footer that appears (a progress row, a status, a notice)
       overlays the bottom of its pane and never shrinks the content above
@@ -565,6 +565,14 @@ server failure separately; it must not be confused with source coverage.
       opaque ground hides what is below while text/buttons remain sharp.
       Check scrolling and animated Maps with a visible footer for smoothness.
       Unsupported engines or reduced transparency retain an opaque backdrop.
+      At the end of a list of results the last row stands clear of a read that runs, and of a condition with an error below it;
+      in a Map the scale stands above it.
+- [ ] In the combined Map the two captions stand at one height below the controls: at the least
+      width, with enlarged type and in full view. The years are legible where lines cross them,
+      and the captions and the legend where works lie below them.
+- [ ] With the keys, press Pause, Cancel, Continue, Retry and ✕ in each footer, and Refresh: the
+      ring is always on a control or a work of the same pane, and Enter goes on from there. While
+      you work in another part of the window, or in another program, the end of a read moves nothing.
 - [ ] Except in **Clusters**, the graph opens as year rings: the paper at the centre, one dashed
       ring per publication year with its label at the top (nearest year
       innermost, Undated outermost), its direct references or citing works

@@ -114,15 +114,14 @@ export class CenterLayout {
         if (!this.disposed) this.relayout();
       });
       this.resizeObserver.observe(layout);
-      // The footer of the list lies over its end; the stylesheet keeps as much
-      // room free below the last row.
+      // The stylesheet lifts the legend of the Map above its footer.
       const foot = layout.querySelector<HTMLElement>(
-        "#citation-center-sidebar-footer",
+        "#citation-center-map-footer",
       );
       if (foot) {
         this.footObserver = new Observer(() =>
           layout.style.setProperty(
-            "--cc-list-foot",
+            "--cc-map-foot",
             `${foot.getBoundingClientRect().height}px`,
           ),
         );

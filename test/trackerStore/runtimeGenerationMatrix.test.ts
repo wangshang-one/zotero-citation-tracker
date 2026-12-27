@@ -877,6 +877,7 @@ function mapGraphic(graphic: CollectedGraphic): MapGraphic {
       "map-selection-inner",
       "map-reticle",
       "map-scale-bar",
+      "map-corner",
     ].includes(name ?? ""),
   );
   if (!role) return fixed;
@@ -893,7 +894,9 @@ function mapGraphic(graphic: CollectedGraphic): MapGraphic {
         ? "line"
         : role === "map-scale-bar"
           ? "span"
-          : "circle";
+          : role === "map-corner"
+            ? "div"
+            : "circle";
   assert.equal(
     element.localName,
     primitive,
@@ -930,7 +933,7 @@ function mapGraphic(graphic: CollectedGraphic): MapGraphic {
           Number.isFinite(Number(element.getAttribute(coordinate))),
         "finite map reticle " + coordinate,
       );
-  } else {
+  } else if (role === "map-scale-bar") {
     assert.include(
       token,
       "background-image=linear-gradient(",
@@ -1000,14 +1003,16 @@ function expectedMapArtwork(
       .filter((id) => nodes.includes(id))
       .map((id) => "map-alert-glow:" + id),
     ...Array.from({ length: 4 }, () => "map-reticle:" + root),
+    // The ground of the controls.
+    "map-corner",
     // Between the three groups of the Lines menu.
     "menuseparator",
     "menuseparator",
     // The mark of each chosen entry: the layout, the years, the three groups.
     ...Array.from({ length: Zotero.isWin ? 5 : 0 }, () => chosenEntryMark),
-    "path:M12 5 A7 7 0 1 1 11.99 5",
-    "path:M12 12 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0",
-    "img:chrome://zotero/skin/20/universal/maximize.svg",
+    ...["fit", "maximize"].map(
+      (sign) => `img:chrome://citationtracker/content/icons/map-${sign}.svg`,
+    ),
   ];
   const optional = [
     ...seeds.map((id) => "map-atmosphere:" + id),
@@ -1515,7 +1520,8 @@ async function expectedCurrent(
             getString("map-years-hide"),
             nativeLabelContent,
             getString("map-years-label"),
-            // Gecko exposes the expand image's empty alt fallback in CSSOM.
+            // Gecko exposes the empty alt of the two signs in CSSOM.
+            "::before:-moz-alt-content",
             "::before:-moz-alt-content",
             getString("map-scale-cited-by"),
             getString("map-scale-none"),

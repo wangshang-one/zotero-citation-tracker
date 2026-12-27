@@ -257,7 +257,6 @@ export class ReferencePane {
             ? undefined
             : takeReader(this.scroller),
       });
-    const document = this.host.window.document;
     const state = entry.session?.state;
     const local = currentReferenceItem(entry.source);
     const phase = state?.phase;
@@ -281,16 +280,13 @@ export class ReferencePane {
     // A failed library check is a persistent condition with its remedy.
     this.footer.setStatus(
       "index-error",
+      this.host.indexError ? getString("reference-center-index-failed") : null,
       this.host.indexError
-        ? [
-            document.createTextNode(
-              getString("reference-center-index-failed") + " ",
-            ),
-            this.button(getString("reference-center-retry-local"), () =>
-              this.host.refreshLocal(),
-            ),
-          ]
-        : null,
+        ? {
+            label: getString("reference-center-retry-local"),
+            run: () => this.run(() => this.host.refreshLocal()),
+          }
+        : undefined,
     );
     // Routine phases stay silent: the action buttons already say what is
     // possible. The exceptional conditions (removed source, changed

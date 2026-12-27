@@ -411,6 +411,89 @@ describe("the list and the Map stay while single items change", function () {
     unread.set(papers.one.path, 519);
   });
 
+  // Faults: the next slices are made for a window that has ended; a change of the
+  // store meanwhile makes it read the list again.
+  for (const changed of [false, true])
+    it(`a list that is being read when its window ends goes no further${changed ? ", also after a change of the store" : ""}`, async function () {
+      const { papers, history, runtime } = library;
+      // Above the size of a slice of the model.
+      await history(papers.one, works(520));
+      const win = await open("citations", works(520));
+      const { citations } = runtime;
+      let reads = 0;
+      runtime.citations = (...args) => {
+        reads++;
+        return citations.apply(runtime, args);
+      };
+      undo.push(() => (runtime.citations = citations));
+      const entered = deferred();
+      const release = deferred();
+      undo.push(release.resolve);
+      let slices = 0;
+      access.setUnreadPublicationBatchHook(async ({ view }) => {
+        if (view !== "center-detail") return;
+        slices++;
+        entered.resolve();
+        await release.promise;
+      });
+      await runtime.mark({ paper: papers.one.path, work: "W2", read: true });
+      await entered.promise;
+      const before = { reads, slices };
+      assert.deepEqual(before, { reads: 1, slices: 1 });
+      disposeCitationCenter();
+      if (changed)
+        await runtime.mark({ paper: papers.one.path, work: "W3", read: true });
+      release.resolve();
+      await until(() => win.closed, "the window is gone");
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.deepEqual({ reads, slices }, before);
+    });
+
+  // Fault: an opening that waits for the one before it comes after the end.
+  it("a window whose opening waits when the plugin ends does not open, and one after a new start does", async function () {
+    const { papers } = library;
+    const opened: Window[] = [];
+    const observer = {
+      observe(subject: unknown, topic: string) {
+        if (topic === "domwindowopened") opened.push(subject as Window);
+      },
+    };
+    const instance = pluginInstance()!;
+    globals.addon = { ...instance, data: { ...instance.data } };
+    Services.ww.registerNotification(observer);
+    undo.push(() => Services.ww.unregisterNotification(observer));
+    const ready = () =>
+      opened.filter(
+        (win) =>
+          !win.closed && win.document.getElementById("citation-center-layout"),
+      );
+    for (const waiting of ["the only one", "behind another"]) {
+      opened.length = 0;
+      const calls = [showCitationCenter({ focusedItem: papers.one.item })];
+      if (waiting === "behind another") {
+        await until(() => opened.length > 0, "the first window");
+        calls.push(showCitationCenter({ focusedItem: papers.two.item }));
+      }
+      const before = opened.length;
+      assert.equal(before, waiting === "the only one" ? 0 : 1);
+      disposeCitationCenter();
+      await Promise.all(calls);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.equal(
+        opened.length,
+        before,
+        `${waiting}: none opens after the end`,
+      );
+      assert.isTrue(opened.every(({ closed }) => closed));
+      // The plugin starts again.
+      await showCitationCenter({ focusedItem: papers.two.item });
+      await until(() => ready().length > 0, `${waiting}: it opens again`);
+      assert.equal(opened.length, before + 1);
+      disposeCitationCenter();
+      await until(() => opened.every(({ closed }) => closed), "all closed");
+    }
+  });
+
   /** The marks of all works but `changed` stay at each look. */
   async function mapStays(
     win: Window,

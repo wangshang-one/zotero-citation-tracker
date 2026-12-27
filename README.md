@@ -104,7 +104,7 @@ check. Escape, a second press or a click elsewhere closes it. A DOI-less
 source still supports local navigation.
 
 **Refresh References** rereads the source list, resuming through retained
-facts. While a read runs the button is disabled and the pane's bottom footer
+facts. While a read runs the button is greyed and the pane's bottom footer
 shows a progress bar with **Pause** — the reference list being read, then
 resolved / total references; after a pause, the per-run batch limit or a
 failure the button reads **Continue / Retry**, turns
@@ -173,11 +173,11 @@ graph. Returning after resizing another view preserves that Map's centre and
 zoom. The region's top-right corner holds three menus, the layout (**Orbits** or
 **Clusters**, see below), **Lines** (how the lines
 show the direction of a citation, see below) and **Years** (**Show** or **Hide** the
-years on the rings), and two icon buttons: **Fit View** (a ring with
-a dot: the whole graph, or with In Library the shown works, centred in the
-frame at a fitting size, the view a graph opens with) and **Fullscreen** (a single square, the window's own maximize glyph),
-which shows the pane alone in the window, with the title of the star, until the same button (two
-overlapping squares, the restore glyph) or Escape restores the layout.
+years on the rings), and two buttons with a sign alone: **Fit View** (a
+target: the whole graph, or with In Library the shown works, centred in the
+frame at a fitting size, the view a graph opens with) and **Fullscreen** (arrows outward),
+which shows the pane alone in the window, with the title of the star, until the same button (arrows
+inward) or Escape restores the layout.
 
 The graph is meant to be read as structure and trend, so nodes carry no
 labels. In the layout **Orbits**, the default, the selected paper sits at the centre of faint concentric rings,
@@ -257,7 +257,7 @@ along its year ring (never off it), or anywhere in **Clusters**, and where you l
 the selected paper itself pans the graph, since it is the centre.
 **Refresh Map** rereads the star first, then planets and layers, replacing
 its own relationship facts without changing monitored baselines or unread
-status; the button is disabled only while a read runs, and the pane's footer then shows
+status; the button is greyed only while a read runs, and the pane's footer then shows
 the progress with **Pause**. The Map from before stays until the new one is complete. A
 failed read turns Refresh Map amber until it succeeds. The bar shows actual works read once the source reports a total;
 before that it shows an indeterminate source lookup. Metadata resolution has

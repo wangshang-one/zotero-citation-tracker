@@ -66,6 +66,8 @@ export interface CenterMapViewHost {
   setYears?(years: MapYears): void;
   /** The toolbar's state changed and the window redraws it. */
   toolbarChanged(): void;
+  /** The button of the toolbar that starts the read of the view again. */
+  refreshButton?(): HTMLButtonElement;
   /** The title of the open work, with its markup. */
   paperTitle?(): string;
   /** The dates of monitoring of the open work, as its card says them. */
@@ -120,7 +122,10 @@ export class CenterMapView {
     this.main.dataset.feedbackScope = "map";
     this.main.hidden = true;
     placement.after.after(this.main);
-    this.footer = new PaneFooter(document, { scope: this.main });
+    this.footer = new PaneFooter(document, {
+      scope: this.main,
+      next: () => [...this.pane.focusTargets(), host.refreshButton?.()],
+    });
     this.footerHost = html("div");
     this.footerHost.id = "citation-center-map-footer";
     this.footerHost.hidden = true;

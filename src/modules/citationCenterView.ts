@@ -466,6 +466,8 @@ export interface CitationCenterDetailToolbar {
   /** Without the reader of relations there is the Citation List alone. */
   setOnlyList(): void;
   setRefreshLabel(text: string): void;
+  /** Turned off while its read runs, it keeps the focus that it has. */
+  setRefreshEnabled(enabled: boolean): void;
   /** Names the open work to a screen reader. */
   setTitle(title: string): void;
 }
@@ -692,7 +694,9 @@ export function buildCitationCenterDetailToolbar(
   refresh.setAttribute("data-center-refresh", "true");
   const refreshWord = html("span");
   refresh.append(sign("refresh"), refreshWord);
-  refresh.addEventListener("click", () => actions.refresh());
+  refresh.addEventListener("click", () => {
+    if (!refresh.hasAttribute("aria-disabled")) actions.refresh();
+  });
   const trailing = group("actions", "");
   trailing.append(info, refresh);
 
@@ -701,13 +705,20 @@ export function buildCitationCenterDetailToolbar(
   element.setAttribute("role", "group");
   element.append(displays, relations, filters, trailing);
 
-  // Refresh and a filter are turned off while what they started runs. Then
-  // the focus would be lost with them; it comes back with the control.
+  // Refresh and a filter are turned off while what they started runs. Refresh
+  // keeps the focus until it is moved. With a filter it would be lost; it comes
+  // back with the control.
   let left: Element | undefined;
   element.addEventListener("focusin", () => (left = undefined));
   element.addEventListener("focusout", (event: FocusEvent) => {
     const control = event.target as HTMLButtonElement;
-    if (!event.relatedTarget && control.disabled) left = control;
+    if (control === refresh && refresh.hasAttribute("aria-disabled")) {
+      // Also when the window goes to the back; the focus is then still here.
+      if (document.activeElement !== refresh) {
+        refresh.removeAttribute("aria-disabled");
+        refresh.disabled = true;
+      }
+    } else if (!event.relatedTarget && control.disabled) left = control;
   });
   const Observer = (
     document.defaultView as unknown as {
@@ -772,6 +783,12 @@ export function buildCitationCenterDetailToolbar(
     },
     setRefreshLabel: (text) => {
       if (refreshWord.textContent !== text) refreshWord.textContent = text;
+    },
+    setRefreshEnabled: (enabled) => {
+      const keeps = !enabled && document.activeElement === refresh;
+      refresh.disabled = !enabled && !keeps;
+      if (keeps) refresh.setAttribute("aria-disabled", "true");
+      else refresh.removeAttribute("aria-disabled");
     },
     setTitle: (title) => {
       const label = title

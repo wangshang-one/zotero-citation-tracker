@@ -35,9 +35,19 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   - **A result is one row** with its authors and how often it is cited; places and buttons stand below each other in all
     rows, and marking one as read or unread moves nothing. **Open** is a menu with the official page and OpenAlex, and in References with the
     four entries of the former More. Authors and count appear with the next check of a paper.
+  - **The controls over a Map** stand together on one surface, with signs beside Orbits, Lines and
+    Years. In the Map of Both the captions of its two sides stand at one height below them and name a
+    stopped read in amber. They, the legend and the years on the rings stay legible over lines and works.
+  - **The foot of every pane** has one form, and what stopped stands there in amber beside Continue. The last
+    row of a list can be scrolled clear of what lasts there, and a foot that comes or goes moves nothing.
+  - **With the keyboard you keep your place when a read ends or stops:** the focus goes from Pause or
+    Cancel to Continue, Retry or Refresh, in a complete Map to the star, and to the chosen view where
+    none of these can be used.
   - A paper whose DOI changed says so and what to do, instead of "This item or collection is no
     longer available"; the settings name papers in conflict as the rail does.
   - The list no longer slides in the first moments after a jump to a paper.
+  - Fixed: a window that is being closed does nothing more after the plugin has stopped, and one that
+    was still to open then does not.
   - **The list can no longer be folded away** and is at least 320 pixels wide. Where its head is
     narrow, Check All shows its sign alone, and with large type and long numbers it goes to a
     second line.
@@ -57,7 +67,7 @@ cleared once from a profile of 0.24.0 and nothing else; of an open work without 
 of a mark that changes a number while no row is built anew and scroll and focus stay; of several papers
 selected in Zotero, when the menu shows and when the command runs; of the numbers and the foot after a
 changed DOI, a lookup without a result and a deletion; of the narrowest width by dragging, keys, a
-stored width and a small window; of the head with long numbers; of the room below the last row; of the
+stored width and a small window; of the head with long numbers; of the constant room below the last row, with every reason in both languages and with larger type; of the
 sizes with a wider font. Pictures of the real window with both parts, the foot for each reason, the
 narrowest list and the Map.
 The rail (2026-12-27, the same surroundings, no server): tests of each state of the synchronization with its
@@ -71,6 +81,12 @@ reached with its filters; of the lines of the toolbar and the columns of the res
 type, in both languages and with a wider font; of Paper Info for each kind of open work, its place, keys, focus and what closes
 it, after a changed DOI and with each source of its count; of marks that move nothing, with titles that wrap only while unread; of a read that was stopped; of forced colours; of lists stored without authors. Pictures of the
 real window with the list, the Maps, the card, a stopped read, 480 and 620 pixels, large type and forced colours.
+Over the Map (2026-12-27, the same surroundings): tests of the controls, captions and years at 480 pixels, with larger type,
+a wider font, both languages and full view, with their contrast in both tones and in opaque colours; of the rows at the foot and the room
+after the last result, with each error; of the focus after Pause, Cancel, Continue, Retry and a read that ends or fails, with the reader
+elsewhere or in another window, while Check All runs, without the paper and by real presses of the mouse; of a window that ends while it
+waits to open, opens, reads or shows something, in each view. Pictures of the real window with each Map, full view, a read at work and stopped, both cards, 480 and
+620 pixels, large type and forced colours.
 Not covered: the switches of Windows themselves, a contrast theme of Windows, Windows 10, a remote session, a
 scaled screen, macOS and Linux.
 

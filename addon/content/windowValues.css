@@ -15,6 +15,11 @@
   --ct-type-work: calc(var(--zotero-font-size, 1rem) * 1.38461538);
   /* The headline numbers of a work's card. */
   --ct-type-figure: calc(var(--zotero-font-size, 1rem) * 1.53846154);
+  /* A control, in a toolbar and wherever it stands alone. */
+  --ct-toolbar-control-height: max(
+    28px,
+    calc(var(--ct-type-control) * 2.15384615)
+  );
 }
 
 :root {
@@ -126,6 +131,9 @@
   --map-edge: #5b6472;
   --map-edge-up: #b7600c;
   --map-edge-down: #2563b8;
+  /* The two relations as text, in the captions of the combined Map. */
+  --map-side-up: #a85508;
+  --map-side-down: var(--map-edge-down);
   /* The resting arrowheads, in the hue of the light they stand for: at the
    * faint opacity of a line they keep the contrast of a plain head, and
    * neither can be taken for a selection's blue. */
@@ -195,6 +203,8 @@
     --map-edge: #9aa0a6;
     --map-edge-up: #e0891a;
     --map-edge-down: #2f81f7;
+    --map-side-up: var(--map-edge-up);
+    --map-side-down: #3b8af8;
     --map-arrow-aurora: #6ff0c8;
     --map-arrow-ice: #8fd3ff;
     --map-flow-aurora: #ffffff #8df5e4 #7a6bff;
@@ -287,6 +297,8 @@
     --map-edge: CanvasText;
     --map-edge-up: Highlight;
     --map-edge-down: CanvasText;
+    --map-side-up: CanvasText;
+    --map-side-down: CanvasText;
     --map-arrow-aurora: CanvasText;
     --map-arrow-ice: CanvasText;
     --map-selection: Highlight;

@@ -117,6 +117,8 @@ const RETICLE_LENGTH = 12;
  */
 const RING_LABEL_GAP = 7;
 const RING_LABEL_SIZE = 10;
+/** Of the ground around the figures of a year, in pixels of the screen. */
+const RING_LABEL_HALO = 2;
 /**
  * The breath's period, in milliseconds: an unread body's, and that of the
  * ticks around a core.
@@ -877,7 +879,9 @@ export class CitationGraphSvg implements FlowSource {
         RING_LABEL_SIZE * this.typographyScale * k,
         half?.label ?? Infinity,
       );
-      (label as unknown as HTMLElement).style.fontSize = `${size}px`;
+      const { style } = label as unknown as HTMLElement;
+      style.fontSize = `${size}px`;
+      style.strokeWidth = `${2 * RING_LABEL_HALO * k}px`;
       if (!rootPoint) continue;
       if (half) {
         // On its line, which begins past it.
@@ -1408,12 +1412,6 @@ export class CitationGraphSvg implements FlowSource {
         else label.setAttribute("x", String(rootPoint.x));
         label.textContent =
           ring.key === "?" ? (this.options.undatedLabel ?? "?") : ring.key;
-        // Drawn here, under the bodies, so a year can never cover a work
-        // (user decision 2026-09-24). It keeps clear of them by sitting
-        // above its ring instead, which `applyScale` measures, and its
-        // sky-coloured outline keeps it readable over the edges and the
-        // guides it does cross.
-        this.svg.append(label);
         this.ringTexts.push({ label, guide, ring });
       }
     const layers = {
@@ -1434,6 +1432,11 @@ export class CitationGraphSvg implements FlowSource {
     layers.coreMarkers.setAttribute("class", "map-core-markers");
     layers.coreMarkers.setAttribute("pointer-events", "none");
     this.svg.append(...Object.values(layers));
+    // The years stand over the lines, whose crossing their outline in the
+    // colour of the ground keeps off the figures, and under the bodies, so a
+    // year can never cover a work (user decision 2026-09-24). It keeps clear of
+    // them by sitting above its ring instead, which `applyScale` measures.
+    layers.backgroundEdges.after(...this.ringTexts.map(({ label }) => label));
     this.layers = layers;
     // Every node's drawn radius, which the edges' gaps read before the
     // nodes themselves are drawn.

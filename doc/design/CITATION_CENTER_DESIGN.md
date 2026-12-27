@@ -480,10 +480,11 @@ window tests verify the shrink/scroll behaviour and the floor directly;
 occluded test windows receive
 explicit resize events to exercise ratio restoration and reset behavior.
 
-Pane footers intentionally overlay cards, including persistent reminders.
+Pane footers intentionally overlay rows, including persistent reminders.
 The user reaffirmed this priority on 2026-09-27: appearing or disappearing
 must not move cards, add dynamic trailing scroll space or automatically scroll
-the list. Possible temporary coverage is an accepted presentation tradeoff.
+the list. Since the new main window every list has a constant room after its last row
+([rule 6](MAIN_WINDOW_DESIGN.md#6-what-lies-over-other-content)); possible temporary coverage beyond it is an accepted presentation tradeoff.
 Their ground is the overlay's tint of 97 % over a 16px backdrop blur with 150%
 saturation, because a lighter tint does not hide what is below on a translucent
 window. Without the window material, with reduced transparency and in forced
@@ -537,18 +538,11 @@ Button selected/attention states change colors, not font weight or border
 width. Stable typography prevents state-only changes from moving neighbors.
 Persistent primary-action emphasis remains independent of interaction state.
 
-Graph expansion uses Zotero 20px universal maximize/minimize arrow resources
-rendered at 10px (approximately 8px visible bounds, matching the camera-fit
-glyph in its 14px canvas) with context-fill inherited from button color; the button
-retains its 24px minimum target. Expand Graph / Restore Layout
-labels describe in-window expansion; the operating-system title bar is unchanged.
-The camera-fit glyph remains custom. The host restore.svg is a document restore
-action and is deliberately not used for layout restoration.
-
-The two icon buttons in the graph's corner are 24px square with a centered 14px
-square icon frame; the menus before them have the same height and quiet look. Optical adjustment happens inside that frame (10px host arrow
-image versus 14px camera SVG); hover/focus targets share button geometry.
-The decorative frame ignores pointer events and is hidden from accessibility.
+The controls over a graph have signs of Fluent UI System Icons at 16px in the colour of
+their text ([signs](MAIN_WINDOW_DESIGN.md#13-signs)). Fullscreen and its way back
+describe expansion within the window; the operating-system title bar is unchanged.
+Fit View and Fullscreen are 28px square, and the menus before them are as high. Their
+signs ignore pointer events and are hidden from accessibility.
 
 ## Title line stability
 

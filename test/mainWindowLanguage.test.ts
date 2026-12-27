@@ -650,6 +650,9 @@ describe("Language of the main window", function () {
       "--ct-red",
     ];
 
+    /** The years and the captions, on the ground of the Map and on their halo. */
+    const overMap = ["--map-year", "--map-side-up", "--map-side-down"];
+
     for (const dark of [true, false])
       it(`keeps every text at 4.5:1 and every sign at 3:1 on each ground, tint and state, ${dark ? "dark" : "light"}`, async function () {
         // Opaque first: its colours are read where they hold.
@@ -725,7 +728,8 @@ describe("Language of the main window", function () {
               4.5,
             );
             if (where.includes("content"))
-              ask(`years, ${place}`, plain, value("--map-year"), 4.5);
+              for (const name of overMap)
+                ask(`${name}, ${place}`, plain, value(name), 4.5);
           }
         assert.equal(value("--ct-green-ground")[3], 1);
         ask(
@@ -735,7 +739,8 @@ describe("Language of the main window", function () {
           4.5,
         );
         for (const halo of ["--ct-halo", "--ct-halo-tint"])
-          ask(`years, ${halo}`, value(halo), value("--map-year"), 4.5);
+          for (const name of overMap)
+            ask(`${name}, ${halo}`, value(halo), value(name), 4.5);
         for (const state of ["", "-pointer", "-pressed"]) {
           for (const [fill, text] of [
             ["main", "on-main"],
@@ -866,6 +871,8 @@ describe("Language of the main window", function () {
         ["--ct-focus", "CanvasText"],
         ["--map-canvas", "Canvas"],
         ["--map-year", "CanvasText"],
+        ["--map-side-up", "CanvasText"],
+        ["--map-side-down", "CanvasText"],
       ])
         assert.equal(role(window, name!), system(color!), name);
       const chosen = window.document.querySelector(

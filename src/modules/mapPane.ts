@@ -39,6 +39,7 @@ import { indexedItem, type LocalCitationLibraryIndex } from "./citationLibrary";
 import { zoteroNavigationDestinationsForItems } from "./citationNavigation";
 import { openAlexErrorMessage } from "./openalex";
 import type { PaneFooter } from "./paneFooter";
+import type { FocusTarget } from "./passFocus";
 import {
   MAP_FILTER_CHOICES,
   mapFilterLabel,
@@ -203,7 +204,10 @@ export interface MapPaneHost {
 
 type MapLinesEntry = MapLines[keyof MapLines] | "arrows";
 
-type MapSymbol = "fit" | "fullscreen" | "exit";
+type MapSymbol = "fit" | "maximize" | "minimize";
+/** A sign of the controls over the Map. */
+const mapSign = (name: string): string =>
+  `chrome://${config.addonRef}/content/icons/map-${name}.svg`;
 
 interface MapView {
   readonly renderer: CitationGraphSvg;
@@ -563,6 +567,8 @@ export class MapPane {
   /** Only in a Map of both relations: what stands left of the star and what
    * right of it, in the colours of the lines. */
   private readonly headings: HTMLElement;
+  /** The controls, the title of the star and the captions. */
+  private readonly top: HTMLElement;
   /** Told to a screen reader only. */
   private readonly spoken: HTMLElement;
 
@@ -578,8 +584,9 @@ export class MapPane {
     this.surface.className = "map-surface";
     this.graph = this.element("div");
     this.graph.className = "map-graph";
-    // The corner cluster: the menus of the layout, lines and years, then the
-    // graph's camera action and fullscreen, as symbols with accessible labels.
+    // The controls over the Map: the menus of the layout, lines and years, each
+    // with its sign and word, then the graph's camera action and fullscreen, as
+    // signs with accessible labels.
     const corner = this.element("div");
     corner.className = "map-corner";
     this.layoutMenu = createWindowDropdown(this.host.window.document, {
@@ -590,7 +597,7 @@ export class MapPane {
         label: getString(`map-layout-${value}`),
         attributes: {
           class: "menuitem-iconic",
-          image: `chrome://${config.addonRef}/content/icons/map-${value}.svg`,
+          image: mapSign(value),
           tooltiptext: getString(`map-layout-${value}-note`),
         },
       })),
@@ -603,6 +610,7 @@ export class MapPane {
     this.linesMenu = createWindowRadioMenu(this.host.window.document, {
       data: "data-map-lines-choice",
       label: getString("map-lines-label"),
+      image: mapSign("lines"),
       groups: [
         {
           name: "motion",
@@ -631,6 +639,7 @@ export class MapPane {
     this.yearsMenu = createWindowRadioMenu(this.host.window.document, {
       data: "data-map-years-choice",
       label: getString("map-years-label"),
+      image: mapSign("years"),
       groups: [
         {
           name: "years",
@@ -655,7 +664,7 @@ export class MapPane {
       this.symbol("fit", "map-fit", "data-map-fit", () => this.fit()),
     );
     this.fullscreenButton = this.symbol(
-      "fullscreen",
+      "maximize",
       "map-fullscreen",
       "data-map-fullscreen",
       () => this.host.toggleFullscreen(),
@@ -680,6 +689,11 @@ export class MapPane {
       );
       this.headings.append(heading);
     }
+    // What lies over the top of the Map stands in one column, so that nothing
+    // there can cover the next, however many lines it takes.
+    this.top = this.element("div");
+    this.top.className = "map-top";
+    this.top.append(bar, this.headings);
     this.spoken = this.element("div");
     this.spoken.className = "map-spoken";
     this.spoken.setAttribute("role", "status");
@@ -728,9 +742,8 @@ export class MapPane {
     });
     this.surface.append(
       this.graph,
-      this.headings,
       this.spoken,
-      bar,
+      this.top,
       this.flowNote,
       this.scale,
       this.scrim,
@@ -897,7 +910,7 @@ export class MapPane {
   /** Reflect in-window expansion with the host's outward/inward arrows. */
   setFullscreen(on: boolean): void {
     this.fullscreenButton.replaceChildren(
-      this.icon(on ? "exit" : "fullscreen"),
+      this.icon(on ? "minimize" : "maximize"),
     );
     const label = getString(on ? "map-exit-fullscreen" : "map-fullscreen");
     this.fullscreenButton.setAttribute("aria-label", label);
@@ -939,56 +952,15 @@ export class MapPane {
     this.openCardSession = undefined;
   }
 
-  /** Fit is a custom glyph; expand/restore reuse Zotero's paired
-   * content-expansion icons, not operating-system title-bar buttons. */
   private icon(kind: MapSymbol): HTMLSpanElement {
     const frame = this.element("span");
     frame.className = "map-corner-icon";
     frame.setAttribute("aria-hidden", "true");
-    frame.append(this.iconGraphic(kind));
+    const image = this.element("img");
+    image.src = mapSign(kind);
+    image.alt = "";
+    frame.append(image);
     return frame;
-  }
-
-  private iconGraphic(kind: MapSymbol): SVGElement | HTMLImageElement {
-    if (kind === "fullscreen" || kind === "exit") {
-      const image = this.element("img");
-      image.className = "map-native-expansion-icon";
-      image.src =
-        "chrome://zotero/skin/20/universal/" +
-        (kind === "fullscreen" ? "maximize.svg" : "minimize.svg");
-      image.alt = "";
-      image.setAttribute("aria-hidden", "true");
-      return image;
-    }
-    const svgNs = "http://www.w3.org/2000/svg";
-    // Gecko's sandbox typings omit the SVG tag map although chrome supports SVG.
-    const svg = this.host.window.document.createElementNS(
-      svgNs,
-      "svg",
-    ) as unknown as SVGElement;
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "14");
-    svg.setAttribute("height", "14");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("stroke", "currentColor");
-    svg.setAttribute("stroke-width", "1.2");
-    svg.setAttribute("stroke-linecap", "round");
-    svg.setAttribute("stroke-linejoin", "round");
-    // A ring around a dot.
-    [
-      "M12 5 A7 7 0 1 1 11.99 5",
-      "M12 12 m-1.6 0 a1.6 1.6 0 1 0 3.2 0 a1.6 1.6 0 1 0 -3.2 0",
-    ].forEach((d, index) => {
-      const path = this.host.window.document.createElementNS(
-        svgNs,
-        "path",
-      ) as unknown as SVGElement;
-      path.setAttribute("d", d);
-      if (index === 1) path.setAttribute("fill", "currentColor");
-      svg.append(path);
-    });
-    return svg;
   }
 
   private symbol(
@@ -1463,9 +1435,7 @@ export class MapPane {
       () => {
         const marker = this.element("span");
         marker.className = "map-unread-unavailable";
-        marker.style.cssText =
-          "position: absolute; inset-block-start: 8px; inset-inline-start: 8px; z-index: 2; font-size: smaller; pointer-events: none";
-        this.surface.append(marker);
+        this.top.append(marker);
         return marker;
       },
     );
@@ -1577,15 +1547,13 @@ export class MapPane {
   }
 
   /** The notices this render collected replace the previous render's: a
-   * condition announces once when it appears and clears when it goes. True
-   * when Pause went with the focus on it. */
-  private applyNotices(notices: readonly string[], progress?: string): boolean {
+   * condition announces once when it appears and clears when it goes. */
+  private applyNotices(notices: readonly string[], progress?: string): void {
     const session = this.session;
     const read = session?.state.readProgress;
     const exploration = this.host.exploration();
     // Between two sources of a run the row stays, and with it the focus.
-    const focusLost =
-      (Boolean(progress) || !exploration?.reading) &&
+    if (progress || !exploration?.reading)
       this.footer.setProgress(
         progress
           ? {
@@ -1622,19 +1590,19 @@ export class MapPane {
     for (const text of current)
       this.footer.announce(`notice:${text}`, { text, role: "status" });
     this.shownNotices = current;
-    return focusLost;
   }
 
-  /** Pause or Continue went with the focus on it: the reader goes on from
-   * Continue when the read stopped, else from the card or the star. */
-  private passFocus(root: string): void {
-    if (
-      !this.host.window.document.hasFocus() ||
-      this.footer.focusAction("map-level")
-    )
-      return;
-    if (!this.card.hidden) this.card.focus({ preventScroll: true });
-    else if (root) this.focusNode(root);
+  /** Where the reader goes on when a control of the footer went with the focus
+   * on it: from Continue when the read stopped, else from the card or the
+   * star. */
+  focusTargets(): (FocusTarget | null | undefined)[] {
+    const root = this.shownGraph?.root;
+    return [
+      this.footer.action("map-level"),
+      this.footer.action("render-error"),
+      this.card.hidden ? undefined : this.card,
+      root ? this.nodeGroup(root) : undefined,
+    ];
   }
 
   private readProgressText(state: PaperMapState): string {
@@ -1687,15 +1655,22 @@ export class MapPane {
             { args: { count } },
           );
       }
-      const title = getString(`map-side-${side}`, { args: { count } });
-      const text =
-        states[side] === "complete"
-          ? title
-          : `${title} · ${getString(`map-side-${states[side]}`)}`;
+      // How far the list has come has a colour of its own: the colour of the
+      // relation says which lines the caption stands for.
+      const parts = [getString(`map-side-${side}`, { args: { count } })];
+      if (states[side] !== "complete")
+        parts.push(" · ", getString(`map-side-${states[side]}`));
       const element = this.headings.querySelector(
         `[data-map-side="${side}"] > strong`,
       )!;
-      if (element.textContent !== text) element.textContent = text;
+      if (element.textContent !== parts.join(""))
+        element.replaceChildren(
+          ...parts.map((part, index) => {
+            const span = this.element("span", part);
+            if (index === 2) span.className = "map-side-state";
+            return span;
+          }),
+        );
     }
   }
 
@@ -2023,7 +1998,7 @@ export class MapPane {
             },
           })
         : "";
-    const continueLost = this.footer.setStatus(
+    this.footer.setStatus(
       "map-level",
       // Nothing to say when all is read: the row lies over the legend.
       reading || null,
@@ -2039,14 +2014,13 @@ export class MapPane {
     );
     this.nameStar();
     if (!scope || !visible || !displayScope) {
-      const pauseLost = this.applyNotices(
+      this.applyNotices(
         notices,
         state.phase === "loading" ? this.readProgressText(state) : undefined,
       );
       this.hideCard();
       this.shownGraph = undefined;
       this.host.drawn();
-      if (continueLost || pauseLost) this.passFocus(root);
       return;
     }
     const labels = new Map(
@@ -2191,20 +2165,22 @@ export class MapPane {
     this.footer.setStatus(
       "render-error",
       view.renderingError
-        ? [
-            this.host.window.document.createTextNode(
-              getString(
-                view.renderingError === "limit"
-                  ? "map-render-limit"
-                  : "map-render-error",
-              ) + " ",
-            ),
-            this.button(getString("map-retry-render"), () => {
+        ? getString(
+            view.renderingError === "limit"
+              ? "map-render-limit"
+              : "map-render-error",
+          )
+        : null,
+      view.renderingError
+        ? {
+            label: getString("map-retry-render"),
+            run: () => {
+              if (this.disposed || this.host.closed) return;
               view.renderingError = undefined;
               this.host.scheduleRender();
-            }),
-          ]
-        : null,
+            },
+          }
+        : undefined,
     );
     // The stream's graph card is retired (user decision 2026-09-24): the
     // operation in progress is the footer's progress row, and the two
@@ -2223,7 +2199,7 @@ export class MapPane {
             },
           })
         : "";
-    const pauseLost = this.applyNotices(
+    this.applyNotices(
       notices,
       state.phase === "loading"
         ? [
@@ -2249,15 +2225,16 @@ export class MapPane {
     };
     this.renderDetail(this.shownGraph);
     this.host.drawn();
-    if (continueLost || pauseLost) this.passFocus(root);
   }
 
   /** Gecko's typings omit focus on an SVG element although chrome supports it;
    * the node groups are focusable (tabindex, role). */
+  private nodeGroup(id: string): FocusTarget | null {
+    return this.graph.querySelector(`[data-map-node="${id}"]`);
+  }
+
   private focusNode(id: string): void {
-    const group = this.graph.querySelector(`[data-map-node="${id}"]`) as
-      (Element & { focus?: (options?: FocusOptions) => void }) | null;
-    group?.focus?.({ preventScroll: true });
+    this.nodeGroup(id)?.focus?.({ preventScroll: true });
   }
 
   /** The work's title in this graph, falling back to its identity. */

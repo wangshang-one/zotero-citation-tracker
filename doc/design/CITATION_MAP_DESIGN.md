@@ -198,15 +198,15 @@ without a frame or a ground of its own ([rule 3](MAIN_WINDOW_DESIGN.md#3-one-tra
 at least 240px tall, filling the pane from the toolbar to its edges, that holds the canvas and a corner
 cluster: the layout dropdown and the menus **Lines** and **Years** (all below), then two icon
 buttons, the camera and window actions (user decision
-2026-09-24, folding Center on Paper into one action): Fit to View — a ring with a dot; the whole graph,
+2026-09-24, folding Center on Paper into one action): Fit to View — a target; the whole graph,
 its outermost ring and year labels included, centred in the frame both
 ways at a fitting size, the view a graph opens with (the camera never
 shrinks below 400×300 world units, so a one-ring graph is not blown up;
 that floor grows around the graph's centre, since a corner-anchored floor
 put a small graph in the left third of the frame, user review
 2026-09-24) — and
-Expand Graph / Restore Layout, using Zotero universal maximize/minimize
-arrow resources (outward/inward). These expand content inside the window,
+Fullscreen and its way back (arrows outward and inward). How the controls look is in
+[rule 6](MAIN_WINDOW_DESIGN.md#6-what-lies-over-other-content). These expand content inside the window,
 not the operating-system window. Nothing stands between toolbar and region (user
 decision 2026-09-23);
 the left list or its footer names the current paper, and Paper Info opens its card. A `ResizeObserver` on the region keeps the world point at
@@ -711,7 +711,7 @@ below serves that. The two Maps of one direction do not change.
 - _Headings._ They belong to the frame and count the accepted works of a side after the chosen
   list and Year, before the bound of the drawing; a shared work counts in both. A side that is not complete adds its state, and the
   number is called loaded during a first read and previously loaded while a replacement is under way
-  or has failed, also when the earlier read was not complete. They shrink before they meet and stay clear of the corner menus.
+  or has failed, also when the earlier read was not complete. They stand below the corner controls and wrap before they meet.
 - _Colours._ The star's lines to its references are orange (`--map-edge-up`), those to its citing works
   blue (`--map-edge-down`), with arrow or light, whatever is selected. All other lines and their
   light are as in the other Maps, and so is the number of lights.
@@ -725,7 +725,7 @@ below serves that. The two Maps of one direction do not change.
   focus. When both are complete it shows nothing, and a screen reader is told once.
 
 In every Map the focus goes from **Pause** in the footer to **Continue** when the read stops there or
-fails. **Continue** is one button over all changes of its row. While its read runs it
+fails ([rule 5](MAIN_WINDOW_DESIGN.md#5-controls) for all footers). **Continue** is one button over all changes of its row. While its read runs it
 stays there, greyed, as long as it has the focus, so that after another failure it can be pressed
 again. When everything is read the focus goes from either of them to the star, or to the card over it;
 a reader who has moved on keeps their place.
@@ -761,7 +761,7 @@ Lines, Years and Fit View are in the region's corner cluster). Every label is wh
 width: what has no room goes on to the next line ([a narrow
 toolbar](MAIN_WINDOW_DESIGN.md#9-content)). Refresh Map rereads
 the base before still-reachable enabled branches within one run
-and is disabled while a read runs; the Map footer carries the run's
+and is greyed while a read runs, without losing the focus; the Map footer carries the run's
 progress with Pause, the brief scope and budget notices, and a drawing
 failure with Retry (which fetches nothing), and Refresh Map takes the
 attention colour while a read has failed. The left pane is the primary sidebar in every view and the Map never

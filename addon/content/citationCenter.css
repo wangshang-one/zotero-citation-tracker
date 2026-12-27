@@ -349,10 +349,15 @@
   > .cc-paper-rows {
   overflow-anchor: none;
 }
-/* The footer lies over the list; the last row can be scrolled out from under it.
- * The layout sets how high it is (centerLayout.ts). */
+/* Always, so that a footer that comes or goes moves nothing: as much room as the
+ * open work without a row needs there, two lines of its title and two of the
+ * reason. What stands there for a time only can cover the last row. */
 :is(.cc-paper-rows, #citation-center-paper-list:not(:has(> .cc-paper-rows))) {
-  padding-bottom: var(--cc-list-foot, 0);
+  padding-bottom: calc(
+    2 * var(--ct-type-control) * var(--ct-line-control) + 2 *
+      var(--ct-type-detail) * var(--ct-line-detail) + 2 * var(--ct-space-1) +
+      1px
+  );
 }
 #citation-center-paper-list > [data-unread-marker] {
   position: absolute;
@@ -493,8 +498,8 @@
   background-color: var(--ct-pressed);
 }
 /* Pane footers overlay the pane's bottom (user review 2026-09-24): a
- * footer that appears covers the content's last lines instead of shrinking
- * the content above it. Footer material is owned by sharedWindow.css. */
+ * footer that appears covers what is below it and moves nothing; the legend of a
+ * Map stands above it. Footer material is owned by sharedWindow.css. */
 .cc-detail-pane,
 .cc-sidebar {
   position: relative;
@@ -543,6 +548,15 @@
   overflow: hidden auto;
   scrollbar-width: thin;
   box-sizing: border-box;
+  /* Always, so that a footer that comes or goes moves nothing: as much room as
+   * the two rows need that can last together, a condition with its button in two
+   * lines and an error in four. */
+  --cc-foot-room: calc(
+    6 * var(--ct-type-detail) * var(--ct-line-detail) + 4 * var(--ct-space-1) +
+      1px
+  );
+  padding-bottom: var(--cc-foot-room);
+  scroll-padding-bottom: var(--cc-foot-room);
 }
 /* Match Zotero's item pane: thin scrollbars with native theme colors. */
 #citation-center-paper-list,
@@ -1014,36 +1028,61 @@
   z-index: 8;
   background: var(--map-popup-scrim);
 }
-/* The row of the controls; in full view the title of the star leads it. */
-#citation-center-map .map-bar {
+/* What lies over the top of the Map, one below the other: the row of the
+ * controls, in full view led by the title of the star, the captions of the
+ * combined Map, and what is not known of the unread works. */
+#citation-center-map .map-top {
   position: absolute;
-  top: 8px;
-  inset-inline: var(--ct-space-4) 8px;
+  top: var(--ct-space-2);
+  inset-inline: var(--ct-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ct-space-2);
+  pointer-events: none;
+  z-index: 6;
+}
+/* A title that opens lies over the captions. */
+#citation-center-map .map-bar {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: flex-start;
   gap: var(--ct-space-4);
-  pointer-events: none;
-  z-index: 6;
 }
 #citation-center-map .map-bar > * {
   pointer-events: auto;
 }
+/* The controls keep to the trailing half, because the years stand in the middle,
+ * and take more lines where that is too narrow. */
 #citation-center-map .map-corner {
+  box-sizing: border-box;
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: var(--ct-space-1);
+  gap: var(--ct-space-2);
+  max-width: calc(50% - 32px);
   margin-inline-start: auto;
+  padding: var(--ct-space-1);
+  border: 1px solid var(--ct-frame);
+  border-radius: var(--ct-corner-surface);
+  background: var(--ct-overlay);
+  backdrop-filter: var(--ct-frost);
+  box-shadow: var(--ct-overlay-shadow);
 }
 /* One line, cut where it meets the controls; in full under the pointer and with
  * the focus, over the Map below it. */
 #citation-center-map .map-star-title {
+  --map-title-line: calc(
+    var(--ct-toolbar-control-height) + 2 * var(--ct-space-1)
+  );
   flex: 0 1 auto;
   min-width: 0;
-  height: max(24px, calc(var(--ct-type-detail) * 2));
+  height: var(--map-title-line);
   font-size: var(--ct-type-title);
   font-weight: 600;
-  line-height: max(24px, calc(var(--ct-type-detail) * 2));
+  line-height: var(--map-title-line);
 }
 #citation-center-map .map-star-title > span {
   display: block;
@@ -1055,33 +1094,39 @@
     0 0 3px var(--map-canvas);
 }
 #citation-center-map .map-star-title:is(:hover, :focus) > span {
-  margin: calc(-1 * var(--ct-space-1)) calc(-1 * var(--ct-space-2));
-  padding: var(--ct-space-1) var(--ct-space-2);
+  margin: 0 calc(-1 * var(--ct-space-2));
+  padding: var(--ct-space-2);
   border-radius: var(--ct-corner-control);
   background: var(--ct-overlay-solid);
   line-height: var(--ct-line-title);
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* The menus, as quiet as the symbols beside them. */
-#citation-center-map .map-corner > :is(menulist, button[type="menu"]) {
+/* Quiet, as those of a card: a menu has its sign and word, an action its sign. */
+#citation-center-map .map-corner > :is(menulist, button) {
   appearance: none;
   box-sizing: border-box;
+  flex: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   width: auto;
   min-width: 0;
-  height: max(24px, calc(var(--ct-type-detail) * 2));
+  height: var(--ct-toolbar-control-height);
   min-height: 0;
   margin: 0;
-  padding: 0 6px;
+  padding: 0 var(--ct-space-2);
   border: none;
   border-radius: var(--ct-corner-control);
   background: transparent;
   box-shadow: none;
   color: var(--ct-text-secondary);
   font: inherit;
-  font-size: var(--ct-type-detail);
+  font-size: var(--ct-type-control);
+}
+#citation-center-map .map-corner > button:not([type="menu"]) {
+  width: var(--ct-toolbar-control-height);
+  padding: 0;
 }
 /* Years in Clusters, where there are none. */
 #citation-center-map .map-corner > button[type="menu"][disabled] {
@@ -1102,48 +1147,33 @@
   -moz-context-properties: fill;
   fill: currentColor;
 }
-/* The present layout's symbol; the entries have theirs from Zotero's menus. */
-#citation-center-map .map-corner menulist::part(icon) {
-  width: 14px;
-  height: 14px;
-  margin-inline: 0 4px;
+/* The signs; the entries of a menu have theirs from Zotero's menus. */
+#citation-center-map .map-corner menulist::part(icon),
+#citation-center-map .map-corner .button-icon,
+#citation-center-map .map-corner-icon > img {
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  -moz-context-properties: fill, stroke;
+  fill: currentColor;
+  stroke: currentColor;
 }
 #citation-center-map .map-corner menulist::part(icon),
+#citation-center-map .map-corner .button-icon {
+  margin-inline-end: 6px;
+}
 #citation-center-map .map-corner menulist .menu-icon {
   -moz-context-properties: fill, stroke;
   fill: currentColor;
   stroke: currentColor;
 }
+#citation-center-map .map-corner-icon {
+  pointer-events: none;
+}
 #citation-center-map
   .map-corner
-  > :is(menulist, button[type="menu"]):not([disabled]):is(
-    :hover,
-    :focus-visible,
-    [open="true"]
-  ) {
-  background: var(--ct-pointer);
-  color: var(--ct-text);
-}
-/* Bare symbols, like a title bar's (user review 2026-09-24): no frame,
- * no fill, a faint tint under the pointer. */
-#citation-center-map .map-corner button:not([type="menu"]) {
-  width: 24px;
-  min-height: 24px;
-  height: 24px;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  border-radius: var(--ct-corner-control);
-  color: var(--ct-text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-}
-#citation-center-map .map-corner button:not([type="menu"]):hover,
-#citation-center-map .map-corner button:not([type="menu"]):focus-visible {
+  > :is(menulist, button):not([disabled]):is(:hover, [open="true"]) {
   background: var(--ct-pointer);
   color: var(--ct-text);
 }
@@ -1151,38 +1181,17 @@
   .map-corner
   > :is(menulist, button):not([disabled]):active {
   background: var(--ct-pressed);
+  color: var(--ct-text);
 }
-/* A chosen one keeps the fill that its text colour is made for. */
-#citation-center-map
-  .map-corner
-  > button[aria-pressed="true"]:not([disabled], [type="menu"]) {
+/* In full view the control that ends it is the chosen one. */
+#citation-center-map .map-corner > button[aria-pressed="true"]:not([disabled]) {
   background: var(--ct-selection);
   color: var(--ct-on-selection);
 }
 #citation-center-map
   .map-corner
-  > button[aria-pressed="true"]:not([disabled], [type="menu"]):active {
+  > button[aria-pressed="true"]:not([disabled]):active {
   background: var(--ct-selection-pressed);
-}
-#citation-center-map .map-corner svg {
-  display: block;
-}
-#citation-center-map .map-corner-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
-  pointer-events: none;
-}
-#citation-center-map .map-native-expansion-icon {
-  display: block;
-  /* Host arrows fill 16/20; the 14px fit glyph fills 14/24 (~8px). */
-  width: 10px;
-  height: 10px;
-  -moz-context-properties: fill;
-  fill: currentColor;
 }
 /* In-window fullscreen: the region alone, with its footer, fills the
  * window; the layout columns are collapsed by the controller. */
@@ -1216,18 +1225,13 @@
   height: 100%;
   overflow: hidden;
 }
-/* What stands left and right of the star, below the menus of the corner. */
+/* What stands left and right of the star, at one height below the controls. */
 #citation-center-map .map-sides {
-  position: absolute;
-  top: calc(12px + max(24px, var(--ct-type-detail) * 2));
-  inset-inline: 12px;
   display: flex;
   justify-content: space-between;
   gap: var(--ct-space-3);
   container-type: inline-size;
   direction: ltr;
-  pointer-events: none;
-  z-index: 1;
 }
 #citation-center-map .map-sides[hidden] {
   display: none;
@@ -1236,13 +1240,17 @@
   flex: 0 1 auto;
   min-width: 0;
   max-width: calc(50cqi - 6px);
-  color: var(--map-edge-up);
-  text-shadow:
-    0 0 3px var(--map-canvas),
-    0 0 3px var(--map-canvas);
+  color: var(--map-side-up);
+}
+/* The ground around the captions and the legend, as around the years: works and
+ * lines pass below them. */
+#citation-center-map :is([data-map-side], .map-scale > span, .map-flow-note) {
+  -webkit-text-stroke: 4px var(--map-canvas);
+  stroke-linejoin: round;
+  paint-order: stroke fill;
 }
 #citation-center-map [data-map-side="citing"] {
-  color: var(--map-edge-down);
+  color: var(--map-side-down);
   text-align: right;
 }
 #citation-center-map [data-map-side] > * {
@@ -1253,10 +1261,22 @@
   color: var(--map-year);
   font-size: min(var(--ct-type-detail), 2.8cqi);
 }
-/* Continue while its read runs: it keeps the focus. */
-#citation-center-map-footer .cc-pane-status button[aria-disabled="true"] {
-  cursor: default;
-  opacity: var(--ct-disabled);
+/* The relation stands at the outer end, before its state on the left and after
+ * it on the right. */
+#citation-center-map [data-map-side] > strong {
+  display: flex;
+  flex-wrap: wrap;
+  white-space: pre-wrap;
+}
+#citation-center-map [data-map-side="citing"] > strong {
+  flex-direction: row-reverse;
+}
+#citation-center-map .map-side-state {
+  color: var(--ct-amber);
+}
+#citation-center-map .map-unread-unavailable {
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
 }
 /* For a screen reader only. */
 #citation-center-map .map-spoken {
@@ -1299,14 +1319,15 @@
   stroke-dasharray: 4 6;
 }
 #citation-center-map .map-ring-label {
-  /* Years stay behind bodies; outlines track the actual canvas. */
+  /* The width of the outline follows the zoom (citationGraphSvg.ts). */
   fill: var(--map-year);
   stroke: var(--map-canvas);
-  stroke-width: 3;
   stroke-linejoin: round;
   paint-order: stroke fill;
   text-anchor: middle;
   font-family: inherit;
+  /* The line below it is pointed at. */
+  pointer-events: none;
 }
 /* On its half line beside the seam. */
 #citation-center-map .map-ring-label:is(.map-half-left, .map-half-right) {
@@ -1354,8 +1375,8 @@
  * takes the pointer, so a drag that begins over it still pans. */
 #citation-center-map .map-scale {
   position: absolute;
-  left: 12px;
-  bottom: 8px;
+  left: var(--ct-space-4);
+  bottom: calc(var(--cc-map-foot, 0px) + var(--ct-space-2));
   z-index: 4;
   display: flex;
   align-items: center;
@@ -1367,8 +1388,10 @@
 /* One line above the colour bar that says which way the light travels. */
 #citation-center-map .map-flow-note {
   position: absolute;
-  left: 12px;
-  bottom: calc(12px + 1.5 * var(--ct-type-detail));
+  left: var(--ct-space-4);
+  bottom: calc(
+    var(--cc-map-foot, 0px) + var(--ct-space-3) + 1.5 * var(--ct-type-detail)
+  );
   z-index: 4;
   pointer-events: none;
   font-size: var(--ct-type-detail);
@@ -1714,10 +1737,6 @@
 /* One toolbar geometry/skin for HTML actions and native single-choice controls.
  * The menulist retains its native popup, selection and keyboard implementation. */
 #citation-center-host {
-  --ct-toolbar-control-height: max(
-    28px,
-    calc(var(--ct-type-control) * 2.15384615)
-  );
   --ct-toolbar-height: calc(var(--ct-toolbar-control-height) + 20px);
 }
 .cc-sidebar-header,

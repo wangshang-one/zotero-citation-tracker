@@ -197,6 +197,8 @@ interface CitationCenterOpenRequest {
 interface ActiveCitationCenter {
   dialog: CitationCenterHost;
   phase: "opening" | "open" | "closing";
+  /** Ends all that the window does; its closing may still take a moment. */
+  end(): void;
   covers(target: {
     libraryID: number;
     key: string;
@@ -231,6 +233,8 @@ export const centerDetailUnreadView = registerUnreadView({
 
 const activeCitationCenters = new Map<string, ActiveCitationCenter>();
 let independentWindowSequence = 0;
+/** How often the windows have ended: an opening that waited meanwhile is off. */
+let centerEnds = 0;
 export function isCitationNotificationCovered(target: {
   libraryID: number;
   key: string;
@@ -245,12 +249,19 @@ export function isCitationNotificationCovered(target: {
   });
 }
 
+/** The windows end with this call: what follows it takes the plugin away, and
+ * `unload` comes later, after changes of the style that a window still hears. */
 export function disposeCitationCenter(): void {
+  centerEnds++;
   const sessions = [...activeCitationCenters.values()];
   activeCitationCenters.clear();
   for (const session of sessions) {
-    session.phase = "closing";
     const window = session.dialog.window;
+    try {
+      session.end();
+    } catch (error) {
+      Zotero.logError(error as Error);
+    }
     try {
       if (window && !window.closed) window.close();
     } catch (error) {
@@ -956,6 +967,27 @@ async function openCitationCenterDialog(
   const session: ActiveCitationCenter = {
     dialog,
     phase: "opening",
+    end: () => {
+      if (dialogClosed) return;
+      dialogClosed = true;
+      selectionVersion++;
+      navigationRevision++;
+      // A read of the list from the store stops at its next step.
+      storeReads++;
+      session.phase = "closing";
+      dialog.window?.removeEventListener(
+        "sizemodechange",
+        signalViewAvailability,
+      );
+      dialog.window?.removeEventListener("activate", signalViewAvailability);
+      activeLoadController?.abort();
+      activeBatchController?.abort();
+      cleanup.stopSubscriptions();
+      for (const cancel of [...cancelUiWaits]) cancel();
+      cleanup.dispose();
+      if (activeCitationCenters.get(registryKey) === session)
+        activeCitationCenters.delete(registryKey);
+    },
     covers: () => false,
     // Before the window exists the queue is the answer, so this one asks
     // for no report.
@@ -967,12 +999,7 @@ async function openCitationCenterDialog(
     try {
       initialize();
     } catch (error) {
-      dialogClosed = true;
-      cleanup.stopSubscriptions();
-      cleanup.dispose();
-      session.phase = "closing";
-      if (activeCitationCenters.get(registryKey) === session)
-        activeCitationCenters.delete(registryKey);
+      session.end();
       try {
         dialog.window?.close();
       } finally {
@@ -1099,6 +1126,7 @@ async function openCitationCenterDialog(
           bar: "citation-center-batch-progress-bar",
           text: "citation-center-batch-progress-text",
         },
+        next: () => [refreshAllButton()],
       });
       document
         .getElementById("citation-center-sidebar-footer")
@@ -1112,6 +1140,12 @@ async function openCitationCenterDialog(
           text: "citation-center-detail-progress-text",
           control: "citation-center-detail-progress-cancel",
         },
+        next: () => [
+          document.querySelector<HTMLButtonElement>(
+            "#citation-center-detail .cc-detail-message button",
+          ),
+          toolbar.refresh,
+        ],
       });
       // Each view has its own footer; the host of the inactive view's
       // footer is hidden with that view.
@@ -1462,6 +1496,7 @@ async function openCitationCenterDialog(
             if (paper)
               void selectPaper(paper, false, true, undefined, "references");
           },
+          refreshButton: () => toolbar.refresh,
           toolbarChanged: () => applyToolbarState(),
         },
         referencesFooterHost,
@@ -1505,6 +1540,7 @@ async function openCitationCenterDialog(
             setPref("mapYears", years);
             mapView.setYears(years);
           },
+          refreshButton: () => toolbar.refresh,
           toolbarChanged: () => applyToolbarState(),
           paperTitle: () => openWork()?.title ?? "",
           monitoringDates: () => openWorkDates(openWork()),
@@ -1663,8 +1699,9 @@ async function openCitationCenterDialog(
           );
           delete refresh.dataset.referenceRead;
           toolbar.setRefreshLabel(getString("map-refresh"));
-          refresh.disabled =
-            !state?.refreshEnabled || Boolean(activeBatchController);
+          toolbar.setRefreshEnabled(
+            Boolean(state?.refreshEnabled) && !activeBatchController,
+          );
           if (state?.attention) refresh.setAttribute("data-attention", "true");
           else refresh.removeAttribute("data-attention");
           return;
@@ -1691,8 +1728,9 @@ async function openCitationCenterDialog(
           const readState = state?.read ?? "refresh";
           toolbar.setRefreshLabel(getString(`reference-center-${readState}`));
           refresh.dataset.referenceRead = readState;
-          refresh.disabled =
-            !state?.readEnabled || Boolean(activeBatchController);
+          toolbar.setRefreshEnabled(
+            Boolean(state?.readEnabled) && !activeBatchController,
+          );
           // A stopped or stale read colours the button like the Unresolved
           // badge: the lasting reminder lives on the control, not the footer.
           if (state?.attention) refresh.setAttribute("data-attention", "true");
@@ -1702,11 +1740,12 @@ async function openCitationCenterDialog(
         delete refresh.dataset.referenceRead;
         refresh.removeAttribute("data-attention");
         toolbar.setRefreshLabel(getString("action-refresh-citations"));
-        refresh.disabled =
-          selectedUnavailable ||
-          Boolean(activeBatchController) ||
-          Boolean(activeLoadController) ||
-          (trackerStoreEnabled() && !trackerStoreWritable());
+        toolbar.setRefreshEnabled(
+          !selectedUnavailable &&
+            !activeBatchController &&
+            !activeLoadController &&
+            (!trackerStoreEnabled() || trackerStoreWritable()),
+        );
         // The filter and Map buttons act on the rendered detail only; a
         // read-only list has no Unread choice.
         const detailShown =
@@ -2339,7 +2378,13 @@ async function openCitationCenterDialog(
                 ? [
                     citationCenterButton(
                       getString("citation-center-retry"),
-                      options.retry,
+                      (event) => {
+                        const held =
+                          event.currentTarget === document.activeElement;
+                        options.retry!();
+                        // It has started the read, whose Cancel is here now.
+                        if (held) detailFooter.focusControl();
+                      },
                     ),
                   ]
                 : []),
@@ -3951,24 +3996,7 @@ async function openCitationCenterDialog(
         dispatchOpenRequest(request);
       session.phase = "open";
     }),
-    unloadCallback: () => {
-      dialogClosed = true;
-      selectionVersion++;
-      navigationRevision++;
-      dialog.window?.removeEventListener(
-        "sizemodechange",
-        signalViewAvailability,
-      );
-      dialog.window?.removeEventListener("activate", signalViewAvailability);
-      activeLoadController?.abort();
-      activeBatchController?.abort();
-      cleanup.stopSubscriptions();
-      for (const cancel of [...cancelUiWaits]) cancel();
-      cleanup.dispose();
-      session.phase = "closing";
-      if (activeCitationCenters.get(registryKey) === session)
-        activeCitationCenters.delete(registryKey);
-    },
+    unloadCallback: () => session.end(),
   });
   activeCitationCenters.set(registryKey, session);
   try {
@@ -4029,12 +4057,13 @@ export async function showCitationCenter(
   if (!trackerStoreEnabled()) return open();
   // Under the tracker store switch windows open one at a time, each after
   // the previous one's views exist.
+  const ends = centerEnds;
   const previous = centerOpenQueue;
   let done!: () => void;
   centerOpenQueue = new Promise<void>((resolve) => (done = resolve));
   try {
     await previous;
-    await open();
+    if (ends === centerEnds) await open();
   } finally {
     done();
   }

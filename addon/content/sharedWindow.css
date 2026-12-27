@@ -336,6 +336,18 @@
   button[data-attention="true"]:active:not(:disabled) {
   background-color: var(--ct-attention-pressed);
 }
+/* Refresh and Continue while their read runs keep the focus that they had: they
+ * are greyed, and the ring keeps its strength. */
+:where(#citation-center-host)
+  :is(
+    button[data-center-refresh],
+    .cc-pane-status > button
+  )[aria-disabled="true"]:not(:disabled) {
+  cursor: default;
+  background-color: var(--ct-control);
+  border-color: var(--ct-frame);
+  color: var(--ct-disabled-text);
+}
 
 /* Empty and de-emphasized states */
 .cc-empty {
@@ -370,27 +382,32 @@
   min-width: 0;
   min-height: 0;
 }
-.cc-pane-progress {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 6px 12px;
-  padding: 8px var(--cc-pane-inset) 10px;
-  border-top: 1px solid var(--ct-line);
-}
+/* Drawn here, because in the light tone the bar of Windows is green, the colour
+ * of what is unread. */
 .cc-pane-progress progress {
+  appearance: none;
   grid-column: 1 / -1;
   width: 100%;
-  height: 6px;
+  height: 4px;
+  border: none;
+  background-color: var(--ct-frame);
 }
-.cc-pane-progress-text {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--ct-type-detail);
-  color: var(--ct-text-secondary);
+.cc-pane-progress progress::-moz-progress-bar {
+  background-color: var(--ct-main);
+}
+.cc-pane-progress progress:indeterminate::-moz-progress-bar {
+  background: linear-gradient(var(--ct-main) 0 0) no-repeat 0 0 / 30% 100%;
+  animation: cc-pane-run 1.6s ease-in-out infinite alternate;
+}
+@keyframes cc-pane-run {
+  to {
+    background-position-x: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-pane-progress progress:indeterminate::-moz-progress-bar {
+    animation: none;
+  }
 }
 
 /* Both Center panes share one base inset for controls, cards and footers;
@@ -414,38 +431,45 @@
   background: var(--ct-overlay);
   backdrop-filter: var(--ct-frost);
 }
-.cc-pane-footer .cc-pane-progress {
-  border-top: none;
-}
-.cc-pane-footer .cc-pane-progress button {
-  grid-column: 2;
-  grid-row: 2;
-  justify-self: end;
-}
-.cc-pane-status {
-  margin: 0;
-  padding: 6px var(--cc-pane-inset);
-  font-size: var(--ct-type-detail);
-  color: var(--ct-text-secondary);
-  overflow-wrap: anywhere;
-}
-.cc-pane-message {
+/* One build for every row: the text, whole, and what can be done at the trailing
+ * edge. A read that runs has its bar above them. */
+.cc-pane-footer :is(.cc-pane-progress, .cc-pane-status, .cc-pane-message) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
-  margin: 6px var(--cc-pane-inset);
-  padding: 8px 10px;
-  border: 1px solid var(--ct-frame);
-  border-radius: var(--ct-corner-control);
+  gap: var(--ct-space-1) var(--ct-space-2);
+  box-sizing: border-box;
+  min-height: calc(var(--ct-toolbar-control-height) + 2 * var(--ct-space-1));
+  margin: 0;
+  padding: var(--ct-space-1) var(--cc-pane-inset);
   font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
   overflow-wrap: anywhere;
 }
-.cc-pane-message > span:first-child {
+.cc-pane-footer .cc-pane-progress {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-top: var(--ct-space-2);
+}
+.cc-pane-footer :is(.cc-pane-progress, .cc-pane-status) > .cc-pane-text {
+  color: var(--ct-text-secondary);
+}
+.cc-pane-text {
   flex: 1 1 200px;
   min-width: 0;
 }
-
+.cc-pane-footer button {
+  min-width: var(--ct-toolbar-control-height);
+  min-height: var(--ct-toolbar-control-height);
+  margin-inline-start: auto;
+}
+.cc-pane-footer button + button {
+  margin-inline-start: 0;
+}
+/* What stopped is named in the colour of its word. */
+.cc-pane-status:has(> button:not([aria-disabled="true"])) > .cc-pane-text {
+  color: var(--ct-amber);
+  font-weight: 600;
+}
 /* Without fills and tints the frame, the outline and the colour of the text
  * carry what the colours say elsewhere. */
 @media (forced-colors) {

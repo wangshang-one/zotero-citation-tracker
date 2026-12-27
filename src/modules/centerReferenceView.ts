@@ -42,6 +42,8 @@ export interface CenterReferenceViewHost {
   openSource(source: ReferenceSource): void;
   /** The toolbar's state changed and the window redraws it. */
   toolbarChanged(): void;
+  /** The button of the toolbar that starts the read of the view again. */
+  refreshButton?(): HTMLButtonElement;
 }
 
 /**
@@ -85,7 +87,10 @@ export class CenterReferenceView {
     this.main.dataset.feedbackScope = "references";
     this.main.hidden = true;
     document.getElementById("citation-center-detail")?.after(this.main);
-    this.footer = new PaneFooter(document, { scope: this.main });
+    this.footer = new PaneFooter(document, {
+      scope: this.main,
+      next: () => [host.refreshButton?.()],
+    });
     footerHost.append(this.footer.element);
     const closed = () => this.disposed || host.closed;
     const paneHost = {

@@ -1,11 +1,13 @@
 import { getString } from "../utils/locale";
+import { passFocus, type FocusTarget } from "./passFocus";
 
 /**
  * The one place for a pane's transient information (doc/archive/CENTER_MERGE_PLAN.md,
  * "Footers"): a fixed footer at the pane's bottom with three row kinds —
  * a progress row (bar, text and the control that stops the run), status
  * rows that persist while their condition holds, and dismissible message
- * rows capped at three so the footer can never grow into the pane. Hidden
+ * rows capped at three so the footer can never grow into the pane. All rows
+ * have one build: the text, and what can be done at the trailing edge. Hidden
  * entirely while it has nothing to show, so it takes no space.
  */
 export interface PaneFooterProgress {
@@ -57,6 +59,7 @@ export class PaneFooter {
   private readonly text: HTMLElement;
   private readonly control: HTMLButtonElement;
   private controlAction?: () => void;
+  private readonly next?: () => readonly (FocusTarget | null | undefined)[];
   private readonly statusHost: HTMLElement;
   private readonly statuses = new Map<string, HTMLElement>();
   /** What the control of a status row does now; none while it is greyed. */
@@ -80,6 +83,10 @@ export class PaneFooter {
         control?: string;
       };
       controlQuiet?: boolean;
+      /** Where the focus goes from a control of the footer that goes with it:
+       * to the first of these that can take it, else to the control of the read
+       * that runs. */
+      next?: () => readonly (FocusTarget | null | undefined)[];
     } = {},
   ) {
     const html = <K extends keyof HTMLElementTagNameMap>(
@@ -93,6 +100,7 @@ export class PaneFooter {
       if (className) element.className = className;
       return element;
     };
+    this.next = options.next;
     this.element = html("footer", "cc-pane-footer");
     this.element.setAttribute("aria-live", "polite");
     this.element.hidden = true;
@@ -102,7 +110,7 @@ export class PaneFooter {
     this.bar = html("progress");
     this.bar.max = 1;
     if (options.ids?.bar) this.bar.id = options.ids.bar;
-    this.text = html("div", "cc-pane-progress-text");
+    this.text = html("div", "cc-pane-text cc-pane-progress-text");
     if (options.ids?.text) this.text.id = options.ids.text;
     this.control = html("button");
     this.control.type = "button";
@@ -117,16 +125,28 @@ export class PaneFooter {
     if (options.scope) registry.set(options.scope, this);
   }
 
-  /** The run in progress, or null when none. True when its control went with
-   * the focus on it. */
-  setProgress(progress: PaneFooterProgress | null): boolean {
-    const focused = this.control === this.document.activeElement;
+  /** The focus was on a part of the footer that goes now. */
+  private leave(part: HTMLElement): void {
+    const active = this.document.activeElement;
+    if (!active || !part.contains(active)) return;
+    passFocus(active, () => [...(this.next?.() ?? []), this.control]);
+  }
+
+  private removeRow(row: HTMLElement): void {
+    this.leave(row);
+    row.remove();
+    this.refresh();
+  }
+
+  /** The run in progress, or null when none. */
+  setProgress(progress: PaneFooterProgress | null): void {
+    if (!progress?.control) this.leave(this.control);
     if (!progress) {
       this.progressRow.style.display = "none";
       this.controlAction = undefined;
       this.control.hidden = true;
       this.refresh();
-      return focused;
+      return;
     }
     this.progressRow.style.display = "grid";
     this.text.textContent = progress.text;
@@ -145,33 +165,35 @@ export class PaneFooter {
       this.control.hidden = true;
     }
     this.refresh();
-    return focused && this.control.hidden;
+  }
+
+  /** The control of the run in progress takes the focus. */
+  focusControl(): void {
+    if (!this.control.hidden) this.control.focus({ preventScroll: true });
   }
 
   /** A persistent condition (text or rich content); null removes it. A text
    * can have an action. Its button is one and the same over all changes of the
    * row, so that it keeps the focus; without an action it stays, greyed, until
-   * the focus leaves it. True when the row went with the focus in it. */
+   * the focus leaves it. */
   setStatus(
     key: string,
     text: string | readonly Node[] | null,
     action?: PaneFooterAction,
-  ): boolean {
+  ): void {
     const existing = this.statuses.get(key);
     if (action) this.actions.set(key, action.run);
     else this.actions.delete(key);
     if (!text || (Array.isArray(text) && !text.length)) {
-      const focused = Boolean(existing?.contains(this.document.activeElement));
-      existing?.remove();
       this.statuses.delete(key);
-      this.refresh();
-      return focused;
+      if (existing) this.removeRow(existing);
+      return;
     }
     if (existing) {
       if (typeof text === "string")
         this.writeStatus(existing, key, text, action);
       else existing.replaceChildren(...text);
-      return false;
+      return;
     }
     const row = this.document.createElementNS(
       "http://www.w3.org/1999/xhtml",
@@ -185,7 +207,6 @@ export class PaneFooter {
     this.statuses.set(key, row);
     this.statusHost.append(row);
     this.refresh();
-    return false;
   }
 
   private writeStatus(
@@ -194,11 +215,18 @@ export class PaneFooter {
     text: string,
     action: PaneFooterAction | undefined,
   ): void {
-    let button = row.querySelector("button");
-    if (!button && !action) {
-      if (row.textContent !== text) row.textContent = text;
-      return;
+    let words = row.querySelector(".cc-pane-text");
+    if (!words) {
+      words = this.document.createElementNS(
+        "http://www.w3.org/1999/xhtml",
+        "span",
+      );
+      words.className = "cc-pane-text";
+      row.replaceChildren(words);
     }
+    if (words.textContent !== text) words.textContent = text;
+    let button = row.querySelector("button");
+    if (!button && !action) return;
     if (!button) {
       button = this.document.createElementNS(
         "http://www.w3.org/1999/xhtml",
@@ -212,10 +240,8 @@ export class PaneFooter {
         if (!this.actions.has(key) && this.document.activeElement !== own)
           own.remove();
       });
-      row.replaceChildren(this.document.createTextNode(""), own);
+      row.append(own);
     }
-    if (row.firstChild!.nodeValue !== `${text} `)
-      row.firstChild!.nodeValue = `${text} `;
     if (action) {
       if (button.textContent !== action.label)
         button.textContent = action.label;
@@ -225,20 +251,11 @@ export class PaneFooter {
     else button.remove();
   }
 
-  /** Focuses the action of a condition; false when it has none. */
-  focusAction(key: string): boolean {
-    const button = this.actions.has(key)
+  /** The action of a condition, if it has one. */
+  action(key: string): HTMLButtonElement | null | undefined {
+    return this.actions.has(key)
       ? this.statuses.get(key)?.querySelector("button")
       : undefined;
-    button?.focus({ preventScroll: true });
-    return Boolean(button);
-  }
-
-  clearStatuses(): void {
-    for (const row of this.statuses.values()) row.remove();
-    this.statuses.clear();
-    this.actions.clear();
-    this.refresh();
   }
 
   /** A one-off result or failure: dismissible, newest last, at most three. */
@@ -253,6 +270,7 @@ export class PaneFooter {
     row.setAttribute("role", message.role ?? "alert");
     if (message.text) {
       const text = html("span");
+      text.className = "cc-pane-text";
       text.textContent = message.text;
       row.append(text);
     }
@@ -265,8 +283,7 @@ export class PaneFooter {
         "click",
         () => {
           message.action!.run();
-          row.remove();
-          this.refresh();
+          this.removeRow(row);
         },
         { once: true },
       );
@@ -277,18 +294,13 @@ export class PaneFooter {
     dismiss.className = "cc-quiet cc-pane-dismiss";
     dismiss.textContent = "×";
     dismiss.setAttribute("aria-label", getString("citation-feedback-dismiss"));
-    dismiss.addEventListener(
-      "click",
-      () => {
-        row.remove();
-        this.refresh();
-      },
-      { once: true },
-    );
+    dismiss.addEventListener("click", () => this.removeRow(row), {
+      once: true,
+    });
     row.append(dismiss);
     this.messages.append(row);
     while (this.messages.children.length > PANE_FOOTER_MESSAGE_LIMIT)
-      this.messages.firstElementChild?.remove();
+      this.removeRow(this.messages.firstElementChild as HTMLElement);
     this.refresh();
     return row;
   }
@@ -322,9 +334,8 @@ export class PaneFooter {
     if (!notice.sticky && typeof view?.setTimeout === "function")
       entry.timer = view.setTimeout(() => {
         entry.timer = undefined;
-        row.remove();
         entry.row = undefined;
-        this.refresh();
+        this.removeRow(row);
       }, PANE_FOOTER_NOTICE_MS);
     this.notices.set(key, entry);
   }
@@ -336,12 +347,12 @@ export class PaneFooter {
     const view = this.document.defaultView as Window | null;
     if (entry.timer !== undefined && typeof view?.clearTimeout === "function")
       view.clearTimeout(entry.timer);
-    entry.row?.remove();
     this.notices.delete(key);
-    this.refresh();
+    if (entry.row) this.removeRow(entry.row);
   }
 
   clearMessages(): void {
+    this.leave(this.messages);
     this.messages.replaceChildren();
     this.refresh();
   }

@@ -1,4 +1,5 @@
 import { chooseView, shownView } from "./centerToolbar";
+import { keyboard } from "./keyboard";
 import { MapPane } from "../src/modules/mapPane";
 import { initializeLocalCitationLibraryIndex } from "../src/modules/citationLibrary";
 import { assert } from "chai";
@@ -38,31 +39,6 @@ async function until(check: () => boolean, label: string): Promise<void> {
       Zotero.getMainWindow().setTimeout(resolve, 20),
     );
   }
-}
-
-/** Presses real keys in the window, as the keyboard does. */
-function keyboard(
-  win: Window,
-): (key: string, keyCode: number, shift?: boolean) => void {
-  const typing = Cc["@mozilla.org/text-input-processor;1"].createInstance(
-    Ci.nsITextInputProcessor,
-  );
-  assert.isTrue(
-    typing.beginInputTransactionForTests(win as unknown as mozIDOMWindow),
-  );
-  return (key, keyCode, shift = false) => {
-    const code = key === " " ? "Space" : key;
-    const event = new win.KeyboardEvent("", { key, code, keyCode });
-    const held = new win.KeyboardEvent("", {
-      key: "Shift",
-      code: "ShiftLeft",
-      keyCode: win.KeyEvent.DOM_VK_SHIFT,
-    });
-    if (shift) typing.keydown(held);
-    typing.keydown(event);
-    typing.keyup(event);
-    if (shift) typing.keyup(held);
-  };
 }
 
 function button(window: Window, text: string): HTMLButtonElement {
@@ -496,7 +472,7 @@ describe("Citations & References Center native window integration", function () 
       "the button row aligns with the text of the rows",
     );
     assert.closeTo(
-      left(pausedNotice()),
+      left(pausedNotice()!.querySelector(".cc-pane-text")),
       left(firstCard?.querySelector("h3")),
       1,
       "the footer notice aligns with the text of the rows",
@@ -1127,10 +1103,10 @@ describe("Citations & References Center native window integration", function () 
         const icon = button
           .querySelector(".map-corner-icon")!
           .getBoundingClientRect();
-        assert.closeTo(bounds.width, 24, 0.1);
-        assert.closeTo(bounds.height, 24, 0.1);
-        assert.closeTo(icon.width, 14, 0.1);
-        assert.closeTo(icon.height, 14, 0.1);
+        assert.closeTo(bounds.width, 28, 0.1);
+        assert.closeTo(bounds.height, 28, 0.1);
+        assert.closeTo(icon.width, 16, 0.1);
+        assert.closeTo(icon.height, 16, 0.1);
         assert.closeTo(
           icon.left + icon.width / 2,
           bounds.left + bounds.width / 2,
@@ -1148,14 +1124,14 @@ describe("Citations & References Center native window integration", function () 
       () => expansionImage().complete && expansionImage().naturalWidth > 0,
       "native expansion icon loads",
     );
-    assert.include(expansionImage().src, "/maximize.svg");
+    assert.include(expansionImage().src, "/map-maximize.svg");
     fullscreen.click();
     assertCornerGeometry();
     await until(
       () => expansionImage().complete && expansionImage().naturalWidth > 0,
       "native restore-layout icon loads",
     );
-    assert.include(expansionImage().src, "/minimize.svg");
+    assert.include(expansionImage().src, "/map-minimize.svg");
     assert.equal(layout.getAttribute("data-map-fullscreen"), "true");
     const shown = (element: Element) =>
       center.getComputedStyle(element)!.display !== "none";
@@ -4816,8 +4792,8 @@ describe("Citations & References Center native window integration", function () 
         assert.equal(title(win, "references"), titled("references", 3));
         assert.equal(title(win, "citing"), titled("citing", 3));
         for (const [side, colour] of [
-          ["references", "--map-edge-up"],
-          ["citing", "--map-edge-down"],
+          ["references", "--map-side-up"],
+          ["citing", "--map-side-down"],
         ] as const) {
           const probe = win.document.createElementNS(
             "http://www.w3.org/1999/xhtml",

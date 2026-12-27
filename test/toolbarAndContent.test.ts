@@ -8,6 +8,7 @@ import {
   recordCitationChecks,
 } from "../src/modules/citationState";
 import { notifyCitationUiChanged } from "../src/modules/citationUiInvalidation";
+import { CitationUiConsumer } from "../src/modules/citationUiConsumer";
 import {
   CENTER_VIEW_CHOICES,
   centerViewMenuLabel,
@@ -17,8 +18,15 @@ import {
   initializeMonitoringState,
   setPapersMonitored,
 } from "../src/modules/monitoringState";
+import { clearOpenAlexRequestAdmission } from "../src/modules/openalex";
+import {
+  clearOpenAlexCredentialCache,
+  initializeOpenAlexCredential,
+} from "../src/modules/openAlexCredentialStore";
 import { OpenAlexRelationshipReader } from "../src/modules/openAlexRelationships";
+import { paneFooterFor } from "../src/modules/paneFooter";
 import { openCenterPaper, openWorkView } from "../src/modules/referenceCenter";
+import type { RelationshipQuery } from "../src/modules/relationshipData";
 import { RelationshipService } from "../src/modules/relationshipService";
 import {
   disposeCitationCenter,
@@ -28,10 +36,12 @@ import {
 import { getString } from "../src/utils/locale";
 import { clearPref } from "../src/utils/prefs";
 import { chooseView, shownView, viewEntry } from "./centerToolbar";
+import { keyboard } from "./keyboard";
 import { pluginInstance } from "./pluginInstance";
 
-/** The toolbar, the card of the open work and the rows of the results in the
- * real window: rules 2 to 5, 9 and 11 of doc/design/MAIN_WINDOW_DESIGN.md.
+/** The toolbar, the card of the open work, the rows of the results, what lies over
+ * them and over the Map, and where the focus goes when a read ends, in the real
+ * window: rules 2 to 6, 9 and 11 of doc/design/MAIN_WINDOW_DESIGN.md.
  *
  * What a rule says is measured, never where a line happens to break: that
  * follows from the font of the computer. */
@@ -101,6 +111,16 @@ describe("The toolbar and the content of the main window", function () {
   let service: RelationshipService;
   /** What the answers of OpenAlex wait for. */
   let held: Promise<void> | undefined;
+  let release = () => {};
+  const hold = () => (held = new Promise((resolve) => (release = resolve)));
+  const go = () => {
+    release();
+    held = undefined;
+  };
+  /** The signal of each question to OpenAlex. */
+  const signals: AbortSignal[] = [];
+  /** What OpenAlex cannot answer. */
+  let fails: ((query: RelationshipQuery) => boolean) | undefined;
   let collection: Zotero.Collection;
   /** Monitored; saved, and cited by the open work; not monitored; without a DOI. */
   let open: Zotero.Item, saved: Zotero.Item;
@@ -111,8 +131,10 @@ describe("The toolbar and the content of the main window", function () {
     previous = { addon: globals.addon, ztoolkit: globals.ztoolkit };
     initializeLocalCitationLibraryIndex();
     service = new RelationshipService(
-      new OpenAlexRelationshipReader(async (query) => {
+      new OpenAlexRelationshipReader(async (query, signal) => {
+        signals.push(signal!);
         await held;
+        if (fails?.(query)) throw new Error("offline");
         const known = (id: string) =>
           remote(WORKS.find((work) => work.id === id) ?? { id, title: id });
         if (query.kind === "batch") return { results: query.ids.map(known) };
@@ -123,8 +145,10 @@ describe("The toolbar and the content of the main window", function () {
           };
         const { value } = query.target;
         return remote(
-          WORKS.find(({ id, doi }) => id === value || doi === value) ??
-            WORKS[0],
+          WORKS.find(({ id, doi }) => id === value || doi === value) ?? {
+            ...WORKS[0],
+            doi: value,
+          },
         );
       }),
     );
@@ -206,6 +230,9 @@ describe("The toolbar and the content of the main window", function () {
     clearPref("citationCenterSidebarRatio");
     await until(() => windows.every(({ closed }) => closed), "windows closed");
     windows.length = 0;
+    signals.length = 0;
+    go();
+    fails = undefined;
     speak();
   });
 
@@ -267,6 +294,17 @@ describe("The toolbar and the content of the main window", function () {
         doc.documentElement!.getAttribute("data-citation-window-key") ??
         undefined,
     });
+  /** The work that is not monitored takes the place of the open one. */
+  const opensLoose = async () => {
+    await inThisWindow(loose);
+    await until(
+      () =>
+        $(".cc-detail-toolbar")
+          .getAttribute("aria-label")!
+          .includes("Not monitored"),
+      "the other work is named",
+    );
+  };
   const shows = async (view: CenterViewChoice) => {
     if (shownView(doc) !== view) chooseView(doc, view);
     await until(
@@ -612,26 +650,25 @@ describe("The toolbar and the content of the main window", function () {
       const bar = $(".cc-detail-toolbar");
       assert.include(bar.getAttribute("aria-label"), "The open work");
       const refresh = $<HTMLButtonElement>("#citation-center-refresh-selected");
+      // Off, but with the focus that it had.
+      const reads = () => refresh.getAttribute("aria-disabled") === "true";
       win.document.hasFocus = () => true;
       let release!: () => void;
       held = new Promise((resolve) => (release = resolve));
       try {
         refresh.focus();
         refresh.click();
-        await until(() => refresh.disabled, "the read runs");
+        await until(() => reads(), "the read runs");
+        assert.strictEqual(doc.activeElement, refresh);
       } finally {
         release();
         held = undefined;
       }
-      await until(() => !refresh.disabled, "the read ends");
+      await until(() => !reads(), "the read ends");
       assert.strictEqual(doc.activeElement, refresh);
       const map = viewEntry(doc, "map");
       map.focus();
-      await inThisWindow(loose);
-      await until(
-        () => bar.getAttribute("aria-label")!.includes("Not monitored"),
-        "the other work is named",
-      );
+      await opensLoose();
       assert.strictEqual(doc.activeElement, map);
     });
   });
@@ -1342,5 +1379,1115 @@ describe("The toolbar and the content of the main window", function () {
       assert.equal(css(card()).borderTopColor, color("ButtonBorder"));
       assert.equal(css(card()).backgroundColor, color("Canvas"));
     });
+  });
+
+  const under = <T>(element: Element, states: string[], read: () => T): T => {
+    const { InspectorUtils: inspector } = win as unknown as {
+      InspectorUtils: typeof InspectorUtils;
+    };
+    for (const state of states) inspector.addPseudoClassLock(element, state);
+    try {
+      return read();
+    } finally {
+      for (const state of states)
+        inspector.removePseudoClassLock(element, state);
+    }
+  };
+  /** What a named value, or a colour of the system, is where it is painted. */
+  const role = (name: string) => {
+    const probe = doc.createElementNS(
+      "http://www.w3.org/1999/xhtml",
+      "span",
+    ) as HTMLElement;
+    probe.style.setProperty("forced-color-adjust", "none");
+    probe.style.color = name.startsWith("--") ? `var(${name}, #010203)` : name;
+    $("#citation-center-host").append(probe);
+    const { color } = css(probe);
+    probe.remove();
+    assert.notEqual(color, "rgb(1, 2, 3)", `${name} is defined`);
+    return color;
+  };
+  const forcedColours = async () => {
+    (
+      win.browsingContext as unknown as {
+        forcedColorsOverride: "none" | "active";
+      }
+    ).forcedColorsOverride = "active";
+    await until(
+      () => win.matchMedia("(forced-colors)")!.matches,
+      "forced colours",
+    );
+  };
+
+  // The fault of each: the focus on the document, so that the keys lead nowhere.
+  describe("The focus of the keys when a read ends", function () {
+    let request: typeof Zotero.HTTP.request;
+    const refresh = () =>
+      $<HTMLButtonElement>("#citation-center-refresh-selected");
+    const stopButton = () =>
+      [
+        ...doc.querySelectorAll<HTMLButtonElement>(".cc-pane-progress button"),
+      ].find(visible);
+    const foreground = async () => {
+      win.focus();
+      await until(() => doc.hasFocus(), "the window in front");
+    };
+    const enter = () => keyboard(win)("Enter", win.KeyEvent.DOM_VK_RETURN);
+    const isOn = async (
+      target: () => Element | null | undefined,
+      what: string,
+    ) => {
+      const name = (element?: Element | null) =>
+        element && `${element.localName}#${element.id} ${element.textContent}`;
+      await until(
+        () => target() && doc.activeElement === target(),
+        `${what}: `,
+      ).catch(() =>
+        assert.equal(name(doc.activeElement), name(target()), what),
+      );
+    };
+    const off = (button: Element) =>
+      (button as HTMLButtonElement).disabled ||
+      button.getAttribute("aria-disabled") === "true";
+
+    beforeEach(async function () {
+      request = Zotero.HTTP.request;
+      clearOpenAlexRequestAdmission();
+      await initializeOpenAlexCredential(
+        {
+          load: async () => "test-api-key",
+          save: async () => undefined,
+          remove: async () => undefined,
+        },
+        "",
+      );
+      // A check of a monitored paper waits as the relationships do.
+      Zotero.HTTP.request = ((method: string, url: string, options: object) => {
+        // The reporter of the tests uses it too.
+        if (!url.startsWith("https://api.openalex.org"))
+          return request.call(Zotero.HTTP, method, url, options);
+        return new Promise((_resolve, reject) => {
+          (
+            options as { cancellerReceiver?(cancel: () => void): void }
+          ).cancellerReceiver?.(() => reject(new Error("cancelled")));
+          void (held ?? Promise.resolve()).then(() => reject({ status: 400 }));
+        });
+      }) as typeof Zotero.HTTP.request;
+    });
+
+    afterEach(function () {
+      Zotero.HTTP.request = request;
+      clearOpenAlexRequestAdmission();
+      clearOpenAlexCredentialCache();
+    });
+
+    it("goes in References from Pause to Continue, stays while it reads on, and is on Refresh at the end", async function () {
+      await start(open, "references");
+      await shows("references");
+      await foreground();
+      await until(() => !off(refresh()), "Refresh");
+      hold();
+      refresh().focus();
+      enter();
+      await until(() => stopButton(), "the read runs");
+      assert.strictEqual(doc.activeElement, refresh(), "where it was pressed");
+      assert.isTrue(off(refresh()));
+      enter();
+      assert.exists(stopButton(), "a second press starts nothing");
+      stopButton()!.focus();
+      enter();
+      await isOn(refresh, "after Pause");
+      assert.equal(refresh().dataset.referenceRead, "continue");
+      assert.isFalse(off(refresh()));
+      enter();
+      await until(() => stopButton(), "it reads on");
+      assert.strictEqual(doc.activeElement, refresh(), "after Continue");
+      stopButton()!.focus();
+      go();
+      await until(() => !stopButton(), "the end");
+      await isOn(refresh, "at the end");
+      assert.equal(refresh().dataset.referenceRead, "refresh");
+      // An error ends it too.
+      hold();
+      fails = () => true;
+      enter();
+      await until(() => stopButton(), "once more");
+      stopButton()!.focus();
+      go();
+      await isOn(refresh, "after an error");
+    });
+
+    it("goes in Citations from Cancel to Retry or Refresh, and from Retry to Cancel", async function () {
+      hold();
+      await start(loose);
+      await until(() => stopButton(), "the first read");
+      await foreground();
+      const retry = () =>
+        $<HTMLButtonElement>(
+          "#citation-center-detail .cc-detail-message button",
+        );
+      stopButton()!.focus();
+      enter();
+      await isOn(retry, "there is no list: Retry");
+      enter();
+      await isOn(stopButton, "it is read again");
+      fails = () => true;
+      go();
+      await isOn(retry, "after an error");
+      fails = undefined;
+      hold();
+      enter();
+      await isOn(stopButton, "and again");
+      go();
+      await until(() => rows().length, "the list");
+      await isOn(refresh, "at the end");
+      hold();
+      enter();
+      await until(() => stopButton(), "Refresh");
+      assert.strictEqual(doc.activeElement, refresh(), "where it was pressed");
+      stopButton()!.focus();
+      enter();
+      await isOn(refresh, "the list stands: Refresh");
+      assert.isFalse(off(refresh()));
+      go();
+    });
+
+    it("goes from the Cancel of Check All to its button, also when the checks end", async function () {
+      await start();
+      await shows("citations");
+      await foreground();
+      const checkAll = () =>
+        $<HTMLButtonElement>("#citation-center-refresh-all");
+      for (const ends of [false, true]) {
+        await until(
+          () =>
+            !checkAll().disabled && !checkAll().hasAttribute("data-checking"),
+          "Check All",
+        );
+        hold();
+        checkAll().focus();
+        enter();
+        await until(() => stopButton(), "the checks run");
+        stopButton()!.focus();
+        if (ends) go();
+        else enter();
+        await isOn(checkAll, ends ? "at the end" : "after Cancel");
+        go();
+      }
+    });
+
+    // Fault: Refresh, the one place it could go to, cannot be used by then.
+    it("goes to the chosen view when Check All runs or the paper has gone, and the end of Check All takes it from nobody", async function () {
+      const checkAll = () =>
+        $<HTMLButtonElement>("#citation-center-refresh-all");
+      const checking = () => checkAll().hasAttribute("data-checking");
+      const pause = () =>
+        [
+          ...doc.querySelectorAll<HTMLButtonElement>(
+            ".cc-detail-pane .cc-pane-progress button",
+          ),
+        ].find(visible);
+      const chosen = () => viewEntry(doc, "list");
+      await start(open, "references");
+      await shows("references");
+      await foreground();
+      await until(() => !off(refresh()) && !checkAll().disabled, "Refresh");
+      const places = {
+        "the chosen view": chosen,
+        "a paper": () => $("#citation-center-paper-list .cc-paper-row"),
+        "a result": () => rows()[0].querySelector("button")!,
+        Refresh: refresh,
+      };
+      for (const [name, place] of Object.entries(places)) {
+        hold();
+        refresh().click();
+        await until(pause, `${name}: the read`);
+        checkAll().click();
+        await until(checking, `${name}: Check All`);
+        pause()!.focus();
+        enter();
+        await isOn(chosen, `${name}: after Pause`);
+        assert.isFalse(off(chosen()));
+        if (name !== "Refresh") place().focus();
+        const was = doc.activeElement;
+        assert.strictEqual(was, name === "Refresh" ? chosen() : place(), name);
+        go();
+        await until(
+          () => !checking() && !off(refresh()),
+          `${name}: the checks end`,
+        );
+        await Zotero.Promise.delay(50);
+        assert.strictEqual(doc.activeElement, was, `${name}: it stays`);
+      }
+      // The reader stands on Refresh when the checks begin.
+      refresh().focus();
+      hold();
+      checkAll().click();
+      await until(() => off(refresh()), "Refresh cannot be used");
+      assert.strictEqual(doc.activeElement, refresh());
+      go();
+      await until(() => !off(refresh()), "it can be used again");
+      assert.strictEqual(doc.activeElement, refresh(), "Refresh keeps it");
+      // The paper goes while it is read.
+      await opensLoose();
+      await until(() => !off(refresh()), "Refresh of the other work");
+      hold();
+      refresh().click();
+      await until(pause, "its read");
+      pause()!.focus();
+      try {
+        loose.deleted = true;
+        await loose.saveTx();
+        await until(
+          () => off(refresh()) || !pause(),
+          "the window sees that it has gone",
+        );
+        if (pause()) enter();
+        await until(() => !pause(), "Pause goes");
+        await isOn(chosen, "after the paper has gone");
+      } finally {
+        loose.deleted = false;
+        await loose.saveTx();
+        go();
+      }
+    });
+
+    // Real presses of the mouse: on Windows a button takes the focus with them.
+    it("shows no ring and scrolls nothing after a press of the mouse, and leaves a focus that the press did not take", async function () {
+      const click = (target: Element) => {
+        const { left, top, width, height } = box(target);
+        for (const type of ["mousedown", "mouseup"])
+          win.windowUtils.sendMouseEvent(
+            type,
+            left + width / 2,
+            top + height / 2,
+            0,
+            1,
+            0,
+          );
+      };
+      const ring = () => doc.querySelector(":focus-visible");
+      await start(open, "references");
+      await shows("references");
+      await foreground();
+      win.resizeBy(0, 360 - win.innerHeight);
+      await until(() => Math.abs(win.innerHeight - 360) < 2, "a low window");
+      for (const view of ["references", "both-map"] as const) {
+        if (shownView(doc) !== view) chooseView(doc, view);
+        for (const takes of [true, false]) {
+          const what = `${view}, ${takes ? "takes" : "does not take"} the focus`;
+          await until(() => !off(refresh()) && !stopButton(), what);
+          const place = viewEntry(doc, "references");
+          // By the mouse, so that no ring is there before.
+          click(place);
+          if (view === "both-map") {
+            chooseView(doc, view);
+            place.focus();
+          }
+          assert.strictEqual(doc.activeElement, place, what);
+          assert.isNull(ring(), `${what}: before`);
+          hold();
+          refresh().click();
+          await until(stopButton, `${what}: the read`);
+          const pane = $(list());
+          pane.scrollTop = 40;
+          const was = [pane.scrollTop, doc.documentElement!.scrollTop];
+          const stop = stopButton()!;
+          let pressed = 0;
+          stop.addEventListener("mousedown", (event: Event) => {
+            pressed++;
+            if (!takes) event.preventDefault();
+          });
+          click(stop);
+          assert.equal(pressed, 1, `${what}: the press arrives`);
+          await until(() => !stopButton(), `${what}: it stops`);
+          await Zotero.Promise.delay(50);
+          const active = doc.activeElement!;
+          if (takes) {
+            assert.notStrictEqual(active, place, what);
+            assert.notStrictEqual(active, doc.documentElement, what);
+            assert.notStrictEqual(active, doc.body, what);
+            assert.isTrue(visible(active), what);
+          } else assert.strictEqual(active, place, what);
+          assert.isNull(ring(), `${what}: no ring`);
+          assert.deepEqual(
+            [pane.scrollTop, doc.documentElement!.scrollTop],
+            was,
+            `${what}: nothing scrolls`,
+          );
+          go();
+          if (off(refresh()) || refresh().dataset.referenceRead !== "refresh")
+            await until(() => !off(refresh()), what);
+        }
+      }
+    });
+
+    it("stays where the reader is when the pointer stops a read, and when they have gone on", async function () {
+      await start(open, "references");
+      await shows("references");
+      await foreground();
+      for (const view of ["references", "both-map", "citations"] as const) {
+        if (view === "citations") await opensLoose();
+        if (shownView(doc) !== view) chooseView(doc, view);
+        await until(() => !off(refresh()) && !stopButton(), `${view}: Refresh`);
+        const place = viewEntry(doc, "map");
+        hold();
+        refresh().click();
+        await until(() => stopButton(), `${view}: the read`);
+        place.focus();
+        press(stopButton()!);
+        await until(() => !stopButton(), `${view}: it stops`);
+        go();
+        await until(() => !off(refresh()), `${view}: Refresh again`);
+        await Zotero.Promise.delay(50);
+        assert.strictEqual(doc.activeElement, place, view);
+      }
+    });
+
+    it("comes back with the window when the read ended behind another one", async function () {
+      await start(open, "references");
+      await shows("references");
+      await foreground();
+      await until(() => !off(refresh()), "Refresh");
+      hold();
+      refresh().click();
+      await until(() => stopButton(), "the read runs");
+      stopButton()!.focus();
+      const { hasFocus } = doc;
+      doc.hasFocus = () => false;
+      go();
+      await until(() => !stopButton() && !off(refresh()), "the end");
+      await Zotero.Promise.delay(50);
+      assert.notStrictEqual(doc.activeElement, refresh(), "not from behind");
+      doc.hasFocus = hasFocus;
+      win.dispatchEvent(new win.FocusEvent("focus"));
+      await isOn(refresh, "in front again");
+    });
+
+    it("goes from a message that is dismissed to the button of its pane", async function () {
+      await start(open, "references");
+      await shows("references");
+      await foreground();
+      await until(() => !off(refresh()), "Refresh");
+      fails = () => true;
+      refresh().click();
+      const dismiss = () =>
+        $(`#citation-center-references-footer .cc-pane-dismiss`);
+      await until(dismiss, "the message");
+      dismiss().focus();
+      enter();
+      await until(() => !dismiss(), "it goes");
+      await isOn(refresh, "after ×");
+    });
+
+    // Fault: a focus that is still to be passed on when the window ends.
+    it("goes nowhere any more once the window has ended, also when it comes to the front", async function () {
+      for (const read of [
+        "references",
+        "citations",
+        "both-map",
+        "Check All",
+      ] as const)
+        for (const behind of [false, true]) {
+          const what = `${read}, ${behind ? "behind" : "in front"}`;
+          if (read === "Check All") {
+            await start(open, "references");
+            await shows("references");
+            await until(() => !off(refresh()), what);
+            hold();
+            $("#citation-center-refresh-all").click();
+          } else {
+            hold();
+            await start(read === "citations" ? loose : open, read);
+          }
+          await until(() => stopButton(), `${what}: the read`);
+          await foreground();
+          const stop = stopButton()!;
+          stop.focus();
+          assert.strictEqual(doc.activeElement, stop, what);
+          if (behind) doc.hasFocus = () => false;
+          const moves: string[] = [];
+          win.addEventListener("focusin", (event: Event) =>
+            moves.push((event.target as Element).id),
+          );
+          const closing = win;
+          let asked = 0;
+          const plugin = globals.addon;
+          // The read stops, and the window ends before the focus is passed on.
+          stop.click();
+          disposeCitationCenter();
+          Object.defineProperty(globals, "addon", {
+            configurable: true,
+            get: () => (asked++, plugin),
+          });
+          try {
+            if (behind) {
+              doc.hasFocus = () => true;
+              await Promise.resolve();
+              closing.dispatchEvent(new closing.FocusEvent("focus"));
+            }
+            go();
+            await until(() => closing.closed, "the window is gone");
+            await Zotero.Promise.delay(50);
+          } finally {
+            Object.defineProperty(globals, "addon", {
+              configurable: true,
+              writable: true,
+              value: undefined,
+            });
+            speak();
+          }
+          assert.deepEqual(moves, [], what);
+          assert.equal(asked, 0, what);
+        }
+    });
+  });
+
+  describe("Over the Map", function () {
+    const map = "#citation-center-map";
+    const corner = () => $(`${map} .map-corner`);
+    const controls = () => [...corner().children] as HTMLElement[];
+    const caption = (side: "references" | "citing") =>
+      $(`${map} [data-map-side="${side}"]`);
+    const graph = () =>
+      doc.querySelector(`${map} .map-graph svg`) as unknown as SVGSVGElement;
+    const years = () => [...graph().querySelectorAll(".map-ring-label")];
+    const footer = () => $("#citation-center-map-footer .cc-pane-footer");
+    const full = async (on: boolean) => {
+      $(`${map} [data-map-fullscreen]`).click();
+      await until(
+        () => visible($(`${map} .map-star-title`)) === on,
+        `full view ${on}`,
+      );
+    };
+
+    /** Rules 2, 5 and 9: controls of 28 or more that stand 8 apart, on as many
+     * lines as they need, at the trailing edge; below them the two captions on
+     * one height, whole and clear of each other. */
+    function assertOver(what: string, fullView = false): void {
+      const [bar, pane] = [box(corner()), box(`${map} .map-surface`)];
+      assert.closeTo(bar.top, pane.top + 8, 0.6, what);
+      assert.closeTo(bar.right, pane.right - 16, 0.6, what);
+      // The years stand in the middle: the controls keep to their half.
+      assert.isAtLeast(bar.left, pane.left + pane.width / 2, what);
+      const lines = new Map<number, DOMRect[]>();
+      for (const control of controls()) {
+        const at = box(control);
+        const name = `${what}: ${control.getAttribute("label") ?? control.title}`;
+        assert.isAtLeast(at.height, 28, name);
+        assert.isAtLeast(at.width, 28, name);
+        assert.isAtLeast(at.left, bar.left, name);
+        assert.isAtMost(at.right, bar.right, name);
+        assert.isAtMost(at.bottom, bar.bottom, name);
+        const text = control.querySelector<HTMLElement>(".button-text");
+        if (text) assert.isAtMost(text.scrollWidth, text.clientWidth + 1, name);
+        const top = Math.round(at.top);
+        lines.set(top, [...(lines.get(top) ?? []), at]);
+      }
+      let above: DOMRect | undefined;
+      for (const line of lines.values()) {
+        if (above) assert.closeTo(line[0].top - above.bottom, 8, 0.6, what);
+        above = line[0];
+        for (const [n, at] of line.entries())
+          if (n) assert.closeTo(at.left - line[n - 1].right, 8, 0.6, what);
+      }
+      const [left, right] = (["references", "citing"] as const).map((side) => {
+        for (const part of caption(side).children)
+          assert.isAtMost(
+            part.scrollWidth,
+            part.clientWidth + 1,
+            `${what}: ${part.textContent}`,
+          );
+        return box(caption(side));
+      });
+      assert.closeTo(left.top, right.top, 0.6, `${what}: one height`);
+      assert.isAtLeast(left.top, bar.bottom + 4, `${what}: below them`);
+      assert.closeTo(left.left, pane.left + 16, 0.6, what);
+      assert.closeTo(right.right, pane.right - 16, 0.6, what);
+      assert.isAtMost(left.right, right.left, `${what}: beside each other`);
+      if (!fullView) return;
+      const title = box(`${map} .map-star-title`);
+      assert.isAtMost(title.right, bar.left - 15.5, `${what}: the title`);
+      assert.isAtMost(title.bottom, left.top, `${what}: the title`);
+    }
+
+    // Faults: a caption behind the controls when these take two lines; captions
+    // over each other; a control pushed out, cut or too small; the row of the
+    // controls over the years in the middle.
+    it("stand clear of each other down to 480, in both languages, with larger type and a wider font, in full view too", async function () {
+      for (const language of ["en-US", "zh-CN"]) {
+        speak(language);
+        // The longer captions: one of them says that its read failed.
+        fails = ({ kind }) => kind === "citing";
+        await start(open, "both-map");
+        await shows("both-map");
+        await until(
+          () => footer().querySelector("[data-pane-status] button"),
+          "the read that failed",
+        );
+        for (const scale of ["1.00", "1.50"]) {
+          await type(scale);
+          for (const wide of [false, true]) {
+            if (wide) wider();
+            for (const width of [480, 620, 760, 1000]) {
+              await widen(width);
+              const what = `${language} ${scale}${wide ? " wide" : ""} ${width}`;
+              assertOver(what);
+              if (width !== 480) continue;
+              await full(true);
+              assertOver(`${what}, full view`, true);
+              await full(false);
+            }
+          }
+          for (const style of doc.querySelectorAll("style"))
+            if (style.textContent!.includes(WIDE)) style.remove();
+        }
+        Services.prefs.clearUserPref(FONT_SIZE);
+        fails = undefined;
+        disposeCitationCenter();
+      }
+    });
+
+    // Faults: an action that only a picture names; a sign that does not load; a
+    // ground, state or ring of its own; a ground that the Map shines through
+    // where the material is missing.
+    it("have sign and word, or a sign with its name, on the ground and with the states of an overlay", async function () {
+      await start(open, "both-map");
+      await shows("both-map");
+      const signs = await Promise.all(
+        controls().map(async (control) => {
+          const inner = control.shadowRoot ?? control;
+          const image = inner.querySelector(".button-icon, [part=icon], img")!;
+          const at = box(image);
+          assert.closeTo(at.width, 16, 0.1);
+          assert.closeTo(at.height, 16, 0.1);
+          const address = image.getAttribute("src")!;
+          const file = await (await fetch(address)).text();
+          assert.include(file, "<svg", address);
+          assert.include(
+            file,
+            "context-fill",
+            `${address}: colour of the text`,
+          );
+          return address;
+        }),
+      );
+      assert.lengthOf(new Set(signs), 5, "each has its own");
+      for (const [n, control] of controls().entries())
+        if (n < 3) {
+          assert.isNotEmpty(control.getAttribute("label"));
+          assert.isNotEmpty(control.getAttribute("tooltiptext"));
+        } else {
+          assert.equal(control.textContent, "");
+          assert.isNotEmpty(control.title);
+          assert.equal(control.getAttribute("aria-label"), control.title);
+        }
+      const overlay = (element: Element) => {
+        const style = css(element);
+        assert.equal(style.backgroundColor, role("--ct-overlay"));
+        assert.equal(style.borderTopColor, role("--ct-frame"));
+        assert.equal(style.borderTopLeftRadius, "8px");
+        assert.notEqual(style.boxShadow, "none");
+      };
+      overlay(corner());
+      // Point 5 of rule 6: both cards of a work.
+      overlay(card());
+      overlay($(`${map} [data-map-card="node"]`));
+      assert.equal(css(footer()).backgroundColor, role("--ct-overlay"));
+      for (const control of controls()) {
+        assert.equal(css(control).backgroundColor, "rgba(0, 0, 0, 0)");
+        const fill = (...states: string[]) =>
+          under(control, states, () => css(control).backgroundColor);
+        assert.equal(fill(":hover"), role("--ct-pointer"));
+        assert.equal(fill(":hover", ":active"), role("--ct-pressed"));
+        under(control, [":focus", ":focus-visible"], () => {
+          const { outlineStyle, outlineWidth, outlineOffset, outlineColor } =
+            css(control);
+          assert.deepEqual(
+            [outlineStyle, outlineWidth, outlineOffset, outlineColor],
+            ["solid", "2px", "2px", role("--ct-focus")],
+          );
+        });
+      }
+      Services.prefs.setIntPref("ui.prefersReducedTransparency", 1);
+      try {
+        await until(
+          () => win.matchMedia("(prefers-reduced-transparency)")!.matches,
+          "no transparency",
+        );
+        for (const element of [corner(), footer()])
+          assert.equal(
+            css(element).backgroundColor,
+            role("--ct-overlay-solid"),
+          );
+      } finally {
+        Services.prefs.clearUserPref("ui.prefersReducedTransparency");
+      }
+      await forcedColours();
+      assert.equal(css(corner()).backgroundColor, role("Canvas"));
+      assert.equal(css(corner()).borderTopColor, role("ButtonBorder"));
+      for (const control of controls())
+        assert.equal(css(control).color, role("CanvasText"));
+      assert.equal(css(caption("references")).color, role("CanvasText"));
+      assert.equal(css(caption("citing")).color, role("CanvasText"));
+      assert.equal(css(years()[0]!).fill, role("CanvasText"));
+    });
+
+    // Faults: a line painted over a year; a halo that gets thin when the
+    // reader zooms out, or that lets the lines shine through; a year over a work.
+    it("has the years between the lines and the works, with 2 px of the ground around them at every zoom", async function () {
+      await start(open, "both-map");
+      await shows("both-map");
+      const after = (first: Element, second: Element) =>
+        Boolean(
+          first.compareDocumentPosition(second) &
+          win.Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      const look = () => {
+        assert.isNotEmpty(years());
+        const lines = [...graph().querySelectorAll(".map-edge")].filter(
+          (line) => !line.closest(".map-foreground-edges"),
+        );
+        assert.isNotEmpty(lines);
+        const node = graph().querySelector("[data-map-node]")!;
+        const scale = graph().getScreenCTM()!.a;
+        for (const year of years()) {
+          assert.isTrue(lines.every((line) => after(line, year)));
+          assert.isTrue(after(year, node), "a year covers no work");
+          const { stroke, strokeWidth, paintOrder, pointerEvents } = css(year);
+          assert.closeTo(parseFloat(strokeWidth) * scale, 4, 0.1);
+          assert.equal(stroke, role("--ct-halo"));
+          assert.notMatch(stroke, /rgba|\//, "opaque");
+          assert.match(paintOrder, /^stroke/);
+          assert.equal(pointerEvents, "none", "a line below can be pointed at");
+        }
+        return scale;
+      };
+      const near = look();
+      const { left, top, width, height } = graph().getBoundingClientRect();
+      for (let n = 0; n < 4; n++)
+        graph().dispatchEvent(
+          new win.WheelEvent("wheel", {
+            deltaY: 240,
+            clientX: left + width / 2,
+            clientY: top + height / 2,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      assert.isBelow(look(), near, "zoomed out");
+    });
+
+    // Fault: a caption or the legend right on the colour of a work below it.
+    it("has 2 px of the ground around its captions and its legend too, whatever lies below", async function () {
+      await start(open, "both-map");
+      await shows("both-map");
+      const texts = [
+        ...doc.querySelectorAll<HTMLElement>(
+          `${map} [data-map-side] > *, ${map} .map-scale > span:not(.map-scale-bar), ${map} .map-flow-note`,
+        ),
+      ].filter(visible);
+      assert.isAtLeast(texts.length, 7);
+      for (const text of texts) {
+        const what = text.textContent!;
+        const { left, top, width, height } = box(text);
+        assert.equal(
+          css(text).getPropertyValue("-webkit-text-stroke-width"),
+          "4px",
+        );
+        text.style.setProperty("background", "#0f0", "important");
+        const picture = await (
+          win.browsingContext as unknown as {
+            currentWindowGlobal: {
+              drawSnapshot(
+                rect: DOMRect,
+                scale: number,
+                ground: string,
+              ): Promise<ImageBitmap>;
+            };
+          }
+        ).currentWindowGlobal.drawSnapshot(
+          new win.DOMRect(left, top, width, height),
+          2,
+          "#0f0",
+        );
+        text.style.removeProperty("background");
+        const canvas = doc.createElementNS(
+          "http://www.w3.org/1999/xhtml",
+          "canvas",
+        ) as HTMLCanvasElement;
+        [canvas.width, canvas.height] = [picture.width, picture.height];
+        const paper = canvas.getContext(
+          "2d",
+        ) as unknown as CanvasRenderingContext2D;
+        paper.drawImage(picture, 0, 0);
+        const { data } = paper.getImageData(0, 0, canvas.width, canvas.height);
+        const at = (x: number, y: number) =>
+          [0, 1, 2].map((part) => data[4 * (y * canvas.width + x) + part]);
+        const like = (one: number[], other: number[], by: number) =>
+          one.every((value, part) => Math.abs(value - other[part]) <= by);
+        const colour = css(text.querySelector("span") ?? text)
+          .color.match(/[\d.]+/g)!
+          .slice(0, 3)
+          .map(Number);
+        let ink = 0;
+        let bare = 0;
+        // Two pixels of the picture are one of the window. The outline and the
+        // letter on it can lie half a pixel apart, so it looks 1 px away.
+        for (let y = 3; y < canvas.height - 3; y++)
+          for (let x = 3; x < canvas.width - 3; x++) {
+            if (!like(at(x, y), colour, 24)) continue;
+            ink++;
+            if (
+              [
+                [2, 0],
+                [-2, 0],
+                [0, 2],
+                [0, -2],
+              ].some(([dx, dy]) => like(at(x + dx, y + dy), [0, 255, 0], 60))
+            )
+              bare++;
+          }
+        assert.isAbove(ink, 20, `${what}: its strokes are found`);
+        // The outline of the small dot of an "i" is not quite closed.
+        assert.isBelow(bare / ink, 0.02, `${what}: ${bare} of ${ink}`);
+      }
+    });
+
+    // Faults: a state in the colour of the relation; a relation that turns
+    // amber; the row at the foot without the colour, or its button beside it.
+    it("say in amber what stopped, in the caption and at the foot, and leave the relation its colour", async function () {
+      fails = ({ kind }) => kind === "citing";
+      await start(open, "both-map");
+      await shows("both-map");
+      const status = () =>
+        footer().querySelector<HTMLElement>(".cc-pane-status");
+      await until(() => status()?.querySelector("button"), "Continue");
+      const [title, dot, state] =
+        caption("citing").querySelectorAll("strong > span");
+      assert.equal(
+        `${title.textContent}${dot.textContent}${state.textContent}`,
+        `${title.textContent} · ${getString("map-side-failed")}`,
+      );
+      assert.equal(css(state).color, role("--ct-amber"));
+      assert.equal(css(title).color, role("--map-side-down"));
+      assert.isBelow(box(state).right, box(title).left, "the arrow points out");
+      const other = caption("references").querySelector("strong")!;
+      assert.equal(css(other).color, role("--map-side-up"));
+      assert.equal(css(status()!.firstElementChild!).color, role("--ct-amber"));
+      fails = undefined;
+      status()!.querySelector("button")!.click();
+      await until(() => !status(), "everything is read");
+      assert.lengthOf(caption("citing").querySelectorAll("strong > span"), 1);
+    });
+
+    // Faults: rows of three builds; a text that is cut; the scale of the Map
+    // under the footer; a Map that jumps when the footer comes.
+    it("has one build for all rows at the foot, which lift the scale and move no work", async function () {
+      await start(open, "both-map");
+      await shows("both-map");
+      await until(() => footer().hidden, "everything is read");
+      const places = () => [
+        graph().getAttribute("viewBox"),
+        ...[...graph().querySelectorAll("[data-map-node]")].map((node) =>
+          node.getAttribute("transform"),
+        ),
+        box(`${map} .map-surface`).height,
+      ];
+      const were = places();
+      const scale = `${map} .map-scale`;
+      const clear = () => {
+        assert.isAtMost(
+          box(scale).bottom,
+          (footer().hidden
+            ? box(`${map} .map-surface`).bottom
+            : box(footer()).top) - 7.5,
+        );
+        assert.isAtMost(box(`${map} .map-flow-note`).bottom, box(scale).top);
+      };
+      clear();
+      const look = (row: HTMLElement) => {
+        const { minHeight, fontSize, lineHeight } = css(row);
+        const text = row.querySelector<HTMLElement>(".cc-pane-text")!;
+        assert.isAtMost(text.scrollWidth, text.clientWidth + 1, "whole");
+        const buttons = [...row.querySelectorAll("button")];
+        const last = box(buttons.at(-1)!);
+        assert.closeTo(last.right, box(footer()).right - 16, 0.6);
+        assert.closeTo(box(text).left, box(footer()).left + 16, 0.6);
+        assert.isAtLeast(last.height, 28);
+        assert.isAtLeast(last.width, 28);
+        for (const button of buttons)
+          assert.equal(css(button).color, role("--ct-text"));
+        return [minHeight, fontSize, lineHeight].join();
+      };
+      await widen(480);
+      const narrow = places();
+      const looks: string[] = [];
+      hold();
+      fails = () => true;
+      $("#citation-center-refresh-selected").click();
+      const progress = `#citation-center-map-footer .cc-pane-progress`;
+      await until(() => visible($(progress)), "the read");
+      await until(() => box(scale).bottom <= box(footer()).top, "it is lifted");
+      clear();
+      looks.push(look($(progress)));
+      // Fault: the bar of the system, green in the light tone.
+      const bar = $(`${progress} progress`);
+      assert.equal(css(bar).appearance, "none");
+      assert.include(
+        win.getComputedStyle(bar, "::-moz-progress-bar")!.backgroundImage,
+        role("--ct-main"),
+      );
+      go();
+      const row = (kind: string) =>
+        footer().querySelector<HTMLElement>(`.cc-pane-${kind}`);
+      await until(
+        () => row("status")?.querySelector("button") && row("message"),
+        "what stopped, and why",
+      );
+      looks.push(look(row("status")!), look(row("message")!));
+      assert.lengthOf(new Set(looks), 1, looks.join(" | "));
+      await until(() => box(scale).bottom <= box(footer()).top, "still lifted");
+      clear();
+      assert.deepEqual(places(), narrow, "the works stand where they stood");
+      assert.lengthOf(were, narrow.length);
+      fails = undefined;
+      row("status")!.querySelector("button")!.click();
+    });
+  });
+
+  // Faults: a last row that cannot be scrolled out from under the footer, and
+  // one that moves when the footer comes.
+  it("leaves the last row of a list clear of the read at its foot, which moves nothing", async function () {
+    await start(open, "references");
+    for (const view of ["references", "citations"] as const) {
+      if (view === "citations") await opensLoose();
+      await shows(view);
+      win.resizeBy(0, 360 - win.innerHeight);
+      await until(() => Math.abs(win.innerHeight - 360) < 2, "a low window");
+      const refresh = $<HTMLButtonElement>("#citation-center-refresh-selected");
+      await until(() => !refresh.disabled, "Refresh");
+      const pane = $(list());
+      const foot = () =>
+        [...doc.querySelectorAll(".cc-detail-pane .cc-pane-footer")].find(
+          visible,
+        )!;
+      await until(() => !foot(), "the notices have gone");
+      assert.isAbove(pane.scrollHeight, pane.clientHeight);
+      pane.scrollTop = pane.scrollHeight;
+      const place = () => [
+        pane.scrollTop,
+        pane.scrollHeight,
+        box(rows().at(-1)!).bottom,
+      ];
+      const was = place();
+      hold();
+      refresh.click();
+      await until(foot, "the read, at the foot");
+      assert.deepEqual(place(), was, view);
+      assert.isAtMost(box(rows().at(-1)!).bottom, box(foot()).top + 0.6, view);
+      go();
+    }
+  });
+
+  // Fault: room for one row only, while a condition and an error last together.
+  it("leaves the last row of a list clear of the two rows that can last at its foot, in both languages and with larger type", async function () {
+    const sizes: string[] = [];
+    for (const language of ["en-US", "zh-CN"]) {
+      speak(language);
+      await start(open, "references");
+      await shows("references");
+      const foot = paneFooterFor($("#citation-center-references"))!;
+      const errors = [
+        "authentication",
+        "rate-limit",
+        "not-found",
+        "network",
+        "server",
+        "response",
+        "unexpected",
+      ].map((name) => getString(`openalex-error-${name}` as never));
+      errors.push(getString("reference-center-capacity"));
+      for (const scale of ["1.00", "1.50"]) {
+        await type(scale);
+        for (const width of [480, 1000]) {
+          await widen(width);
+          const pane = $(list());
+          const above = doc.createElementNS(
+            "http://www.w3.org/1999/xhtml",
+            "div",
+          ) as HTMLElement;
+          above.style.height = `${pane.clientHeight}px`;
+          pane.prepend(above);
+          for (const text of errors) {
+            const what = `${language} ${scale} ${width} ${text}`;
+            pane.scrollTop = pane.scrollHeight;
+            const place = () => [
+              pane.scrollTop,
+              pane.scrollHeight,
+              box(rows().at(-1)!).bottom,
+            ];
+            const was = place();
+            foot.setStatus(
+              "index-error",
+              getString("reference-center-index-failed"),
+              {
+                label: getString("reference-center-retry-local"),
+                run: () => {},
+              },
+            );
+            foot.announce("read-error", { text, sticky: true });
+            assert.lengthOf(
+              foot.element.querySelectorAll(
+                ".cc-pane-status, .cc-pane-message",
+              ),
+              2,
+            );
+            assert.deepEqual(place(), was, what);
+            const { top, height } = box(foot.element);
+            const under = box(rows().at(-1)!).bottom - top;
+            sizes.push(`${under.toFixed(1)} of ${height.toFixed(1)}: ${what}`);
+            foot.setStatus("index-error", null);
+            foot.announce("read-error", null);
+          }
+          above.remove();
+        }
+      }
+      Services.prefs.clearUserPref(FONT_SIZE);
+      disposeCitationCenter();
+    }
+    assert.deepEqual(
+      sizes.filter((line) => parseFloat(line) > 0.6),
+      [],
+    );
+  });
+
+  describe("Its end", function () {
+    // Faults: the end waits for `unload`; a part of it is left out, or runs twice.
+    for (const view of ["citations", "references", "both-map"] as const)
+      it(`is complete when the call returns, before the window unloads, and comes once: ${view}`, async function () {
+        const log: string[] = [];
+        const consumer = CitationUiConsumer.prototype as unknown as {
+          close(): void;
+          deliver(): Promise<void>;
+        };
+        const { close, deliver } = consumer;
+        let waiting = 0;
+        try {
+          consumer.close = function () {
+            log.push("unsubscribed");
+            close.call(this);
+          };
+          consumer.deliver = async function () {
+            waiting++;
+            try {
+              await deliver.call(this);
+            } finally {
+              waiting--;
+              log.push("released");
+            }
+          };
+          hold();
+          await start(view === "citations" ? loose : open, view);
+          await until(() => signals.some(({ aborted }) => !aborted), "a read");
+          // In a minimized window a change waits, and only the end ends that.
+          Object.defineProperty(win, "windowState", {
+            configurable: true,
+            value: win.STATE_MINIMIZED,
+          });
+          notifyCitationUiChanged({ kind: "citations" });
+          await until(() => waiting, "the change waits");
+          await Zotero.Promise.delay(50);
+          assert.equal(waiting, 1, "the change waits");
+          log.length = 0;
+          const running = signals.filter(({ aborted }) => !aborted);
+          for (const signal of running)
+            signal.addEventListener("abort", () => log.push("aborted"));
+          const closing = win;
+          const remove = closing.removeEventListener;
+          closing.removeEventListener = function (
+            this: Window,
+            ...args: Parameters<typeof remove>
+          ) {
+            if (args[0] === "sizemodechange") log.push(args[0]);
+            return remove.apply(this, args);
+          } as typeof remove;
+          closing.addEventListener("unload", () => log.push("unload"));
+          disposeCitationCenter();
+          const expected = [
+            ...running.map(() => "aborted"),
+            "sizemodechange",
+            // The window's changes and those of the index of its references.
+            "unsubscribed",
+            "unsubscribed",
+          ];
+          assert.sameMembers(log, expected, "when the call returns");
+          for (let n = 0; waiting && n < 50; n++) await Promise.resolve();
+          assert.equal(waiting, 0, "no change waits any more");
+          expected.push("released");
+          assert.sameMembers(log, expected, "before the window unloads");
+          await until(() => closing.closed, "the window is gone");
+          await until(() => log.includes("unload"), "it unloads");
+          go();
+          await Zotero.Promise.delay(100);
+          assert.sameMembers(log, [...expected, "unload"], "once");
+        } finally {
+          Object.assign(consumer, { close, deliver });
+        }
+      });
+
+    // Fault: the window goes on until `unload`, which comes after the plugin has gone: a
+    // change of the style, an answer or the scan of the library still reaches it.
+    for (const view of [...CENTER_VIEW_CHOICES, "both-map"] as const)
+      for (const stage of ["opening", "reading", "shown"] as const)
+        it(`is the call that closes it: ${view}, ${stage}`, async function () {
+          const MOTION = "ui.prefersReducedMotion";
+          const later: string[] = [];
+          let answer = () => {};
+          try {
+            if (stage === "reading")
+              held = new Promise((resolve) => (answer = resolve));
+            if (stage === "opening") {
+              if (view === "citations")
+                void showCitationCenter({ focusedItem: open });
+              else openCenterPaper(open, view);
+              await until(() => windows.length, "a window");
+              win = windows[0];
+            } else {
+              await start(open, view);
+              if (stage === "shown") await shows(view);
+              const still = win.matchMedia("(prefers-reduced-motion: reduce)")!;
+              Services.prefs.setIntPref(MOTION, still.matches ? 0 : 1);
+              const { matches } = still;
+              await until(() => still.matches !== matches, "the motion");
+            }
+            let gone = false;
+            win.addEventListener("unload", () => (gone = true));
+            Services.prefs.clearUserPref(MOTION);
+            disposeCitationCenter();
+            const plugin = globals.addon;
+            Object.defineProperty(globals, "addon", {
+              configurable: true,
+              get() {
+                later.push(new Error().stack!);
+                return plugin;
+              },
+            });
+            answer();
+            await until(() => gone && win.closed, "the window is gone");
+            await Zotero.Promise.delay(100);
+          } finally {
+            answer();
+            held = undefined;
+            Services.prefs.clearUserPref(MOTION);
+            Object.defineProperty(globals, "addon", {
+              configurable: true,
+              writable: true,
+              value: undefined,
+            });
+            speak();
+          }
+          assert.deepEqual(later, [], "nothing of it asks for the plugin");
+        });
   });
 });
