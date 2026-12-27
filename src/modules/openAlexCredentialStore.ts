@@ -1,5 +1,4 @@
 import { clearPref, getPref } from "../utils/prefs";
-import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 import type { PublicationTicket } from "../utils/publication";
 import { openAlexKeyChanged } from "./automaticCheckPause";
 
@@ -89,7 +88,7 @@ export function getOpenAlexApiKey(): string {
  * The publication ticket of work done with `apiKey` (design P2, C-3): behind
  * once the credential was replaced, so that a late answer to the old one
  * changes neither the health state nor a pause or a wake of the new one.
- * Without the tracker store switch it never falls behind.
+ * Without the store it never falls behind.
  */
 export function openAlexCredentialTicket(
   apiKey = currentApiKey,
@@ -97,7 +96,7 @@ export function openAlexCredentialTicket(
   return [
     {
       captured: apiKey,
-      current: () => (trackerStoreEnabled() ? currentApiKey : apiKey),
+      current: () => currentApiKey,
     },
   ];
 }

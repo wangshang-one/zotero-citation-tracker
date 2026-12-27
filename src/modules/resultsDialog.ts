@@ -37,10 +37,7 @@ import {
   type CitationCheckResult,
   type CitationStateItemIndex,
 } from "./citationState";
-import {
-  readCitationResultCache,
-  readCurrentCitationResultCache,
-} from "./citationResultCache";
+import { readCitationResultCache } from "./citationResultCache";
 import type { CitationView } from "./trackerStore/contract";
 import type { TrackerRead } from "./trackerStore/runtimeContract";
 import {
@@ -65,7 +62,6 @@ import {
   unreadReadPublishable,
   unreadReadStamp,
   type UnreadReadStamp,
-  trackerStoreEnabled,
   trackerStoreSuspended,
   trackerStoreWritable,
   watchTrackerSync,
@@ -104,7 +100,6 @@ import {
 } from "./citationResultList";
 import {
   createCenterLibraryIndex,
-  trackerCitationLibraryIndex,
   trackerCitations,
   trackerMonitoredItems as getEffectiveMonitoredItems,
   trackerMonitoringSnapshot,
@@ -208,7 +203,7 @@ interface ActiveCitationCenter {
   dispatch(request: CitationCenterOpenRequest): void;
 }
 
-/** The Center's paper list under the tracker store switch: each row's
+/** The Center's paper list: each row's
  * emphasis and the Unread filter count come from the summaries (design
  * package 3, T5). */
 export const centerSidebarUnreadView = registerUnreadView({
@@ -219,7 +214,7 @@ export const centerSidebarUnreadView = registerUnreadView({
   ],
   filters: ["monitored", "unread"],
 });
-/** The selected paper's cards under the tracker store switch. */
+/** The selected paper's cards. */
 export const centerDetailUnreadView = registerUnreadView({
   id: "center-detail",
   fields: [
@@ -290,7 +285,7 @@ export interface CitationPaperResults {
    * OpenAlex's record of the work says that it is cited. */
   readFor?: string;
   recordedCount?: number | null;
-  /** Under the tracker store switch: each listed card's state by work ID,
+  /** Each listed card's state by work ID,
    * from `TrackerRuntime.citations`. */
   storeCards?: Record<string, StoreCitationCardState>;
 }
@@ -494,7 +489,7 @@ async function inDetailBatches<T>(
   return true;
 }
 
-/** The listed cards of a monitored paper under the tracker store switch;
+/** The listed cards of a monitored paper;
  * null when the store holds no history of it, or is not open. Pending also
  * when the ticket fell behind while the cards were prepared; `arrived` runs
  * once they are read, before that. */
@@ -578,48 +573,6 @@ async function storePaperResults(
     storeCards,
   };
   return { kind: "value", value };
-}
-
-async function cachedPaperResults(
-  item: Zotero.Item,
-  citationState: CitationStateItemIndex = getCitationStateItemIndex(),
-): Promise<CitationPaperResults | null> {
-  if (trackerStoreEnabled()) {
-    const read = await storePaperResults(item);
-    return read.kind === "value" ? read.value : null;
-  }
-  const stateEntry = citationState.get(paperIdentity(item));
-  if (!stateEntry) return null;
-  const { status, snapshot } = stateEntry;
-  const cached = await readCurrentCitationResultCache(
-    status.seedOpenAlexId,
-    status.lastCheckedAt,
-    item,
-  );
-  if (
-    !cached ||
-    cached.target.libraryID !== item.libraryID ||
-    cached.target.itemKey !== item.key
-  ) {
-    return null;
-  }
-  return {
-    libraryID: item.libraryID,
-    itemKey: item.key,
-    seedTitle: item.getDisplayTitle(),
-    doi: cached.target.doi,
-    seedOpenAlexId: status.seedOpenAlexId,
-    totalCount: status.totalCount,
-    works: cached.works,
-    citationCheck: {
-      baselineCreated: false,
-      newWorkIds: [],
-      unreadWorkIds: [...snapshot.unreadWorkIds],
-      initializedAt: status.initializedAt,
-      lastCheckedAt: status.lastCheckedAt,
-    },
-    initialFilter: status.unreadCount ? "new" : "all",
-  };
 }
 
 /**
@@ -744,9 +697,7 @@ async function openCitationCenterDialog(
     unknownListed = undefined;
     // Coverage is read from the store as it is now; the window's own state
     // can still be the one before.
-    const coverage = trackerStoreEnabled()
-      ? getCitationStateItemIndex()
-      : undefined;
+    const coverage = getCitationStateItemIndex();
     if (
       listed?.items !== items ||
       listed.state !== citationState ||
@@ -804,7 +755,7 @@ async function openCitationCenterDialog(
     return papers;
   };
   const detailCache = new Map<string, CitationPaperResults>();
-  // Under the tracker store switch every read of the selected paper's cards
+  // Every read of the selected paper's cards
   // counts; only the latest may render, so an older read that returns after
   // a change notice is dropped.
   let storeReads = 0;
@@ -1107,9 +1058,7 @@ async function openCitationCenterDialog(
           unreadAvailability: () =>
             trackerMonitoringSnapshot().pending
               ? "unavailable"
-              : trackerStoreEnabled()
-                ? trackerProjectionAvailability()
-                : "current",
+              : trackerProjectionAvailability(),
         },
         initialSidebarFilter,
       );
@@ -1252,7 +1201,7 @@ async function openCitationCenterDialog(
       const addPaperDetail = (container: Element) =>
         ztoolkit.UI.appendElement(citationCenterPaperDetail(), container);
       let renderVersion = 0;
-      // Under the store switch the list's actions come back only once the
+      // The list's actions come back only once the
       // repaint of the current model has completed (design R1, R2, G-1): the
       // model is identified by its read (store and index generations,
       // selection), the latest request for a read and the render that built
@@ -1399,11 +1348,10 @@ async function openCitationCenterDialog(
           }
           if (!detailView) {
             // A store list still being read keeps the choice for its render.
-            if (trackerStoreEnabled())
-              requestedResultFilter = {
-                selection: selectionVersion,
-                filter: value as CitationResultFilter,
-              };
+            requestedResultFilter = {
+              selection: selectionVersion,
+              filter: value as CitationResultFilter,
+            };
             return;
           }
           detailView.model.setFilter(value as CitationResultFilter);
@@ -1781,7 +1729,7 @@ async function openCitationCenterDialog(
           !selectedUnavailable &&
             !activeBatchController &&
             !activeLoadController &&
-            (!trackerStoreEnabled() || trackerStoreWritable()),
+            trackerStoreWritable(),
         );
         // The filter and Map buttons act on the rendered detail only; a
         // read-only list has no Unread choice.
@@ -2095,13 +2043,6 @@ async function openCitationCenterDialog(
         detailFooter.setStatus("unavailable", message);
         if (selectedUnavailable) withdrawDetailActions();
       };
-      const reportChangedResults = () => {
-        withdrawDetailActions();
-        reportCitationWindowNotice(
-          detailFeedback(),
-          getString("citation-center-results-changed"),
-        );
-      };
       const refreshAllButton = () =>
         document.getElementById(
           "citation-center-refresh-all",
@@ -2118,14 +2059,14 @@ async function openCitationCenterDialog(
           const hasMonitoredPapers = currentCenterPapers().some(
             (paper) => paper.monitored === true,
           );
-          // Under the store switch a store that takes no writes cannot record
+          // A store that takes no writes cannot record
           // a check, so Check All is not offered (a restart recovers it).
           batchButton.disabled = activeBatchController
             ? false
             : Boolean(activeLoadController) ||
               !hasMonitoredPapers ||
               Boolean(trackerMonitoringSnapshot().pending) ||
-              (trackerStoreEnabled() && !trackerStoreWritable());
+              !trackerStoreWritable();
           const checking = Boolean(activeBatchController);
           batchButton.toggleAttribute("data-checking", checking);
           const label = getString(
@@ -2207,11 +2148,11 @@ async function openCitationCenterDialog(
 
       const reconcileSelection = () => {
         if (dialogClosed) return;
-        // Under the store switch, without a ready projection neither the
+        // Without a ready projection neither the
         // monitored set nor coverage is known: the selection stays, and the
         // selected paper's reminders and actions are suspended rather than
         // shown read-only or replaced by another paper.
-        if (trackerStoreEnabled() && !activeTrackerRuntime()) {
+        if (!activeTrackerRuntime()) {
           suspendSelectedStoreDetail();
           updateRefreshActionState();
           return;
@@ -2282,7 +2223,7 @@ async function openCitationCenterDialog(
           const { fetchItemCitationCheck } = await import("./doi");
           for (let index = 0; index < papers.length; index += 1) {
             if (controller.signal.aborted) break;
-            const { item, key } = papers[index];
+            const { item } = papers[index];
             // One label for the whole iteration: the same "paper n of m"
             // text reports the start, each paging step and the finish.
             const batchLabel = getString(
@@ -2317,19 +2258,11 @@ async function openCitationCenterDialog(
               );
               if (result) {
                 checkedPapers += 1;
-                // An accepted result is still recorded; a closed view has no
-                // UI work. Under the store switch the store's publication
-                // paints the list.
-                if (!dialogClosed && !trackerStoreEnabled()) {
-                  citationState = getCitationStateItemIndex();
-                  cacheDetail(key, citationPaperResultsFromCheck(result));
-                  sidebar.render();
-                }
               }
             } catch (error) {
               if (isOpenAlexRequestCancelled(error)) break;
               // A failure of the store itself is not the paper's.
-              if (trackerStoreEnabled() && !trackerStoreWritable()) throw error;
+              if (!trackerStoreWritable()) throw error;
               if (!(error instanceof CitationCoverageUnavailableError)) {
                 failedPapers += 1;
                 Zotero.logError(error as Error);
@@ -2342,11 +2275,9 @@ async function openCitationCenterDialog(
             showBatchProgress(batchLabel, index + 1, papers.length);
           }
           if (checkedPapers && !dialogClosed) {
-            // Under the store switch the check results carry no cards: the
+            // The check results carry no cards: the
             // selected list is read from the store.
-            const selected = detailCache.get(selectedKey);
-            if (trackerStoreEnabled()) await rereadStoreDetail();
-            else if (selected) await renderDetail(selected, selectionVersion);
+            await rereadStoreDetail();
           }
           if (failedPapers && !dialogClosed) {
             reportCitationWindowNotice(
@@ -2722,24 +2653,24 @@ async function openCitationCenterDialog(
             leftOut = true;
             return;
           }
-          // Under the store switch the list is the store's, read after the
+          // The list is the store's, read after the
           // check was acknowledged and published. The shown list predates
           // that check, so a read that fails or finds no ready projection
           // suspends it instead of leaving it as if it were current.
           let data: CitationPaperResults | null | "stale";
-          if (trackerStoreEnabled()) {
-            try {
-              data = await startStoreDetail(item);
-            } catch (error) {
-              if (dialogClosed || expectedSelectionVersion !== selectionVersion)
-                return;
-              Zotero.logError(error as Error);
-              suspendStoreDetail(paper, expectedSelectionVersion, error);
+
+          try {
+            data = await startStoreDetail(item);
+          } catch (error) {
+            if (dialogClosed || expectedSelectionVersion !== selectionVersion)
               return;
-            }
-            if (data === null && !activeTrackerRuntime())
-              suspendStoreDetail(paper, expectedSelectionVersion);
-          } else data = citationPaperResultsFromCheck(result);
+            Zotero.logError(error as Error);
+            suspendStoreDetail(paper, expectedSelectionVersion, error);
+            return;
+          }
+          if (data === null && !activeTrackerRuntime())
+            suspendStoreDetail(paper, expectedSelectionVersion);
+
           if (
             !data ||
             data === "stale" ||
@@ -2762,7 +2693,7 @@ async function openCitationCenterDialog(
           Zotero.logError(error as Error);
           // A store that lost its projection meanwhile leaves no
           // authoritative list to keep under the failure message.
-          if (trackerStoreEnabled() && !activeTrackerRuntime()) {
+          if (!activeTrackerRuntime()) {
             suspendStoreDetail(paper, expectedSelectionVersion);
             return;
           }
@@ -2783,7 +2714,6 @@ async function openCitationCenterDialog(
             // the refresh; a list the refresh left behind is read now, so a
             // failed caller cannot keep it on its earlier cards (design R2).
             if (
-              trackerStoreEnabled() &&
               !dialogClosed &&
               unreadAvailability(arrivedStamp, selectedKey) !== "current"
             )
@@ -2949,12 +2879,10 @@ async function openCitationCenterDialog(
           await loadPaperResults(paper, currentSelectionVersion);
           return;
         }
-        let data = trackerStoreEnabled()
-          ? undefined
-          : detailCache.get(paperKey);
+        let data = undefined;
         if (!data) {
           let read: CitationPaperResults | null | "stale";
-          if (paper.item && trackerStoreEnabled()) {
+          if (paper.item) {
             // The list is unavailable until
             // the read for this selection succeeds (design R1).
             showPendingStoreDetail(paper);
@@ -2965,10 +2893,7 @@ async function openCitationCenterDialog(
               suspendStoreDetail(paper, currentSelectionVersion, error);
               return;
             }
-          } else
-            read = paper.item
-              ? await cachedPaperResults(paper.item, citationState)
-              : null;
+          } else read = null;
           // A later read of the store renders instead of this one.
           if (read === "stale") return;
           data = read || undefined;
@@ -2980,9 +2905,7 @@ async function openCitationCenterDialog(
           return;
         if (data) {
           const rendered = renderDetail(data, currentSelectionVersion);
-          await (trackerStoreEnabled()
-            ? trackUnreadViewWork(dialog.window, "center-detail", rendered)
-            : rendered);
+          await trackUnreadViewWork(dialog.window, "center-detail", rendered);
         } else {
           await restorePaperResults(paper, currentSelectionVersion);
         }
@@ -3024,13 +2947,12 @@ async function openCitationCenterDialog(
           );
           return;
         }
-        // Under the store switch every list, a read-only one included, is
+        // Every list, a read-only one included, is
         // classified by the gateway's library index (design R2, P5); without
         // a built one the list stays unavailable, and is painted once the
         // index is built.
-        const libraryIndex = trackerStoreEnabled()
-          ? trackerReadState(trackerLibraryIndex()).value?.dois
-          : await trackerCitationLibraryIndex();
+        const libraryIndex = trackerReadState(trackerLibraryIndex()).value
+          ?.dois;
         if (!libraryIndex) {
           if (data.readOnly) {
             detailView = undefined;
@@ -3063,47 +2985,6 @@ async function openCitationCenterDialog(
             updateRefreshActionState();
             return;
           }
-        }
-        const currentCitationState = getCitationStateItemIndex();
-        citationState = currentCitationState;
-        // Store data is read from the store itself; nothing to reconcile.
-        const latest = data.storeCards
-          ? undefined
-          : currentCitationState.get(key);
-        if (latest && latest.status.seedOpenAlexId !== data.seedOpenAlexId) {
-          reportChangedResults();
-          return;
-        }
-        if (latest && latest.status.seedOpenAlexId === data.seedOpenAlexId) {
-          if (
-            latest.status.lastCheckedAt !== data.citationCheck.lastCheckedAt
-          ) {
-            const item =
-              data.itemKey &&
-              Zotero.Items.getByLibraryAndKey(data.libraryID, data.itemKey);
-            const fresh =
-              item && (await cachedPaperResults(item, citationState));
-            if (
-              dialogClosed ||
-              expectedSelectionVersion !== selectionVersion ||
-              currentRender !== renderVersion
-            )
-              return;
-            if (fresh) return renderDetail(fresh, expectedSelectionVersion);
-            reportChangedResults();
-            return;
-          }
-          const latestUnread = new Set(latest.snapshot.unreadWorkIds);
-          data = {
-            ...data,
-            citationCheck: {
-              ...data.citationCheck,
-              unreadWorkIds: [...latest.snapshot.unreadWorkIds],
-              newWorkIds: data.citationCheck.newWorkIds.filter((id) =>
-                latestUnread.has(id),
-              ),
-            },
-          };
         }
         const filterOverride =
           requestedResultFilter?.selection === expectedSelectionVersion
@@ -3280,7 +3161,7 @@ async function openCitationCenterDialog(
             document,
             "citation-paper-results",
             resultList,
-            ({ id, value, temporalStatus }) =>
+            ({ value, temporalStatus }) =>
               citationCenterWorkCard(
                 value.work,
                 temporalStatus,
@@ -3288,12 +3169,11 @@ async function openCitationCenterDialog(
                 data.libraryID,
                 data.seedOpenAlexId,
                 data.itemKey,
-                resultList.isRetainedRead(id),
                 data.readOnly,
                 value.store,
               ),
             toolbar.filter,
-            // Under the store switch a long list paints in batches that stop
+            // A long list paints in batches that stop
             // once its read is no longer current (design G-1).
             data.storeCards
               ? {
@@ -3341,7 +3221,7 @@ async function openCitationCenterDialog(
                     value,
                     store && [store.paper, store.versions],
                   ],
-                  mark: (row, { id, value, temporalStatus }) =>
+                  mark: (row, { value, temporalStatus }) =>
                     markResultRow(
                       row,
                       citationCenterWorkRead(
@@ -3350,7 +3230,6 @@ async function openCitationCenterDialog(
                         data.libraryID,
                         data.seedOpenAlexId,
                         data.itemKey,
-                        resultList.isRetainedRead(id),
                         value.store,
                       ),
                     ),
@@ -3425,7 +3304,7 @@ async function openCitationCenterDialog(
         return renderDetail(data, selectionVersion);
       };
       /**
-       * Under the store switch: the shown list of `paper` is no longer known
+       * The shown list of `paper` is no longer known
        * to equal the store, so its reminders and actions go until a later
        * read succeeds. What the message offers is what can work: Retry when
        * only the card read failed; nothing but a restart when the projection
@@ -3493,7 +3372,7 @@ async function openCitationCenterDialog(
        * Returns whether a store list was painted.
        */
       const paintDetailAvailability = (storeKey?: string): boolean => {
-        if (!trackerStoreEnabled() || dialogClosed) return false;
+        if (dialogClosed) return false;
         const key = storeKey ?? selectedKey;
         const readOnly = Boolean(key && detailCache.get(key)?.readOnly);
         const unmark = (element: Element | null) => {
@@ -3589,7 +3468,7 @@ async function openCitationCenterDialog(
         } else focusReader(detail);
         return true;
       };
-      /** Under the store switch: a newly selected paper, unless it is known
+      /** A newly selected paper, unless it is known
        * not to be monitored, shows its block, which reads nothing of the
        * store, while its list is read; the list's unread state is marked
        * unavailable meanwhile (design R1). */
@@ -3693,7 +3572,7 @@ async function openCitationCenterDialog(
       const unsubscribeCitationUiChanges = subscribeToReliableCitationUiChanges(
         async (change) => {
           // That it is not known which papers are monitored shows also during
-          // a refresh, which may be waiting for that. Under the store switch
+          // a refresh, which may be waiting for that.
           // the availability subscription below paints the list.
           if (
             change.kind === "monitoring" &&
@@ -3701,7 +3580,6 @@ async function openCitationCenterDialog(
             (activeLoadController || activeBatchController) &&
             trackerMonitoringSnapshot().pending
           ) {
-            if (!trackerStoreEnabled()) sidebar.render();
             mapView.scheduleRender();
             announceReadOnly();
           }
@@ -3739,10 +3617,9 @@ async function openCitationCenterDialog(
             !activeBatchController &&
             citationUiChangeReloadsCenterDetail(change)
           ) {
-            if (trackerStoreEnabled()) {
-              void rereadStoreDetail();
-              return;
-            }
+            void rereadStoreDetail();
+            return;
+
             return reloadSelectedDetail();
           }
 
@@ -3756,10 +3633,9 @@ async function openCitationCenterDialog(
             }
             return;
           }
-          // Under the store switch the availability subscription below has
+          // The availability subscription below has
           // mostly painted the list with the state these notices announce.
           if (
-            !trackerStoreEnabled() ||
             !["monitoring", "citations", "view-status"].includes(change.kind) ||
             paintedSidebar !== sidebarState()
           ) {
@@ -3786,8 +3662,8 @@ async function openCitationCenterDialog(
             return;
           }
           if (change.kind === "citations" || change.kind === "view-status") {
-            // Under the store switch the store's own publication rereads.
-            if (trackerStoreEnabled()) return;
+            // The store's own publication rereads.
+            return;
             return updateCachedDetailFromCitationState();
           } else if (
             change.kind === "library-scope" ||
@@ -3809,54 +3685,52 @@ async function openCitationCenterDialog(
         },
       );
 
-      // Under the store switch the open list reads the selected paper again on
+      // The open list reads the selected paper again on
       // each publication that names it; a read overtaken by a later one is
       // dropped (readStoreDetail).
-      const unsubscribeTrackerStore = trackerStoreEnabled()
-        ? subscribeTrackerAvailability(() => {
-            if (dialogClosed) return;
-            // The paper list paints from the summaries: marked while they
-            // are not current (while they update, the rows stay as painted),
-            // repainted in batches once they are. The state it paints from is
-            // taken now, also while the window is minimized and the UI-change
-            // handler waits.
-            citationState = getCitationStateItemIndex();
-            paintedSidebar = sidebarState();
-            if (trackerProjectionAvailability() === "updating")
-              sidebar.paintAvailability();
-            else sidebar.render();
-            paperInfo.update();
-            // A write makes the shown list behind at once: it is marked
-            // before anything is read again (design R2).
-            reclassifyDetail();
-            paintDetailAvailability();
-            // A suspension: the selected paper may already be gone from the
-            // paper list, so it is not looked up there.
-            if (!activeTrackerRuntime()) return void rereadStoreDetail();
-            // Once the summaries are current again, the list is read anew,
-            // one read per generation.
-            // A newer library index generation stops the list's batches;
-            // the list is read again under it, once (design R2).
-            if (
-              trackerProjectionAvailability() === "current" &&
-              ((unreadAvailability(arrivedStamp, selectedKey) !== "current" &&
-                detailReadGeneration !== trackerStoreRevision()) ||
-                (arrivedStamp !== undefined &&
-                  trackerLibraryIndex().kind === "value" &&
-                  detailReadIndex !== unreadReadStamp({ index: true }).index))
-            )
-              void rereadStoreDetail();
-            // A read-only list waits for the index alone.
-            const shown = detailCache.get(selectedKey);
-            if (
-              shown?.readOnly &&
-              !detailView &&
-              currentView === "citations" &&
-              trackerLibraryIndex().kind === "value"
-            )
-              void renderDetail(shown, selectionVersion);
-          })
-        : undefined;
+      const unsubscribeTrackerStore = subscribeTrackerAvailability(() => {
+        if (dialogClosed) return;
+        // The paper list paints from the summaries: marked while they
+        // are not current (while they update, the rows stay as painted),
+        // repainted in batches once they are. The state it paints from is
+        // taken now, also while the window is minimized and the UI-change
+        // handler waits.
+        citationState = getCitationStateItemIndex();
+        paintedSidebar = sidebarState();
+        if (trackerProjectionAvailability() === "updating")
+          sidebar.paintAvailability();
+        else sidebar.render();
+        paperInfo.update();
+        // A write makes the shown list behind at once: it is marked
+        // before anything is read again (design R2).
+        reclassifyDetail();
+        paintDetailAvailability();
+        // A suspension: the selected paper may already be gone from the
+        // paper list, so it is not looked up there.
+        if (!activeTrackerRuntime()) return void rereadStoreDetail();
+        // Once the summaries are current again, the list is read anew,
+        // one read per generation.
+        // A newer library index generation stops the list's batches;
+        // the list is read again under it, once (design R2).
+        if (
+          trackerProjectionAvailability() === "current" &&
+          ((unreadAvailability(arrivedStamp, selectedKey) !== "current" &&
+            detailReadGeneration !== trackerStoreRevision()) ||
+            (arrivedStamp !== undefined &&
+              trackerLibraryIndex().kind === "value" &&
+              detailReadIndex !== unreadReadStamp({ index: true }).index))
+        )
+          void rereadStoreDetail();
+        // A read-only list waits for the index alone.
+        const shown = detailCache.get(selectedKey);
+        if (
+          shown?.readOnly &&
+          !detailView &&
+          currentView === "citations" &&
+          trackerLibraryIndex().kind === "value"
+        )
+          void renderDetail(shown, selectionVersion);
+      });
       cleanup.register("ui", () => {
         unsubscribeCitationUiChanges();
         unsubscribeTrackerStore?.();
@@ -4048,10 +3922,10 @@ async function openCitationCenterDialog(
       activeCitationCenters.delete(registryKey);
     throw error;
   }
-  // Under the tracker store switch an awaited open ends once the window's
+  // An awaited open ends once the window's
   // views exist (or the window went away), so a caller can use them.
   const opened = dialog.window;
-  if (trackerStoreEnabled() && opened)
+  if (opened)
     await new Promise<void>((resolve) => {
       const settle = () => {
         if (
@@ -4091,8 +3965,8 @@ export async function showCitationCenter(
       undefined,
       options.unread,
     );
-  if (!trackerStoreEnabled()) return open();
-  // Under the tracker store switch windows open one at a time, each after
+
+  // Windows open one at a time, each after
   // the previous one's views exist.
   const ends = centerEnds;
   const previous = centerOpenQueue;

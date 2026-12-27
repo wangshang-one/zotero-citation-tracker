@@ -164,7 +164,6 @@ describe("Citation Center view contract", function () {
         1,
         "W456",
         "ITEM1",
-        false,
         true,
       );
       assert.isUndefined(

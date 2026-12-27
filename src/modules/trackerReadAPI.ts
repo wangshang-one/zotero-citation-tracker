@@ -1,7 +1,6 @@
 import { createZoteroAbortController } from "./zoteroRuntime";
 import {
   TrackerReadError,
-  type TrackerReadFacade,
   type TrackerReadItem,
   type TrackerReadRevision,
 } from "./trackerReadFacade";
@@ -22,10 +21,8 @@ export type TrackerReadQuery =
       offset: number;
       limit: number;
     };
-/** What the handle reads from: the facade over the JSON state, or under the
- * tracker store switch the one over the store (`trackerReadStore.ts`). */
 export type TrackerReadSource = Pick<
-  TrackerReadFacade,
+  import("./trackerReadStore").StoreTrackerReadSource,
   "stamp" | "rows" | "detail" | "relations" | "monitoringCoverage" | "dispose"
 >;
 
@@ -43,13 +40,7 @@ export function createTrackerReadAPI(
     if (disposed) throw new TrackerReadError("PROVIDER_UNAVAILABLE");
     const stamp = facade.stamp();
     if (stamp.state !== "ready")
-      throw new TrackerReadError(
-        stamp.state === "corrupt"
-          ? "SOURCE_CORRUPT"
-          : stamp.state === "recovery-required"
-            ? "SOURCE_RECOVERY_REQUIRED"
-            : "PROVIDER_UNAVAILABLE",
-      );
+      throw new TrackerReadError("PROVIDER_UNAVAILABLE");
     if (stamp.revision.runtimeEpoch !== runtimeEpoch)
       throw new TrackerReadError("STATE_CHANGED");
     return Object.freeze({ ...stamp.revision });

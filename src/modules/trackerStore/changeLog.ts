@@ -1,3 +1,4 @@
+import { look } from "./look";
 import {
   STORE_FILES,
   type LogEntry,
@@ -202,7 +203,9 @@ export interface ParsedLog {
 async function* completeLines(
   path: string,
 ): AsyncGenerator<string | undefined> {
-  const size = (await IOUtils.stat(path)).size!;
+  const stat = await look(path);
+  if (!stat) throw new Error("Log disappeared");
+  const size = stat.size!;
   let pending: Uint8Array[] = [];
   for (let offset = 0; offset < size;) {
     const bytes = await IOUtils.read(path, {

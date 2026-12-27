@@ -170,13 +170,11 @@ The packages inside stage 2 and the places of all other items are the lead's.
   published and accepted (2026-12-26, [changelog](CHANGELOG.md)); 0.23.0 followed the same day.
   0.24.0 and 0.25.0, with the new main window, are published and accepted since 2026-12-27 (the user on 0.25.0:
   "最新插件测试了，流畅太多了").
-  The order from here is the user's (2026-12-27): the three steps of the clean-up below in a row, then `window-details`; `doi-corrected`,
-  `zotero-11` and the data of papers follow.
-- **Remaining:** stage 3, the clean-up: the hosted v2 tables are gone (2026-12-26, by the user, with the
-  [script](doc/design/OLD_TABLES_REMOVAL_DESIGN.md); the old decisions stay in one small table).
-  What remains: the old way goes from the code, in the three steps of its [design](doc/design/ONE_STATE_DESIGN.md), the
-  taking over of data of 0.21.0 and older with it. Steps 1 (the hosted v2 synchronization) and 2 (the default test suite runs on the store) are done (2026-12-27). It rests on a fact that the user stated on 2026-12-27: they
-  alone use the plugin, on two computers, both on the newest version. The old local files stay on the disk.
+  The order from here is the user's (2026-12-27): the clean-up, then `window-details`; `doi-corrected`, `zotero-11` and the data of papers follow.
+- **Stage 3, the clean-up, is done** (2026-12-28): the hosted v2 tables went on 2026-12-26 by the user, with the
+  [script](doc/design/OLD_TABLES_REMOVAL_DESIGN.md) (the old decisions stay in one small table), then the old way from the code, by its
+  [design](doc/design/ONE_STATE_DESIGN.md), and with it the taking over of data of 0.21.0 and older. The old local files stay on
+  the disk. It reaches the user with the version of `window-details`. What remains is the next point and the open ones below.
 - **Before it is called validated,** go through the scenarios of the
   [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) and the
   [lifecycle matrix](doc/validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md) and mark each
@@ -210,7 +208,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
     against the user's decision of 2026-09-24; a waiting request to open a paper can replace one that the user chose meanwhile; cards of works
     without facts all say "Untitled work".
   - From the acceptance of 0.25.0 (the lead): the count in the card of a work has no separator, a work without DOI is called "Unresolved" in the Map and "No DOI" in the list, and a login that is written twice at once shows an error.
-- **State.** Designed and confirmed by Codex Sol; the cause of the lost marks is found. Nothing is built.
+- **State.** The current item. Designed and confirmed by Codex Sol; the cause of the lost marks is found. Nothing is built.
 - **Records:** `%LOCALAPPDATA%\agent-records\zotero-citation-tracker\window-details\design.md`, `lost-marks\diagnosis.md`.
 - **Order.** After the clean-up of `storage-sync` (the user, 2026-12-27).
 - **Ends when** it is published and the user has accepted it.

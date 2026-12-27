@@ -20,7 +20,7 @@ function fixture() {
     "./citationState": { getCitationStatusForItem: () => state.status },
     "./trackerStoreAccess": {
       trackerPaperMonitored: () => state.monitored,
-      trackerStoreEnabled: () => true,
+
       trackerSummaryState: () => ({ availability: state.store }),
       registerUnreadView: (view) => view,
     },

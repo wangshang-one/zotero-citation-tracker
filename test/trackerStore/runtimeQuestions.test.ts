@@ -7,10 +7,8 @@
 import { assert } from "chai";
 import { askUser } from "../../src/modules/trackerStore/question";
 import type { StoreOpening } from "../../src/modules/trackerStore/contract";
-import { LegacyStateError } from "../../src/modules/trackerStore/legacyImportContract";
 import { productionRuntimeEnvironment } from "../../src/modules/trackerStore/runtime";
 import type { RuntimeEnvironment } from "../../src/modules/trackerStore/runtimeContract";
-import type { ImportQuestion } from "../../src/modules/trackerStore/settingsContract";
 import { productionSyncNotice } from "../../src/modules/trackerStore/syncNotice";
 import { getString } from "../../src/utils/locale";
 import { pluginInstance } from "../pluginInstance";
@@ -211,37 +209,6 @@ describe("the questions of the plugin in Zotero's own window", function () {
     };
   };
 
-  const importing = (
-    question: ImportQuestion,
-    { again }: { again: boolean },
-  ): Question => {
-    const retry = getString("tracker-store-import-retry");
-    const without = getString("tracker-store-import-without");
-    return {
-      ask: () => environment.chooseImport!(question),
-      windows: [
-        [...(again ? [retry] : []), cancel(), without],
-        [without, cancel()],
-      ],
-      texts: [
-        getString(
-          again
-            ? "tracker-store-import-question"
-            : "tracker-store-import-question-no-retry",
-        ),
-        getString("tracker-store-import-confirm"),
-      ],
-      answers: [
-        ...(again ? [[[retry], "retry"] as [string[], string]] : []),
-        [[cancel()], "cancel"],
-        [[without, without], "without"],
-        [[without, cancel()], "cancel"],
-      ],
-      cancel: "cancel",
-    };
-  };
-
-  /** Every form: three answers, two of them, and two without a first one. */
   const QUESTIONS: [name: string, question: () => Question][] = [
     [
       "a damaged store that can be restored",
@@ -250,21 +217,6 @@ describe("the questions of the plugin in Zotero's own window", function () {
     [
       "a damaged store that cannot be restored",
       () => recovery(false), // two without a first one
-    ],
-    [
-      "an import that failed, and its second question",
-      () => {
-        const error = new Error("The file is damaged");
-        return importing({ kind: "unreadable", error }, { again: true });
-      }, // three, then two
-    ],
-    [
-      "an import that only the old version can end, and its second question",
-      () => {
-        const reason = "recovery-pending";
-        const error = new LegacyStateError(reason, "Refused");
-        return importing({ kind: "refused", reason, error }, { again: false });
-      }, // two without a first one, then two
     ],
     [
       "the notice after the update",

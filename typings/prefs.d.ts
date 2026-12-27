@@ -14,7 +14,6 @@ declare namespace _ZoteroTypes {
       "mapScope": string;
       "mapLayout": string;
       "mapYears": string;
-      "monitoringMigrationVersion": number;
       "runtimeCleanupVersion": number;
       "checkMode": string;
       "autoCheckIntervalHours": number;

@@ -74,7 +74,7 @@
   them.
 - The active synchronization is that of the tracker store
   (`doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol`). The v2 per-device
-  snapshots are the old state, whose code stays until stage 3 of that plan; never
+  snapshots are historical. Keep their SQL baseline for the old tables test. Never
   reactivate them, the folder writer or a shared-file v1 writer, and add no
   compatibility with `citation-tracker.sync.json`.
 - Do not claim cross-device synchronization is validated or production-ready: two
@@ -87,11 +87,9 @@
   skips every test file.
 - Test script names in `package.json` are load-bearing: `zotero-plugin.config.ts`
   picks test entry directories from `npm_lifecycle_event`. Renaming
-  `test:status-centering`, `test:local-state-storage`, `test:local-state-worker`,
+  `test:status-centering`,
   `test:tracker-store`, `test:sync` or `test:relationships`
-  silently runs the default `test` suite instead of failing. The same file names the
-  scripts that test the old state without the tracker store; every other one, builds
-  included, has it. Change both places together.
+  silently runs the default suite. Change both places together.
 - Prefer Zotero's own UI mechanisms over hand-built equivalents: `Services.prompt`
   for prompts, `Zotero.ProgressWindow` for transient notifications, `openDialog`
   with a real XUL document for anything the user must scroll or choose from, and

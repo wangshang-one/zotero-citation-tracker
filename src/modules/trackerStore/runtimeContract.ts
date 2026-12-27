@@ -1,20 +1,12 @@
 /**
  * The contract of stage 1, package 3 of doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md:
- * the plugin working on the local store, behind a build switch that is on in
- * every build the user gets. The plan owns the reasons; this file fixes the
- * names and the points the plan leaves to the code.
+ * the plugin working on the local store.
  *
  * Entry points:
- * - `trackerStoreEnabled()` in `src/utils/trackerStoreSwitch.ts`. It reads the
- *   esbuild define `__trackerStore__`, which is false only for the tests of the
- *   old state that `zotero-plugin.config.ts` names;
- *   `scripts/check-production-bundle.mjs` refuses a packed build without the
- *   store. The tests with it are in `test/trackerStore/`.
  * - `startTrackerRuntime(environment)`, `stopTrackerRuntime()` and
  *   `trackerRuntime()` in `runtime.ts` beside this file.
  *
- * With the switch off nothing here runs and no store file is created. With it
- * on, the JSON local-state service stays off. These functions read the store:
+ * These functions read the store:
  * - synchronous readers, from `TrackerRuntime.projection`:
  *   `getCitationStatusForItem`, `isPaperDirectlyMonitored`,
  *   `isCollectionDirectlyMonitored`, `getMonitoredPaperRefs`,
@@ -27,7 +19,7 @@
  *   `removeMonitoredCollectionRefs`, `recordCitationCoverageSuccess`,
  *   `recordCitationCoverageUnavailable` (`write`), `recordCitationChecks`
  *   (`recordCheck`, one per paper), `markCitationRead`, `markCitationUnread`
- *   (`mark`). Session undo (`canUndoCitationRead`) is gone under the switch:
+ *   (`mark`). Session undo (`canUndoCitationRead`) is gone:
  *   Mark as Unread is offered on every listed alert that counts as read.
  */
 import type {
@@ -50,26 +42,20 @@ import type {
   StoreSummary,
   TrackerStore,
 } from "./contract";
-import type {
-  ImportEnvironment,
-  ImportOutcome,
-  LegacyState,
-} from "./legacyImportContract";
-import type { ChooseImport } from "./settingsContract";
+export type FirstStartStep =
+  "before-look" | "before-open" | "before-receipt" | "after-receipt";
+
+export interface FirstStart {
+  oldFolder: string;
+  receipt: string;
+  now(): number;
+  step?(name: FirstStartStep): Promise<void>;
+}
 
 /** What the runtime needs from outside. Tests replace all of it. */
 export interface RuntimeEnvironment {
-  /** For `openTrackerStore`; the same directory as `importer`. */
   store: StoreEnvironment;
-  /** For `importLegacyState`. */
-  importer: ImportEnvironment;
-  /**
-   * The old state, read only when an import actually converts (after the
-   * receipt and the folder record were checked), through the read-only worker
-   * path, never through the JSON local-state service, which writes. Library
-   * paths come from `Zotero.URI.getLibraryPath`.
-   */
-  loadLegacyState(): Promise<LegacyState>;
+  firstStart: FirstStart;
   /**
    * Asks the user about a `choice` opening and resolves to the answer. The
    * runtime then calls the matching function of the opening; at shutdown it
@@ -78,12 +64,6 @@ export interface RuntimeEnvironment {
   choose(
     opening: Extract<StoreOpening, { kind: "choice" }>,
   ): Promise<"restore" | "empty" | "cancel">;
-  /**
-   * Asks the user about an import that is `refused` or `different`, or whose old
-   * state cannot be read. A question that rejects counts as `cancel`; at shutdown
-   * a later answer is ignored. Without this function only `notify` tells of it.
-   */
-  chooseImport?: ChooseImport;
   /** One message to the user. */
   notify(message: RuntimeNotice): void;
   /**
@@ -102,11 +82,7 @@ export interface RuntimeEnvironment {
 }
 
 export type RuntimeNotice =
-  /** `failed`: `importLegacyState` rejected; the next start tries again. */
-  | {
-      kind: "import-failed";
-      outcome: ImportOutcome | { kind: "failed"; error: unknown };
-    }
+  | { kind: "old-data" }
   /** `failed`: the opening, or the first read after it, was rejected. The error itself, or
    * the reason of a `stopped`, is in Zotero's log; the message names neither. */
   | { kind: "store-stopped"; reason: StopReason | "failed" }
@@ -118,26 +94,18 @@ export type RuntimeNotice =
 
 /**
  * `startTrackerRuntime`, in this order:
- * 1. `importLegacyState(importer, ...)` with the old state handed over lazily.
- *    `refused`, `different` or an old state that cannot be read: `chooseImport`,
- *    then the import again (`retry`), the import of the empty old state
- *    (`without`) or `inert` with nothing opened or written (`cancel`).
- *    `unrecorded-store` and any other rejection: `inert`, nothing opened or
- *    written, `notify(import-failed)`. `already-running`: `inert`, quiet
- *    (another load of the plugin is starting).
- *    For `imported` or `present` with `leftOut` or `unknown`: the message about it
- *    (`legacyImportContract.ts`), before anything is opened. When it cannot be
- *    shown: `inert` with the reason `left-out-not-shown`, quiet.
- * 2. For `imported` or `present`: `openTrackerStore(store, { expectExisting:
- *    true })`. `stopped: already-open`: `inert`, quiet. Other `stopped`
- *    and a rejection: `inert` with `notify(store-stopped)`. `choice`: `choose`, then the
+ * 1. A receipt or store folder means expectExisting. Without either, old data
+ *    stops the start. A failed look also stops the start.
+ * 2. Open the store and write any missing receipt before publication.
+ *    A failed receipt closes the store. Already-open is quiet.
+ *    Other stops and a rejection: `inert` with `notify(store-stopped)`. `choice`: `choose`, then the
  *    matching function, and step 2 continues with its result; `cancel`:
  *    `inert`. `open` with `recovered`: `notify(recovered)`.
  * 3. A confirmed move of a local library to an account path
  *    (`TrackerStore.moveLibrary`) before the projection is exposed. Papers that it
  *    leaves under the local path call for it at every start; it writes nothing then.
  * 4. The projection is filled from `summaries()` and `collections()`; then
- *    `running`. Never a fallback to the JSON state.
+ *    `running`.
  *    Before `running`, while Zotero is signed in: the message about the papers that have a
  *    history under the local path of the own library too, by `Services.prompt.alert` with
  *    the texts `tracker-store-two-lists-*` (`rest`, `kept`, and `titles` when a paper has
@@ -297,7 +265,7 @@ export interface TrackerRuntime {
 export type StopTrackerRuntime = () => Promise<void>;
 
 /**
- * The automatic pass under the switch: one question (`nextAskAt` in
+ * The automatic pass: one question (`nextAskAt` in
  * `automaticCheck.ts`) gives the time of a paper, from its coverage, its retry
  * state (the machine-local recovery preference) and its last complete check.
  * The order is drawn, so that two computers seldom ask for the same paper; the

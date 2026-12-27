@@ -2,7 +2,6 @@ import { assert } from "chai";
 import {
   getMonitoredCollectionRefs,
   getMonitoredPaperRefs,
-  initializeMonitoringState,
   isPaperDirectlyMonitored,
   removeMonitoredPaperRef,
   removeMonitoredCollectionRefs,
@@ -54,7 +53,6 @@ describe("monitoring state", function () {
     };
     try {
       await startEmptyStore();
-      await initializeMonitoringState();
       await cleanupRuntime();
       assert.equal(reads, 0);
       assert.equal(clears, 0);

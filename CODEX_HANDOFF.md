@@ -1,27 +1,19 @@
 # Citation Tracker handoff
 
-Updated 2026-12-27. Only the current item and its next step. What comes later, the
+Updated 2026-12-28. Only the current item and its next step. What comes later, the
 decisions of the user and the open acceptances are in [the roadmap](ROADMAP.md). Commit ids
 from before 2026-12-24 belong to the history before the repository was started anew; it is
 kept on the user's computer (`publication\` and `history-rewrite\` of the records).
 
 ## Current item
 
-[`storage-sync`](ROADMAP.md#storage-sync), stage 3: the code keeps one way to hold the state. [Design](doc/design/ONE_STATE_DESIGN.md),
-2026-12-27, from a blind answer of Codex Sol (high) and the lead's (Claude Opus), confirmed by Codex Sol; an earlier one, which kept
-the import of old data, was discussed with Codex Astra and reviewed by Claude Fable, and fell with the fact below (records
-`old-way-out\`: `design-v2-with-import.md`, `design-v3.md`, `sol-v3-*.md`).
+[`window-details`](ROADMAP.md#window-details), with the lost marks and four faults that the clean-up of the tests found, then one version with
+pictures for the user before it (the user's order, 2026-12-27). Normal. Designed and confirmed by Codex Sol: `window-details\design.md`,
+`window-details\openalex-mark\`, `lost-marks\diagnosis.md` of the records; the four faults: `old-way-out\step2\register.md`, last section.
+Next: the tests from the design, a check of them, then the code.
 
-- **The fact it rests on** (the user, 2026-12-27): they alone use the plugin, on two computers, both on the newest version.
-- **The order** (the user, 2026-12-27): the three steps in a row, then [`window-details`](ROADMAP.md#window-details), then a version.
-- **Step 1 is done** (normal): the hosted v2 synchronization is gone. Codex Sol wrote it, Claude Opus checked it: ready, with small findings, all settled.
-  Every removed test case has its reason or the case that covers it (`old-way-out\step1\cases.md`).
-- **Step 2 is done** (normal): the default suite runs on the store, and no test beside those of the import makes its store through it. Claude Opus wrote
-  it, Codex Sol checked it. `old-way-out\step2\register.md`: each case that went or changed, what still reaches the old modules and what stands in for it.
-- **Step 3, next** (critical): the switch, the JSON state and the import go; the start by `old-way-out\step3\interface.md`. Its critical tests are written
-  (Claude Opus) and reviewed (Codex Astra; `review-record.md`, all findings closed); they lie uncommitted in a clone, see State of the tree. In order:
-  what users have and only import tests show moves to the store (register: "two lists …", the first check of a paper without a list, `oldStates`);
-  Codex Sol writes the code (`brief-code.md`); fault check; one review of the work (Codex Astra, fresh); final runs; one commit with the tests.
+- **Before it** the clean-up of [`storage-sync`](ROADMAP.md#storage-sync) ended (2026-12-28): the switch, the JSON state and its import are gone, by the
+  [design](doc/design/ONE_STATE_DESIGN.md). Reviews and findings: `old-way-out\step3\review-record.md`, all closed.
 - **CI** of e536656: the group `runtimeGenerationMatrix-3of4` hung once, because its test page was loaded twice; the second run passed. Look for who loads
   the page again if it comes back.
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`), and
@@ -51,8 +43,6 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - The repository starts with one commit of 2026-12-24.
 - The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26), 0.24.0 and 0.25.0 (both 2026-12-27) are published
   ([changelog](CHANGELOG.md)). Zotero's own update brings a published version to every computer.
-- The tests of step 3: `firstStart*` in `test\trackerStore\` and `scripts\test-startup-shutdown.mjs`, uncommitted in the clone `zct-step3` of the
-  scratch folder of the session of 2026-12-27; a copy in `old-way-out\step3\tests\`.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.
 
@@ -84,8 +74,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-27 21:30): Claude usable (week 76 %, Fable 78 %, reset 2027-01-01 14:00; paid usage off);
-Codex usable (Pro account; 7d 29 %, reset 2027-01-03 07:32; no credits).
+Families (2026-12-28 00:40): Claude usable (week 78 %, Fable 80 %, reset 2027-01-01 14:00; paid usage off);
+Codex usable (Pro account; 7d 32 %, reset 2027-01-03 07:32; no credits).
 
 ## Waits for the user
 

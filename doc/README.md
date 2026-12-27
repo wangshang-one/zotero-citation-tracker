@@ -75,11 +75,11 @@ and release gates remain in their owning rule documents, linked from guides.
 | [CITATION_MAP_DESIGN.md](design/CITATION_MAP_DESIGN.md)                                   | Current graph model, rendering and interaction.                                                                          |
 | [CITATION_CENTER_DESIGN.md](design/CITATION_CENTER_DESIGN.md)                             | Center views, UI ownership and native typography.                                                                        |
 | [MAIN_WINDOW_DESIGN.md](design/MAIN_WINDOW_DESIGN.md)                                     | How the main window looks: scale, ground, colours, states, menus, title bar; what is built and what comes by package.    |
-| [LOCAL_STATE_DESIGN.md](design/LOCAL_STATE_DESIGN.md)                                     | Local cache, read interface, and the identity and durable state up to 0.21.0.                                            |
-| [ONE_STATE_DESIGN.md](design/ONE_STATE_DESIGN.md)                                         | How the code of the state and synchronization up to 0.21.0 goes in three steps, and what stays.                          |
+| [LOCAL_STATE_DESIGN.md](design/LOCAL_STATE_DESIGN.md)                                     | Store identity, startup and the read API.                                                                                |
+| [ONE_STATE_DESIGN.md](design/ONE_STATE_DESIGN.md)                                         | Store startup and recovery after the retirement of JSON storage.                                                         |
 | [PRODUCT_BEHAVIOR_DESIGN.md](design/PRODUCT_BEHAVIOR_DESIGN.md)                           | Current repository behavior: lifecycle, status and coverage, checks, monitoring, the Citation Tracker, the result cache. |
 | [CITATION_WINDOW_FOCUS_DESIGN.md](design/CITATION_WINDOW_FOCUS_DESIGN.md)                 | Window focus contract and its acceptance evidence.                                                                       |
-| [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The v2 schema contract, up to 0.21.0; the import reads this state.                                                       |
+| [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The v2 schema contract, up to 0.21.0; 0.25.0 was the last importer.                                                      |
 | [OLD_TABLES_REMOVAL_DESIGN.md](design/OLD_TABLES_REMOVAL_DESIGN.md)                       | How the script compares the old server tables with the new ones before it removes them.                                  |
 
 ## Test checklists and audits

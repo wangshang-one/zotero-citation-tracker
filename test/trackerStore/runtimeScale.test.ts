@@ -1138,10 +1138,6 @@ describeScale("tracker store full runtime scale", function () {
     assert.include([23_000, 640_000, 1_500_000], RELATIONSHIPS);
     assert.include(["views", "move", "sync"], GROUP);
     const installed = pluginInstance();
-    assert.isTrue(
-      installed?.data.trackerStore,
-      "run in the store-enabled Zotero test configuration",
-    );
     const profile = Zotero.URI.getLibraryPath(Zotero.Libraries.userLibraryID);
     assert.isTrue(
       profile.startsWith("users/local/"),

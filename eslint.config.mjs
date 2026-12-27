@@ -79,16 +79,6 @@ export default zotero({
       store("question", "runtime", "syncSettings"),
       readers,
     ),
-    imports(
-      ["modules/localStateWorkerClient"],
-      store("legacyImportContract"),
-      readers,
-    ),
-    imports(
-      ["workers/localStateWorker"],
-      store("legacyComparison", "legacyConversion", "legacyImportContract"),
-      readers,
-    ),
     syntax(["**/*"], loadsStore, readsAllItems),
     syntax(["hooks"], readsAllItems),
     syntax(["modules/trackerStoreAccess"], loadsStore),

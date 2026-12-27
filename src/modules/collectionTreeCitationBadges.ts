@@ -1,19 +1,4 @@
 import {
-  citationStateItemIdentity,
-  getCitationStateItemIndex,
-  type CitationStateItemIndex,
-} from "./citationState";
-import {
-  applyCollectionTreeCitationContribution,
-  buildCollectionTreeCitationContribution,
-  buildCollectionTreeCitationContributions,
-  collectionTreeCitationIdentity,
-  type CollectionTreeCitationContribution,
-  type CollectionTreeCollectionSource,
-  type CollectionTreeCitationIndex,
-  type CollectionTreeCitationSource,
-} from "./collectionTreeCitationIndex";
-import {
   activeTrackerRuntime,
   ensureTrackerLibraryIndex,
   registerUnreadView,
@@ -22,13 +7,9 @@ import {
   trackerLibraryIndex,
   trackerMonitoringSnapshot as getEffectiveMonitoringSnapshot,
   trackerPathTarget,
-  trackerPaperMonitored as isPaperEffectivelyMonitored,
   trackerReadState,
-  trackerStoreEnabled,
 } from "./trackerStoreAccess";
 import { getString } from "../utils/locale";
-import { getMonitoredCollectionRefs } from "./monitoringState";
-import type { CitationUiChangeTarget } from "./citationUiInvalidation";
 import type { ObjectPath, PaperSummary } from "./trackerStore/contract";
 
 const BADGE_ATTRIBUTE = "data-citation-tracker-collection-badge";
@@ -68,172 +49,9 @@ interface WindowDecoration {
   root: HTMLElement;
 }
 
-interface CachedPaperContribution {
-  itemID: number;
-  target: CitationUiChangeTarget;
-  contribution: CollectionTreeCitationContribution;
-}
-
 let active = false;
-let notifierObserverID: string | undefined;
 let stopAvailability: (() => void) | undefined;
-let refreshTimer: ReturnType<typeof setTimeout> | undefined;
-let citationIndex: CollectionTreeCitationIndex = new Map();
-let directlyMonitoredCollectionRowIDs = new Set<string>();
-let paperContributions = new Map<string, CachedPaperContribution>();
-let targetByItemID = new Map<number, CitationUiChangeTarget>();
-let pendingNativeFullRefresh = false;
-const pendingNativeItemIDs = new Set<number>();
 const windowDecorations = new Map<Window, WindowDecoration>();
-
-function relevantCollectionSources(
-  papers: readonly CollectionTreeCitationSource[],
-): CollectionTreeCollectionSource[] {
-  const collections = new Map<number, CollectionTreeCollectionSource>();
-  for (const paper of papers) {
-    for (const collectionID of paper.collectionIDs) {
-      let currentID: number | undefined = collectionID;
-      const visited = new Set<number>();
-      while (currentID && !visited.has(currentID)) {
-        visited.add(currentID);
-        const collection: Zotero.Collection | false =
-          Zotero.Collections.get(currentID);
-        if (!collection || collection.libraryID !== paper.libraryID) break;
-        collections.set(collection.id, {
-          id: collection.id,
-          libraryID: collection.libraryID,
-          parentID: collection.parentID || undefined,
-        });
-        currentID = collection.parentID || undefined;
-      }
-    }
-  }
-  return [...collections.values()];
-}
-
-function paperSource(
-  item: Zotero.Item,
-  citationState: CitationStateItemIndex,
-): CollectionTreeCitationSource {
-  return {
-    libraryID: item.libraryID,
-    key: item.key,
-    collectionIDs: item.getCollections(),
-    unreadCitations:
-      citationState.get(citationStateItemIdentity(item.libraryID, item.key))
-        ?.status.unreadCount ?? 0,
-  };
-}
-
-function rebuildCurrentIndex(): void {
-  const entries: Array<{
-    item: Zotero.Item;
-    source: CollectionTreeCitationSource;
-  }> = [];
-  const monitoring = getEffectiveMonitoringSnapshot();
-  if (monitoring.pending) {
-    // There is no aggregate: the rows show that it is unavailable
-    // (`pendingInputs`) until the set is known, which builds it.
-    directlyMonitoredCollectionRowIDs = new Set();
-    citationIndex = new Map();
-    paperContributions = new Map();
-    targetByItemID = new Map();
-    return;
-  }
-  const citationState = getCitationStateItemIndex();
-  directlyMonitoredCollectionRowIDs = new Set(
-    monitoring.directCollectionRowIDs,
-  );
-  for (const item of monitoring.items) {
-    entries.push({ item, source: paperSource(item, citationState) });
-  }
-
-  const papers = entries.map((entry) => entry.source);
-  const collections = relevantCollectionSources(papers);
-  const contributions = buildCollectionTreeCitationContributions(
-    papers,
-    collections,
-  );
-  citationIndex = new Map();
-  paperContributions = new Map();
-  targetByItemID = new Map();
-  for (const [index, { item }] of entries.entries()) {
-    const contribution = contributions[index];
-    applyCollectionTreeCitationContribution(citationIndex, contribution, 1);
-    const target = { libraryID: item.libraryID, key: item.key };
-    paperContributions.set(contribution.identity, {
-      itemID: item.id,
-      target,
-      contribution,
-    });
-    targetByItemID.set(item.id, target);
-  }
-}
-
-function updateCurrentIndexTargets(
-  targets: readonly CitationUiChangeTarget[],
-): Set<string> | undefined {
-  // Without a known set no paper can be counted: the index is built anew.
-  if (getEffectiveMonitoringSnapshot().pending) return undefined;
-  try {
-    const affectedRowIDs = new Set<string>();
-    let citationState: CitationStateItemIndex | undefined;
-    const uniqueTargets = new Map(
-      targets.map((target) => [
-        collectionTreeCitationIdentity(target.libraryID, target.key),
-        target,
-      ]),
-    );
-
-    for (const [identity, target] of uniqueTargets) {
-      const previous = paperContributions.get(identity);
-      if (previous) {
-        for (const rowID of previous.contribution.rowIDs) {
-          affectedRowIDs.add(rowID);
-        }
-        applyCollectionTreeCitationContribution(
-          citationIndex,
-          previous.contribution,
-          -1,
-        );
-        paperContributions.delete(identity);
-        targetByItemID.delete(previous.itemID);
-      }
-
-      const item = Zotero.Items.getByLibraryAndKey(
-        target.libraryID,
-        target.key,
-      );
-      if (
-        !item ||
-        !item.isRegularItem() ||
-        isPaperEffectivelyMonitored(item) !== true
-      ) {
-        continue;
-      }
-
-      citationState ||= getCitationStateItemIndex();
-      const source = paperSource(item, citationState);
-      const contribution = buildCollectionTreeCitationContribution(
-        source,
-        relevantCollectionSources([source]),
-      );
-      applyCollectionTreeCitationContribution(citationIndex, contribution, 1);
-      for (const rowID of contribution.rowIDs) affectedRowIDs.add(rowID);
-      const currentTarget = { libraryID: item.libraryID, key: item.key };
-      paperContributions.set(identity, {
-        itemID: item.id,
-        target: currentTarget,
-        contribution,
-      });
-      targetByItemID.set(item.id, currentTarget);
-    }
-    return affectedRowIDs;
-  } catch (error) {
-    Zotero.logError(error as Error);
-    return undefined;
-  }
-}
 
 export const COLLECTION_TREE_BADGE_STYLE = `
     [${BADGE_HOST_ATTRIBUTE}] {
@@ -349,7 +167,7 @@ function removeBadge(row: Element): void {
 function decorateRow(
   win: CollectionTreeWindow,
   row: HTMLElement,
-  inputs: StoreInputs | undefined,
+  inputs: StoreInputs,
 ): void {
   const match = ROW_ID_PATTERN.exec(row.id);
   const rowIndex = match ? Number(match[1]) : Number.NaN;
@@ -357,17 +175,14 @@ function decorateRow(
     ? win.ZoteroPane?.collectionsView?.getRow(rowIndex)
     : undefined;
   const rowID = treeRow?.id;
-  const stats = rowID ? citationIndex.get(rowID) : undefined;
-  const store = inputs && rowID ? storeAggregate(rowID, inputs) : undefined;
-  const directlyMonitored = inputs
-    ? Boolean(store?.direct)
-    : Boolean(rowID && directlyMonitoredCollectionRowIDs.has(rowID));
+  const store = rowID ? storeAggregate(rowID, inputs) : undefined;
+  const directlyMonitored = Boolean(store?.direct);
   // While the store writes, a row keeps what the last read gave it. Without a
   // read it is not known whether a row has a badge at all: until then it is
   // marked, whatever it showed before (design P1).
-  const monitored = inputs
-    ? Boolean(store && (store.unavailable || store.monitored > 0))
-    : Boolean(stats?.monitoredPapers);
+  const monitored = Boolean(
+    store && (store.unavailable || store.monitored > 0),
+  );
   if (!monitored && !directlyMonitored) {
     removeBadge(row);
     return;
@@ -395,8 +210,8 @@ function decorateRow(
   } else {
     badge.removeAttribute(BADGE_SCOPE_ATTRIBUTE);
   }
-  const unreadCitations = store ? store.unread : stats?.unreadCitations || 0;
-  const monitoredPapers = store ? store.monitored : stats?.monitoredPapers || 0;
+  const unreadCitations = store?.unread ?? 0;
+  const monitoredPapers = store?.monitored ?? 0;
   showMarker(label, Boolean(store?.unavailable));
   if (store?.unavailable) {
     // No aggregate to show: only the marker.
@@ -431,7 +246,7 @@ function decorateRow(
   badge.textContent = "";
 }
 
-/** What the badges derive from under the tracker store switch. */
+/** What the badges derive from. */
 interface StoreInputs {
   /** Which papers are monitored, or the summaries, cannot be read now: no row
    * has an aggregate. */
@@ -446,17 +261,6 @@ interface StoreInputs {
   papers?: ReadonlyMap<ObjectPath, PaperSummary>;
   /** The effectively monitored papers, each once. */
   monitored?: readonly Zotero.Item[];
-}
-
-/** Without the store switch, until it is known which papers are monitored: no
- * row has an aggregate, and the rules alone name the monitored collections. */
-function pendingInputs(): StoreInputs {
-  const direct = new Set<number>();
-  for (const { libraryID, key } of getMonitoredCollectionRefs()) {
-    const collection = Zotero.Collections.getByLibraryAndKey(libraryID, key);
-    if (collection && !collection.deleted) direct.add(collection.id);
-  }
-  return { unavailable: true, collectionsUnavailable: true, direct };
 }
 
 /** The summaries by path, kept while the projection gives the same list. */
@@ -619,74 +423,20 @@ function showMarker(label: HTMLElement, shown: boolean): void {
   label.querySelector(`[${BADGE_ATTRIBUTE}]`)?.before(marker);
 }
 
-function decorateVisibleRows(
-  win: CollectionTreeWindow,
-  affectedRowIDs?: ReadonlySet<string>,
-): void {
+function decorateVisibleRows(win: CollectionTreeWindow): void {
   const decoration = windowDecorations.get(win);
   if (!decoration) return;
   try {
-    const inputs = trackerStoreEnabled()
-      ? storeInputs()
-      : getEffectiveMonitoringSnapshot().pending
-        ? pendingInputs()
-        : undefined;
+    const inputs = storeInputs();
     for (const row of decoration.root.querySelectorAll<HTMLElement>(
       '[id^="collection-tree-row-"]',
     )) {
-      if (affectedRowIDs) {
-        const match = ROW_ID_PATTERN.exec(row.id);
-        const rowIndex = match ? Number(match[1]) : Number.NaN;
-        const rowID = Number.isFinite(rowIndex)
-          ? win.ZoteroPane?.collectionsView?.getRow(rowIndex)?.id
-          : undefined;
-        if (!rowID || !affectedRowIDs.has(rowID)) continue;
-      }
       decorateRow(win, row, inputs);
     }
   } catch (error) {
     Zotero.logError(error as Error);
     detachCollectionTreeCitationBadges(win);
   }
-}
-
-function scheduleRefresh(
-  fullRefresh: boolean,
-  itemIDs: readonly number[] = [],
-): void {
-  pendingNativeFullRefresh ||= fullRefresh;
-  for (const itemID of itemIDs) {
-    if (Number.isInteger(itemID)) pendingNativeItemIDs.add(itemID);
-  }
-  if (refreshTimer) clearTimeout(refreshTimer);
-  refreshTimer = setTimeout(() => {
-    refreshTimer = undefined;
-    if (pendingNativeFullRefresh) {
-      pendingNativeFullRefresh = false;
-      pendingNativeItemIDs.clear();
-      refreshCollectionTreeCitationBadges();
-      return;
-    }
-
-    const targets = new Map<string, CitationUiChangeTarget>();
-    for (const itemID of pendingNativeItemIDs) {
-      const item = Zotero.Items.get(itemID);
-      const target =
-        item && item.isRegularItem()
-          ? { libraryID: item.libraryID, key: item.key }
-          : targetByItemID.get(itemID);
-      if (target) {
-        targets.set(
-          collectionTreeCitationIdentity(target.libraryID, target.key),
-          target,
-        );
-      }
-    }
-    pendingNativeItemIDs.clear();
-    if (targets.size) {
-      refreshCollectionTreeCitationBadges([...targets.values()]);
-    }
-  }, 100);
 }
 
 function isMark(node: Node): boolean {
@@ -760,79 +510,33 @@ export function unregisterCollectionTreeCitationBadgesForWindow(
 }
 
 export function refreshCollectionTreeCitationBadges(
-  targets?: readonly CitationUiChangeTarget[],
+  _targets?: readonly import("./citationUiInvalidation").CitationUiChangeTarget[],
 ): void {
   if (!active) return;
-  let affectedRowIDs: Set<string> | undefined;
-  // Under the store switch the rows derive from the gateway's readers alone.
-  if (!trackerStoreEnabled()) {
-    if (targets?.length) {
-      affectedRowIDs = updateCurrentIndexTargets(targets);
-    }
-    if (!targets?.length || !affectedRowIDs) {
-      rebuildCurrentIndex();
-      affectedRowIDs = undefined;
-    }
-  }
   for (const win of windowDecorations.keys()) {
-    decorateVisibleRows(win as CollectionTreeWindow, affectedRowIDs);
+    decorateVisibleRows(win as CollectionTreeWindow);
   }
 }
 
 export function initializeCollectionTreeCitationBadges(): void {
   if (active) return;
   active = true;
-  if (trackerStoreEnabled()) {
-    ensureTrackerLibraryIndex();
-    // A write, a projection, the monitored set or an index change repaints;
-    // the gateway observes Zotero for the last two.
-    stopAvailability = subscribeTrackerAvailability(() =>
-      refreshCollectionTreeCitationBadges(),
-    );
-  }
-  refreshCollectionTreeCitationBadges();
-  if (trackerStoreEnabled()) return;
-  notifierObserverID = Zotero.Notifier.registerObserver(
-    {
-      notify(event, type, ids) {
-        // Citation Tracker emits item refresh notifications to repaint its
-        // custom status column. Citation-state UI invalidations refresh this
-        // index directly, so reacting here would rebuild it a second time.
-        if (event === "refresh") return;
-        const itemIDs =
-          type === "item"
-            ? (ids as readonly (number | string)[])
-                .map(Number)
-                .filter(Number.isInteger)
-            : [];
-        scheduleRefresh(
-          type === "collection" ||
-            type === "collection-item" ||
-            type === "group",
-          itemIDs,
-        );
-      },
-    },
-    ["item", "collection", "collection-item", "group"],
-    "citation-tracker-collection-tree-badges",
+
+  ensureTrackerLibraryIndex();
+  // A write, a projection, the monitored set or an index change repaints;
+  // the gateway observes Zotero for the last two.
+  stopAvailability = subscribeTrackerAvailability(() =>
+    refreshCollectionTreeCitationBadges(),
   );
+
+  refreshCollectionTreeCitationBadges();
 }
 
 export function disposeCollectionTreeCitationBadges(): void {
   active = false;
   stopAvailability?.();
   stopAvailability = undefined;
-  if (refreshTimer) clearTimeout(refreshTimer);
-  refreshTimer = undefined;
-  pendingNativeFullRefresh = false;
-  pendingNativeItemIDs.clear();
-  if (notifierObserverID)
-    Zotero.Notifier.unregisterObserver(notifierObserverID);
-  notifierObserverID = undefined;
   for (const win of [...windowDecorations.keys()]) {
     detachCollectionTreeCitationBadges(win);
   }
-  citationIndex = new Map();
-  paperContributions = new Map();
-  targetByItemID = new Map();
 }

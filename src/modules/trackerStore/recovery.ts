@@ -1,3 +1,4 @@
+import { look } from "./look";
 import {
   StoreInputError,
   StoreSeedConflictError,
@@ -38,9 +39,9 @@ export async function scratchCopy(
   );
   try {
     await IOUtils.copy(source, path);
-    if (await IOUtils.exists(source + "-wal"))
+    if (await look(source + "-wal"))
       await IOUtils.copy(source + "-wal", path + "-wal");
-    if (await IOUtils.exists(source + "-journal"))
+    if (await look(source + "-journal"))
       await IOUtils.copy(source + "-journal", path + "-journal");
     return path;
   } catch (error) {

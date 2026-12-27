@@ -260,8 +260,7 @@ export function citationResultListElements(
   ];
 }
 
-/** How a long list paints in batches (design G-1, under the tracker store
- * switch): rows per batch, what each render depends on, the yield between
+/** How a long list paints in batches (design G-1, in the store): rows per batch, what each render depends on, the yield between
  * batches, whether the read the list shows is still current, and where the
  * batched work is reported. */
 export interface CitationResultBatching {

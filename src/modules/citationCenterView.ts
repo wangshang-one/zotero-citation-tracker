@@ -7,11 +7,7 @@ import type { CitationLibraryStatus } from "./citationLibrary";
 import { normalizeCitationDoi } from "./citationIdentifiers";
 import { citationLibraryPlace } from "./citationPresentation";
 import { citationWorkActionButtons } from "./citationWorkActions";
-import {
-  canUndoCitationRead,
-  markCitationRead,
-  markCitationUnread,
-} from "./citationState";
+import { markCitationRead, markCitationUnread } from "./citationState";
 import {
   reportCitationWindowError,
   reportCitationWindowNotice,
@@ -74,7 +70,7 @@ export function citationCenterButton(
 }
 
 /**
- * A card's state under the tracker store switch, from its `CitationView`:
+ * A card's state, from its `CitationView`:
  * the store decides unread, Mark as Unread is offered on every listed alert
  * that counts as read, and the listed versions of the same work are named.
  */
@@ -95,18 +91,12 @@ export function citationCenterWorkRead(
   libraryID: number,
   seedOpenAlexId: string,
   itemKey?: string,
-  retainedRead = false,
   store?: StoreCitationCardState,
 ): NonNullable<ResultRow["read"]> {
   const unread = temporalStatus === "new" || temporalStatus === "unread";
   const canMarkRead = Boolean(itemKey) && (store ? store.unread : unread);
   const canMarkUnread =
-    Boolean(itemKey) &&
-    !canMarkRead &&
-    (store
-      ? store.canMarkUnread
-      : retainedRead &&
-        canUndoCitationRead(work.id, { libraryID, key: itemKey! }));
+    Boolean(itemKey) && !canMarkRead && Boolean(store?.canMarkUnread);
   if (!canMarkRead && !canMarkUnread) return { unread };
   const press = (button: HTMLButtonElement) => {
     const document = button.ownerDocument;
@@ -150,7 +140,6 @@ export function citationCenterWorkCard(
   libraryID: number,
   seedOpenAlexId: string,
   itemKey?: string,
-  retainedRead = false,
   readOnly = false,
   store?: StoreCitationCardState,
 ): TagElementProps {
@@ -205,7 +194,6 @@ export function citationCenterWorkCard(
             libraryID,
             seedOpenAlexId,
             itemKey,
-            retainedRead,
             store,
           ),
       place: {
@@ -232,7 +220,7 @@ export function citationCenterWorkCard(
 }
 
 /**
- * A mark under the tracker store switch. The control shows pending until the
+ * A mark. The control shows pending until the
  * runtime resolved, so the card changes only with the store's publication; a
  * rejection is reported and the control is offered again. A click that
  * changed nothing reads the card again. Once the list was painted anew with
@@ -531,7 +519,7 @@ export function mapFilterLabel(
   );
 }
 
-/** The List's filter counts under the tracker store switch: the selected
+/** The List's filter counts: the selected
  * paper's unread works, read from its cards (design package 3, T5). */
 export const centerFilterUnreadView = registerUnreadView({
   id: "center-filter",

@@ -572,8 +572,7 @@ export type StoreOpening =
     };
 
 export interface OpenOptions {
-  /** The caller knows that a database was created here before (the import is
-   * recorded), so a missing one is a loss and not a first start. A copy or a
+  /** The caller knows that a database was created here before (the receipt or the directory exists), so a missing one is a loss and not a first start. A copy or a
    * log beside a missing database says the same. */
   expectExisting?: boolean;
 }

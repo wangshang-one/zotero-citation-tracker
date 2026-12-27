@@ -166,22 +166,6 @@ reference-center-already-local = “{ $title }” is already in the library you 
 reference-center-no-import-doi = Only a work with a DOI can be added.
 action-refresh-citations = Refresh Citations
 
-local-state-startup-failed = Zotero Citation Tracker could not open its local state safely, so monitoring and synchronization were not started. Your existing files were preserved.
-
-    Details: { $reason }
-
-    Fix the storage problem, then choose Retry. Choose Cancel to keep Zotero Citation Tracker stopped for this Zotero session.
-local-state-startup-retry = Retry
-local-state-startup-unknown-error = Unknown local storage error
-local-state-startup-previous-recovery = Zotero Citation Tracker could not verify the current local state.
-
-    Details: { $reason }
-
-    Verified previous revision { $revision }, committed at { $committedAt }, is available.
-
-    Restoring it may discard local changes made after that revision. Monitoring and synchronization remain stopped until you explicitly choose Restore Previous.
-local-state-startup-restore-previous = Restore Previous
-
 add-to-zotero-adding = Adding…
 add-to-zotero-finding-pdf = Finding PDF…
 add-to-zotero-added-with-pdf = Added · PDF attached
@@ -466,7 +450,7 @@ tracker-store-choice-incomplete = Something that was already acknowledged may be
 tracker-store-choice-empty-warning = Starting empty sets every existing file aside and begins with no monitored papers and no reminders.
 tracker-store-choice-restore = Restore
 tracker-store-choice-empty = Start empty
-tracker-store-import-failed = Zotero Citation Tracker could not import its earlier state ({ $reason }). No store was opened and the earlier files were not changed.
+tracker-store-old-data = Install version 0.25.0 of Zotero Citation Tracker if you need your earlier data: this computer still has data of version 0.21.0 or older, and 0.25.0 is the last version that can take it over. Incomplete data may not be usable. Until then the plugin stays off. Your data was not changed.
 tracker-store-stopped-newer = Install the newest version of Zotero Citation Tracker: the data on this computer was written by a newer version than this one. Until then the plugin stays off. Your data was not changed.
 tracker-store-stopped-in-use = Close every other Zotero on this computer, then restart this one: another program is using the data of Zotero Citation Tracker. Until then the plugin stays off. Your data was not changed.
 tracker-store-stopped-no-access = Allow Zotero to read and change the files in { $folder }, then restart Zotero: it has no access to the data of Zotero Citation Tracker there. Until then the plugin stays off. Your data was not changed.
@@ -485,26 +469,6 @@ tracker-store-unresolved-targets =
        *[other] { $count } selected targets have no library path, so nothing was changed.
     }
 result-version-label = Another version: { $work }
-
-# The question about an import that cannot be made, and the notice after a start.
-tracker-store-import-question = Choose Try Again, or Cancel if you are not sure: your data from before the update could not be taken over.
-tracker-store-import-question-no-retry = Choose Cancel if you are not sure: your data from before the update could not be taken over, because the earlier version left a recovery unfinished and this version cannot finish it.
-tracker-store-import-after-cancel = After Cancel nothing is changed. Zotero Citation Tracker stays off and asks again at the next start, and a later version may be able to take the data over.
-tracker-store-import-after-without = After Start Without, monitored papers, lists and reminders that only this computer has no longer appear, also with a later version. What your other computers have synchronized comes back when you link this computer in the settings. The old files stay in { $folder }.
-tracker-store-import-confirm = Start without your earlier data for good? Choose Cancel to keep the chance that a later version takes it over. It is not offered again after this.
-tracker-store-import-retry = Try Again
-tracker-store-import-without = Start Without
-
-# What an import could not take over, told once. The counts come as text.
-tracker-store-left-out-rest = Zotero Citation Tracker has taken over the current data of its earlier version, except for records that it could not assign with certainty.
-tracker-store-left-out-not-found = Left out because Zotero does not have them under the old number of their group: records of this computer on papers { $papers }, on collections { $collections }. Synchronized data does not count here. If you left the group and joined it again, look at what is monitored there.
-tracker-store-left-out-not-confirmed = Left out because the data taken over does not confirm them: decisions that a backup from an even older version has on papers { $papers }, on collections { $collections }. Look at what is monitored there.
-tracker-store-left-out-no-item = Left out because they name no Zotero item: citation histories { $papers }.
-tracker-store-left-out-other-work = Left out because they belong to different works at OpenAlex: the citation histories of papers { $papers }. Whether these papers are monitored was taken over.
-tracker-store-left-out-new-beginning = The lists of these papers begin anew at the first check that succeeds. Their old reminders are gone from the plugin, what that check finds counts as known and does not remind you, and earlier citations that it does not find are only in the old files.
-tracker-store-left-out-titles = Among them: { $titles }
-tracker-store-left-out-kept = The old files are unchanged and keep these records. Each of them is listed in { $path }
-tracker-store-left-out-unknown = Zotero Citation Tracker cannot read its record of what it took over from its earlier version. Some records may have been left out then. The old files are unchanged and keep them: { $path }
 
 # Papers with two lists after a sign-in to Zotero, told once. The count comes as text.
 tracker-store-two-lists-rest = Zotero is now signed in to your account. For { $papers } of your papers there were two citation lists, of different works at OpenAlex: one of this computer and one of your account. Zotero Citation Tracker now uses that of your account.

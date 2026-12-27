@@ -1,5 +1,4 @@
 import { startTrackerReadRuntime } from "./modules/trackerReadRuntime";
-import { trackerStoreEnabled } from "./utils/trackerStoreSwitch";
 import type { RuntimeEnvironment } from "./modules/trackerStore/runtimeContract";
 import {
   startMonitoringProjection,
@@ -10,7 +9,6 @@ import {
   monitorPapers,
   unmonitorPapers,
 } from "./modules/monitoredPapers";
-import { initializeMonitoringState } from "./modules/monitoringState";
 import { disposeCitationDestinations } from "./modules/citationDestination";
 import { citationImportOperations } from "./modules/citationImportOperations";
 import {
@@ -31,15 +29,6 @@ import {
   disposeLocalCitationLibraryIndex,
   initializeLocalCitationLibraryIndex,
 } from "./modules/citationLibrary";
-import {
-  startLocalStateService,
-  stopLocalStateService,
-} from "./modules/localStateService";
-import { LocalStatePreviousGenerationRecoveryRequiredError } from "./modules/localStateRuntime";
-import {
-  startLocalStateWithRetry,
-  type LocalStateStartupDecision,
-} from "./modules/localStateStartup";
 import { runAsyncUiAction } from "./modules/asyncUiAction";
 import {
   clearOpenAlexCredentialCache,
@@ -56,7 +45,6 @@ import {
 import {
   disposeCollectionTreeCitationBadges,
   initializeCollectionTreeCitationBadges,
-  refreshCollectionTreeCitationBadges,
 } from "./modules/collectionTreeCitationBadges";
 import {
   registerMainWindowUi,
@@ -106,10 +94,6 @@ import { getCitationCheckDiagnostic } from "./modules/citationCheckDiagnostics";
 import { getCitationAvailability } from "./modules/citationCoverageState";
 import { askAvailability } from "./modules/availabilityQuestion";
 import { createZoteroAbortController } from "./modules/zoteroRuntime";
-import {
-  startSyncOperationRuntime,
-  stopSyncOperationRuntime,
-} from "./modules/syncOperation";
 import { SYNC_SETTINGS } from "./modules/settingsPane";
 import { paperCitationMenuState } from "./modules/citationPaperMenuModel";
 import { releaseAllWindowMaterial } from "./modules/windowMaterial";
@@ -500,63 +484,6 @@ function confirmCitationCheckNow(doi: string): boolean {
       { value: false },
     ) === 0
   );
-}
-
-function confirmLocalStateStartupRetry(
-  error: unknown,
-): LocalStateStartupDecision {
-  Zotero.logError(error as Error);
-  if (error instanceof LocalStatePreviousGenerationRecoveryRequiredError) {
-    const buttonFlags =
-      (Services.prompt.BUTTON_POS_0! *
-        Services.prompt.BUTTON_TITLE_IS_STRING!) |
-      (Services.prompt.BUTTON_POS_1! *
-        Services.prompt.BUTTON_TITLE_IS_STRING!) |
-      Services.prompt.BUTTON_POS_1_IS_SECONDARY!;
-    return Services.prompt.confirmEx(
-      mainPromptWindow(),
-      addon.data.config.addonName,
-      getString("local-state-startup-previous-recovery", {
-        args: {
-          revision: error.previousRevision,
-          committedAt: error.previousCommittedAt,
-          reason:
-            error.cause instanceof Error && error.cause.message
-              ? error.cause.message
-              : getString("local-state-startup-unknown-error"),
-        },
-      }),
-      buttonFlags,
-      getString("local-state-startup-restore-previous"),
-      getString("action-cancel"),
-      "",
-      "",
-      { value: false },
-    ) === 0
-      ? "restore-previous"
-      : "cancel";
-  }
-  const reason =
-    error instanceof Error && error.message
-      ? error.message
-      : getString("local-state-startup-unknown-error");
-  const buttonFlags =
-    (Services.prompt.BUTTON_POS_0! * Services.prompt.BUTTON_TITLE_IS_STRING!) |
-    (Services.prompt.BUTTON_POS_1! * Services.prompt.BUTTON_TITLE_IS_STRING!) |
-    Services.prompt.BUTTON_POS_1_IS_SECONDARY!;
-  return Services.prompt.confirmEx(
-    mainPromptWindow(),
-    addon.data.config.addonName,
-    getString("local-state-startup-failed", { args: { reason } }),
-    buttonFlags,
-    getString("local-state-startup-retry"),
-    getString("action-cancel"),
-    "",
-    "",
-    { value: false },
-  ) === 0
-    ? "retry"
-    : "cancel";
 }
 
 async function recheckSelectedPaperAvailability(): Promise<void> {
@@ -1021,8 +948,7 @@ function startOptionalSubsystem(
 let stopTrackerReadRuntime: (() => void) | undefined;
 
 /**
- * The tracker store in place of the JSON local-state service, only in a build
- * with `__trackerStore__` on. The cleanup is registered before the first
+ * Register cleanup before the first
  * await. Resolves to false when the start is inert: the caller then starts
  * nothing else (no menus, no checks), and stops what it started.
  */
@@ -1097,39 +1023,12 @@ export async function startRuntime(
     // again, and a later start may try once more.
     const stopInert = () =>
       runtimeLifecycle.stop((error) => Zotero.logError(error as Error));
-    // The inline tests let esbuild drop the store, and its dynamic import,
-    // from every build whose define is false. A test bundle carries no
-    // defines, so there only a supplied environment starts the store.
+    // Test windows supply their own isolated environment.
     if (
-      (typeof __trackerStore__ !== "boolean" || __trackerStore__) &&
-      environment
-    ) {
-      if (!(await startTrackerStore(generation, environment)))
-        return await stopInert();
-    } else if (typeof __trackerStore__ === "boolean" && __trackerStore__) {
-      if (String(__env__) !== "test" && !(await startTrackerStore(generation)))
-        return await stopInert();
-    } else if (String(__env__) !== "test") {
-      const startingLocalState = startLocalStateWithRetry(
-        (allowPreviousRecovery) =>
-          startLocalStateService(allowPreviousRecovery),
-        confirmLocalStateStartupRetry,
-        () => runtimeLifecycle.checkpoint(generation),
-      );
-      // Register before yielding. Join the acquisition itself, not startRuntime
-      // (whose failure path joins runtime stop), to avoid a shutdown deadlock.
-      runtimeLifecycle.addCleanup(async () => {
-        try {
-          await startingLocalState;
-        } catch {
-          // The startup caller owns the error; failed acquisition also needs
-          // the service's idempotent cleanup before shutdown can finish.
-        }
-        await stopLocalStateService();
-      });
-      await startingLocalState;
-      runtimeLifecycle.checkpoint(generation);
-    }
+      (environment || __env__ !== "test") &&
+      !(await startTrackerStore(generation, environment))
+    )
+      return await stopInert();
     runtimeLifecycle.addCleanup(clearOpenAlexCredentialCache);
     runtimeLifecycle.addCleanup(clearOpenAlexRequestAdmission);
     await initializeOpenAlexCredential();
@@ -1143,8 +1042,6 @@ export async function startRuntime(
     });
     runtimeLifecycle.addCleanup(disposeLocalCitationLibraryIndex);
     initializeLocalCitationLibraryIndex();
-    runtimeLifecycle.addCleanup(stopSyncOperationRuntime);
-    startSyncOperationRuntime();
 
     runtimeLifecycle.run(
       generation,
@@ -1166,8 +1063,6 @@ export async function startRuntime(
       },
       (error) => Zotero.logError(error as Error),
     );
-    runtimeLifecycle.checkpoint(generation);
-    await initializeMonitoringState();
     runtimeLifecycle.checkpoint(generation);
     registerMenus();
     runtimeLifecycle.addCleanup(unregisterMenus);
@@ -1201,10 +1096,6 @@ export async function startRuntime(
         } else if (refreshPlan.trackingColumn === "targets" && change.targets) {
           await refreshTrackingColumnTargets(change.targets);
         }
-        // Under the store switch the badges follow the gateway themselves.
-        if (refreshPlan.collectionTree && !trackerStoreEnabled()) {
-          refreshCollectionTreeCitationBadges(change.targets);
-        }
       },
     );
     runtimeLifecycle.addCleanup(() => {
@@ -1224,7 +1115,7 @@ export async function startRuntime(
     startOpenAlexHealthMonitoring();
     if (runtimeLifecycle.markRunning(generation)) {
       addon.data.initialized = true;
-      // Under the tracker store switch the read API answers from the store.
+      // The read API answers from the store.
       try {
         runtimeLifecycle.addCleanup(() => {
           stopTrackerReadRuntime?.();
@@ -1240,20 +1131,15 @@ export async function startRuntime(
       } catch (error) {
         Zotero.logError(error as Error);
       }
-      // Tested inline as above, so that a build without the store, which only the
-      // tests of the old state use, does not hold the notice.
-      if (typeof __trackerStore__ !== "boolean" || __trackerStore__)
-        runtimeLifecycle.run(generation, offerToSynchronize, (error) =>
-          Zotero.logError(error as Error),
-        );
+      runtimeLifecycle.run(generation, offerToSynchronize, (error) =>
+        Zotero.logError(error as Error),
+      );
     }
   } catch (error) {
-    const stoppingSync = stopSyncOperationRuntime();
     const stoppingSession = stopHostedSyncSessionRuntime();
     await runtimeLifecycle.stop((cleanupError) =>
       Zotero.logError(cleanupError as Error),
     );
-    await stoppingSync;
     await stoppingSession;
     addon.data.initialized = false;
     throw error;
@@ -1289,10 +1175,8 @@ async function onShutdown(): Promise<void> {
   stopTrackerReadRuntime?.();
   stopTrackerReadRuntime = undefined;
   if (!addon.data.alive) return;
-  const stoppingSync = stopSyncOperationRuntime();
   const stoppingSession = stopHostedSyncSessionRuntime();
   await runtimeLifecycle.stop((error) => Zotero.logError(error as Error));
-  await stoppingSync;
   await stoppingSession;
   startupPromise = undefined;
   addon.data.ztoolkit.unregisterAll();

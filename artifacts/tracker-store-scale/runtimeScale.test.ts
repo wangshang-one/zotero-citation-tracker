@@ -10,7 +10,6 @@ import type {
   TrackerStore,
   WorkFacts,
 } from "../../src/modules/trackerStore/contract";
-import { importLegacyState } from "../../src/modules/trackerStore/legacyImport";
 import {
   trackerRuntime,
   stopTrackerRuntime,
@@ -30,7 +29,6 @@ import {
   LOW_WRITER,
   PREPRINT,
   iso,
-  openStore,
 } from "../trackerStoreFixtures";
 import {
   citingWork,
@@ -263,11 +261,11 @@ async function seed(
   items: Zotero.Item[],
   collection?: Zotero.Collection,
 ) {
-  const imported = await importLegacyState(f.files, () =>
-    f.environment.loadLegacyState(),
-  );
-  assert.equal(imported.kind, "imported", "empty synthetic import receipt");
-  const store = await openStore(f.files, { expectExisting: true });
+  let store!: TrackerStore;
+  f.environment.onStoreOpened = (opened) => {
+    store = opened;
+  };
+  await running(f);
   const workCount = Math.round(RELATIONSHIPS * 0.74);
   const stamp = { sequence: 10, writer: LOW_WRITER };
   const at = iso(f.files.time - MINUTE);
@@ -350,7 +348,7 @@ async function seed(
     assert.equal(next, RELATIONSHIPS, "seeded relationships");
     await store.renewCopy();
   } finally {
-    await store.close();
+    await stopTrackerRuntime();
   }
   return { paths, largeWorks };
 }
@@ -567,7 +565,7 @@ async function measureViews(
       "startup through existing store and available lists",
       trial,
       async () => {
-        phase("existing import receipt, store gate and copy renewal");
+        phase("existing store receipt, store gate and copy renewal");
         await startRuntime(f.environment);
         assert.isTrue(
           addon.data.initialized,

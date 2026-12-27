@@ -99,7 +99,7 @@ export class CitationViewChecks<T> {
 }
 
 /** Settles once it is known which papers are monitored. Both notices tell the
- * views so: the store's gateway and, without the switch, the projection. */
+ views through the store gateway. */
 async function monitoredSetKnown(signal: AbortSignal): Promise<void> {
   const known = () => !trackerMonitoringSnapshot().pending;
   if (known()) return;

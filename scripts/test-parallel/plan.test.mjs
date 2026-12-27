@@ -15,10 +15,17 @@ import {
 
 const suites = {
   default: [
-    ...["a", "b", "c", "d", "legacyConversion", "legacyImport"],
-    ...["trackerStoreGate", "trackerStoreRecovery"],
+    ...["a", "b", "c", "d"],
+    ...["trackerStoreGate", "trackerStoreSyncCases", "trackerStoreRecovery"],
   ],
-  store: ["e", "runtimeScale", "runtimeSync", "runtimeUi"],
+  store: [
+    "e",
+    "runtime",
+    "runtimeReadAPI",
+    "runtimeScale",
+    "runtimeSync",
+    "runtimeUi",
+  ],
 };
 
 test("each file is in one group, or in all parts of one", () => {
@@ -46,7 +53,14 @@ test("a named file runs alone, with the file it needs", () => {
   const files = (...names) =>
     chosenGroups(suites, names).map((group) => group.files.join("+"));
   assert.deepEqual(files("a", "b", "a"), ["a", "b"]);
-  assert.deepEqual(files("legacyImport"), ["legacyConversion+legacyImport"]);
+  assert.deepEqual(
+    files("trackerStoreRecovery"),
+    Array(4).fill("trackerStoreSyncCases+trackerStoreRecovery"),
+  );
+  assert.deepEqual(files("trackerStoreSyncCases+trackerStoreRecovery-4of4"), [
+    "trackerStoreSyncCases+trackerStoreRecovery",
+  ]);
+  assert.deepEqual(files("runtime"), ["runtimeReadAPI+runtime"]);
   assert.equal(files("runtimeUi").length, 3);
   assert.deepEqual(files("runtimeUi-2of3"), ["runtimeUi"]);
   assert.throws(() => files("missing"), /missing/);

@@ -1,4 +1,4 @@
-// Runs the named test files in Zotero: npm run test:selected -- legacyConversion legacyImport
+// Runs the named test files in Zotero: npm run test:selected -- citationState monitoringState
 // zotero-plugin.config.ts makes the folder that the scaffold runs from the names.
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -12,7 +12,7 @@ if (!names.length || missing.length) {
   console.error(
     missing.length
       ? `No such test: ${missing.join(", ")}`
-      : "Name the tests: npm run test:selected -- legacyConversion legacyImport",
+      : "Name the tests: npm run test:selected -- citationState monitoringState",
   );
   process.exit(1);
 }

@@ -15,10 +15,7 @@ import {
   centerViewMenuLabel,
   type CenterViewChoice,
 } from "../src/modules/citationCenterView";
-import {
-  initializeMonitoringState,
-  setPapersMonitored,
-} from "../src/modules/monitoringState";
+import { setPapersMonitored } from "../src/modules/monitoringState";
 import {
   CitationGraphSvg,
   GraphRenderingLimit,
@@ -222,7 +219,6 @@ describe("The toolbar and the content of the main window", function () {
     runtime = await startEmptyStore();
     await recordCitationCoverageSuccess(open, "W9101");
     await recordCitationCoverageSuccess(saved, "W9102");
-    await initializeMonitoringState();
     await setPapersMonitored([open, saved], true);
     const citing = ["W9102", "W9103", "W9104"];
     const checks = (works: string[]) =>
@@ -2614,8 +2610,11 @@ describe("The toolbar and the content of the main window", function () {
       await shows("both-map");
       await until(() => footer().hidden && !main().disabled, "all is read");
       const mark = (kind: string) => $(`${map} [data-map-mark="${kind}"]`);
-      assert.isTrue(visible(mark("unread")));
-      assert.isTrue(visible(mark("local")));
+      // The read marks come from the store by themselves, not with the lists.
+      await until(
+        () => visible(mark("unread")) && visible(mark("local")),
+        "both lights are named",
+      );
       assert.equal(mark("unread").textContent, getString("result-filter-new"));
       assert.equal(
         mark("local").textContent,

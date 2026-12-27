@@ -1,6 +1,5 @@
 import { getString } from "../utils/locale";
 import { createNotification } from "../utils/notification";
-import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 import {
   automaticRequestAllowed,
   scheduleAutomaticHealthProbe,
@@ -42,7 +41,6 @@ const RETRY_DELAYS_MS = [15, 60, 360, 1440].map(
 
 type HealthListener = (state: OpenAlexConnectionState | undefined) => void;
 
-let healthTimer: ReturnType<typeof setTimeout> | undefined;
 interface HealthCheck {
   /** Resolves to the check's failure, undefined on success. */
   done: Promise<unknown>;
@@ -59,32 +57,15 @@ function emit(state: OpenAlexConnectionState | undefined): void {
   for (const listener of listeners) listener(state);
 }
 
-function clearHealthTimer(): void {
-  if (healthTimer) clearTimeout(healthTimer);
-  healthTimer = undefined;
-}
-
-/** Under the tracker store switch the probe is a wake reason of the one
+/** The probe is a wake reason of the one
  * admission decision and shares its timer (design G-2); a probe it wakes is
  * due, so it does not ask the freshness of the last state again. */
 const storeProbe = () => void refreshOpenAlexHealth(true, true);
 
 function scheduleAt(timestamp: number): void {
-  clearHealthTimer();
-  if (trackerStoreEnabled()) {
-    scheduleAutomaticHealthProbe(
-      getOpenAlexApiKey() ? timestamp : undefined,
-      storeProbe,
-    );
-    return;
-  }
-  if (!getOpenAlexApiKey()) return;
-  healthTimer = setTimeout(
-    () => {
-      healthTimer = undefined;
-      void refreshOpenAlexHealth();
-    },
-    Math.max(1_000, timestamp - Date.now()),
+  scheduleAutomaticHealthProbe(
+    getOpenAlexApiKey() ? timestamp : undefined,
+    storeProbe,
   );
 }
 
@@ -204,7 +185,6 @@ function observeOpenAlexRequest(observation: OpenAlexRequestObservation): void {
     emit(state);
   }
   if (nextCheckAt) scheduleAt(Date.parse(nextCheckAt));
-  else clearHealthTimer();
 }
 
 export function subscribeOpenAlexHealth(listener: HealthListener): () => void {
@@ -250,7 +230,7 @@ export function refreshOpenAlexHealth(
   }
 
   let signal: AbortSignal | undefined;
-  if (automatic && trackerStoreEnabled()) {
+  if (automatic) {
     signal = createZoteroAbortController().signal;
     admitAutomaticOpenAlexRequests(signal, () =>
       automaticRequestAllowed(currentAutomaticCheckPause(), Date.now()),
@@ -310,19 +290,12 @@ export function startOpenAlexHealthMonitoring(): void {
 }
 
 export function restartOpenAlexHealthMonitoring(): void {
-  clearHealthTimer();
-  if (trackerStoreEnabled()) {
-    // An automatic probe: it waits for the gate like any other wake.
-    scheduleAt(Date.now());
-    return;
-  }
-  void refreshOpenAlexHealth(true);
+  // An automatic probe: it waits for the gate like any other wake.
+  scheduleAt(Date.now());
 }
 
 export function stopOpenAlexHealthMonitoring(): void {
-  clearHealthTimer();
-  if (trackerStoreEnabled())
-    scheduleAutomaticHealthProbe(undefined, storeProbe);
+  scheduleAutomaticHealthProbe(undefined, storeProbe);
   setOpenAlexRequestObserver(undefined);
   listeners.clear();
 }

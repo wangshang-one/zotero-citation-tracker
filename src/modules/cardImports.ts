@@ -20,11 +20,7 @@ import {
 } from "./referenceImports";
 import type { RelationshipWork } from "./relationshipData";
 import { titleText } from "./richTitle";
-import {
-  settledTrackerCitationIndex,
-  trackerCitationLibraryIndex,
-  trackerStoreEnabled,
-} from "./trackerStoreAccess";
+import { settledTrackerCitationIndex } from "./trackerStoreAccess";
 import type { WorkCardContent } from "./workCard";
 
 export interface CardImportsHost {
@@ -52,9 +48,7 @@ export class CardImports {
           chooseCitationDestination(preferred, undefined, {
             window: host.window,
           }),
-        index: trackerStoreEnabled()
-          ? settledTrackerCitationIndex
-          : trackerCitationLibraryIndex,
+        index: settledTrackerCitationIndex,
         writable: writableLibraries,
         existing: (work) =>
           host.footer()?.addMessage({

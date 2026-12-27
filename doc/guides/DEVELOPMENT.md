@@ -19,41 +19,33 @@ A local Zotero executable is needed for native tests, not for documentation chec
 
 ## Commands and evidence boundaries
 
-| Command                                              | Purpose                                                               |
-| ---------------------------------------------------- | --------------------------------------------------------------------- |
-| npm run check:docs                                   | Document/record-checker fixtures, recursive classification and links  |
-| npm run lint:check                                   | Formatting, ESLint and documentation checks                           |
-| npm run build                                        | Production bundle plus src AND test typechecks and bundle check       |
-| npm test -- --exit-on-finish                         | Default native Zotero suite, on the tracker store; also used by CI    |
-| npm run test:selected -- legacyConversion startup    | Single files of the default suite, by name, while working             |
-| npm run test:parallel                                | npm test and test:tracker-store in many Zoteros at a time             |
-| npm run test:tracker-store -- --exit-on-finish       | Lists, checks and Map on the tracker store, as users have them        |
-| npm run test:relationships -- --exit-on-finish       | Opt-in relationship native suite                                      |
-| npm run test:local-state-storage -- --exit-on-finish | Opt-in storage probe                                                  |
-| npm run test:local-state-worker -- --exit-on-finish  | Opt-in worker build/native probe                                      |
-| npm run test:status-centering -- --exit-on-finish    | Retained routing; historical numeric-ring suite intentionally skipped |
-| npm run test:server                                  | Synchronization server on a throwaway PostgreSQL 17, without Zotero   |
-| npm run test:old-tables                              | SQL that removes the old tables, on the same kind of cluster          |
-| npm run test:sync                                    | Synchronization client in Zotero against the server on PostgreSQL 17  |
-| npm run measure:hosted                               | Synchronization on a real Supabase scratch project, by the user       |
-| node scripts/test-startup-shutdown.mjs               | Isolated production-hook lifecycle regression                         |
-| node scripts/test-tracker-read-facade.mjs            | Read-facade probe; consult root README for companion option           |
-| npm run export:local                                 | Final local installation export after validation                      |
+| Command                                                | Purpose                                                               |
+| ------------------------------------------------------ | --------------------------------------------------------------------- |
+| npm run check:docs                                     | Document/record-checker fixtures, recursive classification and links  |
+| npm run lint:check                                     | Formatting, ESLint and documentation checks                           |
+| npm run build                                          | Production bundle plus src AND test typechecks and bundle check       |
+| npm test -- --exit-on-finish                           | Default native Zotero suite, on the tracker store; also used by CI    |
+| npm run test:selected -- citationState monitoringState | Single files of the default suite, by name, while working             |
+| npm run test:parallel                                  | npm test and test:tracker-store in many Zoteros at a time             |
+| npm run test:tracker-store -- --exit-on-finish         | Lists, checks and Map on the tracker store, as users have them        |
+| npm run test:relationships -- --exit-on-finish         | Opt-in relationship native suite                                      |
+| npm run test:status-centering -- --exit-on-finish      | Retained routing; historical numeric-ring suite intentionally skipped |
+| npm run test:server                                    | Synchronization server on a throwaway PostgreSQL 17, without Zotero   |
+| npm run test:old-tables                                | SQL that removes the old tables, on the same kind of cluster          |
+| npm run test:sync                                      | Synchronization client in Zotero against the server on PostgreSQL 17  |
+| npm run measure:hosted                                 | Synchronization on a real Supabase scratch project, by the user       |
+| node scripts/test-startup-shutdown.mjs                 | Isolated production-hook lifecycle regression                         |
+| npm run export:local                                   | Final local installation export after validation                      |
 
-Every build has the tracker store: `build`, `export:local`, `release`, `start` and any
-later script. Only the two probes of the old JSON state (`test:local-state-storage` and
-`test:local-state-worker`) run without it, and zotero-plugin.config.ts names them; they go
-with that state in step 3 of [the design](../design/ONE_STATE_DESIGN.md). Because Zotero installs
-a published version by itself, scripts/check-production-bundle.mjs refuses a packed XPI that
+Every build and every test suite uses the tracker store. To guard automatic updates, scripts/check-production-bundle.mjs refuses a packed XPI that
 lacks the store or the setup SQL, has another SQL than
-supabase/sync/citation_tracker_sync.sql, has a copied sign that the notices do not name, or holds test-only code. It runs in `build` and
+supabase/sync/citation_tracker_sync.sql or has a copied sign that the notices do not name. It runs in `build` and
 `export:local`, and the release publishes what its own `npm run build` has packed; with a
 file name it checks that XPI. After a change of it run
-node test/trackerStore/productionBundle.mjs .scaffold/build/citation-tracker.xpi. For an old
-build to compare with, check out the tag v0.21.0.
+node test/trackerStore/productionBundle.mjs .scaffold/build/citation-tracker.xpi.
 
 `npm start` keeps its state in the data directory of the development profile, in the folder
-`citation-tracker`, and takes the old state over at its first start there.
+`citation-tracker`. Use 0.25.0 first to take over data saved by 0.21.0 or earlier.
 
 Use npm.cmd on Windows if PowerShell execution policy blocks npm.ps1. Do not
 rename test scripts without changing the scaffold's npm_lifecycle_event routing.
@@ -97,6 +89,8 @@ The groups are in scripts/test-parallel/plan.mjs.
   an ordinary one, put it behind all others (SetWindowPos with HWND_BOTTOM), give the
   focus back and take it with PrintWindow. Windows moved off the screen put their menus
   onto it, and on a desktop of their own (CreateDesktop) their content stays blank.
+  A test that starts a console program (icacls, for example) uses Mozilla's Subprocess
+  module; nsIProcess opens a console window each time.
 - **Results:** .scaffold/logs/test-parallel-<time>/ has the log of each group, each
   result with its reason and stack (.jsonl) and all results in results.txt.
 
@@ -107,18 +101,13 @@ combinations. Run them with test:parallel, not the whole folder of test:tracker-
 in one Zotero. The scaffold's reporter loses most failure events, so take the reasons
 from the output of test:parallel, not from a log. A test file that does not load fails
 the run (testEntries in zotero-plugin.config.ts). trackerStoreGate.test.ts enumerates cases
-for about 8 minutes and is needed only when the store changes. The test that loads the
-import twice needs legacyConversion in the same run:
-npm run test:selected -- legacyConversion legacyImport. CI runs the default suite with
+for about 8 minutes and is needed only when the store changes. CI runs the default suite with
 npm test in the job test, and test/trackerStore/ with npm run test:parallel -- store in
 the job store, which keeps the logs of a failed run as the artifact store-test-logs. The
 release runs both before it builds and publishes.
 CI does not run npm run test:server, test:old-tables and test:sync.
 
-legacyUpgrade.test.ts takes over the files in test/fixtures/state-0.21.0/, which the
-published 0.21.0 wrote; its README says how. They stand for every user who has not updated
-yet, so they are never written anew or changed, whatever code of the old state goes. Git
-and Prettier leave their bytes alone (.gitattributes, .prettierignore).
+The published 0.21.0 wrote the files in test/fixtures/state-0.21.0/. They are frozen evidence.
 
 npm run test:server applies supabase/sync/citation_tracker_sync.sql to a new local
 cluster in the system temp folder and removes it afterwards. Set
@@ -129,8 +118,7 @@ same kind of cluster and sets no limits. Neither reaches a hosted project.
 
 npm run test:old-tables tries supabase/sync/old-tables-remove.sql on the same kind of
 cluster, in databases with the tables of the old synchronization beside the new one, in
-about 2 minutes. The old functions make the old rows, the import and the push of the
-client the new ones. It needs only CITATION_TRACKER_PG_BIN and takes part of a case's
+about 2 minutes. The harness uploads snapshots through the original server functions and seeds linked computers with store rows. It needs PostgreSQL 17 and takes part of a case’s
 name after -- too; harness runs only the cases that hold without the file.
 
 npm run test:sync runs test/trackerSync/ like test:parallel, in at most 12 Zoteros

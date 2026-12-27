@@ -1,7 +1,4 @@
 import { assert } from "chai";
-import { convertLegacyState } from "../src/modules/trackerStore/legacyConversion";
-import { oldState } from "./legacyImportFixtures";
-import { day } from "./trackerStore/records";
 import {
   recordCitationChecks,
   markCitationRead,
@@ -168,29 +165,5 @@ describe("multiple Zotero items for one OpenAlex seed", function () {
     assert.isTrue(await markCitationRead("W126", "W901", e));
     assert.isEmpty(await unread(e));
     assert.deepEqual(await unread(b), ["W900"]);
-  });
-
-  it("preserves independent read states while applying both item paths", function () {
-    const paths = ["users/7/items/AAAA2222", "users/7/items/BBBB2222"];
-    const common = { seed: "W123", start: day(1), check: day(2), count: 1 };
-    const state = oldState({
-      canonical: {
-        histories: {
-          [paths[0]]: { ...common, read: ["W456"], unread: [] },
-          [paths[1]]: { ...common, read: [], unread: ["W456"] },
-        },
-      },
-    });
-    const rows = [...convertLegacyState(state)].flatMap(
-      (batch) => batch.relationships ?? [],
-    );
-    assert.lengthOf(rows, 2);
-    assert.sameDeepMembers(
-      rows.map(({ paper, work, alert }) => ({ paper, work, alert })),
-      [
-        { paper: paths[0], work: "W456", alert: false },
-        { paper: paths[1], work: "W456", alert: true },
-      ],
-    );
   });
 });

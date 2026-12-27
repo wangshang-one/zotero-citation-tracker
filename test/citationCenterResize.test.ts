@@ -54,10 +54,7 @@ function currentResultFilter(window: Window): string {
   return resultFilterControl(window).value;
 }
 import { recordCitationCoverageSuccess } from "../src/modules/citationCoverageState";
-import {
-  setPapersMonitored,
-  initializeMonitoringState,
-} from "../src/modules/monitoringState";
+import { setPapersMonitored } from "../src/modules/monitoringState";
 import {
   bindCitationResultList,
   CitationResultListModel,
@@ -1579,7 +1576,6 @@ describe("Citation Center native resize", function () {
         await item.saveTx();
         await recordCitationCoverageSuccess(item, "W123");
       }
-      await initializeMonitoringState();
       await setPapersMonitored([a, c], true);
       for (const [item, unread] of [
         [a, ["W789"]],

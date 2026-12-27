@@ -486,6 +486,10 @@ The plugin keeps its data in a database of its own, in the folder `citation-trac
 the Zotero data directory, and never changes Zotero's database. Known citations are never
 removed by age or number.
 
+If this computer still has data from version 0.21.0 or earlier, install [0.25.0](https://github.com/wangshang-one/zotero-citation-tracker/releases/tag/v0.25.0) first.
+It is the last version that can take over that data. Check your lists there before updating.
+If only old data is found, the plugin stays off and leaves your data untouched.
+
 Synchronization is optional and needs a Supabase project of your own. Follow the
 [setup guide](doc/guides/SUPABASE_SYNC_SETUP.md); it also says how to go over from version
 0.21.0. The first **Sign In and Synchronize** or **Start Synchronizing** links the computer:
@@ -553,8 +557,8 @@ document updates, handover, commit checks and release evidence.
 ### MCP read integration development
 
 Since 0.22.0 the plugin publishes a source-owned read interface after its startup.
-It offers existing records, bounded cached details and saved citation edges;
-publishing it does not enable external access. The **MCP Access** settings
+It offers records, details and citation links from the open store. Publishing the interface
+does not grant access. The **MCP Access** settings
 group shows interface status and opens a compatible Zotero MCP Server settings
 pane, where service consent, pairing and revocation remain centralized. The jump
 stays disabled when that companion is absent or incompatible. Tracker releases
@@ -568,20 +572,7 @@ state. Monitoring coverage is explicitly unavailable while the business-owned
 passive index is cold. See the
 [product design](doc/design/LOCAL_STATE_DESIGN.md#source-owned-mcp-read-interface).
 
-Run the relevant offline suites without starting Zotero:
-
-```sh
-node scripts/test-tracker-read-facade.mjs
-# Optional: also validate against the sibling's older generated-data contract.
-node scripts/test-tracker-read-facade.mjs --mcp-root ../zotero-mcp-server
-```
-
-The runner uses memory fixtures, rejects host I/O/network calls and saves reports
-under `.scaffold/baselines/`. The sibling MCP repository owns isolated native
-generated-profile acceptance of the exact API/cache/UI helpers. This does not
-replace Tracker product installation, actual storage/monitoring integration,
-real-library acceptance or capacity measurement; those remain explicitly arranged
-follow-up work. Validation belongs to [Unreleased](CHANGELOG.md#unreleased).
+Run the API cases with `npm run test:selected -- trackerReadAPI` in a test profile.
 
 ## License
 

@@ -1,3 +1,4 @@
+import { CitationValidationError } from "./citationState";
 import {
   getCitingWorks,
   getOpenAlexWorkByDoi,
@@ -36,10 +37,8 @@ import {
 import { classifyOpenAlexError } from "./openalex";
 import { runExclusiveCitationChecks } from "./citationCheckCoordinator";
 import type { WorkFacts } from "./trackerStore/contract";
-import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 import { normalizeOpenAlexWorkId } from "./citationIdentifiers";
 import { trackerSummary } from "./trackerStoreAccess";
-import { LocalStateValidationError } from "./localStateValidation";
 
 export interface ItemCitationCheckResult {
   libraryID: number;
@@ -148,28 +147,27 @@ export async function resolveItemOpenAlexIdentity(
 }
 
 /**
- * Under the tracker store switch a lookup answer, found or not found, holds
+ * A lookup answer, found or not found, holds
  * only for the DOI it was asked for: when the item's DOI changed meanwhile,
  * no coverage is recorded, and the current DOI gets its own lookup (critical
  * case 7, a stale DOI).
  */
 function assertLookupStillCurrent(item: Zotero.Item, doi: string): void {
-  if (trackerStoreEnabled() && getItemDoi(item) !== doi)
-    throw new LocalStateValidationError(
+  if (getItemDoi(item) !== doi)
+    throw new CitationValidationError(
       "The DOI of the paper changed while it was looked up. The old answer was not recorded.",
     );
 }
 
 /**
- * Under the tracker store switch a paper keeps the work that its citations
+ * A paper keeps the work that its citations
  * belong to: a lookup that finds another one records no coverage, so that no
  * later check takes the old work for that of the present DOI.
  */
 function assertLookupKeepsWork(item: Zotero.Item, found: string): void {
-  if (!trackerStoreEnabled()) return;
   const seed = trackerSummary(item)?.seed;
   if (seed && seed !== normalizeOpenAlexWorkId(found))
-    throw new LocalStateValidationError(
+    throw new CitationValidationError(
       "Citation item binding changed; the old result was not committed.",
     );
 }
@@ -456,15 +454,11 @@ async function completeItemCitationCheck(
           seedOpenAlexId,
           expectedDoi: doi,
           citingOpenAlexIds: works.map((work) => work.id),
-          citingWorks: works.map((work) =>
-            trackerStoreEnabled()
-              ? {
-                  id: work.id,
-                  publicationDate: work.publication_date,
-                  facts: citingWorkFacts(work),
-                }
-              : { id: work.id, publicationDate: work.publication_date },
-          ),
+          citingWorks: works.map((work) => ({
+            id: work.id,
+            publicationDate: work.publication_date,
+            facts: citingWorkFacts(work),
+          })),
           item: { libraryID, key, title: itemTitle, doi },
           totalCount,
         },

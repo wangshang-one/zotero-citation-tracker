@@ -3,7 +3,6 @@ import { getCitationStatusForItem } from "./citationState";
 import {
   trackerPaperMonitored as isPaperEffectivelyMonitored,
   trackerSummaryState,
-  trackerStoreEnabled,
   registerUnreadView,
 } from "./trackerStoreAccess";
 import { getString, shownTime } from "../utils/locale";
@@ -134,10 +133,7 @@ function rawStatus(item: Zotero.Item): RawCitationStatus {
   // Monitoring and counts both come from the summaries. While the store writes,
   // each paper keeps its value without a mark: the only arrow in the column is
   // that of a paper being checked. Without a read there is no value to keep.
-  if (
-    trackerStoreEnabled() &&
-    trackerSummaryState(item).availability === "unavailable"
-  )
+  if (trackerSummaryState(item).availability === "unavailable")
     return { kind: "store-unavailable", sortKey: "8" };
   return projectedStatus(item, diagnostic);
 }
@@ -410,10 +406,7 @@ export function unregisterTrackingColumnStyles(window: Window): void {
 
 export function refreshTrackingColumn(): void {
   if (!registeredDataKey) return;
-  if (!trackerStoreEnabled()) {
-    Zotero.ItemTreeManager.refreshColumns();
-    return;
-  }
+
   // Every write of the store is reported here, up to three times.
   // `refreshColumns` rebuilds the whole native item list for each; the rows
   // only need their cells drawn again.

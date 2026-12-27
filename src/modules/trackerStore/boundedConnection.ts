@@ -1,3 +1,4 @@
+import { StoreStoppedError } from "./contract";
 import type { Connection, Parameters, Row } from "./database";
 
 /** The check at the start: after it the user is told that another program holds the
@@ -92,14 +93,20 @@ async function executeBounded(
   }
 }
 
+export class NativeCloseError extends StoreStoppedError {}
+
 async function closeNative(native: mozIStorageAsyncConnection): Promise<void> {
-  await new Promise<void>((resolve, reject) =>
-    native.asyncClose((status) => {
-      if (Components.isSuccessCode(status)) resolve();
-      else
-        reject(Components.Exception("Tracker database close failed", status));
-    }),
-  );
+  try {
+    await new Promise<void>((resolve, reject) =>
+      native.asyncClose((status) => {
+        if (Components.isSuccessCode(status)) resolve();
+        else
+          reject(Components.Exception("Tracker database close failed", status));
+      }),
+    );
+  } catch (cause) {
+    throw new NativeCloseError("Native database closure uncertain", { cause });
+  }
 }
 
 export async function openInterruptible(
@@ -189,17 +196,19 @@ export function guardedConnection(
     },
     close() {
       return (closing ??= (async () => {
+        // Sqlite.wrapStorageConnection leaves ownership with us. Only the
+        // native close determines whether another opening can take the claim.
         try {
           await rollback();
-        } finally {
-          // Sqlite.wrapStorageConnection leaves ownership of the native
-          // connection with its caller.
-          try {
-            await wrapped.close();
-          } finally {
-            await closeNative(native);
-          }
+        } catch (error) {
+          Zotero.logError(error as Error);
         }
+        try {
+          await wrapped.close();
+        } catch (error) {
+          Zotero.logError(error as Error);
+        }
+        await closeNative(native);
       })());
     },
   };

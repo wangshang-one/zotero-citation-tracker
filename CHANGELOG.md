@@ -6,6 +6,11 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- This version no longer takes over data from 0.21.0 or earlier. If you still need that data, install 0.25.0 first. It is the last version that can take it over.
+
+Validation: On 2026-12-28, with Zotero 10.0.11 and made-up data in isolated profiles: the whole test suite on Windows 11, and on Linux what CI
+runs, among them starts that are killed, refused access and lost files. Not tried on a computer with real data of 0.21.0 or earlier.
+
 - The download is smaller. Removing the old synchronization code leaves your settings, data and synchronization as they were.
 
 Validation: On 2026-12-27, with Zotero 10.0.11 on Windows 11 and made-up papers in isolated profiles: 2,753 tests of the

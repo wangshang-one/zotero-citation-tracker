@@ -18,7 +18,6 @@ import {
 import { RICH_TITLE_ATTRIBUTE, renderTitlesIn, titleText } from "./richTitle";
 import {
   trackerRuntimeEpoch,
-  trackerStoreEnabled,
   trackerStoreRevision,
   trackUnreadViewWork,
   unreadPublicationBatch,
@@ -83,7 +82,7 @@ export interface CenterSidebarHost<P extends SidebarPaper> {
   refreshActionsChanged(): void;
   /** A longer header row may need a wider pane. */
   ensureFits(): void;
-  /** Under the tracker store switch: whether the papers' unread counts come
+  /** Whether the papers' unread counts come
    * from a current read of the summaries (design R1). */
   unreadAvailability?(): "current" | "updating" | "unavailable";
 }
@@ -261,7 +260,7 @@ export class CenterSidebar<P extends SidebarPaper> {
   }
 
   /**
-   * Under the tracker store switch: a write made the summaries behind. The
+   * A write made the summaries behind. The
    * rows keep their values, so only the list's marker changes; a batched
    * paint that began before the write stops at its next batch (design R2,
    * G-1).
@@ -283,7 +282,6 @@ export class CenterSidebar<P extends SidebarPaper> {
    * moves a row nor scrolls away.
    */
   private rowContainer(list: Element): Element {
-    if (!trackerStoreEnabled()) return list;
     let rows = list.querySelector(":scope > .cc-paper-rows");
     if (!rows) {
       rows = this.host.document.createElementNS(
@@ -625,17 +623,14 @@ export class CenterSidebar<P extends SidebarPaper> {
       this.startDeparture(list);
       this.paintUnreadAvailability(list, unreadButton);
     };
-    // Under the tracker store switch a long list is painted in batches that
+    // A long list is painted in batches that
     // yield; each batch stops once the summaries it shows are behind
     // (design G-1). The rows not yet repainted carry the list's marker. What
     // is painted from kept values is behind already: it is painted to its end,
     // unless they are withdrawn or a later render begins.
     if (availability === "updating")
       this.paintUnreadAvailability(list, unreadButton);
-    if (
-      !trackerStoreEnabled() ||
-      visiblePapers.length <= SIDEBAR_PUBLICATION_BATCH
-    ) {
+    if (visiblePapers.length <= SIDEBAR_PUBLICATION_BATCH) {
       for (const paper of visiblePapers) paint(paper);
       finish();
       return;
@@ -781,7 +776,7 @@ export class CenterSidebar<P extends SidebarPaper> {
   }
 
   /**
-   * Under the tracker store switch (design R1): without a current read of
+   * Under the store (design R1): without a current read of
    * the summaries the rows lose their number and weight, and the Unread part
    * its count and is off; while the summaries are updating the rows and
    * the filter keep their values and work. Either way one marker, in its own
@@ -858,13 +853,13 @@ export class CenterSidebar<P extends SidebarPaper> {
       row.remove();
       return;
     }
-    // Under the store switch another selection, a write or a stop of the store
+    // Another selection, a write or a stop of the store
     // ends what the row was leaving for: the render that follows it takes the
     // row away.
     this.departingTicket = publicationTicket(
       trackerStoreRevision,
       trackerRuntimeEpoch,
-      () => (trackerStoreEnabled() ? this.host.selectedKey() : undefined),
+      () => this.host.selectedKey(),
     );
     const ticket = this.departingTicket;
     const finish = () =>

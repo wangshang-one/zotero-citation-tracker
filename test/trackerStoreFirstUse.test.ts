@@ -1,8 +1,7 @@
 /**
  * The store, the device marker and the import on a first start, when the paths
  * they are given do not exist yet (T1), and their claims on such paths (T2).
- * The contracts are `src/modules/trackerStore/contract.ts` and
- * `src/modules/trackerStore/legacyImportContract.ts`.
+ * See src/modules/trackerStore/contract.ts.
  *
  * Each test checks first that its target is absent. On Windows the native path
  * functions accept absent paths; on Linux and macOS they need not, so these
@@ -17,18 +16,6 @@ import type {
 } from "../src/modules/trackerStore/contract";
 import { claimKey } from "../src/modules/trackerStore/claimKey";
 import { readDeviceId } from "../src/modules/trackerStore/deviceMarker";
-import { importLegacyState } from "../src/modules/trackerStore/legacyImport";
-import type {
-  ImportEnvironment,
-  ImportStep,
-} from "../src/modules/trackerStore/legacyImportContract";
-import {
-  BOTH,
-  assertImported,
-  importTest,
-  importingFolder,
-  type ImportTest,
-} from "./legacyImportFixtures";
 import {
   COLLECTION_A,
   UUID,
@@ -61,16 +48,6 @@ const spelled = (
   env: TestEnvironment,
   change: (path: string) => string,
 ): StoreEnvironment => ({ ...env, directory: change(env.directory) });
-
-/** A worker for an import that must not convert or compare anything. */
-const UNUSED: ImportEnvironment["worker"] = {
-  convert: () => {
-    throw new Error("The old state was converted.");
-  },
-  compare: async () => {
-    throw new Error("The old state was compared.");
-  },
-};
 
 async function assertAbsent(path: string, what: string): Promise<void> {
   assert.isFalse(await IOUtils.exists(path), `${what} does not exist yet`);
@@ -127,23 +104,6 @@ async function assertHeldAgainst(
   await again.close();
 }
 
-/** Imports `BOTH` through all of `envs` at once, each a spelling of one
- * destination, and requires one import and one `already-running`. */
-async function oneOfTwoImports(
-  env: ImportTest,
-  envs: ImportTest[],
-): Promise<void> {
-  const outcomes = await settled(
-    envs.map((each) => importLegacyState(each, BOTH.state)),
-  );
-  assert.deepEqual<unknown>(
-    [...outcomes].sort((a, b) => a.kind.localeCompare(b.kind)),
-    [{ kind: "already-running" }, { kind: "imported" }],
-    "one import runs, the other is refused",
-  );
-  await assertImported(env, BOTH);
-}
-
 async function assertPersisted(
   env: StoreEnvironment,
   device: string,
@@ -191,42 +151,6 @@ describe("tracker store on first use, when its paths do not exist yet", function
       await assertAbsent(PathUtils.parent(env.deviceMarker)!, "its folder");
       await assertPersisted(env, await readDeviceId(env));
     });
-
-    it("T1: imports the old state into a destination that does not exist yet", async function () {
-      const env = await importTest();
-      await assertAbsent(env.directory, "the destination");
-      await assertAbsent(importingFolder(env), "the temporary folder");
-      assert.deepEqual<unknown>(await importLegacyState(env, BOTH.state), {
-        kind: "imported",
-      });
-      await assertImported(env, BOTH);
-    });
-
-    it("T1: imports into a destination spelled with a separator at its end, staged beside it", async function () {
-      const env = await importTest();
-      await assertAbsent(env.directory, "the destination");
-      let staged = 0;
-      env.onImportStep = async (step) => {
-        if (step !== "before-compare" && step !== "before-rename") return;
-        assert.isTrue(
-          await IOUtils.exists(importingFolder(env)),
-          `the temporary folder lies beside the destination at ${step}`,
-        );
-        await assertAbsent(env.directory, `at ${step}, the destination`);
-        staged += 1;
-      };
-      const trailing: ImportTest = {
-        ...env,
-        directory: withTrailingSeparator(env.directory),
-      };
-      assert.deepEqual<unknown>(await importLegacyState(trailing, BOTH.state), {
-        kind: "imported",
-      });
-      assert.equal(staged, 2, "both steps were seen");
-      env.onImportStep = undefined;
-      await assertAbsent(importingFolder(env), "the temporary folder");
-      await assertImported(env, BOTH);
-    });
   });
 
   describe("T2: claims on targets that do not exist yet", function () {
@@ -254,49 +178,12 @@ describe("tracker store on first use, when its paths do not exist yet", function
       await assertPersisted(env, first);
     });
 
-    it("T2: runs one of two imports into a destination that does not exist yet and refuses the other", async function () {
-      const env = await importTest();
-      await assertAbsent(env.directory, "the destination");
-      await oneOfTwoImports(env, [env, env]);
-    });
-
     it("T2: counts a directory spelled with a separator at its end as the same claim", async function () {
       const env = await environment();
       const trailing = spelled(env, withTrailingSeparator);
       await assertAbsent(env.directory, "the directory");
       const store = await oneOfTwoOpens([env, trailing]);
       await assertHeldAgainst(env, store, [env, trailing]);
-    });
-
-    it("T2: refuses an import into the destination spelled with a separator at its end while an import runs", async function () {
-      const env = await importTest();
-      await assertAbsent(env.directory, "the destination");
-      const trailing: ImportTest = {
-        ...env,
-        directory: withTrailingSeparator(env.directory),
-        worker: UNUSED,
-        importStep: undefined,
-      };
-      const refusedAt: ImportStep[] = [];
-      env.onImportStep = async (step) => {
-        assert.deepEqual<unknown>(
-          await importLegacyState(trailing, BOTH.state),
-          { kind: "already-running" },
-          `at ${step}`,
-        );
-        refusedAt.push(step);
-      };
-      assert.deepEqual<unknown>(await importLegacyState(env, BOTH.state), {
-        kind: "imported",
-      });
-      assert.deepEqual(refusedAt, [
-        "before-compare",
-        "before-record",
-        "before-rename",
-        "before-receipt",
-      ]);
-      env.onImportStep = undefined;
-      await assertImported(env, BOTH);
     });
 
     it("T2: counts spellings that differ only in case as the same claim on Windows", async function () {
@@ -326,13 +213,6 @@ describe("tracker store on first use, when its paths do not exist yet", function
       ]);
       assert.equal(second, first, "both reads give one ID");
       await assertPersisted(marked, first);
-
-      const imported = await importTest();
-      await assertAbsent(imported.directory, "the destination");
-      await oneOfTwoImports(imported, [
-        imported,
-        { ...imported, directory: inOtherCase(imported.directory) },
-      ]);
     });
   });
 

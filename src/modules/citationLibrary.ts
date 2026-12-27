@@ -1,7 +1,6 @@
 import type { OpenAlexCitingWork } from "./openalex";
 import { normalizeCitationDoi } from "./citationIdentifiers";
 import { notifyCitationUiChanged } from "./citationUiInvalidation";
-import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 
 /**
  * Zotero 10 deprecated `Zotero.Libraries.isEditable` and warns on every call.
@@ -478,7 +477,7 @@ const localCitationLibraryIndexService = new LocalCitationLibraryIndexService(
   undefined,
   () =>
     notifyCitationUiChanged({
-      kind: trackerStoreEnabled() ? "library-items" : "library-scope",
+      kind: "library-items",
     }),
 );
 

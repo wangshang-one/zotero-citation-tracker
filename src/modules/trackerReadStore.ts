@@ -1,5 +1,5 @@
 /**
- * The read API's source under the tracker store switch (stage 1, package 3 of
+ * The read API's source (stage 1, package 3 of
  * doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md, design item 4): records from the
  * runtime's projection, citation relations from `TrackerRuntime.citations`
  * read on demand. The JSON whole-state facade and the native result cache are
@@ -15,7 +15,6 @@ import {
   type TrackerReadRevision,
   type TrackerReadRow,
 } from "./trackerReadFacade";
-import type { TrackerReadSource } from "./trackerReadAPI";
 import {
   activeTrackerRuntime,
   registerUnreadView,
@@ -78,7 +77,7 @@ interface View {
   byId: Map<string, { row: TrackerReadRow; path?: string }>;
 }
 
-export class StoreTrackerReadSource implements TrackerReadSource {
+export class StoreTrackerReadSource {
   private disposed = false;
   private previous?: TrackerReadRevision;
   private view?: View;
@@ -260,7 +259,7 @@ export class StoreTrackerReadSource implements TrackerReadSource {
     if (!integer(maxBytes) || maxBytes < 1) return fail("INVALID_INPUT");
     const entry = this.check(signal).byId.get(identity(item));
     if (!entry) return { state: "not-found" };
-    // The native result cache is not used under the switch.
+    // The native result cache is not used.
     return {
       state: "present",
       record: copyRow(entry.row),

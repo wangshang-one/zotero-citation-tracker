@@ -9,7 +9,7 @@ export type CitationUiChangeKind =
   | "view-status"
   | "library-scope"
   /** Zotero's items changed; the shared library index follows by itself (only
-   * under the tracker store switch). */
+   *). */
   | "library-items"
   | "hosted-state";
 

@@ -178,8 +178,7 @@ of an upload that was given up included.
 ## Tests
 
 `npm run test:old-tables` runs `scripts/test-old-tables.mjs` on a local PostgreSQL with both
-schemas in one database. The old rows are written by the old functions, the new ones by the new
-push from what the import makes of them. Each kind is missing once, in a snapshot, in one of a
+schemas in one database. The harness uploads historical snapshots through the original server functions and seeds linked computers directly with store rows. Each kind is missing once, in a snapshot, in one of a
 retired device and in a second account; the cases of the conflicts, of open writes and of objects
 of somebody else are there; the kept decisions are compared with the old rows, and the query of the
 guide finds in them what the program no longer shows (the cases under "What is not compared"

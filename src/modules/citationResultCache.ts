@@ -1,5 +1,4 @@
 import type { CitationItemIdentity } from "./itemCitationState";
-import { beginTrackerCacheWrite } from "./trackerReadRevisions";
 import { normalizeOpenAlexWorkIds } from "./openAlexWorkIds";
 import {
   CitationResultCacheValidationError,
@@ -80,19 +79,14 @@ export class CitationResultCacheStore {
 
   async write(entry: CitationResultCacheEntry): Promise<void> {
     const validated = parseCitationResultCacheEntry(JSON.stringify(entry));
-    const finish = beginTrackerCacheWrite();
-    try {
-      await this.io.ensureDirectory(this.directory);
-      await this.io.writeAtomic(
-        this.pathFor(validated.seedOpenAlexId, {
-          libraryID: validated.target.libraryID,
-          key: validated.target.itemKey,
-        }),
-        `${JSON.stringify(validated)}\n`,
-      );
-    } finally {
-      finish();
-    }
+    await this.io.ensureDirectory(this.directory);
+    await this.io.writeAtomic(
+      this.pathFor(validated.seedOpenAlexId, {
+        libraryID: validated.target.libraryID,
+        key: validated.target.itemKey,
+      }),
+      `${JSON.stringify(validated)}\n`,
+    );
   }
 }
 

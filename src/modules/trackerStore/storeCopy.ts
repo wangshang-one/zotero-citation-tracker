@@ -1,3 +1,4 @@
+import { look } from "./look";
 import { STORE_FILES, type StoreEnvironment } from "./contract";
 import {
   connect,
@@ -12,6 +13,8 @@ export async function aside(
   env: StoreEnvironment,
   paths: string[],
 ): Promise<void> {
+  const present = new Set<string>();
+  for (const path of paths) if (await look(path)) present.add(path);
   const dir = pathOf(env, "aside");
   await IOUtils.makeDirectory(dir, { ignoreExisting: true });
   const batch = await IOUtils.createUniqueDirectory(dir, "preserved");
@@ -19,11 +22,11 @@ export async function aside(
   const destination = (path: string) =>
     PathUtils.join(batch, PathUtils.filename(path));
   for (const path of paths) {
-    if (!(await IOUtils.exists(path))) continue;
+    if (!present.has(path)) continue;
     // Keep a complete pair on at least one side of the database move.
     for (const suffix of ["-wal", "-journal"]) {
       const side = path + suffix;
-      if (!paths.includes(side) || !(await IOUtils.exists(side))) continue;
+      if (!present.has(side)) continue;
       try {
         await IOUtils.copy(side, destination(side));
         copied.add(side);
@@ -81,7 +84,9 @@ export async function tidy(env: StoreEnvironment): Promise<void> {
  */
 export async function flushSQLite(path: string): Promise<void> {
   const target = path + ".flushed";
-  const size = (await IOUtils.stat(path)).size!;
+  const stat = await look(path);
+  if (!stat) throw new Error("SQLite snapshot disappeared");
+  const size = stat.size!;
   if (!size) throw new Error("Empty SQLite snapshot");
   try {
     for (let offset = 0; offset < size;) {
@@ -127,13 +132,12 @@ export async function renewCopy(
     }
     await flushSQLite(temp);
     await step(env, "before-copy-placed");
-    if (
-      opening?.preserveCopy ||
-      (await IOUtils.exists(target + "-wal")) ||
-      (await IOUtils.exists(target + "-shm")) ||
-      (await IOUtils.exists(target + "-journal"))
-    )
-      await aside(env, companions(target));
+    let preserve = opening?.preserveCopy;
+    for (const file of companions(target)) {
+      const found = await look(file);
+      if (file !== target && found) preserve = true;
+    }
+    if (preserve) await aside(env, companions(target));
     await IOUtils.move(temp, target);
     await step(env, "before-new-log");
     if (opening?.preserveLog) await aside(env, [pathOf(env, "log")]);

@@ -1,3 +1,4 @@
+import { look, LookFailure, lookWindowsAttributes } from "./look";
 import {
   type OpenOptions,
   type StoreEnvironment,
@@ -34,6 +35,7 @@ import {
   DatabaseLockTimeout,
   DatabaseStatementError,
   FOREIGN_LOCK_WAIT_MS,
+  NativeCloseError,
 } from "./boundedConnection";
 
 type Problem = Extract<StoreOpening, { kind: "choice" }>["problem"];
@@ -44,6 +46,8 @@ class GateStop extends Error {
 }
 
 function stopReason(error: unknown): StopReason | undefined {
+  if (error instanceof LookFailure)
+    return stopReason(error.original) ?? "io-error";
   if (error instanceof GateStop) return error.reason;
   if (error instanceof DatabaseLockTimeout) return "locked";
   if (error instanceof DatabaseStatementError) {
@@ -100,18 +104,18 @@ async function examine<T>(
   path: string,
   read: () => Promise<T>,
 ): Promise<Examined<T>> {
+  const stat = await look(path);
+  if (!stat) return { kind: "absent" };
+  if (
+    stat.type !== "regular" ||
+    (stat.permissions !== undefined && !(stat.permissions & 0o222)) ||
+    (Zotero.isWin && (await lookWindowsAttributes(path)).readOnly)
+  )
+    throw new GateStop("no-access");
   try {
-    if (!(await IOUtils.exists(path))) return { kind: "absent" };
-    const stat = await IOUtils.stat(path);
-    if (
-      stat.type !== "regular" ||
-      (stat.permissions !== undefined && !(stat.permissions & 0o222)) ||
-      (Zotero.isWin && (await IOUtils.getWindowsAttributes(path)).readOnly)
-    )
-      throw new GateStop("no-access");
     return { kind: "valid", value: await read() };
   } catch (error) {
-    if (stopReason(error)) throw error;
+    if (error instanceof NativeCloseError || stopReason(error)) throw error;
     // The question or the message about it names no cause.
     Zotero.logError(error as Error);
     return { kind: damaged(error) ? "damaged" : "unreadable" };
@@ -135,7 +139,7 @@ async function closeProbe({ db, reader }: Probe): Promise<void> {
  * closing the writer could checkpoint the original WAL before the user decides.
  */
 async function probeWrite(path: string): Promise<Probe> {
-  const reader = (await IOUtils.exists(path + "-wal"))
+  const reader = (await look(path + "-wal"))
     ? await connect(path, true)
     : undefined;
   let writer: Connection | undefined;
@@ -294,10 +298,16 @@ export async function gate(
     const failure = results.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
   };
-  const fail = async (error: unknown): Promise<never> => {
-    await Promise.allSettled([dispose(), ...(live ? [live.close()] : [])]);
-    live = undefined;
+  // Until handoff, a close may already have failed inside a probe or rebuild.
+  const finish = async (cause?: unknown) => {
+    const results = await Promise.allSettled([dispose(), live?.close()]);
+    if (cause instanceof NativeCloseError) throw cause;
+    for (const result of results)
+      if (result.status === "rejected") throw result.reason;
     release();
+  };
+  const fail = async (error: unknown): Promise<never> => {
+    await finish(error);
     throw new StoreStoppedError("Tracker store opening failed", {
       cause: error,
     });
@@ -336,6 +346,9 @@ export async function gate(
   };
 
   try {
+    // A refused look must stop before SQLite or a scratch copy changes the directory.
+    for (const file of ["database", "copy", "log"] as const)
+      for (const path of companions(pathOf(env, file))) await look(path);
     await IOUtils.makeDirectory(env.directory, {
       createAncestors: true,
       ignoreExisting: true,
@@ -350,10 +363,11 @@ export async function gate(
     const previous = valid(copy);
     if (previous) scratch.add(previous.scratch);
     const logFile = await examine(pathOf(env, "log"), () => readLog(env));
-    const orphan =
+    const orphan = Boolean(
       database.kind === "absent" &&
-      ((await IOUtils.exists(pathOf(env, "database") + "-wal")) ||
-        (await IOUtils.exists(pathOf(env, "database") + "-journal")));
+      ((await look(pathOf(env, "database") + "-wal")) ||
+        (await look(pathOf(env, "database") + "-journal"))),
+    );
     const decision = chooseSource(database, copy, logFile, orphan, options);
     const { base, rebuild, selection, first, log } = decision;
     let problem = decision.problem;
@@ -406,8 +420,7 @@ export async function gate(
     )
       return await restoreSource();
     if (problem === "unreadable" && !examined) {
-      await dispose();
-      release();
+      await finish();
       return { kind: "stopped", reason: "io-error" };
     }
 
@@ -420,13 +433,7 @@ export async function gate(
     const cancel = async () => {
       if (decided) return;
       decide();
-      try {
-        await dispose();
-      } catch (error) {
-        return fail(error);
-      } finally {
-        release();
-      }
+      await finish();
     };
     Sqlite.shutdown.addBlocker("Citation Tracker pending recovery", cancel);
     return {
@@ -466,8 +473,9 @@ export async function gate(
   } catch (error) {
     const reason = !started ? stopReason(error) : undefined;
     if (reason) {
-      await dispose().catch(() => {});
-      release();
+      await finish(error).catch((closeError: unknown) =>
+        Zotero.logError(closeError as Error),
+      );
       return { kind: "stopped", reason, error };
     }
     return fail(error);

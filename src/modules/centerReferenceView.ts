@@ -5,11 +5,7 @@ import {
   citationImportOwner,
 } from "./citationImportOperations";
 import type { LocalCitationLibraryIndex } from "./citationLibrary";
-import {
-  settledTrackerCitationIndex,
-  trackerCitationLibraryIndex as getLocalCitationLibraryIndex,
-  trackerStoreEnabled,
-} from "./trackerStoreAccess";
+import { settledTrackerCitationIndex } from "./trackerStoreAccess";
 import type { ReferenceFilterChoice } from "./citationCenterView";
 import { PaneFooter } from "./paneFooter";
 import {
@@ -135,9 +131,7 @@ export class CenterReferenceView {
             chooseCitationDestination(preferred, undefined, {
               window: host.window,
             }),
-          index: trackerStoreEnabled()
-            ? settledTrackerCitationIndex
-            : getLocalCitationLibraryIndex,
+          index: settledTrackerCitationIndex,
           writable: () => this.pane.writableLibraries(),
           existing: (work, ids) => {
             if (!this.disposed && !host.closed)

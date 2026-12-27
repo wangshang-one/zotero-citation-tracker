@@ -7,7 +7,6 @@ import type {
 import {
   clearUnreadCitationActionIndex,
   rebuildUnreadCitationActionIndex,
-  updateUnreadCitationActionIndex,
 } from "./citationUnreadActions";
 import {
   isCitationNotificationCovered,
@@ -15,7 +14,6 @@ import {
 } from "./resultsDialog";
 import { getString } from "../utils/locale";
 import { createNotification } from "../utils/notification";
-import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 
 export interface NewCitationNotificationTarget extends CitationUiChangeTarget {
   workIds: readonly string[];
@@ -183,10 +181,7 @@ export function handleCitationNotificationStateChange(
   if (
     change.kind === "check-status" ||
     change.kind === "library-scope" ||
-    change.kind === "library-items" ||
-    // The store's one notice of a publication says "monitoring" also when
-    // unread counts changed with it.
-    (change.kind === "monitoring" && !trackerStoreEnabled())
+    change.kind === "library-items"
   ) {
     return;
   }
@@ -205,14 +200,6 @@ export function handleCitationNotificationStateChange(
   if (change.kind === "hosted-state") {
     void rebuildUnreadCitationActionIndex().catch((error: unknown) =>
       Zotero.logError(error as Error),
-    );
-  } else if (change.kind === "citations") {
-    void updateUnreadCitationActionIndex(change.targets, false).catch(
-      (error: unknown) => Zotero.logError(error as Error),
-    );
-  } else {
-    void updateUnreadCitationActionIndex(change.targets).catch(
-      (error: unknown) => Zotero.logError(error as Error),
     );
   }
 }

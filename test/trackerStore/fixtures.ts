@@ -293,13 +293,8 @@ export async function fixture(
   };
 }
 
-/** Also where the start does not mind the failure, it does not reach for the old state. */
-const assertNothingOldRead = (f: Fixture) =>
-  assert.equal(f.files.oldReads, 0, "the start reached for the old state");
-
 export async function running(f: Fixture): Promise<TrackerRuntime> {
   const result: RuntimeStart = await startTrackerRuntime(f.environment);
-  assertNothingOldRead(f);
   if (result.kind !== "running")
     throw new Error("Expected running: " + result.reason);
   assert.strictEqual(
@@ -362,7 +357,6 @@ export async function stageSignedInLibraryMove(
 
 export async function inert(f: Fixture): Promise<void> {
   const result: RuntimeStart = await startTrackerRuntime(f.environment);
-  assertNothingOldRead(f);
   assert.equal(result.kind, "inert", 'result.kind must equal "inert"');
   assert.isFalse(
     Boolean(trackerRuntime()?.projection.ready),

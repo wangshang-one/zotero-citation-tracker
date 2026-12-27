@@ -5,7 +5,6 @@ pref("mapLines", "dynamic-comet-aurora");
 pref("mapScope", "all");
 pref("mapLayout", "rings");
 pref("mapYears", "show");
-pref("monitoringMigrationVersion", 0);
 pref("runtimeCleanupVersion", 0);
 pref("checkMode", "automatic");
 pref("autoCheckIntervalHours", 24);

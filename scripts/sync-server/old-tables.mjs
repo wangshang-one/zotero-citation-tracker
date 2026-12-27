@@ -1,6 +1,4 @@
-// The means of the tests that remove the tables of the old synchronization: what an old
-// computer holds, uploads and imports, a project with both synchronizations, the two
-// ways in which a user runs a script, and a picture of a whole database.
+// Fixtures for retiring the snapshot tables. The harness seeds snapshots and linked stores independently.
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
@@ -8,24 +6,11 @@ import { join } from "node:path";
 import { fromSource, mergeAll, root, sample, User } from "./client.mjs";
 import { quoted } from "./cluster.mjs";
 
-// Modules beside the import and the batches look at these parts of Zotero when they are
-// loaded. What is taken from them here uses none.
 globalThis.IOUtils ??= {};
 globalThis.ChromeUtils ??= { importESModule: () => ({}) };
-const {
-  chunkSyncCitationsV2,
-  convertLegacyState,
-  folded,
-  parts,
-  serializeObservedSyncLogicalClock,
-  serializeSyncBundleV2,
-  sortedJson,
-} =
-  await fromSource(`export { chunkSyncCitationsV2, serializeSyncBundleV2 } from "./src/modules/syncBundleV2";
-export { serializeObservedSyncLogicalClock } from "./src/modules/syncLogicalClock";
-export { sortedJson } from "./src/modules/syncPrimitives";
-export { convertLegacyState } from "./src/modules/trackerStore/legacyConversion";
-export { folded, parts } from "./src/modules/trackerStore/syncBatches";`);
+const { parts, sortedJson } =
+  await fromSource(`export { sortedJson } from "./src/modules/syncPrimitives";
+export { parts } from "./src/modules/trackerStore/syncBatches";`);
 
 export const BASELINE = join(
   root,
@@ -74,9 +59,11 @@ const START = -240 * HOUR;
  */
 const stamped = ([, sequence, deviceId = ONE]) => ({ sequence, deviceId });
 
-/** The state in the old format, by the old code, which validates it. `limit` is the
- * most works of one chunk. */
-function bundleOf(state, { documentId, deviceId, limit }) {
+const encoded = (value) => {
+  const text = `${JSON.stringify(sortedJson(value), null, 2)}\n`;
+  return { text, hash: createHash("sha256").update(text).digest("hex") };
+};
+function bundleOf(state, { documentId, deviceId, limit = 1000 }) {
   const checked = time(START + HOUR);
   const citations = Object.entries(state.papers).map(
     ([path, { seed, works }]) => [
@@ -98,14 +85,33 @@ function bundleOf(state, { documentId, deviceId, limit }) {
       },
     ],
   );
-  const { citationManifests, chunks } = chunkSyncCitationsV2(
-    documentId,
-    Object.fromEntries(citations),
-    limit,
-  );
-  return serializeSyncBundleV2({
-    format: "citation-tracker-canonical-bundle",
-    schemaVersion: 2,
+  const citationManifests = {},
+    chunks = {};
+  for (const [paperPath, history] of citations) {
+    const { works: all, ...metadata } = history;
+    const entries = Object.entries(all);
+    const references = [];
+    for (let i = 0; i < entries.length; i += limit) {
+      const rows = entries.slice(i, i + limit);
+
+      const payload = {
+        format: "citation-tracker-citation-chunk",
+        schemaVersion: 2,
+        documentId,
+        paperPath,
+        works: Object.fromEntries(rows),
+      };
+      const { hash } = encoded(payload);
+      chunks[hash] = payload;
+      references.push({ hash, workCount: rows.length });
+    }
+    citationManifests[paperPath] = {
+      ...metadata,
+      knownWorkCount: entries.length,
+      chunks: references,
+    };
+  }
+  return {
     document: {
       format: "citation-tracker-sync",
       schemaVersion: 2,
@@ -140,18 +146,15 @@ function bundleOf(state, { documentId, deviceId, limit }) {
       citationManifests,
     },
     chunks,
-  });
+  };
 }
 
 /** What the old version uploads. `change` gets the document and its chunks and makes
  * of them what the old client never writes, but the old functions take. */
 function uploadOf(state, { change, generation, ...options }) {
-  const bundle = JSON.parse(bundleOf(state, options));
+  const bundle = bundleOf(state, options);
   change?.(bundle.document, Object.values(bundle.chunks));
-  const encoded = (value) => {
-    const text = `${JSON.stringify(sortedJson(value), null, 2)}\n`;
-    return { text, hash: createHash("sha256").update(text).digest("hex") };
-  };
+
   const chunks = Object.fromEntries(
     Object.entries(bundle.chunks).map(([hash, chunk]) => [
       hash,
@@ -182,80 +185,10 @@ function uploadOf(state, { change, generation, ...options }) {
   return { ...encoded(snapshot), writtenAt, chunks: Object.values(chunks) };
 }
 
-/** The local files of the computer. `added` are papers and collections that it has in
- * its own lists since then, whatever the synchronized state says. */
-function filesOf(state, added) {
-  const LIBRARIES = { 1: "users/7", 5: "groups/9" };
-  const ref = (path) => {
-    const [, library, key] = /^(.*)\/\w+\/(\w+)$/.exec(path);
-    const libraryID = library === LIBRARIES[1] ? 1 : 5;
-    assert.equal(LIBRARIES[libraryID], library);
-    return { libraryID, key };
-  };
-  const { title } = PRIVATE;
-  const list = (kind, name) =>
-    Object.entries({
-      ...Object.fromEntries(
-        Object.entries(state.targets)
-          .filter(([, [monitored]]) => monitored)
-          .map(([path]) => [path, START]),
-      ),
-      ...added,
-    })
-      .filter(([path]) => path.includes(`/${kind}/`))
-      .map(([path, at]) => ({
-        ...ref(path),
-        [name]: title,
-        addedAt: time(at),
-      }));
-  const items = Object.entries(state.papers).map(([path, { seed, works }]) => {
-    const { libraryID, key } = ref(path);
-    return [
-      `${libraryID}:${key}`,
-      {
-        seedOpenAlexId: seed,
-        seenWorkIds: Object.keys(works),
-        unreadWorkIds: Object.keys(works).filter((work) => !works[work][0]),
-        initializedAt: time(START),
-        lastCheckedAt: time(START + HOUR),
-        totalCount: Object.keys(works).length,
-        zoteroItem: { libraryID, key, title, doi: PRIVATE.doi },
-      },
-    ];
-  });
-  const documentId = randomUUID();
-  return {
-    payload: {
-      monitoredPapers: JSON.stringify({ papers: list("items", "title") }),
-      monitoredCollections: JSON.stringify({
-        collections: list("collections", "name"),
-      }),
-      citationState: JSON.stringify({
-        version: 2,
-        items: Object.fromEntries(items),
-        unboundLegacySeeds: {},
-        recoveryPending: false,
-      }),
-      citationCoverageState: "",
-      syncCanonicalState: bundleOf(state, { documentId, deviceId: ONE }),
-      syncDocumentId: documentId,
-      syncLogicalClockState: serializeObservedSyncLogicalClock(
-        Number.MAX_SAFE_INTEGER,
-        "",
-      ),
-    },
-    generationId: null,
-    revision: 1,
-    libraries: LIBRARIES,
-    notInZotero: { items: [], collections: [] },
-  };
-}
-
 /** What the old list of computers calls one. */
 export const nameOf = (id) => `${PRIVATE.computer} ${id[0]}`;
 
-/** A computer with the old version: the calls of supabaseSyncTransactionV2.ts, in their
- * order. What it uploads is what the test says; it merges nothing. */
+/** A computer on the old hosted tables. Its uploads are independent. */
 export class Computer {
   constructor(user, id) {
     Object.assign(this, { user, id });
@@ -392,16 +325,66 @@ export class Project {
     await computer.retire(id);
   }
 
-  /** An updated computer imports its old state and links itself. */
-  async imports(state, { user = this.user, added } = {}) {
+  /** Insert the linked computer’s rows directly. The historical tables are seeded separately. */
+  async seedStore(state, { user = this.user, added } = {}) {
     await user.join();
-    const batches = [...convertLegacyState(filesOf(state, added))];
-    assert.deepEqual(
-      batches.flatMap(({ leftOut = [] }) => leftOut),
-      [],
-    );
-    const rows = folded(batches);
-    for (const part of parts(rows)) await user.push(part);
+    const batch = { papers: [], collections: [], relationships: [] };
+    const stampAt = (iso) => ({
+      sequence: Date.parse(iso),
+      writer: "00000000-0000-4000-8000-00000000c17e",
+    });
+    const checked = time(START + HOUR);
+    const paths = new Set([
+      ...Object.keys(state.targets),
+      ...Object.keys(added ?? {}),
+      ...Object.keys(state.papers),
+    ]);
+    for (const path of paths) {
+      const row = { path };
+      const decision = state.targets[path];
+      if (decision) {
+        const [value, sequence, writer = ONE] = decision;
+        row.monitored = { value, stamp: { sequence, writer } };
+      }
+      if (!row.monitored?.value && added && path in added)
+        row.monitored = { value: true, stamp: stampAt(time(added[path])) };
+      if (!path.includes("/items/")) {
+        batch.collections.push(row);
+        continue;
+      }
+      batch.papers.push(row);
+      const history = state.papers[path];
+      if (!history) continue;
+      const { seed, works } = history;
+      row.seed = seed;
+      row.startedAt = time(START);
+      row.coverage = {
+        value: {
+          source: "openalex",
+          identifier: PRIVATE.doi,
+          status: "supported",
+          assessedAt: checked,
+          seedOpenAlexId: "W8888",
+        },
+        stamp: { sequence: 1, writer: ONE },
+      };
+      row.lastCheck = {
+        value: {
+          at: checked,
+          totalCount: Object.keys(works).length,
+          missing: [],
+        },
+        stamp: stampAt(checked),
+      };
+      for (const [work, [read]] of Object.entries(works))
+        batch.relationships.push({
+          paper: path,
+          work,
+          firstSeen: row.startedAt,
+          alert: !read,
+        });
+    }
+    for (const part of parts(batch)) await user.push(part);
   }
 
   /** Decisions in the new version at that time: `[monitored]` by path, `[read]` by work. */

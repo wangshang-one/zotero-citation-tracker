@@ -15,12 +15,9 @@ import {
   type TrackerStore,
   type WorkFacts,
 } from "../src/modules/trackerStore/contract";
-import { importLegacyState } from "../src/modules/trackerStore/legacyImport";
 import { validateBatch } from "../src/modules/trackerStore/validation";
 import { assertRejects } from "./assertRejects";
 import mergeCases from "./fixtures/syncMergeCases.json";
-import { importTest, oldState } from "./legacyImportFixtures";
-import { day, supported } from "./trackerStore/records";
 import {
   ACCOUNT,
   COLLECTION_A,
@@ -754,25 +751,6 @@ describe("tracker store for the synchronization", function () {
         label,
       );
     }
-  });
-
-  it("imports an old state with such characters without them", async function () {
-    const env = await importTest();
-    const state = oldState({
-      coverage: [
-        {
-          libraryID: 1,
-          key: "AAAA1111",
-          ...supported(`10.1000/${REFUSED}`, "W9001", day(8)),
-        },
-      ],
-    });
-    const outcome = await importLegacyState(env, state);
-    assert.deepEqual<unknown>(outcome, { kind: "imported" });
-    const store = await openStore(env, { expectExisting: true });
-    const [paper] = (await recordsOf(store)).papers!;
-    assert.equal(paper.path, PAPER_A);
-    assert.equal(paper.coverage!.value.identifier, `10.1000/${CLEAN}`);
   });
 
   it("sums its rows as the server does, with the cursor and the outbox", async function () {

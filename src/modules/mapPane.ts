@@ -56,10 +56,6 @@ import {
 } from "./windowDropdown";
 import { runAsyncUiAction } from "./asyncUiAction";
 import { trackerPaperMonitored as isPaperEffectivelyMonitored } from "./trackerStoreAccess";
-import {
-  citationStateItemIdentity,
-  getCitationStateItemIndex,
-} from "./citationState";
 import { unreadCitationNodes } from "./mapNodeStates";
 import {
   ensureTrackerLibraryIndex,
@@ -70,7 +66,6 @@ import {
   trackerItemPath,
   trackerLibraryIndex,
   trackerProjectionAvailability,
-  trackerStoreEnabled,
   trackerStoreSuspended,
   trackUnreadViewWork,
   unreadAvailability,
@@ -114,7 +109,7 @@ export interface MapToolbarState {
   readonly visibleCount: number;
   readonly yearHiddenCount: number;
   /** False while the unread highlights are not authoritative: under the
-   * tracker store switch, until the cards of the monitored papers in view
+   * store, until the cards of the monitored papers in view
    * have been read (design item 2 of stage 1, package 3). */
   readonly unreadReady: boolean;
   /** True when, of the reads that keep `unreadReady` false, one failed (it
@@ -131,8 +126,7 @@ export type MapYears = "show" | "hide";
 export const mapYearsChoice = (value: string): MapYears =>
   value === "hide" ? "hide" : "show";
 
-/** The Citations Map's unread count and highlights under the tracker store
- * switch, read from the cards of the papers in view (design package 3, T5). */
+/** The Citations Map's unread count and highlights in the store, read from the cards of the papers in view (design package 3, T5). */
 export const mapUnreadView = registerUnreadView({
   id: "map",
   fields: [
@@ -566,7 +560,7 @@ export class MapPane {
   private openCardSession?: PaperMapSession;
   private shownGraph?: ShownGraph;
   /**
-   * Under the tracker store switch: the unread works of each monitored paper
+   * The unread works of each monitored paper
    * in view, from its cards, read when a render needs them. An entry without
    * `unread` is a read still running, one the store could not answer yet
    * (`pending`, read again with its next publication), or one that failed
@@ -829,7 +823,7 @@ export class MapPane {
       });
       this.observer.observe(this.surface);
     }
-    if (trackerStoreEnabled()) {
+    {
       // A write or a publication makes reads of an older generation behind:
       // they are dropped and read again (design R2); their values stay,
       // marked as updating, until a later read replaces them. A change of the
@@ -1391,14 +1385,12 @@ export class MapPane {
         updating: false,
         unknown,
       };
-    const store = trackerStoreEnabled();
+
     // Without a ready projection the map cannot tell monitored papers, so
     // it cannot confirm that none of them has unread citations.
     const projection = trackerMonitoringSnapshot().pending
       ? "unavailable"
-      : store
-        ? trackerProjectionAvailability()
-        : "current";
+      : trackerProjectionAvailability();
     if (projection === "unavailable")
       return {
         monitored,
@@ -1413,7 +1405,7 @@ export class MapPane {
     // so no unread state can be confirmed. The stamps of the card reads
     // carry its generation: they are taken anew after a scan (design R1),
     // not after a change of single items.
-    if (store && !this.host.index)
+    if (!this.host.index)
       return {
         monitored,
         unread: new Set(),
@@ -1428,7 +1420,6 @@ export class MapPane {
     let ready = true;
     let failed = false;
     let updating = projection === "updating";
-    let index: ReturnType<typeof getCitationStateItemIndex> | undefined;
     for (const node of scope.nodes) {
       const items = this.localItems(node).filter(
         (item) => isPaperEffectivelyMonitored(item) === true,
@@ -1437,7 +1428,7 @@ export class MapPane {
       monitored.add(node.id);
       const unread = new Set<string>();
       for (const item of items) {
-        if (store) {
+        {
           const path = trackerItemPath(item.libraryID, item.key) ?? "";
           paths.add(path);
           const works = this.storeUnread(item);
@@ -1459,27 +1450,22 @@ export class MapPane {
           for (const id of works.unread) unread.add(id);
           continue;
         }
-        index ??= getCitationStateItemIndex();
-        for (const id of index.get(
-          citationStateItemIdentity(item.libraryID, item.key),
-        )?.snapshot.unreadWorkIds ?? [])
-          unread.add(id.toUpperCase());
       }
       if (unread.size) unreadByMonitored.set(node.id, unread);
     }
-    if (store) {
-      // What was read of papers that have left the graph goes with them.
-      for (const known of [
-        this.storeCards,
-        this.retainedCards,
-        complete?.read,
-        complete?.failed,
-      ])
-        for (const path of known?.keys() ?? [])
-          if (!paths.has(path)) known!.delete(path);
-      if (!complete && ready && !updating)
-        this.completeMarks = { scope, read: paths, failed: new Set() };
-    }
+
+    // What was read of papers that have left the graph goes with them.
+    for (const known of [
+      this.storeCards,
+      this.retainedCards,
+      complete?.read,
+      complete?.failed,
+    ])
+      for (const path of known?.keys() ?? [])
+        if (!paths.has(path)) known!.delete(path);
+    if (!complete && ready && !updating)
+      this.completeMarks = { scope, read: paths, failed: new Set() };
+
     return {
       monitored,
       // Only a complete set of current reads may highlight, or the values a
@@ -1497,7 +1483,7 @@ export class MapPane {
   /**
    * While the unread state of the shown graph is not current, the map says so
    * with one visible marker; the graph itself stays (design R1). Without the
-   * tracker store switch that is while the monitored set is pending.
+   * store that is while the monitored set is pending.
    */
   private paintUnreadAvailability(
     availability: "current" | "updating" | "unavailable",

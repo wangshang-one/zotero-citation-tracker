@@ -3,7 +3,6 @@ import {
   citationStateItemIdentity,
   getCitationStateItemIndex,
   getCitationUnreadStateIndex,
-  legacyPaginationBaselineWorkIds,
   markCitationRead,
   recordCitationChecks,
 } from "../src/modules/citationState";
@@ -97,59 +96,6 @@ describe("citation state", function () {
   it("returns no groups for an empty state", async function () {
     assert.isEmpty(await unreadPapers());
     assert.equal(getCitationStateItemIndex().size, 0);
-  });
-
-  it("recognizes historical works omitted by the legacy 100-result baseline", function () {
-    assert.deepEqual(
-      [
-        ...legacyPaginationBaselineWorkIds(
-          "2026-08-15T05:27:01.000Z",
-          Array.from({ length: 100 }, (_, index) => `W${index}`),
-          [],
-          1202,
-          [
-            { id: "https://openalex.org/WOLD", publicationDate: "2025-07-01" },
-            { id: "WNEW", publicationDate: "2026-08-17" },
-            { id: "WUNKNOWN", publicationDate: null },
-          ],
-        ),
-      ],
-      ["WOLD"],
-    );
-  });
-
-  it("repairs an already-expanded legacy baseline without hiding later works", function () {
-    const unread = ["WOLD", "WNEW"];
-    assert.deepEqual(
-      [
-        ...legacyPaginationBaselineWorkIds(
-          "2026-08-15T05:27:01.000Z",
-          [
-            ...Array.from({ length: 100 }, (_, index) => `W${index}`),
-            ...unread,
-          ],
-          unread,
-          102,
-          [
-            { id: "WOLD", publicationDate: "1985-12-01" },
-            { id: "WNEW", publicationDate: "2026-08-17" },
-          ],
-        ),
-      ],
-      ["WOLD"],
-    );
-  });
-
-  it("does not rewrite baselines created after complete pagination shipped", function () {
-    assert.isEmpty(
-      legacyPaginationBaselineWorkIds(
-        "2026-08-17T00:00:00.000Z",
-        Array.from({ length: 100 }, (_, index) => `W${index}`),
-        [],
-        1202,
-        [{ id: "WOLD", publicationDate: "1985-12-01" }],
-      ),
-    );
   });
 
   it("returns the unread citations for one seed", async function () {

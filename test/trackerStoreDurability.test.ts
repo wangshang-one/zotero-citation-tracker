@@ -144,6 +144,9 @@ interface Observed {
   /** Runs before each file call; what it throws is what the store gets. Calls that
    * it makes itself do not come back to it. */
   onCall?: (call: FileCall) => Promise<void>;
+  /** Asked at each look of the store at a file: whether it is there, what it is and
+   * what Windows says of it. An error that it returns is what the system says instead. */
+  onLook?: (path: string, name: string) => unknown;
   /** Runs before a connection is opened; a status it returns is the failure that
    * the store gets, and nothing is opened. */
   onOpening?: (path: string) => Promise<number | undefined>;
@@ -322,6 +325,19 @@ async function observing<T>(
         await announced({ name, path: values[0] as string, values });
         return call(...values);
       });
+    for (const name of ["stat", "exists", "getWindowsAttributes"]) {
+      // Only Windows has the last one.
+      if (!(name in IOUtils)) continue;
+      wrap(IOUtils, name, (call) => async (...values) => {
+        const refusal = asking
+          ? undefined
+          : seen.onLook?.(values[0] as string, name);
+        if (!refusal) return call(...values);
+        // A refused look is a missing file for `exists`, which never says why.
+        if (name === "exists") return false;
+        throw refusal;
+      });
+    }
     wrap(IOUtils, "copy", (call) => (...values) => {
       const [path, target] = values as string[];
       return recorded(
@@ -1012,6 +1028,51 @@ async function killedBeforeCommit(linked: boolean) {
   return { env, all, without };
 }
 
+/** Every way of a start to its question or to the open store, each with looks of its
+ * own at the files. */
+const LOOKED_AT: {
+  name: string;
+  prepare(): Promise<{ env: TestEnvironment; all: State }>;
+}[] = [
+  {
+    name: "a store that opens with an entry of its log",
+    prepare: () => killedBeforeCommit(true),
+  },
+  {
+    name: "a store that is recovered by itself",
+    prepare: async () => {
+      const scene = await killedBeforeCommit(true);
+      await damagePages(pathOf(scene.env, "database"));
+      return scene;
+    },
+  },
+  {
+    name: "a store whose database is gone, with its WAL file left",
+    prepare: async () => {
+      const scene = await killedBeforeCommit(true);
+      assert.isTrue(await IOUtils.exists(walOf(scene.env)));
+      await IOUtils.remove(pathOf(scene.env, "database"));
+      return scene;
+    },
+  },
+  {
+    name: "a damaged store about which the user decides",
+    prepare: async () => {
+      const scene = await killedBeforeCommit(false);
+      await damagePages(pathOf(scene.env, "database"));
+      return scene;
+    },
+  },
+];
+
+/** The database, the copy and the log, each with the files that SQLite has beside one. */
+const lookedAt = (env: TestEnvironment): string[] =>
+  (["database", "copy", "log"] as const).flatMap((file) =>
+    ["", "-wal", "-shm", "-journal"].map(
+      (suffix) => pathOf(env, file) + suffix,
+    ),
+  );
+
 /** The old copy and the old log have their bytes, and bring everything back. */
 async function assertOldCopyCounts(
   env: TestEnvironment,
@@ -1118,7 +1179,8 @@ const UNREADABLE: UnreadableFile[] = [
       seen.onCall = async (call) => {
         if (call.path !== path) return;
         if (call.name === "move") moved();
-        if (!["stat", "read", "readUTF8", "copy"].includes(call.name)) return;
+        // A refused look is another case: it stops the start.
+        if (!["read", "readUTF8", "copy"].includes(call.name)) return;
         if (!fails()) return;
         await doPartOf(call);
         throw failure;
@@ -1828,6 +1890,106 @@ describe("tracker store durability", function () {
         await again.close();
       }
     });
+  });
+
+  describe("a file that the system cannot look at for now", function () {
+    // A substitute: nothing here makes the system report a failed device.
+    for (const file of ["database", "copy", "log"] as const)
+      it(`(${file}) stops the start without a question, and the next start has everything`, async function () {
+        const { env: source, all } = await killedBeforeCommit(true);
+        const before = await filesOf(source.directory);
+        // The look before anything else, and the one before the file is read.
+        for (const from of [0, 1]) {
+          const env = await copyOf(source);
+          const failure = await deviceErrorOfIOUtils();
+          let looks = 0;
+          await observing(async (seen) => {
+            seen.onCall = async ({ name, path }) => {
+              if (name === "stat" && path === pathOf(env, file))
+                if (looks++ >= from) throw failure;
+            };
+            expectStopped(await open(env), "io-error");
+          });
+          assert.isAbove(looks, from, `look ${from + 1} was refused`);
+          assert.isEmpty(env.steps, "nothing was changed");
+          await assertUndecided(env.directory, before);
+          const store = await openStore(env);
+          assert.deepEqual(await stateOf(store), all, `look ${from + 1}`);
+          await store.close();
+        }
+      });
+
+    // The looks are counted and not named, so that a new one is refused here too.
+    for (const { name, prepare } of LOOKED_AT)
+      it(`${name}: whichever look is refused, once or from then on, stops the start without a question, and the next start has everything`, async function () {
+        const { env: source, all } = await prepare();
+        const before = await filesOf(source.directory);
+        const failure = await deviceErrorOfIOUtils();
+        const refusals = new Map<string, number>();
+        const wrong: string[] = [];
+
+        /** One start whose look `number` is refused; false when it has fewer looks. */
+        const refusedAt = async (number: number, lasting: boolean) => {
+          const env = await copyOf(source);
+          const files = lookedAt(env);
+          let label = "";
+          let refused: string | undefined;
+          try {
+            await observing(async (seen) => {
+              let looks = 0;
+              seen.onLook = (path, call) => {
+                if (!files.includes(path)) return undefined;
+                if (looks++ !== number)
+                  return lasting && path === refused ? failure : undefined;
+                refused = path;
+                const file = PathUtils.filename(path);
+                refusals.set(file, (refusals.get(file) ?? 0) + 1);
+                label = `look ${number + 1}${lasting ? " and later ones" : ""} (${call} ${file})`;
+                return failure;
+              };
+              const outcome = await open(env).catch((error: Error) => error);
+              seen.onLook = undefined;
+              if (refused === undefined) {
+                if (!(outcome instanceof Error) && outcome.kind === "choice")
+                  await cancel(outcome);
+                else await expectOpen(outcome as Opening).store.close();
+                return;
+              }
+              // The database is only opened or set aside after these steps.
+              const untouched = env.steps.every(
+                (step) => step === "before-set-aside",
+              );
+              if (outcome instanceof Error) {
+                assert.equal(outcome.name, "StoreStoppedError");
+                assert.isNotEmpty(env.steps, "a stop of its own");
+              } else expectStopped(outcome, "io-error");
+              assert.isEmpty(seen.connections(), "every connection is closed");
+              assert.isEmpty(seen.blockers(), "nothing waits for a shutdown");
+              if (untouched) await assertUnchanged(env.directory, before);
+              const left = await filesOf(env.directory);
+              for (const file of [STORE_FILES.copy, STORE_FILES.log])
+                assert.isTrue(
+                  sameBytes(left.get(file)!, before.get(file)!),
+                  `${file} is the old one`,
+                );
+            });
+            if (refused === undefined) return false;
+            const store = await openOrRestore(env);
+            assert.deepEqual(await stateOf(store), all, "the next start");
+            await store.close();
+          } catch (error) {
+            wrong.push(`${label}: ${(error as Error).message}`);
+          }
+          return refused !== undefined;
+        };
+
+        for (const lasting of [false, true])
+          for (let number = 0; await refusedAt(number, lasting); number++);
+        assert.deepEqual(wrong, []);
+        // Before anything else, and before it is read, each time in both ways.
+        for (const file of ["database", "copy", "log"] as const)
+          assert.isAtLeast(refusals.get(STORE_FILES[file]) ?? 0, 2, file);
+      });
   });
 
   describe("a file that cannot be read for now", function () {

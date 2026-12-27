@@ -1,69 +1,35 @@
 # One way to keep the state (item `storage-sync`, stage 3)
 
-Until 0.21.0 the plugin kept its state in JSON files and synchronized whole snapshots ("v2"). Since 0.22.0 every build for
-users runs on the tracker store and its own synchronization. The old code still stands behind the build switch
-`__trackerStore__`, and the default test suite runs on it.
+The tracker store is the only state in every build since the removal of the JSON importer. Version 0.25.0 is the last release that can take over files of 0.21.0 or earlier.
 
-**Fact this rests on** (the user, 2026-12-27): they alone use the plugin, on two computers, both on 0.25.0 with the store. No
-computer has old data that was not taken over. When that changes before the last step, the taking over is looked at again;
-the published 0.25.0 can take over old data, and Git keeps the code.
+**Fact this rests on** (the user, 2026-12-27): they alone use the plugin, on two computers, both on 0.25.0 with the store. No computer has old data that was not taken over. The published 0.25.0 can still take it over, and Git keeps the code.
 
 ## Dissection
 
-**Core.** The running store, its recovery and its synchronization go on on both computers, and what `tracker.read.api.v1` says. A lost
-store is not taken for a new installation: it would run empty without a word.
-**Support.** Session, transport, Realtime channel, schedule; tests that show on the store what users see.
-**Edges.** A computer that still has old data and no store: the plugin stays off and says that 0.25.0 takes the data over.
-Settings elements, messages, diagnostics and scripts of the old way: they go. No file or preference of the user is deleted for it.
+- **Core.** The running store, its recovery and its synchronization go on, and so does what `tracker.read.api.v1` says. A lost store is never taken for a new installation: it would run empty without a word. A store that cannot be looked at is never taken for a lost one: an empty start would stand over data that is there.
+- **Support.** The receipt, the sign that a store was here. Session, transport, Realtime channel and schedule.
+- **Edges.** A computer that has old data and no store: the plugin stays off and names 0.25.0. No file or preference of the old state is changed for it.
 
-## What stays although it looks old
+## Starting the store
 
-- **The sign that a store was here:** the receipt `local-state-v1/imported.json`. Today the import before each start sees it, and only
-  therefore the store is opened with `expectExisting: true`.
-- Helpers that the store uses (hash, UUID, time stamps, primitives), the session and transport of Supabase, the operation guard, the
-  types of the Realtime channel, the coordination of checks. What `src/index.ts` still reaches is where the search begins, not the proof:
-  `runtimePreferenceCleanup` drags parts of v2 along, and `preferences.xhtml` holds old groups without the class `old-sync` beside
-  Sign Out and the choice of the mode, which are used.
+The receipt lives in `citation-tracker/local-state-v1/imported.json` under the profile. Its presence counts even if damaged. The database lives in `citation-tracker` under the Zotero data directory. See [the contract](../../src/modules/trackerStore/runtimeContract.ts).
 
-## Steps, each publishable
+1. The receipt or the store directory requires an existing store. Its disappearance calls for the recovery question even when the directory is empty.
+2. Without either, any entry in the old folder, a user value for any of the seven component preferences, or a folder named after the store with `.importing` appended stops startup and points to 0.25.0. Earlier synchronized Zotero settings are left alone.
+3. Otherwise open a new store. After either successful opening write a missing version 2 receipt before publishing the runtime or starting synchronization. Keep every existing receipt and all old data. The receipt keeps its form, so that 0.25.0 still reads it.
+4. Only an explicit absence counts: the system's own "not found", never a check that also says no when the look is refused. A refused look stops startup without a question. Check the database, copy, log and their companions before creating scratch files. A receipt failure closes the store. The next start repeats the checks and finds the store directory.
+5. A recovery is announced as soon as the store is open, before the receipt can fail.
+6. The claim of the store is given back only when its native connection is known to be closed. Otherwise it stays until Zotero ends.
 
-1. **The hosted v2 synchronization goes:** snapshots, transaction, automatic and Realtime runtime, recovery, devices, storage, merge
-   worker, developer import and export of v2, their controllers, elements, messages, scripts and tests. Before that, without a change
-   of behaviour, the client is narrowed to account and session, and the types of the channel leave `syncRealtime.ts`.
-2. **The default suite runs on the store:** the cases of behaviour move, area by area; no change of `src`.
-3. **The switch, the JSON state and its import go** together with worker, conversion, comparison and their tests. The start:
-   - receipt there, or a folder of the store there: open with `expectExisting: true`; a missing receipt is written after the opening;
-   - neither, but a trace of old data (anything in the folder `local-state-v1`, one of the seven component preferences, or a folder
-     `.importing` beside the store's place): off, with the message, and nothing written;
-   - neither: a new store; the receipt is written before anything can be written to the store by a user or the synchronization.
-     A look that fails is none of these: the plugin stays off, and the next start looks again. When the receipt cannot be written, the
-     store is closed again and nothing starts; the next start finds the folder and goes the first way.
-     Left aside: a setting of the versions before 0.21.0 that still waits in Zotero's synchronized settings. No computer has one,
-     and it is not touched.
-     The receipt keeps its form, so that 0.25.0 still understands it.
-     The exports that only tests use since step 1 go too, with those tests: `runExclusiveSyncOperation`, `SyncOperationBusyError`,
-     `SyncOperationGuard` (`syncOperation.ts`) and `subscribeLocalSyncStateChanges` (`syncInvalidation.ts`).
+## Critical cases
 
-Step 1 also shows with the real `hooks.ts` that a start with the old settings, signed in and not, keeps the session and links no computer by
-itself. The table of the cases begins before step 1.
+On real files, in `test/trackerStore/firstStart.test.ts`, `trackerStoreDurability.test.ts` and `scripts/test-startup-shutdown.mjs`: a new installation; killed between the store and the receipt; receipt and store; receipt without a store; store without a receipt; each trace of old data alone, through the real `hooks.ts`; a look that is refused, at once or only later; a receipt that cannot be written; an opening or closing that fails; the old files byte for byte as before.
 
-Documents, npm scripts and CI change with the step that touches them.
+Faults the tests must catch: an existing store not required; the receipt written before the store; old data not looked for; an error taken for "not there".
 
-## The cases of the default suite
+## Accepted
 
-A table by a script, before and after steps 1 to 3: file, full name, what can be observed. A case that is gone has the name of the
-case that shows the same on the store, or the reason "tests only <what went>", which is never the reason for something users see. The
-checker reads the table, and tries faults in the moved areas. Executed and pending are counted apart.
-
-## Class
-
-Steps 1 and 2 normal: one model writes, another checks. Step 3 critical, because the start decides there whether a store is there: tests
-first, reviewed before the code, a fault check, one review.
-Critical tests of step 3, on real files: new installation; killed between the store and the receipt; receipt and store; receipt, store gone
-(the question, no empty start); store without a receipt; each trace of old data alone, through the real `hooks.ts` with its clean-up of preferences; a look that fails; a receipt that cannot be written; the old files byte for byte as before.
-`scripts/test-startup-shutdown.mjs` shows the production start (2026-12-27).
-Faults: `expectExisting` always false; the receipt written before the store; old data not looked for; an error taken for "not there".
-
-## Not here
-
-No change of the store's form or of the server; `doi-corrected`; Zotero 11; `paper-data`.
+- A new user whose very first opening is killed after the folder was made gets the question about a missing store. Nothing is lost, and starting empty is the right answer there.
+- A store whose receipt was lost, followed by 0.25.0 at once: 0.25.0 stays off and changes nothing. One start of this version writes the receipt.
+- When the opening fails after a recovered file is in place, the recovery itself is not announced.
+- A setting of the versions before 0.21.0 that still waits in Zotero's synchronized settings is not looked for.

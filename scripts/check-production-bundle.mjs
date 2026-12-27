@@ -1,9 +1,8 @@
 // Checks what users install. Zotero's own update brings a published version to every
 // computer with the plugin, without a question, so no XPI may leave a build that
-// - lacks the tracker store (src/utils/trackerStoreSwitch.ts),
+// - lacks the tracker store,
 // - lacks the setup of the server that its settings give to the user, or has another,
-// - has a sign of others without its notice, or
-// - holds test-only code of the old preferences.
+// - has a sign of others without its notice.
 // With arguments it checks these XPI files, without any those that the build has just
 // packed: a build empties its folder first, and the release publishes from there what
 // its `npm run build` has packed.
@@ -12,13 +11,7 @@ import { join } from "node:path";
 import process from "node:process";
 import AdmZip from "adm-zip";
 
-const testOnly = [
-  "legacyLocalStateFallbackAllowed",
-  "Could not verify local preference",
-  "Could not fully roll back Citation Tracker state",
-  "Could not fully roll back Citation Tracker synchronized state",
-];
-/** Names that the plugin's script has only with the store switched on. */
+/** Names that the plugin's script has in the store. */
 const store = [
   "state.sqlite",
   "previous.sqlite",
@@ -57,11 +50,6 @@ function problems(file) {
     if (sign && !ownSigns.includes(sign) && !notice.includes(`  ${sign} `))
       found.push(`${notices} does not name ${entryName}`);
   }
-  for (const entry of xpi.getEntries())
-    if (entry.entryName.endsWith(".js"))
-      for (const text of testOnly)
-        if (xpi.readAsText(entry).includes(text))
-          found.push(`${entry.entryName} has test-only code: ${text}`);
   return found.map((problem) => `${file}: ${problem}`);
 }
 

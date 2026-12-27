@@ -1,13 +1,8 @@
 import { DeferredStateTask, deferredStateTaskHost } from "./deferredStateTask";
 import {
-  readLocalStateComponent,
-  subscribeLocalStateCommits,
-} from "./localStateAccess";
-import {
   getEffectiveMonitoringSnapshot,
   invalidateEffectiveMonitoringIndex,
   buildEffectiveMonitoringSnapshot,
-  monitoringReady,
 } from "./effectiveMonitoring";
 import {
   getMonitoredPaperRefs,
@@ -21,28 +16,16 @@ import {
 import { getItemDoi } from "./doi";
 import {
   noteMonitoredSetChange,
-  scheduleAutomaticCheckForNewMonitor,
   startAutomaticCitationChecks,
   trackerChecksChanged,
 } from "./automaticCheck";
-import {
-  notifyCitationUiChanged,
-  type CitationUiChangeTarget,
-} from "./citationUiInvalidation";
 import {
   activeTrackerRuntime,
   subscribeTrackerAvailability,
   trackerMonitoringRevision,
   trackerPathTarget,
-  trackerStoreEnabled,
 } from "./trackerStoreAccess";
 
-const components = [
-  "monitoredPapers",
-  "monitoredCollections",
-  "citationState",
-  "citationCoverageState",
-] as const;
 let task: DeferredStateTask | undefined;
 let unsubscribe: (() => void) | undefined;
 let observation: EffectiveMonitoringObservation | undefined;
@@ -58,9 +41,6 @@ let libraryChanged = false;
 /** The monitored set was pending: the automatic check is woken when it is
  * known. */
 let waiting = false;
-const pendingChecks = new Map<string, string>();
-const pendingUiTargets = new Map<string, CitationUiChangeTarget>();
-let fullUiRefresh = false;
 const healthListeners = new Set<() => void>();
 /** The passes of the checks that wait for the reconciliation. */
 const reconciliationWaits = new Set<() => void>();
@@ -83,10 +63,9 @@ export function subscribeMonitoringProjectionStatus(
 }
 
 function inputs(): string[] {
-  // Under the tracker store switch this revision stands for the JSON
+  // This revision stands for the JSON
   // components: it changes with everything the monitored set is made from.
-  if (trackerStoreEnabled()) return [String(trackerMonitoringRevision())];
-  return components.map(readLocalStateComponent);
+  return [String(trackerMonitoringRevision())];
 }
 
 /**
@@ -134,26 +113,17 @@ function addedByPage(added: readonly Zotero.Item[]): Map<Zotero.Item, number> {
 }
 
 function reconcile(): void {
-  if (trackerStoreEnabled()) trackerChecksChanged();
+  trackerChecksChanged();
   const nextInputs = inputs();
   const valuesChanged =
     !published || nextInputs.some((value, i) => value !== published![i]);
-  if (!valuesChanged && !libraryChanged && !pendingChecks.size && observation) {
-    pendingUiTargets.clear();
-    fullUiRefresh = false;
-    return;
-  }
+  if (!valuesChanged && !libraryChanged && observation) return;
   const snapshot = getEffectiveMonitoringSnapshot();
   if (snapshot.pending) {
     // Nothing is compared with a set that is not known. The store's gateway
     // asks for the loads itself and announces their end.
-    const known = !waiting && observation;
     waiting = true;
-    if (!trackerStoreEnabled()) {
-      monitoringReady(() => requestMonitoringProjection(true));
-      // The views show no value of a set that is not known any more.
-      if (known) notifyCitationUiChanged({ kind: "monitoring" });
-    }
+
     return;
   }
   const monitorChanged =
@@ -180,53 +150,16 @@ function reconcile(): void {
   const diff = previous
     ? diffEffectiveMonitoringObservations(previous, next)
     : undefined;
-  const pending = new Map(pendingChecks);
-  const changedItems = trackerStoreEnabled()
-    ? []
-    : [...(diff?.added || []), ...(diff?.doiChanged || [])];
-  for (const item of changedItems) {
-    const id = `${item.libraryID}:${item.key}`;
-    pending.set(id, next.doiByIdentity.get(id) || "");
-  }
-  for (const [id, doi] of pending) {
-    if (!next.itemsByIdentity.has(id) || next.doiByIdentity.get(id) !== doi)
-      pending.delete(id);
-  }
   // Register effects before advancing the published observation. No callbacks here.
-  pendingChecks.clear();
-  for (const [id, doi] of pending) pendingChecks.set(id, doi);
-  const wasInitialized =
-    Boolean(published) ||
-    Boolean(
-      initialRules &&
-      nextInputs.some((value, i) => value !== initialRules!.inputs[i]),
-    );
-  // Under the store switch the gateway announces every change of the set to
-  // all views, also one this reconciliation finds only after a failure.
-  // Without it, the views marked while the set was pending are told here.
-  const notify =
-    !trackerStoreEnabled() &&
-    (waiting || ((monitorChanged || libraryChanged) && wasInitialized));
-  const targets =
-    !waiting && !libraryChanged && !fullUiRefresh && pendingUiTargets.size
-      ? [...pendingUiTargets.values()]
-      : undefined;
   observation = next;
   published = nextInputs;
   initialRules = undefined;
   libraryChanged = false;
-  pendingUiTargets.clear();
-  fullUiRefresh = false;
-  if (notify)
-    notifyCitationUiChanged({
-      kind: "monitoring",
-      targets,
-    });
   if (waiting) {
     waiting = false;
     startAutomaticCitationChecks();
   }
-  if (trackerStoreEnabled()) {
+  {
     const added = new Set(diff?.added);
     const byPage = addedByPage([...added]);
     if (diff)
@@ -237,15 +170,6 @@ function reconcile(): void {
         doiChanged: diff.doiChanged.filter((item) => !added.has(item)),
         removed: diff.removed,
       });
-  }
-  if (pendingChecks.size) {
-    const targets = [...pendingChecks.keys()].flatMap((id) => {
-      const item = next.itemsByIdentity.get(id);
-      return item ? [item] : [];
-    });
-    scheduleAutomaticCheckForNewMonitor(targets);
-    // Synchronous queue admission (or intentional skip while checks are disabled).
-    pendingChecks.clear();
   }
 }
 
@@ -266,19 +190,7 @@ export function currentMonitoringObservation() {
   return observation;
 }
 
-export function requestMonitoringProjection(
-  libraryMutation = false,
-  localTargets?: readonly CitationUiChangeTarget[],
-): void {
-  if (localTargets) {
-    if (!localTargets.length) fullUiRefresh = true;
-    for (const target of localTargets)
-      pendingUiTargets.set(`${target.libraryID}:${target.key}`, target);
-    if (pendingUiTargets.size > 1024) {
-      fullUiRefresh = true;
-      pendingUiTargets.clear();
-    }
-  }
+export function requestMonitoringProjection(libraryMutation = false): void {
   if (libraryMutation) {
     libraryChanged = true;
     invalidateEffectiveMonitoringIndex();
@@ -299,15 +211,13 @@ export function startMonitoringProjection(): void {
       endReconciliationWaits();
     },
   });
-  unsubscribe = trackerStoreEnabled()
-    ? subscribeTrackerAvailability(() => {
-        const pending = getEffectiveMonitoringSnapshot().pending === true;
-        // What waits for the set goes on as soon as it is known.
-        const known = waiting && !pending;
-        waiting ||= pending;
-        task?.request(known);
-      })
-    : subscribeLocalStateCommits(() => requestMonitoringProjection());
+  unsubscribe = subscribeTrackerAvailability(() => {
+    const pending = getEffectiveMonitoringSnapshot().pending === true;
+    // What waits for the set goes on as soon as it is known.
+    const known = waiting && !pending;
+    waiting ||= pending;
+    task?.request(known);
+  });
   // Establish a baseline without treating all existing rules as newly monitored.
   try {
     initialRules = {
@@ -332,7 +242,4 @@ export function stopMonitoringProjection(): void {
   initialRules = undefined;
   libraryChanged = false;
   waiting = false;
-  pendingChecks.clear();
-  pendingUiTargets.clear();
-  fullUiRefresh = false;
 }

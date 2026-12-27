@@ -1,7 +1,5 @@
 /**
- * The contract of the settings of the synchronization, of the question about an import
- * that cannot be made, and of the notice after a start: stage 2 of
- * doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md. All of it stands behind the build switch.
+ * The synchronization settings and the notice after startup.
  *
  * Entry points:
  * - `syncSettingsView(state: SyncSettingsState): SyncSettingsView` in `syncSettings.ts`
@@ -9,13 +7,11 @@
  * - `registerPreferenceTrackerSyncController(window: Window,
  *   options: TrackerSyncControllerOptions): void` in
  *   `src/modules/preferenceTrackerSyncController.ts`: the page itself.
- *   `preferenceScript.ts` registers it under the switch in place of the old controller.
  * - `hostedSyncUser(): { id: string; email: string } | null` in
  *   `src/modules/supabaseRuntime.ts`: who is signed in.
  * - `offerSynchronization(environment: SyncNoticeEnvironment): Promise<void>` in
  *   `syncNotice.ts` beside this file: the notice. `hooks.ts` calls it once at the end of
  *   a start that runs.
- * - `RuntimeEnvironment.chooseImport?: ChooseImport` in `runtimeContract.ts`.
  *
  * Preferences: `trackerSyncAccount`, the JSON of the linked user's `{ id, email }` or
  * empty; `trackerSyncDeclined`, false until the user answers "Not on This Computer". A
@@ -58,7 +54,6 @@
  */
 import type { HostedSyncSessionState } from "../supabaseRuntime";
 import type { ObjectPath, StoreAccount } from "./contract";
-import type { ImportOutcome } from "./legacyImportContract";
 import type { TrackerSync } from "./scheduleContract";
 import type { SyncStatus } from "./syncContract";
 
@@ -220,27 +215,6 @@ export interface TrackerSyncControllerOptions {
   /** Puts a text on the clipboard. */
   copy(text: string): void;
 }
-
-/* ------------------------------------------------ the refused import --- */
-
-/** The import that cannot be made, as the user is asked about it. */
-export type ImportQuestion =
-  | Extract<ImportOutcome, { kind: "refused" | "different" }>
-  /** `RuntimeEnvironment.loadLegacyState` rejected. */
-  | { kind: "unreadable"; error: unknown };
-
-/** `retry`: the import runs again. `without`: it runs with the empty old state, whose
- * `generationId` is null and whose `revision` is 0. `cancel`: the start is inert. */
-export type ImportAnswer = "retry" | "without" | "cancel";
-
-/**
- * Asks the user. The production function uses `Services.prompt.confirmEx`: button 0 is
- * Try Again, and it has no such button for `recovery-pending`; button 1, the default and
- * the answer of a window that is closed, is Cancel; button 2 is Start Without. After
- * button 2 it asks once more in the same way, where button 0 goes on and button 1, the
- * default, is Cancel for the whole question.
- */
-export type ChooseImport = (outcome: ImportQuestion) => Promise<ImportAnswer>;
 
 /* -------------------------------------------------------- the notice --- */
 

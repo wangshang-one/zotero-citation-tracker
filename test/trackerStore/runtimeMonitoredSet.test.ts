@@ -49,14 +49,7 @@ import {
 import {
   getEffectiveMonitoredItems,
   getEffectiveMonitoringSnapshot,
-  invalidateEffectiveMonitoringIndex,
 } from "../../src/modules/effectiveMonitoring";
-import {
-  installLocalStateRuntime,
-  uninstallLocalStateRuntime,
-} from "../../src/modules/localStateAccess";
-import type { LocalStateRuntime } from "../../src/modules/localStateRuntime";
-import { reloadMonitoringState } from "../../src/modules/monitoringState";
 import {
   currentMonitoringObservation,
   getMonitoringProjectionHealth,
@@ -86,7 +79,6 @@ import {
   trackerMonitoringPeek,
   trackerMonitoringRevision,
   trackerMonitoringSnapshot,
-  trackerStoreEnabled,
   trackerProjectionAvailability,
   whenUnreadViewSettled,
 } from "../../src/modules/trackerStoreAccess";
@@ -98,7 +90,6 @@ import { createZoteroAbortController } from "../../src/modules/zoteroRuntime";
 import { getString } from "../../src/utils/locale";
 import { OpenAlexRelationshipReader } from "../../src/modules/openAlexRelationships";
 import { RelationshipService } from "../../src/modules/relationshipService";
-import { oldState } from "../legacyImportFixtures";
 import { JOURNAL } from "../trackerStoreFixtures";
 import { pluginInstance } from "../pluginInstance";
 import { oldestCheckFirst, randomOrder } from "./checkOrder";
@@ -1157,6 +1148,55 @@ describe("F1 native monitored-set property", function () {
       await settled(),
       shown(nothing, [false, 2, 0], [true, 1, 0], [true, 1, 0]),
       "monitored papers without an unread citation",
+    );
+  });
+
+  it("counts a paper that is in two collections under one parent once in the row of the parent", async function () {
+    const group = await newGroup();
+    runtime = await running(f);
+    subscribe();
+    const parent = await newScope(group.libraryID, "ABCQ2222");
+    await parent.collection.saveTx();
+    const first = await newScope(group.libraryID, "ABCQ3333");
+    const second = await newScope(group.libraryID, "ABCQ4444");
+    for (const { collection } of [first, second]) {
+      collection.parentID = parent.collection.id;
+      await collection.saveTx();
+    }
+    const twice = await newPaper(
+      group.libraryID,
+      "ABCR2222",
+      "10.1000/under-one-parent",
+    );
+    twice.item.addToCollection(first.collection.id);
+    twice.item.addToCollection(second.collection.id);
+    const once = await newPaper(
+      group.libraryID,
+      "ABCR3333",
+      "10.1000/beside-it",
+    );
+    once.item.addToCollection(second.collection.id);
+    for (const { item } of [twice, once]) await item.saveTx();
+    await seed(twice.path, 4);
+    await seed(once.path, 1);
+    const names = async () => {
+      await whenUnreadViewSettled(undefined, "collection-badges");
+      const rows = [parent, first, second].map(({ collection }) =>
+        collectionRow(collection),
+      );
+      return (await badgeRows(rows)).map(({ name }) => name);
+    };
+    await runtime.write({ papers: [{ path: twice.path, monitored: true }] });
+    assert.deepEqual(
+      await names(),
+      [1, 1, 1].map((count) => badgeName(false, count, 4)),
+      "one paper",
+    );
+    await runtime.write({ papers: [{ path: once.path, monitored: true }] });
+    assert.deepEqual(
+      await names(),
+      [badgeName(false, 2, 5), badgeName(false, 1, 4), badgeName(false, 2, 5)],
+      "a second one, in one of the two",
     );
   });
 
@@ -2879,160 +2919,6 @@ describe("F1 native monitored-set property", function () {
         clock.restore();
         menu.dispose();
         restore();
-      }
-    });
-  }
-
-  for (const change of ["stopped", "pending"] as const) {
-    it(`S2 a released pass queues retries only for known monitored targets: ${change}`, async function () {
-      const group = await newGroup();
-      const items = [] as Zotero.Item[];
-      for (const [key, doi] of [
-        ["ABCD2345", "a"],
-        ["ABCD2346", "b"],
-        ["ABCD2347", "c"],
-      ]) {
-        const { item } = await newPaper(
-          group.libraryID,
-          key,
-          `10.1000/retry-${doi}`,
-        );
-        await item.saveTx();
-        items.push(item);
-      }
-      const [, b, c] = items;
-      const other = await newGroup();
-      const { item: d } = await newPaper(
-        other.libraryID,
-        "ABCD2348",
-        "10.1000/retry-d",
-      );
-      await d.saveTx();
-      const named = [...items, d];
-      let snapshot = oldState({
-        papers: named.map(({ libraryID, key }) => ({
-          libraryID,
-          key,
-          addedAt: day(1),
-        })),
-        coverage: named.map((item, index) => ({
-          libraryID: item.libraryID,
-          key: item.key,
-          ...supported(
-            String(item.getField("DOI")),
-            `W900${index + 1}`,
-            day(1),
-          ),
-        })),
-      });
-      const legacy = {
-        readSnapshot: () => snapshot,
-        async transact(mutator: Parameters<LocalStateRuntime["transact"]>[0]) {
-          snapshot = {
-            ...snapshot,
-            revision: snapshot.revision + 1,
-            payload: await mutator(snapshot),
-          };
-          return { changed: true, snapshot };
-        },
-      } as unknown as LocalStateRuntime;
-      // In a test bundle this flag selects the released runtime. The installed
-      // plugin itself uses its compile-time define; no live store is switched.
-      const data = pluginInstance()!.data as { trackerStore: boolean };
-      const originalSwitch = data.trackerStore;
-      const ids = items.map((item) =>
-        automaticCheckTargetId(item.libraryID, item.key),
-      );
-      const entered = deferred();
-      const release = deferred();
-      const restore = await fakeCitingService(f, () => []);
-      const requests: string[] = [];
-      const respond = Zotero.HTTP.request;
-      Zotero.HTTP.request = (async (...args: Parameters<typeof respond>) => {
-        if (!fromPlugin(args[1])) return respond(...args);
-        requests.push(decodeURIComponent(args[1]));
-        entered.resolve();
-        await release.promise;
-        throw new OpenAlexRequestError("network");
-      }) as typeof respond;
-      let pass: ReturnType<typeof runAutomaticCitationCheck> | undefined;
-      let held: Awaited<ReturnType<typeof unloadGroup>> | undefined;
-      let menu: Awaited<ReturnType<typeof registerFixtureItemMenu>> | undefined;
-      try {
-        data.trackerStore = false;
-        assert.isFalse(
-          trackerStoreEnabled(),
-          "the released retry-queue path is in use",
-        );
-        installLocalStateRuntime(legacy);
-        reloadMonitoringState();
-        invalidateEffectiveMonitoringIndex();
-        startMonitoringProjection();
-        initializeCollectionMonitoringObserver();
-        assert.sameMembers(
-          getEffectiveMonitoredItems().map(identity),
-          named.map(identity),
-        );
-        Zotero.Prefs.set(preferences[1], "", true);
-        pass = runAutomaticCitationCheck(true, ids);
-        await Promise.race([
-          entered.promise,
-          pass.then(() => assert.fail("A begins the released pass")),
-        ]);
-        assert.include(requests[0], "filter=cites:W9001");
-        if (change === "stopped") {
-          menu = await registerFixtureItemMenu();
-          menu.select(b);
-          menu.paperAction("stop").command();
-          await until(
-            () =>
-              !getEffectiveMonitoredItems().some((item) => item.id === b.id),
-            "Stop removes B before A fails",
-          );
-          assert.include(
-            getEffectiveMonitoredItems().map(identity),
-            identity(c),
-          );
-        } else {
-          held = await unloadGroup(other, d);
-          other.updateLastSyncTime();
-          await other.saveTx();
-          await until(
-            () => getEffectiveMonitoringSnapshot().pending === true,
-            "the native group notice withdraws membership before A fails",
-          );
-        }
-        release.resolve();
-        await pass;
-        const recovery = parseAutomaticCheckRecoveryState(
-          String(Zotero.Prefs.get(preferences[1], true) ?? ""),
-        );
-        assert.lengthOf(
-          requests,
-          1,
-          "A's failure stops the remaining requests",
-        );
-        assert.sameMembers(
-          Object.keys(recovery.pending),
-          change === "stopped" ? [ids[0], ids[2]] : [ids[0]],
-          "a check-wide failure queues retries only for papers known to be monitored",
-        );
-      } finally {
-        release.resolve();
-        try {
-          await Promise.allSettled([pass]);
-          stopMonitoringProjection();
-          await disposeCollectionMonitoringObserver();
-          held?.load.release();
-          await held?.completion();
-          await stopAutomaticCitationChecks();
-          menu?.dispose();
-        } finally {
-          uninstallLocalStateRuntime(legacy);
-          data.trackerStore = originalSwitch;
-          invalidateEffectiveMonitoringIndex();
-          restore();
-        }
       }
     });
   }

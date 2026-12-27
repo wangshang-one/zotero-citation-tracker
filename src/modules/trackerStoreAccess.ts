@@ -3,9 +3,7 @@
  * package 3 of doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md; the contract is
  * `trackerStore/runtimeContract.ts`). It holds the running runtime, forwards
  * its publications to the existing views and maps Zotero items to object
- * paths. It contains no store code: only `hooks.ts` loads the runtime, and only
- * in a build with the switch on. Every build for users is one; the tests of the
- * old state use a build that carries no store.
+ * paths.
  */
 import type {
   CitationView,
@@ -35,7 +33,6 @@ import {
 } from "./effectiveMonitoringObservation";
 import { getMonitoredCollectionRefs } from "./monitoringState";
 import {
-  getLocalCitationLibraryIndex,
   resolveZoteroCollectionLocation,
   type LocalCitationLibraryIndex,
 } from "./citationLibrary";
@@ -48,9 +45,6 @@ import {
   ticketCurrent,
   type PublicationTicket,
 } from "../utils/publication";
-import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
-
-export { trackerStoreEnabled };
 
 type Listener = (paths: readonly ObjectPath[] | "all") => void;
 
@@ -1285,16 +1279,6 @@ export function trackerMonitoringPeek(): ReturnType<
   return peekTrackerMonitoring();
 }
 
-/** The local citation library index of the Center's own lists, without the
- * tracker store switch. With it every view reads trackerLibraryIndex. */
-export function trackerCitationLibraryIndex(): ReturnType<
-  typeof getLocalCitationLibraryIndex
-> {
-  if (trackerStoreEnabled())
-    throw new Error("The old library index is not read with the tracker store");
-  return getLocalCitationLibraryIndex();
-}
-
 /** What a Center window reads of its library index. */
 export type CenterLibraryIndexReader = Pick<
   CenterLibraryIndex,
@@ -1302,7 +1286,7 @@ export type CenterLibraryIndexReader = Pick<
 >;
 
 /**
- * A Center window's library index: its own scan, or under the tracker store
+ * A Center window reads the gateway's library index so that
  * switch the gateway's index, so that the map, the selected list and the
  * References view follow its pending, failed and built states (design R2: no
  * view reads a library index other than the gateway's). The window's host
@@ -1311,7 +1295,6 @@ export type CenterLibraryIndexReader = Pick<
 export function createCenterLibraryIndex(
   ...options: ConstructorParameters<typeof CenterLibraryIndex>
 ): CenterLibraryIndexReader {
-  if (!trackerStoreEnabled()) return new CenterLibraryIndex(...options);
   const [host] = options;
   let seen = libraryIndex.read;
   const stop = subscribeTrackerAvailability(() => {

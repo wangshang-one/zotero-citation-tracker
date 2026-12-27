@@ -52,8 +52,7 @@ snapshot, not requirements. No runtime code or tests were moved.
 
 | Responsibility       | Files in snapshot | Start here                                                                 |
 | -------------------- | ----------------- | -------------------------------------------------------------------------- |
-| Citation domain      | 25                | citationState.ts, citationResultCache.ts, citationUiInvalidation.ts        |
-| Local state          | 19                | localStateService.ts, localStateStartup.ts, localStateGenerationStore.ts   |
+| State                | —                 | trackerStore/runtime.ts, trackerStore/startupGate.ts                       |
 | Center               | 16                | resultsDialog.ts, centerLayout.ts, citationCenterModel.ts                  |
 | Host integration     | 15                | mainWindowUi.ts, runtimeLifecycle.ts, nativeTypography.ts                  |
 | Monitoring           | 13                | effectiveMonitoring.ts, collectionTreeCitationBadges.ts, trackingColumn.ts |
@@ -61,31 +60,24 @@ snapshot, not requirements. No runtime code or tests were moved.
 | Preferences          | 8                 | preferenceScript.ts and its controllers                                    |
 | Map                  | 7                 | citationGraph.ts, citationGraphSvg.ts, mapPane.ts                          |
 | OpenAlex             | 7                 | openalex.ts, openAlexAdmission.ts, openAlexHealth.ts                       |
-| Read API             | 6                 | trackerReadAPI.ts, trackerReadRuntime.ts, trackerReadFacade.ts             |
+| Read API             | 6                 | trackerReadAPI.ts, trackerReadRuntime.ts, trackerReadStore.ts              |
 
-All entries above are under src/modules. Shared utilities stay in src/utils and
-worker entry points in src/workers. Consult the current design index for behavior,
+All entries above are under src/modules. Shared utilities stay in src/utils. Consult the current design index
 rather than inferring ownership only from a filename prefix. For example,
 centerMapView coordinates the Center even though it displays a Map.
 
 ## Why source and test paths remain stable
 
-Direct import review finds cross-group references, including local-state use of
-sync schema/validation and bidirectional citation/relationship dependencies. Folder
+Direct imports cross group boundaries, including bidirectional citation and relationship dependencies. Folder
 creation would not by itself improve those boundaries. Keep business refactoring
 separate from workspace/document organization.
 
 Any future source-folder migration must audit these concrete dependencies:
 
-- src/index.ts and src/workers/localStateWorker.ts are explicit scaffold build
-  inputs; packaged worker URLs are runtime contracts, not source folder names.
 - test/tsconfig.json explicitly includes ./*.ts. Moving tests into subfolders
   requires recursive inclusion and verification of scaffold discovery/order.
 - The native localization lifecycle test intentionally runs last, and the
   relationship suite explicitly imports selected default tests.
-- scripts/test-tracker-read-facade.mjs embeds a runtime source path and intercepts
-  ./monitoringState and ./localStateAccess relative imports. Moving the importer
-  requires updating these test ports, not merely TypeScript imports.
 - Node production-hook regressions, artifact probes, source links and ignored
   manual scripts can depend on paths outside the normal TypeScript graph.
 

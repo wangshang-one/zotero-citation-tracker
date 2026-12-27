@@ -162,22 +162,6 @@ reference-center-already-local = “{ $title }”已在所选文库中，没有�
 reference-center-no-import-doi = 只有带 DOI 的文献才能添加。
 action-refresh-citations = 刷新引用
 
-local-state-startup-failed = Zotero Citation Tracker 无法安全打开本地状态，因此监控和同步尚未启动。现有文件已保留。
-
-    详细信息：{ $reason }
-
-    解决存储问题后选择“重试”。选择“取消”将在本次 Zotero 会话中保持 Zotero Citation Tracker 停止。
-local-state-startup-retry = 重试
-local-state-startup-unknown-error = 未知的本地存储错误
-local-state-startup-previous-recovery = Zotero Citation Tracker 无法验证当前本地状态。
-
-    详细信息：{ $reason }
-
-    上一代中存在已验证的修订版本 { $revision }，提交时间为 { $committedAt }。
-
-    恢复该版本可能丢弃此修订版本之后的本地修改。只有你明确选择“恢复上一代”后，监控和同步才会启动。
-local-state-startup-restore-previous = 恢复上一代
-
 add-to-zotero-adding = 正在添加…
 add-to-zotero-finding-pdf = 正在查找 PDF…
 add-to-zotero-added-with-pdf = 已添加 · PDF 已附加
@@ -416,7 +400,7 @@ tracker-store-choice-incomplete = 恢复后的状态可能缺少已经确认过�
 tracker-store-choice-empty-warning = 从空白开始会把所有现有文件移到一旁，并且不保留任何监控文献和提醒。
 tracker-store-choice-restore = 恢复
 tracker-store-choice-empty = 从空白开始
-tracker-store-import-failed = Zotero Citation Tracker 无法导入之前的状态（{ $reason }）。没有打开存储，之前的文件也未被更改。
+tracker-store-old-data = 如需以前的数据，请安装 Zotero Citation Tracker 0.25.0：这台电脑上还有 0.21.0 或更早版本的数据，0.25.0 是最后一个能导入它的版本。不完整的数据可能无法使用。在此之前，插件保持关闭。你的数据没有改动。
 tracker-store-stopped-newer = 请安装最新版本的 Zotero Citation Tracker：这台电脑上的数据是由比当前更新的版本写入的。在此之前插件不会运行。你的数据没有改变。
 tracker-store-stopped-in-use = 请关闭这台电脑上其他正在运行的 Zotero，然后重启当前的 Zotero：另一个程序正在使用 Zotero Citation Tracker 的数据。在此之前插件不会运行。你的数据没有改变。
 tracker-store-stopped-no-access = 请允许 Zotero 读取和修改 { $folder } 中的文件，然后重启 Zotero：它无法访问 Zotero Citation Tracker 保存在那里的数据。在此之前插件不会运行。你的数据没有改变。
@@ -431,26 +415,6 @@ map-unread-pending = { $label }（读取中…）
 map-unread-unavailable = { $label }（不可用）
 tracker-store-unresolved-targets = 有 { $count } 个所选项目没有文库路径，因此没有做任何更改。
 result-version-label = 另一个版本：{ $work }
-
-# The question about an import that cannot be made, and the notice after a start.
-tracker-store-import-question = 请选择“重试”；如果不确定，请选择“取消”：更新前的数据未能接收过来。
-tracker-store-import-question-no-retry = 如果不确定，请选择“取消”：更新前的数据未能接收过来，因为之前的版本留下了一次未完成的恢复，而此版本无法完成它。
-tracker-store-import-after-cancel = 选择“取消”不会改变任何内容。Zotero Citation Tracker 暂不运行，下次启动时会再次询问；以后的版本也许能接收这些数据。
-tracker-store-import-after-without = 选择“不带旧数据启动”后，只存在于这台电脑上的监控文献、列表和提醒将不再出现，以后的版本也不会恢复它们。其他电脑已同步的内容，会在你到设置中关联这台电脑后回来。旧文件保留在 { $folder }。
-tracker-store-import-confirm = 确定永久放弃更新前的数据并启动吗？选择“取消”，以后的版本仍有机会接收这些数据；继续之后不会再次提供。
-tracker-store-import-retry = 重试
-tracker-store-import-without = 不带旧数据启动
-
-# What an import could not take over, told once. The counts come as text.
-tracker-store-left-out-rest = Zotero Citation Tracker 已接收旧版本的当前数据，只有一些无法确定归属的记录没有接收。
-tracker-store-left-out-not-found = 因在所属群组的原编号下找不到对应的条目而未接收：这台电脑上关于 { $papers } 篇文献、{ $collections } 个分类的记录。这里不包括同步数据。如果你退出后又重新加入了该群组，请查看其中哪些内容仍在监控。
-tracker-store-left-out-not-confirmed = 因无法从已接收的数据中得到确认而未接收：更早版本的备份中关于 { $papers } 篇文献、{ $collections } 个分类的决定。请查看其中哪些内容仍在监控。
-tracker-store-left-out-no-item = 因没有写明对应的 Zotero 条目而未接收：{ $papers } 份引用记录。
-tracker-store-left-out-other-work = 因对应 OpenAlex 中不同的文献而未接收：{ $papers } 篇文献的引用记录。这些文献是否监控的设置已接收。
-tracker-store-left-out-new-beginning = 这些文献的列表会在首次检查成功时重新开始：插件中不再有它们以前的提醒；那次检查找到的引用都算已知，不会提醒；那次检查找不到的旧引用只保留在旧文件中。
-tracker-store-left-out-titles = 其中包括：{ $titles }
-tracker-store-left-out-kept = 旧文件没有改变，仍保留这些记录。完整清单在 { $path }
-tracker-store-left-out-unknown = Zotero Citation Tracker 读不出从旧版本接收数据时的记录。当时可能有一些内容没有接收。旧文件没有改变，仍保留这些内容：{ $path }
 
 # Papers with two lists after a sign-in to Zotero, told once. The count comes as text.
 tracker-store-two-lists-rest = Zotero 现在已登录你的账户。有 { $papers } 篇文献存在两份引用列表，对应 OpenAlex 中不同的文献：一份来自这台电脑，一份来自你的账户。Zotero Citation Tracker 现在使用账户中的那份。

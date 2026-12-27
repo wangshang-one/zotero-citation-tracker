@@ -16,12 +16,12 @@ const PARTS = {
 };
 /**
  * Files that share a Zotero. The first one is there whenever one of the others
- * runs: the import, the recovery and the runtime need a second load of the store
+ * runs: recovery and the runtime need a second load of the store
  * in their window, and runtimeScale alone has no case that is switched on.
  */
 const TOGETHER = [
-  ["legacyConversion", "legacyImport", "trackerStoreRecovery"],
-  ["runtimeReadAPI", "runtime", "runtimeImport"],
+  ["trackerStoreSyncCases", "trackerStoreRecovery"],
+  ["runtimeReadAPI", "runtime"],
   ["runtimeSync", "runtimeScale"],
 ];
 /** The file that fails without a visible window, because it looks at the focus. */

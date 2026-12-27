@@ -67,7 +67,7 @@ Zotero.
 
 ## Update from 0.21.0
 
-The new version keeps its data in a store of its own and synchronizes through new tables.
+**Use [0.25.0](https://github.com/wangshang-one/zotero-citation-tracker/releases/tag/v0.25.0) for the upgrade.** It is the last release that reads local data from 0.21.0 or earlier. The steps below refer to that release as the new version. Keep automatic updates off until you have checked the lists on every computer. The current plugin leaves the old files and preferences in place and stays off when it finds only those data.
 It takes over what the old version has saved on the computer, but it does not read the old
 tables, and it does not go on synchronizing by itself: each computer has to be linked
 once. The old files and tables stay as they are; the tables can
@@ -90,13 +90,13 @@ gear menu of **Tools → Plugins** on every computer first.
    version has no button for it: take
    [the file](../../supabase/sync/citation_tracker_sync.sql). The user and its password stay.
 3. **Update.** Wait a few seconds after the last click, because the old version can lose a
-   click made just before Zotero is quit. Then update every computer to the same version. The
+   click made just before Zotero is quit. Then update every computer to 0.25.0. The
    plugin asks to start synchronizing: choose **Later**.
 4. **Look.** On each computer see that the monitored papers and collections and their lists
    are there. Change nothing yet. A link cannot be taken back, so go on only when all is
    well.
 5. **Link** one computer after the other: [Start synchronizing](#start-synchronizing). Then
-   set the checks back to automatic where they were, and turn the updates on again.
+   set the checks back to automatic where they were, and install the current release and turn automatic updates back on.
 
 Some works that you had read are shown as unread once more, because the old data does not
 say whether you have clicked them.
@@ -160,7 +160,7 @@ computer:
    Sign in to your project in its settings, not to Zotero, and click **Sync Now** twice. The
    second time it has to say that no upload was needed, with the number of snapshots that
    **Cloud Data** counts, active and retired together.
-3. Install the new version, open the settings and click **Start Synchronizing**. Wait until
+3. Install 0.25.0, open the settings and click **Start Synchronizing**. Wait until
    they say **Up to date**. No papers appear, because the library is empty.
 4. If this ended with an error, or the settings name a paper under another OpenAlex work,
    [report it](https://github.com/wangshang-one/zotero-citation-tracker/issues).

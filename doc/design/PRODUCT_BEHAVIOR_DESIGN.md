@@ -26,16 +26,7 @@ status UI attaches atomically after Zotero's native trees are ready, rolls back
 partial attachment, and remains eligible for an explicit retry. Menu
 registration likewise rolls back partial registration, and process-owned
 dialogs are closed during shutdown.
-
-Local-state startup registers its cleanup before awaiting acquisition. Shutdown
-joins that acquisition (including failure) and then closes the service before
-releasing the plugin. A generation checkpoint prevents subsequent service startup
-after cancellation; retry/recovery prompts and further attempts are suppressed
-once the runtime is inactive. Cleanup joins the acquisition promise, not the
-outer startup failure handler that itself awaits runtime shutdown, avoiding a
-circular wait. The isolated hooks regression is
-`node scripts/test-startup-shutdown.mjs`; native host scheduling remains a separate
-acceptance boundary.
+Store startup registers cleanup before opening the database. Shutdown waits for the opening to finish, cancels a pending recovery choice and closes the store before releasing the plugin. See the [startup rules](ONE_STATE_DESIGN.md).
 
 Cold startup explicitly bulk-loads monitored items' `itemData` and
 `collections` data types before DOI-dependent observers and native collection-

@@ -1,27 +1,16 @@
 import { getString } from "../utils/locale";
 import {
-  readLocalStateComponent,
-  runSerializedLocalStateMutation,
-} from "./localStateAccess";
-import {
   normalizeCitationDoi,
   normalizeOpenAlexWorkId,
 } from "./citationIdentifiers";
-import { prepareCanonicalCoverageRecordV2 } from "./syncCanonicalStateV2";
-import { commitSyncStatePreferences } from "./syncStateTransaction";
-import { canonicalUtcTimestamp } from "./syncPrimitives";
 import { notifyCitationUiChanged } from "./citationUiInvalidation";
 import {
   requireTrackerRuntime,
   trackerItemPath,
-  trackerStoreEnabled,
   trackerSummary,
 } from "./trackerStoreAccess";
 
-export const CITATION_COVERAGE_STATE_VERSION = 1 as const;
 export const OPENALEX_NOT_FOUND_RECHECK_DAYS = 30;
-const MAX_COVERAGE_ENTRIES = 100_000;
-const ZOTERO_KEY_PATTERN = /^[A-Z0-9]{8}$/;
 const DOI_PATTERN = /^10\.\d{4,9}\/\S+$/i;
 
 export type CitationCoverageStatus =
@@ -67,14 +56,6 @@ export type CitationAvailability =
       nextRecheckAt: string;
     };
 
-interface LocalCitationCoverageStateV1 {
-  version: typeof CITATION_COVERAGE_STATE_VERSION;
-  entries: Record<string, CitationCoverageRecord>;
-}
-
-let cachedContent: string | undefined;
-let cachedState: LocalCitationCoverageStateV1 | undefined;
-
 export class CitationCoverageUnavailableError extends Error {
   constructor(public readonly reason: CitationCoverageReason) {
     super(`Citation coverage is unavailable (${reason}).`);
@@ -82,150 +63,9 @@ export class CitationCoverageUnavailableError extends Error {
   }
 }
 
-function targetId(target: CitationCoverageTarget): string {
-  return `${target.libraryID}:${target.key}`;
-}
-
-function parseRecord(value: unknown): CitationCoverageRecord | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return undefined;
-  }
-  const record = value as Partial<CitationCoverageRecord>;
-  if (
-    !Number.isSafeInteger(record.libraryID) ||
-    Number(record.libraryID) < 1 ||
-    typeof record.key !== "string" ||
-    !ZOTERO_KEY_PATTERN.test(record.key) ||
-    record.source !== "openalex" ||
-    (record.identifier !== null &&
-      (typeof record.identifier !== "string" ||
-        !record.identifier ||
-        record.identifier.length > 2_048)) ||
-    (record.status !== "supported" &&
-      record.status !== "temporarily-unavailable" &&
-      record.status !== "unsupported")
-  ) {
-    return undefined;
-  }
-  const assessedAt = canonicalUtcTimestamp(record.assessedAt);
-  const nextRecheckAt =
-    record.nextRecheckAt === undefined
-      ? undefined
-      : canonicalUtcTimestamp(record.nextRecheckAt);
-  if (!assessedAt || (record.nextRecheckAt !== undefined && !nextRecheckAt)) {
-    return undefined;
-  }
-  if (
-    record.seedOpenAlexId !== undefined &&
-    (typeof record.seedOpenAlexId !== "string" ||
-      !/^W\d+$/.test(record.seedOpenAlexId))
-  ) {
-    return undefined;
-  }
-  const reasons = new Set<CitationCoverageReason>([
-    "missing-doi",
-    "invalid-doi",
-    "openalex-not-found",
-    "source-excludes-item-type",
-  ]);
-  if (
-    (record.status === "supported" && record.reason !== undefined) ||
-    (record.status !== "supported" &&
-      (!record.reason || !reasons.has(record.reason))) ||
-    (record.reason === "source-excludes-item-type") !==
-      (record.status === "unsupported") ||
-    (record.reason === "openalex-not-found") !== Boolean(nextRecheckAt) ||
-    (record.status === "supported") !== Boolean(record.seedOpenAlexId) ||
-    (record.status === "supported" && record.identifier === null)
-  ) {
-    return undefined;
-  }
-  return {
-    libraryID: Number(record.libraryID),
-    key: record.key,
-    source: "openalex",
-    identifier:
-      record.identifier === null
-        ? null
-        : normalizeCitationDoi(record.identifier || ""),
-    status: record.status,
-    assessedAt,
-    ...(record.reason ? { reason: record.reason } : {}),
-    ...(nextRecheckAt ? { nextRecheckAt } : {}),
-    ...(typeof record.seedOpenAlexId === "string" && record.seedOpenAlexId
-      ? { seedOpenAlexId: record.seedOpenAlexId }
-      : {}),
-  };
-}
-
-function emptyState(): LocalCitationCoverageStateV1 {
-  return { version: CITATION_COVERAGE_STATE_VERSION, entries: {} };
-}
-
-export function parseCitationCoverageState(
-  stored: string,
-): LocalCitationCoverageStateV1 {
-  if (!stored) return emptyState();
-  const value = JSON.parse(stored) as {
-    version?: unknown;
-    entries?: unknown;
-  };
-  if (
-    value.version !== CITATION_COVERAGE_STATE_VERSION ||
-    !value.entries ||
-    typeof value.entries !== "object" ||
-    Array.isArray(value.entries)
-  ) {
-    throw new Error("Invalid citation coverage state.");
-  }
-  const entries: Record<string, CitationCoverageRecord> = {};
-  for (const [id, rawRecord] of Object.entries(value.entries)) {
-    const record = parseRecord(rawRecord);
-    if (!record || targetId(record) !== id) {
-      throw new Error(`Invalid citation coverage record '${id}'.`);
-    }
-    entries[id] = record;
-  }
-  if (Object.keys(entries).length > MAX_COVERAGE_ENTRIES) {
-    throw new Error("Citation coverage state contains too many entries.");
-  }
-  return { version: CITATION_COVERAGE_STATE_VERSION, entries };
-}
-
-function readState(): LocalCitationCoverageStateV1 {
-  const content = readLocalStateComponent("citationCoverageState");
-  if (content === cachedContent && cachedState) return cachedState;
-  try {
-    cachedState = parseCitationCoverageState(content);
-  } catch (error) {
-    Zotero.logError(error as Error);
-    cachedState = emptyState();
-  }
-  cachedContent = content;
-  return cachedState;
-}
-
-export function serializeCitationCoverageState(
-  records: readonly CitationCoverageRecord[],
-): string {
-  return JSON.stringify({
-    version: CITATION_COVERAGE_STATE_VERSION,
-    entries: Object.fromEntries(
-      [...records]
-        .sort((first, second) =>
-          targetId(first).localeCompare(targetId(second)),
-        )
-        .map((record) => [targetId(record), record]),
-    ),
-  });
-}
-
-/** The stored record of a paper: from the store's projection under the
- * tracker store switch, otherwise from the JSON state. */
 function storedRecord(
   target: CitationCoverageTarget,
 ): CitationCoverageRecord | undefined {
-  if (!trackerStoreEnabled()) return readState().entries[targetId(target)];
   const coverage = trackerSummary(target)?.coverage;
   return coverage
     ? { libraryID: target.libraryID, key: target.key, ...coverage }
@@ -235,52 +75,12 @@ function storedRecord(
 async function writeRecord(
   record: CitationCoverageRecord,
 ): Promise<CitationCoverageRecord> {
-  if (trackerStoreEnabled()) return writeStoreRecord(record);
-  return runSerializedLocalStateMutation(() => writeRecordNow(record));
-}
-
-async function writeStoreRecord(
-  record: CitationCoverageRecord,
-): Promise<CitationCoverageRecord> {
   const runtime = requireTrackerRuntime();
   const path = trackerItemPath(record.libraryID, record.key);
   if (!path) throw new Error("The library of this item is not available.");
   const { libraryID: _libraryID, key: _key, ...coverage } = record;
   await runtime.write({ papers: [{ path, coverage }] });
   notifyCitationUiChanged({ kind: "check-status", targets: [record] });
-  return record;
-}
-
-async function writeRecordNow(
-  record: CitationCoverageRecord,
-): Promise<CitationCoverageRecord> {
-  const state = readState();
-  const nextState: LocalCitationCoverageStateV1 = {
-    version: CITATION_COVERAGE_STATE_VERSION,
-    entries: { ...state.entries, [targetId(record)]: record },
-  };
-  const localContent = serializeCitationCoverageState(
-    Object.values(nextState.entries),
-  );
-  const canonicalContent = prepareCanonicalCoverageRecordV2({
-    item: record,
-    source: record.source,
-    identifier: record.identifier,
-    status: record.status,
-    ...(record.reason ? { reason: record.reason } : {}),
-    assessedAt: record.assessedAt,
-    ...(record.nextRecheckAt ? { nextRecheckAt: record.nextRecheckAt } : {}),
-    ...(record.seedOpenAlexId ? { seedOpenAlexId: record.seedOpenAlexId } : {}),
-  });
-  await commitSyncStatePreferences(
-    { citationCoverageState: localContent },
-    canonicalContent,
-    undefined,
-    { kind: "check-status", targets: [record] },
-    false,
-  );
-  cachedContent = localContent;
-  cachedState = nextState;
   return record;
 }
 
@@ -446,9 +246,7 @@ export function getCitationAvailability(
   if (record.status === "supported" && record.seedOpenAlexId) {
     // Another computer can have looked up another work for this DOI. The paper
     // stays with the one that its citations belong to.
-    const seedOpenAlexId =
-      (trackerStoreEnabled() && trackerSummary(item)?.seed) ||
-      record.seedOpenAlexId;
+    const seedOpenAlexId = trackerSummary(item)?.seed || record.seedOpenAlexId;
     return { kind: "available", doi, seedOpenAlexId };
   }
   if (record.reason === "openalex-not-found" && record.nextRecheckAt) {

@@ -1,4 +1,4 @@
-import { fetchItemCitationCheck, getItemDoi } from "./doi";
+import { fetchItemCitationCheck } from "./doi";
 import {
   admitAutomaticOpenAlexRequests,
   classifyOpenAlexError,
@@ -17,14 +17,11 @@ import {
 } from "./automaticCheckPause";
 import {
   automaticCheckTargetId,
-  dueAutomaticCheckTargetIds,
-  emptyAutomaticCheckRecoveryState,
   nextAutomaticCheckRetryAt,
-  nextAutomaticCheckWakeAt,
+  emptyAutomaticCheckRecoveryState,
   parseAutomaticCheckRecoveryState,
   recordAutomaticCheckFailure,
   removeAutomaticCheckTarget,
-  retainAutomaticCheckTargets,
   serializeAutomaticCheckRecoveryState,
   type AutomaticCheckRecoveryStateV1,
   type PendingAutomaticCheckTarget,
@@ -34,10 +31,7 @@ import {
   isPaperEffectivelyMonitored,
   type EffectiveMonitoringSnapshot,
 } from "./effectiveMonitoring";
-import {
-  citationHistoryRecoveryPending,
-  IncompleteCitationCheckError,
-} from "./citationState";
+import { IncompleteCitationCheckError } from "./citationState";
 import {
   notifyAutomaticNewCitations,
   type NewCitationNotificationTarget,
@@ -52,7 +46,6 @@ import {
   shouldSkipAutomaticCitationCheck,
 } from "./citationCoverageState";
 import {
-  trackerStoreEnabled,
   trackerStoreWritable,
   activeTrackerRuntime,
   trackerKnown,
@@ -75,12 +68,9 @@ let checkTimer: ReturnType<typeof setTimeout> | undefined;
 let checkRunning = false;
 let activeCheckCompletion: Promise<void> | undefined;
 let resolveActiveCheckCompletion: (() => void) | undefined;
-let pendingForcedCheck = false;
-const pendingTargetedCheckIds = new Set<string>();
-let scheduledForcedCheck = false;
 let activeCheckController: AbortController | undefined;
 let checkLifecycleVersion = 0;
-// Under the tracker store switch every automatic wake is armed on
+// Every automatic wake is armed on
 // `checkTimer` from `nextAutomaticWakeAt` alone (design R3).
 /** An event wakes a pass soon; `nextAskAt` says what it asks for. */
 let wakeSoonAt: number | undefined;
@@ -91,7 +81,7 @@ let armedWakeAt: number | undefined;
 let passWaits = false;
 /** What cannot start yet (`carryOutWaitingRequest`): a Check Now while the
  * monitored set is pending or a pass runs, the forced requests, without the
- * tracker store switch also the targeted ones, that came while the set was
+ * store also the targeted ones, that came while the set was
  * pending, and what such a pass had not done when it became pending (design
  * F1a, S3). */
 let waitingRequest:
@@ -107,7 +97,7 @@ let waitingRequest:
   | undefined;
 
 interface AutomaticCheckOptions {
-  /** A direct user click (Check Now) under the tracker store switch. It
+  /** A direct user click (Check Now). It
    * bypasses the pause for itself and reports a check-wide failure by
    * rejecting; the failure sets the pause (design R3). */
   manual?: boolean;
@@ -149,11 +139,7 @@ function carryOutWaitingRequest(): void {
     getEffectiveMonitoringSnapshot().pending
   )
     return;
-  if (
-    trackerStoreEnabled() &&
-    periodicChecksEnabled() &&
-    !waitingRequest.manual
-  ) {
+  if (periodicChecksEnabled() && !waitingRequest.manual) {
     // It runs at the wake, when no pause holds.
     wakeSoonAt = Date.now();
     armAutomaticWake();
@@ -233,9 +219,7 @@ function intervalMs(): number {
 }
 
 function periodicChecksEnabled(): boolean {
-  return (
-    getPref("checkMode") === "automatic" && !citationHistoryRecoveryPending()
-  );
+  return getPref("checkMode") === "automatic";
 }
 
 function loadRecoveryState(): AutomaticCheckRecoveryStateV1 {
@@ -374,307 +358,13 @@ function showCompletion(
     .show();
 }
 
-function schedule(delayMs: number, force = false): void {
-  if (checkTimer) clearTimeout(checkTimer);
-  scheduledForcedCheck = force;
-  checkTimer = setTimeout(() => {
-    checkTimer = undefined;
-    scheduledForcedCheck = false;
-    void runAutomaticCitationCheck(force).catch((error: unknown) => {
-      Zotero.logError(error as Error);
-      if (periodicChecksEnabled()) schedule(RETRY_DELAY_MS, force);
-    });
-  }, delayMs);
-}
-
-function scheduleTargetedCheck(delayMs: number): void {
-  if (checkTimer) clearTimeout(checkTimer);
-  scheduledForcedCheck = false;
-  checkTimer = setTimeout(() => {
-    checkTimer = undefined;
-    const targetIds = [...pendingTargetedCheckIds];
-    pendingTargetedCheckIds.clear();
-    if (!targetIds.length) {
-      startAutomaticCitationChecks();
-      return;
-    }
-    void runAutomaticCitationCheck(false, targetIds).catch((error: unknown) => {
-      Zotero.logError(error as Error);
-      for (const targetId of targetIds) {
-        pendingTargetedCheckIds.add(targetId);
-      }
-      if (periodicChecksEnabled()) scheduleTargetedCheck(RETRY_DELAY_MS);
-    });
-  }, delayMs);
-}
-
-function scheduleNextFrom(
-  lastCheckAt?: string,
-  recoveryState = loadRecoveryState(),
-  normalPassBlocked = false,
-): void {
-  if (!periodicChecksEnabled()) return;
-  const lastCheckTime = lastCheckAt ? Date.parse(lastCheckAt) : Number.NaN;
-  const nextNormalAt = Number.isFinite(lastCheckTime)
-    ? lastCheckTime + intervalMs()
-    : Date.now();
-  const nextWakeAt = nextAutomaticCheckWakeAt(
-    nextNormalAt,
-    recoveryState,
-    normalPassBlocked,
-  );
-  if (nextWakeAt === undefined) return;
-  const delay = Math.max(STARTUP_DELAY_MS, nextWakeAt - Date.now());
-  schedule(delay);
-}
-
 export async function runAutomaticCitationCheck(
   force = false,
   requestedTargetIds?: readonly string[],
   options: AutomaticCheckOptions = {},
 ): Promise<AutomaticCheckSummary | undefined> {
-  if (trackerStoreEnabled())
-    return runStoreCheck(force, requestedTargetIds, options);
-  if (checkRunning) {
-    if (requestedTargetIds?.length) {
-      for (const targetId of requestedTargetIds) {
-        pendingTargetedCheckIds.add(targetId);
-      }
-    } else if (options.manual || options.waited) {
-      // A user's request keeps its origin and its caller (design S3).
-      waitToStart(force, undefined, options);
-    } else {
-      pendingForcedCheck ||= force;
-    }
-    return undefined;
-  }
-  if (!force && !periodicChecksEnabled()) return undefined;
-  const monitoring = getEffectiveMonitoringSnapshot();
-  if (monitoring.pending) {
-    // Which papers are monitored is not known yet: the pass records nothing,
-    // and a request waits until it is known.
-    const targetIds = requestedTargetIds?.length
-      ? requestedTargetIds
-      : undefined;
-    if (force || targetIds) waitToStart(force, targetIds, options);
-    return undefined;
-  }
-  if (force && !requestedTargetIds?.length) {
-    pendingTargetedCheckIds.clear();
-  }
-
-  const lastCheckAt = getPref("autoCheckLastRun") || undefined;
-  const targets = monitoredTargets(monitoring.items);
-  let recoveryState = retainAutomaticCheckTargets(
-    loadRecoveryState(),
-    new Set(targets.keys()),
-  );
-  saveRecoveryState(recoveryState);
-
-  const now = Date.now();
-  const targetedCheck = Boolean(requestedTargetIds?.length);
-  const normalCheckDue =
-    options.rest === true ||
-    (!targetedCheck && (force || isAutomaticCheckDue(lastCheckAt, now)));
-  const dueRecoveryTargetIds = dueAutomaticCheckTargetIds(recoveryState, now);
-  if (
-    !normalCheckDue &&
-    !requestedTargetIds?.length &&
-    !dueRecoveryTargetIds.length
-  ) {
-    scheduleNextFrom(lastCheckAt, recoveryState);
-    return undefined;
-  }
-
-  if (!targets.size) {
-    const completedAt = new Date(now).toISOString();
-    if (normalCheckDue) setPref("autoCheckLastRun", completedAt);
-    scheduleNextFrom(normalCheckDue ? completedAt : lastCheckAt, recoveryState);
-    return emptySummary();
-  }
-
-  const lifecycleVersion = checkLifecycleVersion;
-  const controller = new (
-    ztoolkit.getGlobal("AbortController") as typeof AbortController
-  )();
-  beginCheck(controller);
-  setPref("autoCheckLastAttempt", new Date(now).toISOString());
-  const summary = emptySummary();
-  const newCitationTargets: NewCitationNotificationTarget[] = [];
-  const selectedTargetIds = selectAutomaticCheckTargetIds(
-    [...targets.keys()],
-    normalCheckDue && !targetedCheck,
-    dueRecoveryTargetIds,
-    requestedTargetIds,
-  );
-  const selectedTargets = selectedTargetIds.flatMap((targetId) => {
-    const item = targets.get(targetId);
-    return item ? ([[targetId, item]] as [string, Zotero.Item][]) : [];
-  });
-  let fullPassBlocked = false;
-  /** The monitored set became pending during the pass: the rest waits. */
-  let suspended = false;
-
-  try {
-    for (let index = 0; index < selectedTargets.length; index += 1) {
-      // The rest of a stopped pass does not wait for another start.
-      if (controller.signal.aborted) break;
-      const [targetId, item] = selectedTargets[index];
-      // The list of the pass is only an order of work: whether the paper is
-      // monitored is asked before anything is changed for it, and again when
-      // its turn has come (design S2).
-      let monitored = isPaperEffectivelyMonitored(item);
-      const immediateReason =
-        monitored === true ? immediateCoverageReason(item) : undefined;
-      if (
-        monitored === true &&
-        (immediateReason || shouldSkipAutomaticCitationCheck(item))
-      ) {
-        if (immediateReason === "missing-doi") {
-          summary.skippedWithoutDoi += 1;
-        } else {
-          summary.skippedUnavailable = (summary.skippedUnavailable || 0) + 1;
-        }
-        recoveryState = removeAutomaticCheckTarget(recoveryState, targetId);
-        saveRecoveryState(recoveryState);
-        continue;
-      }
-
-      try {
-        const result =
-          monitored === true
-            ? await fetchItemCitationCheck(
-                item,
-                undefined,
-                controller.signal,
-                () => {
-                  monitored = isPaperEffectivelyMonitored(item);
-                  return monitored === true;
-                },
-              )
-            : undefined;
-        if (!result) {
-          if (monitored !== "unknown") continue;
-          suspended = true;
-          waitToStart(
-            force,
-            selectedTargets.slice(index).map(([targetId]) => targetId),
-            { ...options, rest: normalCheckDue },
-          );
-          break;
-        }
-        recoveryState = removeAutomaticCheckTarget(recoveryState, targetId);
-        saveRecoveryState(recoveryState);
-        summary.checked += 1;
-        summary.newCitations += result.citationCheck.newWorkIds.length;
-        if (result.citationCheck.newWorkIds.length) {
-          newCitationTargets.push({
-            libraryID: item.libraryID,
-            key: item.key,
-            workIds: result.citationCheck.newWorkIds,
-          });
-        }
-        if (result.citationCheck.baselineCreated) summary.baselinesCreated += 1;
-      } catch (error) {
-        if (isOpenAlexRequestCancelled(error)) break;
-        const classifiedError = classifyOpenAlexError(error);
-        if (classifiedError.credentialReplaced) {
-          // The failure says nothing of the paper or of the present
-          // credential: the same paper is asked for again (design S4).
-          index -= 1;
-          continue;
-        }
-        if (error instanceof CitationCoverageUnavailableError) {
-          summary.skippedUnavailable = (summary.skippedUnavailable || 0) + 1;
-          recoveryState = removeAutomaticCheckTarget(recoveryState, targetId);
-          saveRecoveryState(recoveryState);
-          continue;
-        }
-        Zotero.logError(classifiedError);
-        summary.failures += 1;
-        recoveryState = recordAutomaticCheckFailure(
-          recoveryState,
-          targetId,
-          classifiedError.kind,
-          Date.now(),
-          classifiedError.retryAfterMs,
-        );
-        const blocksPass = automaticCheckFailureBlocksPass(
-          classifiedError.kind,
-        );
-        fullPassBlocked ||= blocksPass;
-
-        if (blocksPass) {
-          const queuedAt = Date.now();
-          for (const [
-            remainingTargetId,
-            remainingItem,
-          ] of selectedTargets.slice(index + 1)) {
-            if (
-              isPaperEffectivelyMonitored(remainingItem) !== true ||
-              !getItemDoi(remainingItem) ||
-              immediateCoverageReason(remainingItem) ||
-              shouldSkipAutomaticCitationCheck(remainingItem)
-            ) {
-              continue;
-            }
-            recoveryState = recordAutomaticCheckFailure(
-              recoveryState,
-              remainingTargetId,
-              classifiedError.kind,
-              queuedAt,
-              classifiedError.retryAfterMs,
-            );
-          }
-          saveRecoveryState(recoveryState);
-          break;
-        }
-        saveRecoveryState(recoveryState);
-      }
-
-      await new Promise<void>((resolve) => setTimeout(resolve, REQUEST_GAP_MS));
-    }
-
-    if (
-      lifecycleVersion !== checkLifecycleVersion ||
-      controller.signal.aborted
-    ) {
-      return summary;
-    }
-    saveRecoveryState(recoveryState);
-    if (suspended) {
-      showCompletion(summary, newCitationTargets);
-      return summary;
-    }
-    if (normalCheckDue && !fullPassBlocked) {
-      const completedAt = new Date().toISOString();
-      setPref("autoCheckLastRun", completedAt);
-      showCompletion(summary, newCitationTargets);
-      scheduleNextFrom(completedAt, recoveryState);
-    } else {
-      showCompletion(summary, newCitationTargets);
-      scheduleNextFrom(
-        lastCheckAt,
-        recoveryState,
-        normalCheckDue && fullPassBlocked,
-      );
-    }
-    return summary;
-  } finally {
-    endCheck(controller);
-    if (lifecycleVersion === checkLifecycleVersion) {
-      if (pendingForcedCheck) {
-        pendingForcedCheck = false;
-        pendingTargetedCheckIds.clear();
-        schedule(NEW_MONITOR_DELAY_MS, true);
-      } else if (pendingTargetedCheckIds.size) {
-        scheduleTargetedCheck(NEW_MONITOR_DELAY_MS);
-      }
-      carryOutWaitingRequest();
-    }
-  }
+  return runStoreCheck(force, requestedTargetIds, options);
 }
-
 function emptySummary(): AutomaticCheckSummary {
   return {
     checked: 0,
@@ -705,31 +395,11 @@ function endCheck(controller: AbortController): void {
 /** Also called when the monitored set becomes ready. */
 export function startAutomaticCitationChecks(): void {
   carryOutWaitingRequest();
-  if (trackerStoreEnabled()) {
-    // Not at the load of the module, which would keep it in every bundle.
-    onAutomaticChecksReleased(releaseAutomaticChecks);
-    // Armed also with periodic checks off: the health probe shares the timer.
-    armAutomaticWake();
-    return;
-  }
-  if (!periodicChecksEnabled()) return;
-  const lastCheckAt = getPref("autoCheckLastRun") || undefined;
-  const recoveryState = loadRecoveryState();
-  if (isAutomaticCheckDue(lastCheckAt)) {
-    // Only a failure of the whole service holds up the others: a paper that
-    // needs the user has no retry, and nothing else would wake the checks.
-    if (
-      Object.values(recoveryState.pending).some(({ failureKind }) =>
-        automaticCheckFailureBlocksPass(failureKind),
-      )
-    ) {
-      scheduleNextFrom(lastCheckAt, recoveryState, true);
-    } else {
-      schedule(STARTUP_DELAY_MS);
-    }
-  } else {
-    scheduleNextFrom(lastCheckAt, recoveryState);
-  }
+
+  // Not at the load of the module, which would keep it in every bundle.
+  onAutomaticChecksReleased(releaseAutomaticChecks);
+  // Armed also with periodic checks off: the health probe shares the timer.
+  armAutomaticWake();
 }
 
 export function restartAutomaticCitationChecks(): void {
@@ -746,35 +416,12 @@ export function restartAutomaticCitationChecks(): void {
 export function scheduleAutomaticCheckForNewMonitor(
   items: readonly Zotero.Item[],
 ): void {
-  if (trackerStoreEnabled()) {
-    noteMonitoredSetChange({ added: items });
-    return;
-  }
-  if (!periodicChecksEnabled()) return;
-  for (const item of items) {
-    pendingTargetedCheckIds.add(
-      automaticCheckTargetId(item.libraryID, item.key),
-    );
-  }
-  if (!pendingTargetedCheckIds.size || checkRunning || scheduledForcedCheck) {
-    return;
-  }
-  scheduleTargetedCheck(NEW_MONITOR_DELAY_MS);
+  noteMonitoredSetChange({ added: items });
 }
 
 export function scheduleAutomaticCheckAfterConfigurationChange(): void {
-  if (trackerStoreEnabled()) {
-    // A paper that is not due stays so. What was refused may be asked again.
-    releaseAutomaticChecks(true);
-    return;
-  }
-  if (!periodicChecksEnabled()) return;
-  pendingTargetedCheckIds.clear();
-  if (checkRunning) {
-    pendingForcedCheck = true;
-    return;
-  }
-  schedule(NEW_MONITOR_DELAY_MS, true);
+  // A paper that is not due stays so. What was refused may be asked again.
+  releaseAutomaticChecks(true);
 }
 
 export async function stopAutomaticCitationChecks(): Promise<void> {
@@ -791,9 +438,6 @@ async function stopScheduler(): Promise<void> {
   activeCheckController = undefined;
   if (checkTimer) clearTimeout(checkTimer);
   checkTimer = undefined;
-  pendingForcedCheck = false;
-  pendingTargetedCheckIds.clear();
-  scheduledForcedCheck = false;
   wakeSoonAt = undefined;
   failedPassRetryAt = undefined;
   armedWakeAt = undefined;
@@ -801,7 +445,7 @@ async function stopScheduler(): Promise<void> {
   await activeCheckCompletion;
 }
 
-// ---- The checks under the tracker store switch (`scheduleContract.ts`) ----
+// ---- The checks (`scheduleContract.ts`) ----
 
 let coordination:
   | (CheckCoordination & {
@@ -1285,7 +929,7 @@ function fetchedCheckComplete(result: {
   );
 }
 
-// ---- The one admission decision under the tracker store switch (R3) ----
+// ---- The one admission decision (R3) ----
 
 type AutomaticWakeReason = "due" | "paper-retry" | "soon" | "health";
 
@@ -1333,7 +977,7 @@ export function nextAutomaticWakeAt(
 /** Sets a check-wide pause and arms the timer from the decision again. */
 export function recordAutomaticCheckPause(pause: AutomaticCheckPause): void {
   storeAutomaticCheckPause(pause);
-  if (trackerStoreEnabled()) armAutomaticWake();
+  armAutomaticWake();
 }
 
 /**

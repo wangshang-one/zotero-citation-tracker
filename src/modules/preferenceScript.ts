@@ -8,7 +8,6 @@ import {
 import { getPref, setPref } from "../utils/prefs";
 import { getString, joinSentences, shownTime } from "../utils/locale";
 import { showOpenAlexPreferenceStatus } from "./preferenceOpenAlexPresentation";
-import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 import { runAsyncUiAction, windowUiActionErrorReporter } from "./asyncUiAction";
 import { openAlexErrorMessage, OpenAlexRequestError } from "./openalex";
 import {
@@ -111,16 +110,12 @@ export function registerPrefsScripts(window: Window): void {
     "citationtracker-check-openalex-connection",
   );
   let openAlexChecksInFlight = 0;
-  if (trackerStoreEnabled()) {
-    // Tested inline, so that a build without the store, which only the tests of
-    // the old state use, does not hold the new page.
-    if (typeof __trackerStore__ !== "boolean" || __trackerStore__)
-      void import("./preferenceTrackerSyncController")
-        .then(({ registerTrackerSyncSettings }) => {
-          if (!window.closed) registerTrackerSyncSettings(window);
-        })
-        .catch(reportPreferenceError);
-  }
+
+  void import("./preferenceTrackerSyncController")
+    .then(({ registerTrackerSyncSettings }) => {
+      if (!window.closed) registerTrackerSyncSettings(window);
+    })
+    .catch(reportPreferenceError);
 
   updateEnabledState(doc);
   if (interval) interval.value = String(getPref("autoCheckIntervalHours"));
@@ -268,10 +263,10 @@ export function registerPrefsScripts(window: Window): void {
     void runAsyncUiAction(async () => {
       runNow.disabled = true;
       try {
-        // Under the tracker store switch the click is a direct user check:
+        // The click is a direct user check:
         // it bypasses the automatic pause and reports its failure.
         await runAutomaticCitationCheck(true, undefined, {
-          manual: trackerStoreEnabled(),
+          manual: true,
           // What waits for the libraries to load ends later, and reports its
           // end the same way.
           waited: (run) =>

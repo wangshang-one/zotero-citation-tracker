@@ -1,7 +1,4 @@
-import {
-  invalidateSyncOperationSession,
-  SyncOperationCancelledError,
-} from "./syncOperation";
+import { SyncOperationCancelledError } from "./syncOperation";
 import { getPref, setPref } from "../utils/prefs";
 import { ZoteroSupabaseRefreshTokenStore } from "./supabaseCredentialStore";
 import { SupabaseSessionManager } from "./supabaseSession";
@@ -21,7 +18,6 @@ let sessionMutationQueue: Promise<void> = Promise.resolve();
 
 function invalidateSession(): number {
   sessionEpoch += 1;
-  invalidateSyncOperationSession();
   return sessionEpoch;
 }
 

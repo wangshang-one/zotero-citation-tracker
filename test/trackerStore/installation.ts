@@ -31,8 +31,6 @@ export interface Installation extends TestEnvironment {
   old: string;
   /** Says that this computer has a store. It stands in `old`. */
   receipt: string;
-  /** How often a start reached for the old state, also where it went on without it. */
-  oldReads: number;
 }
 
 /** A computer without a store, on which the old files lie; with `files` in the root in
@@ -50,32 +48,19 @@ export async function installation(
     root,
     old,
     receipt: PathUtils.join(old, "imported.json"),
-    oldReads: 0,
   });
 }
 
-/**
- * What a start of the runtime needs of these files: every test that is not about the
- * import itself starts through this. The receipt is there, so today's start takes nothing
- * over. Step 3 of doc/design/ONE_STATE_DESIGN.md changes it here, and nowhere else:
- * `importer` and `loadLegacyState` give way to `firstStart`.
- */
 export const startOn = (
   files: Installation,
-): Pick<RuntimeEnvironment, "store" | "importer" | "loadLegacyState"> => {
-  const nothingOld = (): never => {
-    files.oldReads++;
-    throw new Error("This start has nothing to take over.");
-  };
-  return {
-    store: files,
-    importer: {
-      ...files,
-      worker: { convert: nothingOld, compare: nothingOld },
-    },
-    loadLegacyState: async () => nothingOld(),
-  };
-};
+): Pick<RuntimeEnvironment, "store" | "firstStart"> => ({
+  store: files,
+  firstStart: {
+    oldFolder: files.old,
+    receipt: files.receipt,
+    now: () => files.now(),
+  },
+});
 
 /** The receipt of a store that began empty, in the form that 0.25.0 reads too. */
 const writeReceipt = ({ receipt, now }: Installation) =>

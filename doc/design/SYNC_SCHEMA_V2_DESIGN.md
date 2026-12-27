@@ -1,12 +1,10 @@
 # Citation Tracker portable sync schema v2
 
-The import reads the document and citation chunks below. See the [store protocol](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) for the current service.
+Historical contract through 0.21.0. See the [store protocol](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) for the current service.
 
 ## Scope
 
-Versions through 0.21.0 used this schema for snapshot synchronization. The current plugin reads local bundles during import.
-
-The importer validates v2 bundles. It does not read the earlier shared file.
+Versions through 0.21.0 used this schema for snapshot synchronization. Only versions through 0.25.0 imported local bundles.
 
 ## Portable document
 

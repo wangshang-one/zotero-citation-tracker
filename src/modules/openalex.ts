@@ -18,7 +18,6 @@ import {
   openAlexAnswered,
   storeAutomaticCheckPause,
 } from "./automaticCheckPause";
-import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 import {
   relationshipQueryUrl,
   type RelationshipQuery,
@@ -28,7 +27,7 @@ interface OpenAlexLocation {
   landing_page_url: string | null;
   pdf_url: string | null;
   source: {
-    /** Requested and kept only with the tracker store switch on. */
+    /** Used by citation cards. */
     id?: string | null;
     display_name: string;
   } | null;
@@ -267,7 +266,7 @@ const inFlightOpenAlexRequests = new Map<string, Promise<XMLHttpRequest>>();
 const automaticAdmission = new WeakMap<AbortSignal, () => boolean>();
 
 /**
- * Under the tracker store switch the automatic pass marks its signal with the
+ * The automatic pass marks its signal with the
  * one admission gate (design R3): every request made with it, each page and
  * each retry, first asks the gate, and a refused request is cancelled before
  * it leaves.
@@ -302,8 +301,7 @@ export function setOpenAlexRequestObserver(
 }
 
 /**
- * The one place that pauses the automatic requests under the tracker store
- * switch (design R3, S4): every failed request sets the pause, whoever made
+ * The one place that pauses the automatic requests in the store (design R3, S4): every failed request sets the pause, whoever made
  * it and whether or not the health observer is present, unless its credential
  * was replaced meanwhile. Only the automatic gate obeys the pause.
  */
@@ -454,20 +452,15 @@ export interface OpenAlexCitingWork {
   doi: string | null;
   primary_location: OpenAlexLocation | null;
   best_oa_location: OpenAlexLocation | null;
-  /** Requested only with the tracker store switch on: the version rule
+  /** Requested because the version rule
    * compares the first author, and a result names the authors. */
   authorships?: { author?: { display_name?: string | null } | null }[] | null;
   /** Requested with them, for the count at the end of a result's title. */
   cited_by_count?: number | null;
 }
 
-// With the tracker store switch on, the version rule also needs the first
-// author, and the results name authors and count; the switched-off build keeps
-// its request unchanged.
 function citingWorkSelect(): string {
-  return trackerStoreEnabled()
-    ? "id,title,publication_date,doi,primary_location,best_oa_location,authorships,cited_by_count"
-    : "id,title,publication_date,doi,primary_location,best_oa_location";
+  return "id,title,publication_date,doi,primary_location,best_oa_location,authorships,cited_by_count";
 }
 
 export function batchOpenAlexWorkIds(workIds: string[]): string[][] {

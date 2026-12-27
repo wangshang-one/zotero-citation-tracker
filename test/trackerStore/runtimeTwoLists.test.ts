@@ -1,11 +1,16 @@
 /**
  * The start after a sign-in to Zotero, when a paper has a list of this computer and one of
  * the account, of different works: the start goes on, and the user is told once. The rows
- * are in trackerStoreTwoLists.test.ts, the recorded states of 0.21.0 with the whole texts
- * in both languages in legacyUpgrade.test.ts.
+ * are in trackerStoreTwoLists.test.ts.
  */
 import { assert } from "chai";
 import { config } from "../../package.json";
+// First, for the import cycle of the Citation Center and its map.
+import {
+  disposeCitationCenter,
+  showCitationCenter,
+} from "../../src/modules/resultsDialog";
+import { getCitationAvailability } from "../../src/modules/citationCoverageState";
 import {
   getCitationStateItemIndex,
   getCitationUnreadStateIndex,
@@ -21,6 +26,10 @@ import type {
   RecordBatch,
   WorkId,
 } from "../../src/modules/trackerStore/contract";
+import { whenUnreadViewSettled } from "../../src/modules/trackerStoreAccess";
+import { getLocaleID, getString } from "../../src/utils/locale";
+import type { FluentMessageId } from "../../typings/i10n";
+import { assertRejects } from "../assertRejects";
 import { pluginInstance } from "../pluginInstance";
 import { watchForSecrets } from "../settingsPage";
 import {
@@ -42,12 +51,21 @@ import {
   fakeLibrary,
   fixture,
   inert,
+  openCenter,
   running,
   settledValue,
   type Fixture,
+  until,
 } from "./fixtures";
 import { Prompts } from "./prompts";
-import { day, initialParts, type Parts, records, supported } from "./records";
+import {
+  dated,
+  day,
+  initialParts,
+  type Parts,
+  records,
+  supported,
+} from "./records";
 
 const TOLD = `${config.prefsPrefix}.trackerTwoListsTold`;
 const local = (path: ObjectPath): ObjectPath =>
@@ -75,6 +93,50 @@ const together = (...batches: RecordBatch[]): RecordBatch => ({
   papers: batches.flatMap(({ papers = [] }) => papers),
   relationships: batches.flatMap(({ relationships = [] }) => relationships),
 });
+
+/** The DOI of the account's list, and the one that was corrected on this computer, which
+ * found another work for it. */
+const [SYNCHRONIZED, CORRECTED] = [a.doi, `${a.doi}-corrected`];
+/**
+ * Both lists of the paper A as 0.22.0 to 0.25.0 took them over while Zotero had no user:
+ * the one of the former synchronization under the path of its user, with the count and the
+ * computer of its decisions, and the one of this computer, which found another work.
+ */
+const TAKEN_OVER: RecordBatch = {
+  papers: [
+    {
+      path: PAPER_A,
+      monitored: { value: true, stamp: { sequence: 1, writer: HIGH_WRITER } },
+      coverage: {
+        value: supported(SYNCHRONIZED, "W9101", day(9)),
+        stamp: { sequence: 1, writer: HIGH_WRITER },
+      },
+      seed: "W9101",
+      startedAt: day(9),
+      lastCheck: {
+        value: { at: day(9), totalCount: 1, missing: [] },
+        stamp: dated(day(9)),
+      },
+    },
+    {
+      path: local(PAPER_A),
+      coverage: {
+        value: supported(CORRECTED, "W9001", day(10)),
+        stamp: dated(day(10)),
+      },
+      seed: "W9001",
+      startedAt: day(10),
+      lastCheck: {
+        value: { at: day(10), totalCount: 1, missing: [] },
+        stamp: dated(day(10)),
+      },
+    },
+  ],
+  relationships: [
+    { paper: PAPER_A, work: "W4", firstSeen: day(9), alert: false },
+    { paper: local(PAPER_A), work: "W1", firstSeen: day(10), alert: false },
+  ],
+};
 
 const words = (papers: number, ...titles: string[]): string =>
   [
@@ -111,11 +173,14 @@ describe("the start after a sign-in with two lists of one paper", function () {
   let endService: (() => void) | undefined;
   let log: ReturnType<typeof watchForSecrets>;
   const globals = globalThis as unknown as Record<string, unknown>;
-  let addonBefore: unknown;
+  let globalsBefore: { addon: unknown; ztoolkit: unknown };
+  let locale: ReturnType<typeof plugin>["locale"];
+  const plugin = () => pluginInstance()!.data;
 
   beforeEach(function () {
-    addonBefore = globals.addon;
+    globalsBefore = { addon: globals.addon, ztoolkit: globals.ztoolkit };
     globals.addon = pluginInstance();
+    ({ locale, ztoolkit: globals.ztoolkit } = plugin());
     signedIn = false;
     prompts = new Prompts(() => assert.fail("Unexpected question"));
     log = watchForSecrets();
@@ -144,7 +209,8 @@ describe("the start after a sign-in with two lists of one paper", function () {
       Object.assign(Zotero.Users, { getLocalUserKey });
       library.restore();
       log.end();
-      globals.addon = addonBefore;
+      plugin().locale = locale;
+      Object.assign(globals, globalsBefore);
     }
   });
 
@@ -157,11 +223,16 @@ describe("the start after a sign-in with two lists of one paper", function () {
   const signInWith = async (
     rows: RecordBatch,
     parts: Parts = initialParts(),
+  ): Promise<Fixture> =>
+    signIn(records({ ...parts, libraries: { "1": LOCAL_LIBRARY } }), rows);
+
+  /** The plugin ran with this store, and got these rows. Now Zotero is signed in. */
+  const signIn = async (
+    store: RecordBatch,
+    rows: RecordBatch = {},
   ): Promise<Fixture> => {
     signedIn = false;
-    const f = await fixture(
-      records({ ...parts, libraries: { "1": LOCAL_LIBRARY } }),
-    );
+    const f = await fixture(store);
     const runtime = await running(f);
     await runtime.apply(rows);
     await stopTrackerRuntime();
@@ -482,6 +553,127 @@ describe("the start after a sign-in with two lists of one paper", function () {
     await running(f);
     assert.deepEqual(read(), [words(2, fits, start + "\u2026")]);
   });
+
+  // Faults: a text that only the English file has, or that names no number or no paper.
+  it("the message is in Chinese when Zotero is", async function () {
+    const f = await signIn(TAKEN_OVER);
+    const file = `${config.addonRef}-addon.ftl`;
+    plugin().locale = {
+      current: new Localization([file], true, undefined, ["zh-CN"]),
+    };
+    await running(f);
+    assert.deepEqual(read(), [
+      [
+        "Zotero 现在已登录你的账户。有 1 篇文献存在两份引用列表，对应 OpenAlex 中不同的文献：一份来自这台电脑，一份来自你的账户。Zotero Citation Tracker 现在使用账户中的那份。",
+        "Zotero 登录之前存储在这台电脑上的那份列表及其提醒仍保留在插件的数据中，但不显示。",
+        `这些文献是：${a.title}`,
+      ].join("\n\n"),
+    ]);
+  });
+
+  /** Zotero does not find this text of the plugin: it is asked for one that no file has,
+   * so that the answer is the real one. */
+  const loseText = (text: FluentMessageId) => {
+    const id = getLocaleID(text);
+    const { current } = locale!;
+    const formatMessagesSync = (keys: { id: string }[]) =>
+      current.formatMessagesSync(
+        keys.map((key) => (key.id === id ? { ...key, id: `${id}-lost` } : key)),
+      );
+    plugin().locale = { current: { formatMessagesSync } } as typeof locale;
+    assert.equal(getString(text), id, "what the plugin gets for it");
+  };
+
+  for (const name of ["rest", "kept", "titles"] as const)
+    // Faults: the name of a text in place of the text, or a message without it, which
+    // counts as read; a start that ends because of it; one that says nothing of it.
+    it(`Zotero does not find the line "${name}" of the message: that is logged, the plugin runs, and the next start tells all of it`, async function () {
+      const f = await signIn(TAKEN_OVER);
+      const text = `tracker-store-two-lists-${name}` as const;
+      let tries = 0;
+      prompts.onAlert = () => void tries++;
+      loseText(text);
+      for (const start of ["the first start", "the second one"]) {
+        log.errors();
+        const runtime = await running(f);
+        assert.isTrue(
+          log.errors().some((line) => line.includes(text)),
+          `${start}: the error console`,
+        );
+        assert.equal(tries, 0, `${start}: no window opens`);
+        assert.isFalse(library.prefs.has(TOLD), `${start}: nothing is noted`);
+        await assertView(runtime, PAPER_A, 0, [], ["W4"]);
+        await stopTrackerRuntime();
+      }
+      assert.isEmpty(f.notices, "the plugin has no other complaint");
+      plugin().locale = locale;
+      await running(f);
+      assert.deepEqual(read(), [words(1, a.title)]);
+    });
+
+  for (const [what, doi, listed] of [
+    ["the DOI of the account's list", SYNCHRONIZED, true],
+    ["the corrected DOI of the local list", CORRECTED, false],
+  ] as const)
+    // Faults: citations of the one work that are shown or recorded for the other; a list
+    // that goes because the paper cannot be shown; a paper that the window lacks although
+    // nothing speaks against it.
+    it(`the item has ${what}: the Citation Center ${listed ? "lists the paper with the account's citations" : "does not list it, and a check that finds the local work is refused"}`, async function () {
+      const item = fakeItem({ ...a, doi });
+      library.items.splice(0, 1, item);
+      const f = await signIn(TAKEN_OVER);
+      const runtime = await running(f);
+      assert.deepEqual(read(), [words(1, a.title)]);
+      assert.deepEqual(
+        getCitationAvailability(item),
+        listed
+          ? { kind: "available", doi, seedOpenAlexId: "W9101" }
+          : { kind: "unverified", doi },
+      );
+      if (!listed) {
+        const asked: string[] = [];
+        endService = await fakeCitingService(
+          f,
+          (work) => {
+            asked.push(work);
+            return [citingWork("W1")];
+          },
+          (value) => {
+            asked.push(value);
+            return "W9001";
+          },
+        );
+        assert.include(
+          String(await assertRejects(() => fetchItemCitationCheck(item))),
+          "Citation item binding changed",
+        );
+        assert.deepEqual(asked, [CORRECTED], "no citations are asked for");
+      }
+
+      const window = await openCenter(item, showCitationCenter);
+      try {
+        const has = (selector: string) =>
+          window.document.querySelector(selector) !== null;
+        const papers = "#citation-center-paper-list";
+        const row = `${papers} [data-citation-center-paper-key="1:${a.key}"]`;
+        const card = (work: WorkId) =>
+          `[data-citation-result-entry-id$="/${work}"]`;
+        await until(
+          () => has(papers) && (!listed || (has(row) && has(card("W4")))),
+          listed ? "the paper and its citation" : "the list of papers",
+        );
+        await whenUnreadViewSettled(window, "center-sidebar");
+        await whenUnreadViewSettled(window, "center-detail");
+        assert.equal(has(row), listed, "the paper");
+        assert.equal(has(card("W4")), listed, "its citation");
+        assert.isFalse(has(card("W1")), "the one of the other work");
+      } finally {
+        disposeCitationCenter();
+      }
+      await assertView(runtime, PAPER_A, 0, [], ["W4"]);
+      await assertView(runtime, local(PAPER_A), 0, [], ["W1"]);
+      await assertFresh(f, runtime);
+    });
 
   // Fault: a failing start of another cause that is noted or told as this one.
   it("a start whose store cannot be read tells of nothing but that", async function () {

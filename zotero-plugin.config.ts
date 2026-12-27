@@ -11,19 +11,10 @@ import pkg from "./package.json";
 
 const relationshipTests =
   process.env.npm_lifecycle_event === "test:relationships";
-// The build switch of the tracker store (src/utils/trackerStoreSwitch.ts). Every build
-// and test has the store, a later script too. Only these two probes of the old JSON
-// state run without it, until step 3 of doc/design/ONE_STATE_DESIGN.md removes them
-// together with that state.
-const trackerStore = ![
-  "test:local-state-storage",
-  "test:local-state-worker",
-].includes(process.env.npm_lifecycle_event ?? "");
 // The files of the default suite or of the tracker store that shall run.
 const selected = process.env.SELECTED_TESTS?.split(",");
 const defines = {
   __env__: `"${process.env.NODE_ENV}"`,
-  __trackerStore__: String(trackerStore),
 };
 // Scaffold already terminates its owned child. Its global fallback must never
 // kill the user's other Zotero windows during a test run.
@@ -181,11 +172,10 @@ export default defineConfig({
     hooks: {
       // The settings of the tracker store give the user the setup of the server.
       "build:copyAssets": () => {
-        if (trackerStore)
-          copyFileSync(
-            "supabase/sync/citation_tracker_sync.sql",
-            ".scaffold/build/addon/content/citation_tracker_sync.sql",
-          );
+        copyFileSync(
+          "supabase/sync/citation_tracker_sync.sql",
+          ".scaffold/build/addon/content/citation_tracker_sync.sql",
+        );
       },
     },
     esbuildOptions: [
@@ -196,15 +186,6 @@ export default defineConfig({
         minifySyntax: true,
         target: "firefox115",
         outfile: `.scaffold/build/addon/content/scripts/${pkg.config.addonRef}.js`,
-      },
-      {
-        entryPoints: ["src/workers/localStateWorker.ts"],
-        define: defines,
-        bundle: true,
-        platform: "browser",
-        format: "iife",
-        target: "firefox115",
-        outfile: ".scaffold/build/addon/content/scripts/local-state-worker.js",
       },
     ],
   },
@@ -217,17 +198,13 @@ export default defineConfig({
       ? ["artifacts/relationship-native"]
       : process.env.npm_lifecycle_event === "test:status-centering"
         ? ["artifacts/status-centering"]
-        : process.env.npm_lifecycle_event === "test:local-state-storage"
-          ? ["artifacts/local-state-stage-a"]
-          : process.env.npm_lifecycle_event === "test:local-state-worker"
-            ? ["artifacts/local-state-worker"]
-            : process.env.npm_lifecycle_event === "test:selected"
-              ? testEntries("test", selected)
-              : process.env.npm_lifecycle_event === "test:tracker-store"
-                ? testEntries("test/trackerStore", selected)
-                : process.env.npm_lifecycle_event === "test:sync"
-                  ? syncTestEntries()
-                  : testEntries("test"),
+        : process.env.npm_lifecycle_event === "test:selected"
+          ? testEntries("test", selected)
+          : process.env.npm_lifecycle_event === "test:tracker-store"
+            ? testEntries("test/trackerStore", selected)
+            : process.env.npm_lifecycle_event === "test:sync"
+              ? syncTestEntries()
+              : testEntries("test"),
     // Windows gives no animation frames to a window that another one covers. A
     // test must not depend on what else is open on the screen.
     prefs: { "widget.windows.window_occlusion_tracking.enabled": false },

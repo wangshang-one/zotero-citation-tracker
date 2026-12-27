@@ -27,13 +27,8 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture(fail, store, overrides = {}) {
-  const entered = deferred();
-  const acquisition = deferred();
-  const closing = deferred();
-  const cleanupEntered = deferred();
+function fixture(store, overrides = {}) {
   const events = [];
-  let active = false;
   const fallback = new Proxy(
     {},
     {
@@ -53,27 +48,11 @@ function fixture(fail, store, overrides = {}) {
     },
   );
   const modules = {
-    ...overrides,
     "./modules/runtimeLifecycle": load("../src/modules/runtimeLifecycle.ts"),
-    "./modules/localStateStartup": load("../src/modules/localStateStartup.ts"),
     "./modules/zoteroRuntime": {
       createZoteroAbortController: () => new globalThis.AbortController(),
     },
-    "./modules/localStateService": {
-      async startLocalStateService() {
-        events.push("acquire");
-        entered.resolve();
-        await acquisition.promise;
-        if (fail) throw new Error("storage failed");
-        active = true;
-      },
-      async stopLocalStateService() {
-        events.push("close");
-        cleanupEntered.resolve();
-        await closing.promise;
-        active = false;
-      },
-    },
+    ...overrides,
   };
   if (store) modules["./modules/trackerStore/runtime"] = store;
   const data = {
@@ -83,7 +62,6 @@ function fixture(fail, store, overrides = {}) {
   };
   const hooks = load("../src/hooks.ts", (id) => modules[id] || fallback, {
     __env__: "production",
-    ...(store && { __trackerStore__: true }),
     addon: { data },
     rootURI: "test/",
     Zotero: {
@@ -105,16 +83,7 @@ function fixture(fail, store, overrides = {}) {
       },
     },
   }).default;
-  return {
-    hooks,
-    data,
-    entered,
-    acquisition,
-    closing,
-    cleanupEntered,
-    events,
-    isActive: () => active,
-  };
+  return { hooks, data, events };
 }
 
 function storeFixture() {
@@ -122,7 +91,7 @@ function storeFixture() {
   const started = deferred();
   const released = deferred();
   const calls = [];
-  const f = fixture(false, {
+  const f = fixture({
     productionRuntimeEnvironment() {
       calls.push("environment");
       return { environment, dispose: () => calls.push("dispose") };
@@ -143,14 +112,17 @@ function storeFixture() {
   return { ...f, calls, environment, started, released };
 }
 
-test("production starts the store with its own environment and skips the old service", async () => {
+test("production starts the store with its own environment", async () => {
   const f = storeFixture();
   f.started.resolve({ kind: "running" });
   await f.hooks.onStartup();
   assert.equal(f.calls.length, 2);
   assert.equal(f.calls[0], "environment");
   assert.equal(f.calls[1], f.environment);
-  assert.equal(f.events.includes("acquire"), false);
+  assert.deepEqual(
+    f.events.filter((event) => /LocalState/.test(event)),
+    [],
+  );
   assert.ok(f.events.includes("startTrackerReadRuntime"));
   assert.ok(!f.events.includes("logged-error"));
   assert.equal(f.data.initialized, true);
@@ -214,30 +186,94 @@ test("shutdown joins pending production store startup and release", async () => 
   assert.equal(f.events.at(-1), "unregister");
 });
 
-for (const fail of [false, true]) {
-  test(`shutdown joins ${fail ? "failed" : "successful"} pending storage startup and cleanup`, async () => {
-    const f = fixture(fail);
-    const startup = f.hooks.onStartup().catch((error) => error);
-    await f.entered.promise;
-    let stopped = false;
-    const shutdown = f.hooks.onShutdown().then(() => (stopped = true));
-    await Promise.resolve();
-    assert.equal(stopped, false);
-    f.acquisition.resolve();
-    await f.cleanupEntered.promise;
-    assert.equal(stopped, false, "shutdown must also join storage close");
-    f.closing.resolve();
-    await shutdown;
-    const error = await startup;
-    assert.equal(error.name, "RuntimeLifecycleInactiveError");
-    assert.equal(f.isActive(), false);
-    assert.equal(f.events.filter((e) => e === "acquire").length, 1);
-    assert.equal(f.events.filter((e) => e === "close").length, 1);
-    assert.equal(f.events.includes("initializeOpenAlexCredential"), false);
-    assert.equal(f.events.includes("logged-error"), false);
-    assert.ok(f.events.indexOf("close") < f.events.indexOf("unregister"));
+// The start looks for old data after the clean-up of preferences, which must leave each of
+// the seven there, whatever version ran before. That the start then says "old data" is
+// shown in Zotero (test/trackerStore/firstStart.test.ts, F6).
+for (const key of [
+  "monitoredPapers",
+  "monitoredCollections",
+  "citationState",
+  "citationCoverageState",
+  "syncCanonicalState",
+  "syncDocumentId",
+  "syncLogicalClockState",
+])
+  test(`production leaves the old preference ${key} to the look of the start, and stays off with old data`, async () => {
+    for (const runtimeCleanupVersion of [0, 1, 2, 3, 4, 5]) {
+      const label = `after clean-up ${runtimeCleanupVersion}`;
+      const prefs = {
+        [key]: "old",
+        runtimeCleanupVersion,
+        centerRecentPapers: "[]",
+        checkMode: "none of the two",
+        syncMode: "manual",
+      };
+      const calls = [];
+      let seen;
+      const f = fixture(
+        {
+          productionRuntimeEnvironment: () => ({
+            environment: {},
+            dispose: () => calls.push("dispose"),
+          }),
+          async startTrackerRuntime() {
+            seen = { ...prefs };
+            return { kind: "inert", reason: "old-data" };
+          },
+          stopTrackerRuntime: async () => void calls.push("stop"),
+          trackerRuntime: () => undefined,
+        },
+        {
+          "./modules/runtimePreferenceCleanup": load(
+            "../src/modules/runtimePreferenceCleanup.ts",
+            () => ({
+              getPref: (name) => prefs[name],
+              setPref: (name, value) => {
+                prefs[name] = value;
+              },
+              clearPref: (name) => {
+                delete prefs[name];
+              },
+            }),
+          ),
+        },
+      );
+      await f.hooks.onStartup();
+      assert.equal(seen?.checkMode, "automatic", `${label}: it ran before`);
+      assert.equal(
+        "centerRecentPapers" in seen,
+        runtimeCleanupVersion === 5,
+        `${label}: it ran whole`,
+      );
+      assert.equal(seen[key], "old", `${label}: at the look`);
+      assert.equal(prefs[key], "old", `${label}: afterwards`);
+      assert.deepEqual(calls, ["stop", "dispose"], label);
+      assert.deepEqual(f.events, ["initLocale"], `${label}: nothing started`);
+      assert.ok(!f.data.initialized, label);
+      await f.hooks.onShutdown();
+    }
   });
-}
+
+// Word for word, as the user gets them (test/trackerStore/firstStart.test.ts shows the window).
+for (const [language, text] of Object.entries({
+  "en-US":
+    "Install version 0.25.0 of Zotero Citation Tracker if you need your earlier data: this computer still has data of version 0.21.0 or older, and 0.25.0 is the last version that can take it over. Incomplete data may not be usable. Until then the plugin stays off. Your data was not changed.",
+  "zh-CN":
+    "如需以前的数据，请安装 Zotero Citation Tracker 0.25.0：这台电脑上还有 0.21.0 或更早版本的数据，0.25.0 是最后一个能导入它的版本。不完整的数据可能无法使用。在此之前，插件保持关闭。你的数据没有改动。",
+}))
+  test(`the message about old data in ${language} is the agreed one, word for word`, () => {
+    const file = new URL(
+      `../addon/locale/${language}/addon.ftl`,
+      import.meta.url,
+    );
+    const messages = readFileSync(file, "utf8")
+      .split(/\r?\n(?=[A-Za-z#])/)
+      .filter((entry) => /^tracker-store-old-data\s*=/.test(entry));
+    assert.deepEqual(
+      messages.map((entry) => entry.trim()),
+      [`tracker-store-old-data = ${text}`],
+    );
+  });
 
 // Run the real automatic cycle in a store that was never linked. Opening
 // settings restores the session afterwards and only then may contact Auth.
@@ -356,7 +392,6 @@ for (const saved of [true, false]) {
     };
     let tracker;
     const f = fixture(
-      false,
       {
         productionRuntimeEnvironment: () => ({
           environment: { synchronize: synchronizeTracker },

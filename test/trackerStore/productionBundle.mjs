@@ -16,7 +16,6 @@ import { join, resolve } from "node:path";
 import process from "node:process";
 import { after, test } from "node:test";
 import AdmZip from "adm-zip";
-import { build } from "esbuild";
 
 const [artifact] = process.argv.slice(2);
 assert.ok(artifact?.endsWith(".xpi"), "Name the XPI that the build packed");
@@ -55,25 +54,17 @@ function refused(result, reason) {
   assert.ok(result.stderr.includes(reason), result.stderr);
 }
 
-/** The plugin's script as the tests of the old state get it. */
-async function scriptWithoutStore() {
-  const { outputFiles } = await build({
-    entryPoints: ["src/index.ts"],
-    define: { __env__: '"production"', __trackerStore__: "false" },
-    bundle: true,
-    minifySyntax: true,
-    target: "firefox115",
-    write: false,
-  });
-  return outputFiles[0].text;
+// A syntactically valid script with the store entry removed.
+function scriptWithoutStore() {
+  return "void 0;";
 }
 
 test("the build passes as it is", () => {
   accepted(check([artifact]));
 });
 
-test("a build without the store is refused, also with the setup in it", async () => {
-  const without = await scriptWithoutStore();
+test("a build without the store is refused, also with the setup in it", () => {
+  const without = scriptWithoutStore();
   refused(check([copyWith({ [main]: without })]), "state.sqlite");
   refused(
     check([copyWith({ [main]: without, [setup]: null })]),
@@ -81,8 +72,8 @@ test("a build without the store is refused, also with the setup in it", async ()
   );
 });
 
-test("the store in another script does not count", async () => {
-  const files = { [main]: await scriptWithoutStore(), [otherScript]: script };
+test("the store in another script does not count", () => {
+  const files = { [main]: scriptWithoutStore(), [otherScript]: script };
   refused(check([copyWith(files)]), "state.sqlite");
 });
 
@@ -95,15 +86,6 @@ test("a build with another setup of the server is refused", () => {
   other[other.length - 2] ^= 1;
   refused(check([copyWith({ [setup]: other })]), setup);
   refused(check([copyWith({ [setup]: `${sql}\n` })]), setup);
-});
-
-test("a build with test-only code of the old preferences is refused", () => {
-  const marker = "legacyLocalStateFallbackAllowed";
-  for (const name of [main, otherScript])
-    refused(
-      check([copyWith({ [name]: `${script}\n/* ${marker} */\n` })]),
-      marker,
-    );
 });
 
 test("without a name it checks what the build has packed", () => {

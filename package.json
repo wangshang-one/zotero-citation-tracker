@@ -30,8 +30,6 @@
     "test:parallel": "node scripts/test-parallel.mjs",
     "test:relationships": "zotero-plugin test",
     "test:status-centering": "zotero-plugin test",
-    "test:local-state-storage": "zotero-plugin test",
-    "test:local-state-worker": "tsc --noEmit -p artifacts/local-state-worker/tsconfig.json && node artifacts/local-state-worker/build.mjs && zotero-plugin test",
     "test:tracker-store": "zotero-plugin test",
     "test:server": "node scripts/test-sync-server.mjs",
     "test:old-tables": "node scripts/test-old-tables.mjs",

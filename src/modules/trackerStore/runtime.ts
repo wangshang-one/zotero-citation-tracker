@@ -1,9 +1,7 @@
 /**
  * The plugin's one tracker store runtime (stage 1, package 3 of
  * doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md). `runtimeContract.ts` fixes the
- * names and the order; this module carries them out. Only `hooks.ts` loads it,
- * and only in a build with `__trackerStore__` on. Every build for users is one;
- * the tests of the old state use a build that carries no store code.
+ * names and the order; this module carries them out.
  */
 import { config } from "../../../package.json";
 import type { FluentMessageId } from "../../../typings/i10n";
@@ -27,21 +25,13 @@ import type {
   TrackerStore,
 } from "./contract";
 import { StoreStoppedError } from "./contract";
-import { importLegacyState } from "./legacyImport";
-import {
-  LegacyStateError,
-  type ImportOutcome,
-  type LeftOut,
-  type LegacyState,
-  type NotInZotero,
-} from "./legacyImportContract";
+import { look } from "./look";
 import { localChanges } from "./localTrackerStore";
 import { openTrackerStore } from "./openTrackerStore";
 import { readDeviceId } from "./deviceMarker";
 import { askUser } from "./question";
 import { watchRailSyncState } from "./railSyncState";
 import type { TrackerSync } from "./scheduleContract";
-import type { ImportAnswer, ImportQuestion } from "./settingsContract";
 import { defaultStoreEnvironment } from "./storeEnvironment";
 import { synchronizeTracker } from "./syncProduction";
 import type {
@@ -66,28 +56,6 @@ import {
   unreadAvailability,
 } from "../trackerStoreAccess";
 import { stopAutomaticCitationChecks } from "../automaticCheck";
-import {
-  LocalStateWorkerClient,
-  readCurrentLocalStateWithWorker,
-  type LocalStateWorkerLoadClient,
-  type LocalStateWorkerWindow,
-} from "../localStateWorkerClient";
-import {
-  defaultLocalStateRootPath,
-  zoteroLocalStateGenerationIo,
-} from "../localStateGenerationIo";
-import { LOCAL_STATE_CURRENT_FILE } from "../localStateGenerationStore";
-import {
-  LOCAL_STATE_COMPONENT_KEYS,
-  type LocalStatePayload,
-} from "../localStateFiles";
-import { emptyItemCitationState } from "../itemCitationState";
-import {
-  parseCitationCoverageState,
-  serializeCitationCoverageState,
-} from "../citationCoverageState";
-import { parseLocalMonitoringPreference } from "../localStateValidation";
-import { validateLocalStatePayload } from "../localStatePayloadValidation";
 
 type Listener = (paths: readonly ObjectPath[] | "all") => void;
 
@@ -687,6 +655,55 @@ const inertStart = (reason: string): RuntimeStart => ({
   reason,
 });
 
+const oldKeys = [
+  "monitoredPapers",
+  "monitoredCollections",
+  "citationState",
+  "citationCoverageState",
+  "syncCanonicalState",
+  "syncDocumentId",
+  "syncLogicalClockState",
+];
+
+async function previousState({ firstStart, store }: RuntimeEnvironment) {
+  if (await look(firstStart.receipt)) return "receipt";
+  if (await look(store.directory)) return "store";
+  if (await look(firstStart.oldFolder)) {
+    if ((await IOUtils.getChildren(firstStart.oldFolder)).length)
+      return "old-data";
+  }
+  if (
+    oldKeys.some((key) =>
+      Services.prefs.prefHasUserValue(config.prefsPrefix + "." + key),
+    ) ||
+    (await look(store.directory + ".importing"))
+  )
+    return "old-data";
+  return "new";
+}
+
+/** Keep the record readable by 0.25.0. An interrupted write leaves only a
+ * temporary file, beside a store which already proves it was opened. */
+async function writeReceipt({ firstStart, store }: RuntimeEnvironment) {
+  const record = {
+    format: "citation-tracker-import",
+    version: 2,
+    generationId: null,
+    revision: 0,
+    importedAt: new Date(firstStart.now()).toISOString(),
+    leftOut: [],
+  };
+  await IOUtils.makeDirectory(firstStart.oldFolder, {
+    createAncestors: true,
+    ignoreExisting: true,
+  });
+  const temporary = firstStart.receipt + "." + store.randomId() + ".tmp";
+  await IOUtils.writeUTF8(temporary, JSON.stringify(record) + "\n", {
+    flush: true,
+  });
+  await IOUtils.move(temporary, firstStart.receipt, { noOverwrite: true });
+}
+
 async function start(
   current: Session,
   environment: RuntimeEnvironment,
@@ -699,82 +716,33 @@ async function start(
     }
   };
 
-  // 1. The import, with the old state read only when it converts, and the user's
-  // answer when it cannot be made.
-  let load = () => environment.loadLegacyState();
-  let imported: Extract<ImportOutcome, { kind: "imported" | "present" }>;
-  for (;;) {
-    let outcome: ImportOutcome | undefined;
-    let failure: unknown;
-    let unreadable = false;
-    try {
-      outcome = await importLegacyState(environment.importer, async () => {
-        try {
-          return await load();
-        } catch (error) {
-          // A refusal of the loader is the import's `refused`, not a failed read.
-          unreadable = !(error instanceof LegacyStateError);
-          throw error;
-        }
-      });
-    } catch (error) {
-      Zotero.logError(error as Error);
-      failure = error;
-    }
-    if (outcome?.kind === "imported" || outcome?.kind === "present") {
-      imported = outcome;
-      break;
-    }
-    if (outcome?.kind === "already-running") return inertStart(outcome.kind);
-    const question: ImportQuestion | undefined = unreadable
-      ? { kind: "unreadable", error: failure }
-      : outcome?.kind === "refused" || outcome?.kind === "different"
-        ? outcome
-        : undefined;
-    if (question && environment.chooseImport && !current.stopping) {
-      const answer = await Promise.race([
-        askAboutImport(environment, question),
-        current.stop,
-      ]);
-      // A shutdown comes before an answer that was given at the same time.
-      if (current.stopping || answer === "stop") return inertStart("stopping");
-      if (answer === "cancel") return inertStart("cancelled");
-      if (answer === "without") load = async () => withoutLegacyState();
-      continue;
-    }
-    if (outcome) notify({ kind: "import-failed", outcome });
-    else if (!current.stopping)
-      notify({
-        kind: "import-failed",
-        outcome: { kind: "failed", error: failure },
-      });
-    return inertStart(outcome?.kind ?? "import-failed");
-  }
-  if (current.stopping) return inertStart("stopping");
-
-  // What the import left out, before anything else. Without the message nothing
-  // is opened; only its note may fail, because the user has read it then.
-  if (imported.leftOut || ("unknown" in imported && imported.unknown)) {
-    if (!tellLeftOut(imported, PathUtils.parent(environment.importer.receipt)!))
-      return inertStart("left-out-not-shown");
-    try {
-      await imported.leftOut?.shown();
-    } catch (error) {
-      Zotero.logError(error as Error);
-    }
-    if (current.stopping) return inertStart("stopping");
-  }
-
-  // 2. The opening, with the user's answer to a choice. A shutdown asks for no
-  // message about it.
   const tell = (reason: StoppedReason) => {
     if (!current.stopping) notify({ kind: "store-stopped", reason });
   };
+  const { firstStart } = environment;
+  let previous: Awaited<ReturnType<typeof previousState>>;
+  try {
+    await firstStart.step?.("before-look");
+    if (current.stopping) return inertStart("stopping");
+    previous = await previousState(environment);
+  } catch (error) {
+    Zotero.logError(error as Error);
+    tell("failed");
+    return inertStart(current.stopping ? "stopping" : "look-failed");
+  }
+  if (current.stopping) return inertStart("stopping");
+  if (previous === "old-data") {
+    notify({ kind: "old-data" });
+    return inertStart("old-data");
+  }
   let opening: StoreOpening;
   try {
-    opening = await openTrackerStore(environment.store, {
-      expectExisting: true,
-    });
+    await firstStart.step?.("before-open");
+    if (current.stopping) return inertStart("stopping");
+    opening =
+      previous === "new"
+        ? await openTrackerStore(environment.store)
+        : await openTrackerStore(environment.store, { expectExisting: true });
     while (opening.kind === "choice") {
       const choice: Extract<StoreOpening, { kind: "choice" }> = opening;
       const answer = current.stopping
@@ -795,7 +763,6 @@ async function start(
       }
     }
   } catch (error) {
-    // The gate has closed what it opened, so that the next start can try again.
     Zotero.logError(error as Error);
     const cause = firstCause(error);
     if (cause !== error) Zotero.logError(cause as Error);
@@ -814,8 +781,25 @@ async function start(
   current.store = store;
   if (opening.recovered) notify({ kind: "recovered" });
   if (current.stopping) return inertStart("stopping");
+  if (previous !== "receipt") {
+    try {
+      await firstStart.step?.("before-receipt");
+      if (current.stopping) return inertStart("stopping");
+      await writeReceipt(environment);
+      await firstStart.step?.("after-receipt");
+    } catch (error) {
+      Zotero.logError(error as Error);
+      current.store = undefined;
+      await store
+        .close()
+        .catch((closeError: unknown) => Zotero.logError(closeError as Error));
+      tell("failed");
+      return inertStart(current.stopping ? "stopping" : "receipt-failed");
+    }
+  }
+  if (current.stopping) return inertStart("stopping");
 
-  // 3. and 4. The library move, then the projection. A failure closes the
+  // 3. The library move, then the projection. A failure closes the
   // store again, so that the next start can open it.
   const runtime = new Runtime(store, notify);
   try {
@@ -852,7 +836,7 @@ async function start(
   setActiveTrackerRuntime(runtime, () => runtime.restamp());
   setTrackerGatewayIdle(() => runtime.busy());
 
-  // 5. The synchronization, without which the runtime runs as well.
+  // 4. The synchronization, without which the runtime runs as well.
   if (synchronize && deviceId !== undefined)
     try {
       current.synchronization = synchronize(runtime, deviceId);
@@ -868,19 +852,6 @@ function firstCause(error: unknown): unknown {
   let first = error;
   while (first instanceof Error && first.cause) first = first.cause;
   return first;
-}
-
-/** A question that fails is no answer, and gives nothing up. */
-async function askAboutImport(
-  environment: RuntimeEnvironment,
-  question: ImportQuestion,
-): Promise<ImportAnswer> {
-  try {
-    return await environment.chooseImport!(question);
-  } catch (error) {
-    Zotero.logError(error as Error);
-    return "cancel";
-  }
 }
 
 /**
@@ -996,120 +967,6 @@ export function stopTrackerRuntime(): Promise<void> {
   return current.closed;
 }
 
-/**
- * The old state through the read-only worker path, never through the JSON
- * local-state service, which writes. A profile with no old state at all (no
- * folder and no old preference values) gives an empty state. While a setting of
- * the versions before the folder still waits, nothing of the old state is read:
- * the load is refused as `recovery-pending`, whatever else is there or missing.
- */
-export async function loadTrackerLegacyState(
-  root: string,
-  worker: LocalStateWorkerLoadClient,
-): Promise<LegacyState> {
-  if (legacySettingWaits())
-    throw new LegacyStateError(
-      "recovery-pending",
-      "A synced setting of an earlier version has not been taken over.",
-    );
-  const state = await readTrackerLegacyState(root, worker);
-  const settingBackups = settingTakenOver()
-    ? undefined
-    : await readSettingBackups(root);
-  return {
-    ...state,
-    ...(settingBackups && { settingBackups }),
-    notInZotero: keysNotInZotero(state),
-  };
-}
-
-/** 0.21.0 is through with the setting of the versions before the folder. */
-function settingTakenOver(): boolean {
-  const done = Zotero.Prefs.get(
-    `${config.prefsPrefix}.monitoringMigrationVersion`,
-    true,
-  );
-  return typeof done === "number" && done >= 1;
-}
-
-/**
- * The backups that 0.21.0 made of that setting, by their paths in the old folder.
- * A folder without `source.json` is none: 0.21.0 was stopped before it had
- * written the file. One that cannot be read rejects.
- */
-async function readSettingBackups(
-  root: string,
-): Promise<LegacyState["settingBackups"]> {
-  const parts = ["migration", "legacy-synced-monitoring"];
-  const folder = PathUtils.join(root, ...parts);
-  if (!(await IOUtils.exists(folder))) return undefined;
-  const backups: Record<string, string> = {};
-  for (const child of await IOUtils.getChildren(folder)) {
-    const file = PathUtils.join(child, "source.json");
-    if (await IOUtils.exists(file))
-      backups[[...parts, PathUtils.filename(child), "source.json"].join("/")] =
-        await IOUtils.readUTF8(file);
-  }
-  return Object.keys(backups).length ? backups : undefined;
-}
-
-/**
- * The keys that the components of this computer name in a group and that Zotero
- * does not have there. Only the keys are asked for, which Zotero has before it
- * starts a plugin; nothing is loaded. A look that throws rejects the read.
- */
-function keysNotInZotero({
-  payload,
-  libraries,
-}: Pick<LegacyState, "payload" | "libraries">): NotInZotero {
-  const missing = {
-    items: new Set<string>(),
-    collections: new Set<string>(),
-  };
-  const look = (
-    kind: "items" | "collections",
-    { libraryID, key }: { libraryID: number; key: string },
-  ) => {
-    const library = libraries[libraryID];
-    if (!library || library.startsWith("users/")) return;
-    const objects = kind === "items" ? Zotero.Items : Zotero.Collections;
-    if (!objects.getIDFromLibraryAndKey(libraryID, key))
-      missing[kind].add(`${libraryID}:${key}`);
-  };
-  for (const entry of parseLocalMonitoringPreference(
-    payload.monitoredPapers,
-    "papers",
-  ))
-    look("items", entry);
-  for (const entry of parseLocalMonitoringPreference(
-    payload.monitoredCollections,
-    "collections",
-  ))
-    look("collections", entry);
-  for (const entry of Object.values(
-    parseCitationCoverageState(payload.citationCoverageState).entries,
-  ))
-    look("items", entry);
-  // Both formats of the histories, without the works that they hold.
-  const histories = (
-    payload.citationState ? JSON.parse(payload.citationState) : {}
-  ) as Record<
-    "seeds" | "items",
-    Record<string, { zoteroItem?: { libraryID: number; key: string } }>
-  >;
-  for (const history of Object.values({
-    ...histories.seeds,
-    ...histories.items,
-  }))
-    if (history.zoteroItem) look("items", history.zoteroItem);
-  return {
-    items: [...missing.items],
-    collections: [...missing.collections],
-  };
-}
-
-/** The title of the item with this path, for the list of what is left out. It
- * loads this one item and never its library. */
 async function titleInZotero(path: ObjectPath): Promise<string | undefined> {
   const [, library, key] = /^(.+)\/items\/([^/]+)$/.exec(path) ?? [];
   const number = Object.entries(libraryPaths()).find(
@@ -1120,62 +977,6 @@ async function titleInZotero(path: ObjectPath): Promise<string | undefined> {
   if (!item) return undefined;
   await item.loadDataType("itemData");
   return item.getField("title") || undefined;
-}
-
-/**
- * Versions before the local folder kept monitoring in this synced setting, one
- * value for each library; 0.21.0 takes them over and sets the preference only
- * when all are cleared. With the preference set it reads none again, so a value
- * that is there then is not waited for. A read that throws rejects the load
- * with its own error, which is no refusal.
- */
-function legacySettingWaits(): boolean {
-  if (settingTakenOver()) return false;
-  for (const library of Zotero.Libraries.getAll()) {
-    if (library.libraryType === "feed") continue;
-    const value = Zotero.SyncedSettings.get(
-      library.libraryID,
-      "citationTrackerMonitoring",
-    );
-    if (value !== null && value !== undefined) return true;
-  }
-  return false;
-}
-
-async function readTrackerLegacyState(
-  root: string,
-  worker: LocalStateWorkerLoadClient,
-): Promise<Omit<LegacyState, "notInZotero">> {
-  if (
-    !(await IOUtils.exists(root)) &&
-    !LOCAL_STATE_COMPONENT_KEYS.some((key) =>
-      Services.prefs.prefHasUserValue(`${config.prefsPrefix}.${key}`),
-    )
-  )
-    return withoutLegacyState();
-  const loaded = await readCurrentLocalStateWithWorker(
-    root,
-    zoteroLocalStateGenerationIo,
-    worker,
-    LOCAL_STATE_CURRENT_FILE,
-  );
-  return {
-    payload: loaded.payload,
-    generationId: loaded.generation.manifest.generationId,
-    revision: loaded.generation.manifest.revision,
-    libraries: libraryPaths(),
-  };
-}
-
-/** The old state of a computer that has none, or whose user gives it up. */
-function withoutLegacyState(): LegacyState {
-  return {
-    payload: emptyPayload(),
-    generationId: null,
-    revision: 0,
-    libraries: libraryPaths(),
-    notInZotero: { items: [], collections: [] },
-  };
 }
 
 function libraryPaths(): Record<string, string> {
@@ -1189,49 +990,28 @@ function libraryPaths(): Record<string, string> {
   return libraries;
 }
 
-function emptyPayload(): LocalStatePayload {
-  const payload: LocalStatePayload = {
-    monitoredPapers: JSON.stringify({ papers: [] }),
-    monitoredCollections: JSON.stringify({ collections: [] }),
-    citationState: JSON.stringify(emptyItemCitationState()),
-    citationCoverageState: serializeCitationCoverageState([]),
-    syncCanonicalState: "",
-    syncDocumentId: "",
-    syncLogicalClockState: "",
-  };
-  validateLocalStatePayload(payload);
-  return payload;
-}
-
-/** The environment `hooks.ts` starts the runtime with, and the release of
- * its worker after the runtime has stopped. */
 export function productionRuntimeEnvironment(): {
   environment: RuntimeEnvironment;
   dispose(): void;
 } {
-  const window = Zotero.getMainWindow();
-  if (!window) throw new Error("The Zotero main window is unavailable.");
-  const worker = new LocalStateWorkerClient(
-    window as unknown as LocalStateWorkerWindow,
+  const root = PathUtils.join(
+    PathUtils.profileDir,
+    "citation-tracker",
+    "local-state-v1",
   );
-  const store = defaultStoreEnvironment();
-  const root = defaultLocalStateRootPath();
   return {
     environment: {
-      store,
-      importer: {
-        ...store,
+      store: defaultStoreEnvironment(),
+      firstStart: {
+        oldFolder: root,
         receipt: PathUtils.join(root, "imported.json"),
-        worker: worker.legacyImport(),
-        titleOf: titleInZotero,
+        now: Date.now,
       },
-      loadLegacyState: () => loadTrackerLegacyState(root, worker),
       choose: async (opening) => chooseRecovery(opening),
-      chooseImport: async (question) => chooseImport(question, root),
       notify: showNotice,
       synchronize: synchronizeTracker,
     },
-    dispose: () => worker.close(),
+    dispose: () => {},
   };
 }
 
@@ -1269,103 +1049,6 @@ function chooseRecovery(
     : index === 2
       ? "empty"
       : "cancel";
-}
-
-/** Cancel is the default of both questions: what is given up here is not offered again. */
-function chooseImport(question: ImportQuestion, folder: string): ImportAnswer {
-  if (question.kind === "refused") Zotero.logError(question.error);
-  if (question.kind === "different")
-    Zotero.logError(new Error(question.differences.join("; ")));
-  // What ends this state is a synchronization that only the old version has.
-  const retry = !(
-    question.kind === "refused" && question.reason === "recovery-pending"
-  );
-  const cancel = getString("action-cancel");
-  const without = getString("tracker-store-import-without");
-  const button = askUser(
-    [
-      getString(
-        retry
-          ? "tracker-store-import-question"
-          : "tracker-store-import-question-no-retry",
-      ),
-      getString("tracker-store-import-after-cancel"),
-      getString("tracker-store-import-after-without", { args: { folder } }),
-    ].join("\n\n"),
-    [retry ? getString("tracker-store-import-retry") : "", cancel, without],
-  );
-  if (button === 0 && retry) return "retry";
-  return button === 2 &&
-    askUser(getString("tracker-store-import-confirm"), [without, cancel]) === 0
-    ? "without"
-    : "cancel";
-}
-
-const LEFT_OUT_REASONS = [
-  "not-found",
-  "not-confirmed",
-  "no-item",
-  "other-work",
-] as const;
-
-/** How many papers these entries are about. An entry of the synchronized document
- * names its paper by the path; the others of that paper have its number. */
-function papersOf(entries: LeftOut[]): number {
-  const numbered = new Set<string>();
-  const keys = new Set<string>();
-  for (const { key } of entries)
-    if (!key.includes("/")) {
-      numbered.add(key);
-      keys.add(key.replace(/^.*:/, ""));
-    }
-  const byPath = new Set(
-    entries
-      .map(({ key }) => key)
-      .filter(
-        (key) => key.includes("/") && !keys.has(key.replace(/^.*\//, "")),
-      ),
-  );
-  return numbered.size + byPath.size;
-}
-
-/**
- * The message about what an import left out, or that nobody knows it: one alert,
- * no question. False when it was not shown: the alert threw, or a line of it
- * could not be made, for which `getString` gives back the name of the message.
- */
-function tellLeftOut(
-  outcome: Extract<ImportOutcome, { kind: "imported" | "present" }>,
-  oldFolder: string,
-): boolean {
-  const lines: MessageLine[] = [];
-  if (!outcome.leftOut) lines.push(["unknown", { path: oldFolder }]);
-  else {
-    const entries = outcome.leftOut.record.leftOut;
-    lines.push(["rest"]);
-    for (const reason of LEFT_OUT_REASONS) {
-      const listed = entries.filter((entry) => entry.reason === reason);
-      if (!listed.length) continue;
-      const isCollection = (entry: LeftOut) => entry.record === "collection";
-      lines.push([
-        reason,
-        {
-          papers: String(papersOf(listed.filter((e) => !isCollection(e)))),
-          collections: String(
-            new Set(listed.filter(isCollection).map(({ key }) => key)).size,
-          ),
-        },
-      ]);
-      if (reason === "other-work") lines.push(["new-beginning"]);
-    }
-    const titles = new Set(entries.flatMap(({ title }) => title ?? []));
-    if (titles.size)
-      lines.push([
-        "titles",
-        { titles: [...titles].slice(0, 5).map(shortTitle).join("; ") },
-      ]);
-    lines.push(["kept", { path: outcome.leftOut.path }]);
-  }
-  return showLines("tracker-store-left-out-", lines);
 }
 
 type MessageLine = [name: string, args?: Record<string, string>];
@@ -1417,10 +1100,8 @@ const STOPPED_TEXTS: Record<StoppedReason, FluentMessageId> = {
 
 function showNotice(notice: RuntimeNotice): void {
   const text =
-    notice.kind === "import-failed"
-      ? getString("tracker-store-import-failed", {
-          args: { reason: importFailureReason(notice) },
-        })
+    notice.kind === "old-data"
+      ? getString("tracker-store-old-data")
       : notice.kind === "store-stopped"
         ? getString(STOPPED_TEXTS[notice.reason], {
             args: { folder: defaultStoreEnvironment().directory },
@@ -1437,22 +1118,4 @@ function showNotice(notice: RuntimeNotice): void {
     config.addonName,
     text,
   );
-}
-
-function importFailureReason(
-  notice: Extract<RuntimeNotice, { kind: "import-failed" }>,
-): string {
-  const outcome = notice.outcome;
-  switch (outcome.kind) {
-    case "refused":
-      return outcome.reason;
-    case "different":
-      return outcome.differences.join("; ");
-    case "failed":
-      return outcome.error instanceof Error
-        ? outcome.error.message
-        : String(outcome.error);
-    default:
-      return outcome.kind;
-  }
 }

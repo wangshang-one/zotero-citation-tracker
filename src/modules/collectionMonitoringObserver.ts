@@ -1,25 +1,14 @@
 import {
   deletedMonitoredCollectionRefs,
-  monitoringNoticeApplies,
   type DeletedCollectionNotifierData,
 } from "./effectiveMonitoringObservation";
-import {
-  currentMonitoringObservation,
-  requestMonitoringProjection,
-  getMonitoringProjectionHealth,
-} from "./monitoringProjection";
 import {
   getMonitoredCollectionRefs,
   removeMonitoredCollectionRefs,
 } from "./monitoringState";
-import { trackerStoreEnabled } from "./trackerStoreAccess";
 
 let observerID: string | undefined;
 let deletionCleanup = Promise.resolve();
-function scheduleReconcile(): void {
-  requestMonitoringProjection(true);
-}
-
 function cleanupDeletedCollections(
   ids: readonly (number | string)[],
   extraData: Record<string, DeletedCollectionNotifierData> | undefined,
@@ -33,13 +22,12 @@ function cleanupDeletedCollections(
   deletionCleanup = deletionCleanup
     .then(async () => {
       await removeMonitoredCollectionRefs(references);
-      if (!trackerStoreEnabled()) scheduleReconcile();
     })
     .catch((error) => Zotero.logError(error as Error));
   return true;
 }
 
-/** Removes the rules of erased collections. Without the tracker store switch
+/** Removes the rules of erased collections. Without the store
  * it also asks for the monitored set again; with it the gateway does that. */
 export function initializeCollectionMonitoringObserver(): void {
   if (observerID) return;
@@ -50,27 +38,8 @@ export function initializeCollectionMonitoringObserver(): void {
         const notifierIDs = ids as readonly (number | string)[];
         const data = extraData as
           Record<string, DeletedCollectionNotifierData> | undefined;
-        const cleanupScheduled =
-          type === "collection" &&
-          event === "delete" &&
+        if (type === "collection" && event === "delete")
           cleanupDeletedCollections(notifierIDs, data);
-        if (trackerStoreEnabled()) return;
-        const observation = getMonitoringProjectionHealth()?.pending
-          ? undefined
-          : currentMonitoringObservation();
-        if (
-          type === "group" ||
-          cleanupScheduled ||
-          !observation ||
-          monitoringNoticeApplies(
-            observation,
-            type,
-            notifierIDs,
-            data,
-            getMonitoredCollectionRefs(),
-          )
-        )
-          scheduleReconcile();
       },
     },
     ["item", "collection", "collection-item", "group"],

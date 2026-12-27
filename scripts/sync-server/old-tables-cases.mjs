@@ -1,7 +1,5 @@
 // What the script that removes the tables of the old synchronization must do. The old rows
-// come from the old functions, called as the old client called them; the new ones from
-// the import and the push of the new client. Where a case sets a time or takes a row
-// away as the owner of the tables, it says so.
+// come from snapshot fixtures. The new rows are seeded through the store protocol.
 import assert from "node:assert/strict";
 import console from "node:console";
 import { readdir } from "node:fs/promises";
@@ -232,7 +230,7 @@ async function complete(project) {
   await project.uploads(ONE, BASE);
   await project.retires(RETIRED);
   await project.uploads(TWO, BASE);
-  await project.imports(BASE);
+  await project.seedStore(BASE);
 }
 
 /** One record of each kind beside `BASE`: what changes in the state, or in what is
@@ -285,23 +283,23 @@ const PLACES = {
   "a computer": async (project, state, options) => {
     await project.uploads(TWO, BASE);
     await project.uploads(ONE, state, { ...options, at: -HOUR });
-    await project.imports(BASE);
+    await project.seedStore(BASE);
   },
   "a retired device": async (project, state, options) => {
     await project.uploads(RETIRED, state, options);
     await project.retires(RETIRED);
     await project.uploads(ONE, BASE, { at: -HOUR });
-    await project.imports(BASE);
+    await project.seedStore(BASE);
   },
   "the second account": async (project, state, options) => {
     const newer = edited(({ targets }) => {
       for (const value of Object.values(targets)) value[1] += 100;
     }, state);
     await project.uploads(ONE, newer);
-    await project.imports(newer);
+    await project.seedStore(newer);
     const user = project.other;
     await project.uploads(ONE, state, { ...options, user });
-    await project.imports(BASE, { user });
+    await project.seedStore(BASE, { user });
   },
 };
 
@@ -397,7 +395,7 @@ async function monitoringMade(project) {
   // Another account has the same in both stores since long before.
   const [first, user] = [all((row) => row.one ?? row.two), project.other];
   await project.uploads(ONE, first, { user, at: -9 * HOUR });
-  await project.imports(first, { user });
+  await project.seedStore(first, { user });
   await project.uploads(
     ONE,
     all((row) => row.one),
@@ -417,7 +415,7 @@ async function monitoringMade(project) {
     if ("added" in row)
       for (const path of [paperPath(n + 21), collectionPath(n + 21)])
         added[path] = row.added;
-  await project.imports(
+  await project.seedStore(
     all((row) => (row.now === undefined ? row.one : row.now)),
     { added },
   );
@@ -559,7 +557,7 @@ const CASES = [
       await complete(project);
       const user = project.other;
       await project.uploads(ONE, OPPOSITE, { user });
-      await project.imports(OPPOSITE, { user });
+      await project.seedStore(OPPOSITE, { user });
     },
   ],
   [
@@ -586,10 +584,10 @@ const CASES = [
       await project.uploads(RETIRED, REVERSED);
       await project.retires(RETIRED);
       await project.uploads(ONE, BASE, { at: -HOUR });
-      await project.imports(BASE);
+      await project.seedStore(BASE);
       const user = project.other;
       await project.uploads(ONE, REVERSED, { user });
-      await project.imports(BASE, { user });
+      await project.seedStore(BASE, { user });
     },
   ],
   ...Object.entries({
@@ -632,7 +630,7 @@ const CASES = [
         ONE,
         edited(({ papers }) => (papers[GROUP].seed = "W9001")),
       );
-      await project.imports(
+      await project.seedStore(
         edited(({ targets, papers }) => {
           delete targets[GROUP];
           delete papers[GROUP];
@@ -739,15 +737,15 @@ const CASES = [
         ONE,
         edited(({ targets }) => (targets[P1] = [true, 50])),
       );
-      await project.imports(BASE);
+      await project.seedStore(BASE);
     },
     { monitoring: [1, [P1]] },
     async (scripts, project) => {
-      await project.imports(
+      await project.seedStore(
         edited(({ targets }) => (targets[P1] = [false, 40, TWO])),
       );
       await refuses(scripts, project, { monitoring: [1, [P1]] }, [EDITOR]);
-      await project.imports(
+      await project.seedStore(
         edited(({ targets }) => (targets[P1] = [true, 50])),
       );
     },
@@ -776,9 +774,9 @@ const CASES = [
     "of an account without a snapshot": async (project, state) => {
       const user = project.other;
       await complete(project);
-      await project.imports(state);
+      await project.seedStore(state);
       await project.uploads(ONE, state, { user, givenUp: true });
-      await project.imports(BASE, { user });
+      await project.seedStore(BASE, { user });
       return user;
     },
   }).map(([whose, make]) => {
@@ -790,7 +788,7 @@ const CASES = [
       `an upload ${whose} that was given up has citations that the new store does not know`,
       async (project) => (project.gave = await make(project, state)),
       { [GIVEN_UP]: [2, [P1, P5]] },
-      (scripts, project) => project.imports(state, { user: project.gave }),
+      (scripts, project) => project.seedStore(state, { user: project.gave }),
     ];
   }),
   [
@@ -828,7 +826,7 @@ const CASES = [
       });
     },
     { [GIVEN_UP]: [1, [P5]] },
-    (scripts, project) => project.imports(ONLY_W501, { user: project.other }),
+    (scripts, project) => project.seedStore(ONLY_W501, { user: project.other }),
   ],
 ];
 
@@ -1151,11 +1149,11 @@ const productCases = [
         },
         givenUp: true,
       });
-      await project.imports(state("now", "one"));
+      await project.seedStore(state("now", "one"));
       // Another account has the same papers and works.
       const user = project.other;
       await project.uploads(ONE, state("one"), { user });
-      await project.imports(state("one"), { user });
+      await project.seedStore(state("one"), { user });
       const mark = async (source) => {
         for (const row of rows.filter((one) => one[source])) {
           const [value, at] = row[source];
@@ -1243,7 +1241,7 @@ const productCases = [
     async (scripts, project) => {
       await complete(project);
       await project.uploads(ONE, BASE, { user: project.other });
-      await project.imports(BASE, { user: project.other });
+      await project.seedStore(BASE, { user: project.other });
       // Supabase gives rights on a new table to the three roles, and somebody to all, to
       // a role of its own, and to one that may pass its right on, in every schema.
       const [keeper, reader] = GRANTEES;
@@ -1556,7 +1554,7 @@ const productCases = [
       await project.uploads(RETIRED, large(5));
       await project.uploads(ONE, large(7));
       await project.uploads(TWO, large(7));
-      await project.imports(large(7));
+      await project.seedStore(large(7));
       const before = await project.before();
       const size = (tables) =>
         project.admin.run(
@@ -1646,10 +1644,10 @@ const TOUCHED = [
 
 const harnessCases = [
   [
-    "Harness: the old functions take a state, and its import and later decisions make these rows",
+    "Harness: the old functions take a state, and its store rows and later decisions make these rows",
     async (scripts, project) => {
       await complete(project);
-      await project.imports(
+      await project.seedStore(
         edited(({ targets }) => (targets[C2] = [false, 11])),
         { added: { [C2]: 5 } },
       );

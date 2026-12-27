@@ -5,16 +5,11 @@ import {
   type MonitoredCollectionRef,
   type MonitoredPaperRef,
 } from "./monitoringState";
-import {
-  localStateRuntimeEpoch,
-  readLocalStateSnapshot,
-} from "./localStateAccess";
 import { PassiveTrackerMonitoring } from "./trackerReadMonitoring";
 import {
   activeTrackerRuntime,
   trackerMonitoringRevision,
   trackerRuntimeEpoch,
-  trackerStoreEnabled,
 } from "./trackerStoreAccess";
 import { MAX_SYNC_PAPERS } from "./syncPrimitives";
 type TrackerMonitoringKey = {
@@ -29,22 +24,13 @@ const trackerMonitoring = new PassiveTrackerMonitoring<TrackerMonitoringKey>(
     a?.collections === b?.collections,
 );
 function trackerMonitoringFingerprint(): TrackerMonitoringKey | undefined {
-  // Under the tracker store switch membership changes with the store's
+  // Membership changes with the store's
   // monitoring revision, for the runtime that published it.
-  if (trackerStoreEnabled())
-    return activeTrackerRuntime()
-      ? {
-          epoch: trackerRuntimeEpoch(),
-          papers: String(trackerMonitoringRevision()),
-          collections: "",
-        }
-      : undefined;
-  const snapshot = readLocalStateSnapshot();
-  return snapshot
+  return activeTrackerRuntime()
     ? {
-        epoch: localStateRuntimeEpoch(),
-        papers: snapshot.payload.monitoredPapers,
-        collections: snapshot.payload.monitoredCollections,
+        epoch: trackerRuntimeEpoch(),
+        papers: String(trackerMonitoringRevision()),
+        collections: "",
       }
     : undefined;
 }
@@ -153,7 +139,7 @@ export function loadLibraryItems(libraryID: number): Promise<void> | undefined {
  * `again`, missing loads are asked for and `again` runs after each of them.
  */
 export function monitoringReady(again?: () => void): boolean {
-  if (trackerStoreEnabled() && !activeTrackerRuntime()) return false;
+  if (!activeTrackerRuntime()) return false;
   let ready = true;
   const libraryIDs = new Set(
     [...getMonitoredPaperRefs(), ...getMonitoredCollectionRefs()].map(
@@ -203,13 +189,9 @@ export function buildEffectiveMonitoringSnapshot(
     directPaperIdentities.add(identity);
     const item = adapter.item(reference.libraryID, reference.key);
     if (!item) unresolvedIdentities.add(identity);
-    // Under the tracker store switch a paper in the trash is not monitored
+    // A paper in the trash is not monitored
     // until it is restored, as one that only a collection rule covers.
-    if (
-      item &&
-      item.isRegularItem() &&
-      !(trackerStoreEnabled() && item.deleted)
-    )
+    if (item && item.isRegularItem() && !item.deleted)
       items.set(identity, item);
   }
 

@@ -1,10 +1,8 @@
 import { getPref, setPref } from "../utils/prefs";
-import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 import { automaticCheckRetryDelayMs } from "./automaticCheckRecovery";
 
 /**
- * The check-wide pause of automatic OpenAlex requests under the tracker store
- * switch (design R3). A rate-limit pause ends at its time; a credential pause
+ * The check-wide pause of automatic OpenAlex requests in the store (design R3). A rate-limit pause ends at its time; a credential pause
  * ends on a credential change, with a successful response to the present key or
  * at its designated retry. Both can hold at
  * once; each ends only by its own release condition. It is kept in a
@@ -45,7 +43,6 @@ function savePauses(pauses: StoredPauses): void {
 export function currentAutomaticCheckPause(
   now = Date.now(),
 ): AutomaticCheckPause | undefined {
-  if (!trackerStoreEnabled()) return undefined;
   const pauses = loadPauses();
   let released = false;
   if (pauses.rateLimitUntil !== undefined && now >= pauses.rateLimitUntil) {
@@ -75,7 +72,6 @@ export function currentAutomaticCheckPause(
 
 /** Records a pause; a later rate limit never shortens an earlier one. */
 export function storeAutomaticCheckPause(pause: AutomaticCheckPause): void {
-  if (!trackerStoreEnabled()) return;
   const pauses = loadPauses();
   if (pause.kind === "rate-limit")
     pauses.rateLimitUntil = Math.max(pauses.rateLimitUntil ?? 0, pause.until);
@@ -87,7 +83,6 @@ export function storeAutomaticCheckPause(pause: AutomaticCheckPause): void {
 
 /** Ends a credential pause, never a rate-limit pause; says whether one held. */
 export function endAutomaticCredentialPause(): boolean {
-  if (!trackerStoreEnabled()) return false;
   const pauses = loadPauses();
   if (!pauses.authentication) return false;
   delete pauses.authentication;
@@ -139,7 +134,6 @@ export function onAutomaticChecksReleased(listener: typeof released): void {
 /** OpenAlex answered a request made here with the present key. Any answer ends
  * the wait for the service; one that is no error ends the credential pause. */
 export function openAlexAnswered(successful: boolean): void {
-  if (!trackerStoreEnabled()) return;
   const waited = serviceWaitEnd() !== undefined;
   serviceWaitUntil = 0;
   const byCredential = successful && endAutomaticCredentialPause();
@@ -148,7 +142,6 @@ export function openAlexAnswered(successful: boolean): void {
 
 /** Another key was stored: what the old one was refused for is over. */
 export function openAlexKeyChanged(): void {
-  if (!trackerStoreEnabled()) return;
   endAutomaticCredentialPause();
   released?.(true);
 }

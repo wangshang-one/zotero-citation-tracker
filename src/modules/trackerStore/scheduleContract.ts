@@ -16,15 +16,14 @@
  *   `noticedRevision(payload: { new?: unknown }): number | null`: the revision of a
  *   changed account, a safe integer above 0; null for anything else.
  * - `setAutomaticCheckCoordination(coordination: CheckCoordination | undefined): void`
- *   in `src/modules/automaticCheck.ts`: the build for the tests of the old state carries
- *   no store code, so the checks get the schedule through a setter, as they do the gateway;
+ *   in the scheduler.
  *   `synchronizeTracker` calls it, and its `stop` takes the coordination away again.
  *
  * The order of a pass of the checks: drawn with `Math.random` from the due papers, the
  * oldest last check first, by exchanging from the end (Fisher-Yates), so that a test can
  * give it.
  *
- * When a paper is asked for (`automaticCheck.ts`), under the switch: one question gives
+ * When a paper is asked for (`automaticCheck.ts`), one question gives
  * its time or never, and the wake, the list of a pass and the look before each request
  * all use it. Never without a usable DOI, and not before the recheck date of one that
  * OpenAlex does not know. Within that the first that applies: a DOI changed here, at
@@ -62,7 +61,7 @@
  *
  * A timer is set for at most 2^31 - 1 ms, then again: a longer one would be due at once.
  *
- * The work that is checked (`getCitationAvailability`): under the switch the `seed` that
+ * The work that is checked (`getCitationAvailability`): the `seed` that
  * the store holds for a paper prevails over the one of its coverage. A lookup that finds
  * another work than this `seed` writes no coverage and is refused, always, as
  * `assertStoreCheckIdentity` does; the paper then needs the user.

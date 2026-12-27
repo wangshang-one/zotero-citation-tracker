@@ -6,7 +6,6 @@ import {
   trackerRuntime,
 } from "../../src/modules/trackerStore/runtime";
 import { getCitationStatusForItem } from "../../src/modules/citationState";
-import { trackerStoreEnabled } from "../../src/utils/trackerStoreSwitch";
 import type {
   RuntimeNotice,
   RuntimeStart,
@@ -58,7 +57,6 @@ describe("tracker runtime startup and ownership", function () {
   });
 
   it("never starts empty after database loss", async function () {
-    assert.isTrue(trackerStoreEnabled(), "trackerStoreEnabled() must be true");
     const f = await fixture();
     const first = await running(f);
     await assertInitial(first);
