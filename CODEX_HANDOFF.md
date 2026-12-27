@@ -15,7 +15,8 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
   whole after E. **Nothing is published before the user has seen pictures of the real window and agreed.**
 - **In,** all 2026-12-27: packages A to E (`4733c0e`, `4687c66`, `7778f73`, `cf52c4d`, `d52cf81`) and F, the details
   (`shell\f\report.md` of the records), each checked by Codex Sol. The faults that CI showed on Linux are repaired; Linux
-  runs here too since 2026-12-27 (`linux-local\README.md`): run it before a push. On F: Windows 2945 passed, 2 pending;
+  runs here too since 2026-12-27 (`linux-local\README.md`). Before a push run there what CI runs, `npm test -- --exit-on-finish`
+  (it begins with `test:node`, which no other local run includes), and `test:parallel`. On F: Windows 2945 passed, 2 pending;
   Linux 2914 passed, 33 pending; `test:sync` 290, `test:server` and `test:old-tables` without a failure.
 - **Now the user** looks at the pictures of the real window (`shell\f\for-user\index.html`, shown on 2026-12-27). After their
   yes: 0.25.0 by the [release checklist](doc/RELEASE_CHECKLIST.md). Before it, look at the CI run of the last commit.

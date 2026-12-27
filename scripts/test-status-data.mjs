@@ -25,6 +25,7 @@ function fixture() {
     },
     "../utils/locale": {
       getString: (id, options) => id + JSON.stringify(options?.args ?? {}),
+      shownTime: (date) => `shown ${date}`,
     },
     "./citationCoverageState": {
       getCitationAvailability: () => state.availability,
