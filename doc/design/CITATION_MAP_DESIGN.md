@@ -813,8 +813,8 @@ badge):
   In Library as the label).
 - **Open**: Show in Library, Official Page and OpenAlex, always these three in this
   order. One without a target is disabled and keeps its place. With several places
-  Show in Library has ▾ behind its name and opens the chooser. Each has a symbol of
-  Zotero's own set before its name: the folder, and the open link for the browser.
+  Show in Library has ▾ behind its name and opens the chooser. Each has a symbol
+  before its name: the folder and the globe of Zotero's own set, and the mark of OpenAlex.
 - **Monitoring**, for the star when it is monitored and has been checked: since when, and the last check that succeeded.
 - **Position**, not for a local-only work unless it is the star: three buttons, Star,
   Planet and Moon, like those of Open (user decision 2026-12-26). Exactly one is marked, the present
@@ -835,7 +835,7 @@ badge):
 
 The old root session stays retained under the budget.
 
-The card of the open work below **Paper Info** is this card in another place
+The card of the open work, **Paper Info**, is this card in another place, 640 wide
 ([Paper Info](MAIN_WINDOW_DESIGN.md#9-content)), built by the same
 [workCard.ts](../../src/modules/workCard.ts). Opening one closes the other.
 

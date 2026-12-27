@@ -140,7 +140,7 @@ import {
   citationCenterWorkRead,
   type StoreCitationCardState,
 } from "./citationCenterView";
-import { markResultRow } from "./resultRow";
+import { fitResultColumns, markResultRow } from "./resultRow";
 import {
   CitationCoverageUnavailableError,
   citationCoverageUnavailableMessage,
@@ -1389,7 +1389,6 @@ async function openCitationCenterDialog(
       toolbarHost.append(toolbar.element);
       const paperInfo = new PaperInfoCard({
         document,
-        pane: toolbarHost.parentElement as HTMLElement,
         toolbar: toolbarHost,
         button: toolbar.info,
         get closed() {
@@ -1483,6 +1482,15 @@ async function openCitationCenterDialog(
         addon.data.relationships,
       );
       cleanup.register("references", () => referenceView.dispose());
+      const pages = ["place", "official", "openalex"] as const;
+      const columns = [
+        fitResultColumns(
+          document.getElementById("citation-center-detail") as HTMLElement,
+          ["read", ...pages],
+        ),
+        fitResultColumns(referenceView.main, [...pages, "views"]),
+      ];
+      cleanup.register("columns", () => columns.forEach((end) => end()));
       if (!referenceView.available) toolbar.setOnlyList();
       // Map views (doc/archive/MAP_MERGE_PLAN.md): the graph is hosted here. The
       // controller owns one PaperMapSession per paper and direction under

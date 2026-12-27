@@ -1910,9 +1910,9 @@ describe("Citation Center native resize", function () {
           '[data-citation-result-entry-id="https://openalex.org/W789"]',
         );
       await resultFilterIs(wa, "new", cardA);
-      const cardOpen = () =>
+      const cardPage = () =>
         [...cardA()!.querySelectorAll("button")].find(
-          (button) => button.dataset.cardAction === "open",
+          (button) => button.dataset.cardAction === "openalex",
         )!;
       assert.match(
         cardA()?.querySelector(".cc-card-meta")?.textContent ?? "",
@@ -1977,7 +1977,7 @@ describe("Citation Center native resize", function () {
       );
       assert.equal(
         wa.getComputedStyle(markReadButton!)?.backgroundColor,
-        wa.getComputedStyle(cardOpen())?.backgroundColor,
+        wa.getComputedStyle(cardPage())?.backgroundColor,
         "Mark as Read is as quiet as the button beside it",
       );
       assert.equal(
@@ -2009,7 +2009,7 @@ describe("Citation Center native resize", function () {
       );
       assert.equal(
         wa.getComputedStyle(markUnreadButton)?.backgroundColor,
-        wa.getComputedStyle(cardOpen())?.backgroundColor,
+        wa.getComputedStyle(cardPage())?.backgroundColor,
       );
       markUnreadButton.click();
       for (let attempt = 0; attempt < 20; attempt++) {

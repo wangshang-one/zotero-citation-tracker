@@ -286,10 +286,10 @@ the paper that scrolls with the results.
   the footer, not by the card. Labels and dates are in the language of Zotero, without seconds, here and in the settings (`shownTime` in
   [locale.ts](../../src/utils/locale.ts)).
 - _Live._ What changes in the work while the card is open is brought up to date in place.
-- _Place._ It lies over the content without moving it, below its button, in the Map too, where it may cover the
-  controls; a click on the star opens it where the card of a work opens today. It is 344 px wide where there is
-  room, 16 from every edge of the pane; long names wrap, and it scrolls in itself. One card at a time: opening one
-  closes the other.
+- _Place._ It lies over the content without moving or dimming it, in the middle of the pane below the toolbar in both
+  directions, in the Map too (user, 2026-12-27). It is 640 px wide where there is room, 16 from every edge, and as high as
+  its content, so that a path, the three buttons and each date have one line; long names wrap, and it scrolls in itself. The card of a
+  work in a Map, the star's too, stays as it is, 560 wide over the middle of the Map. One card at a time: opening one closes the other.
 - _Keys._ Opening it with the keys moves the focus into it. Escape or a second press gives the focus back to what
   opened it, in full view too. A click outside, a change of the open work or the focus leaving the card closes it,
   and the focus stays where the reader put it.
@@ -309,18 +309,24 @@ filters go on. Its first line stays level with the head of the list; only the to
 rules part. Where the head of the list itself takes a second line, with enlarged type, the toolbar is at least as high.
 
 **A result** ([resultRow.ts](../../src/modules/resultRow.ts)) has its title (600 unread, 400 read) with its count at the end; its details, in one line where they
-fit, else wrapped between their parts, with at most six authors, then "et al."; and a last line:
+fit, else wrapped between their parts, with at most six authors, then "et al."; its state and place; and last, in a line of
+their own at the leading edge, its actions (user, 2026-12-27):
 
 - A mark changes the word, the button and the weight of the title in place: the row and its buttons stay the same elements,
   so the focus stays. Under the title lies a hidden copy in the heavier weight, here and in the list on the left, so
   neither this row nor the rows below move where the heavier title needs one line more.
-- State and place in the library, each with its dot. The places of all rows begin at one line, and a long place wraps
-  for itself.
-- At the end the actions in columns that all rows share, each as wide as its widest whole label in the language, with
-  sign, gap and padding, the content at the leading edge: Mark as Read or Unread; Show in Collection or Add to Library;
-  Open, a menu with the pages of the work, and in References with its four views. They are quiet, 12 apart, 28 high.
-- Where the actions leave the place less than a third of the row they go to the next line together. If they do not
-  fit one line even alone, with enlarged type, single actions go on and the row grows.
+- State and place in the library, each with its dot, over the whole width. The places of all rows begin at one line, and a
+  long place wraps for itself. A screen reader is told the state that a mark leaves.
+- The actions: Mark as Read or Unread; Show in Collection or Add to Library; **Official Page**; **OpenAlex**; and in
+  References **Views**, a menu with the four views of the work. A page that the work does not have is greyed and keeps its place;
+  an action that a row does not offer (no mark, no copy to show and none to add) takes no room, and the others move up. The official
+  page is the landing page or, where that is no address of the web, the page of the DOI, here and in the card of a work.
+- They stand in columns that rows with the same actions share, each as wide as its widest whole label in the language, with sign,
+  gap and padding. They are quiet, 12 apart, 28 high. The sign or word of the first action stands in line with the title in every
+  row, so its ground under the pointer begins 7 from the edge of the pane.
+- In a pane too narrow for all columns of the list on one line, in a narrow window or with enlarged type, each action has its own
+  width; only the mark keeps that of its widest word, so that a mark still moves nothing. What does not fit then goes to the next
+  line whole, and only an action that is wider than the pane wraps its words.
 - Authors and count come with the check of a paper. A list that 0.24.0 or an earlier version checked shows neither until the next check.
 
 **The combined Map:** its two captions stand at one height, 8 below the controls, also where these take more lines, with
@@ -358,10 +364,13 @@ windows: the badges in Zotero's list of collections, the column of its list of i
 ## 13. Signs
 
 Signs come from two sets and are not drawn by hand, in the rail, the head of the list, the content and its cards, and over a Map: Zotero's own where it has one (Citations,
-Settings, refresh, folder, add, open, export, pause), so that they match the program around them, and Fluent UI
+Settings, refresh, folder, add, open, export, pause, the globe of an official page, the eye of Views), so that they match the program around them, and Fluent UI
 System Icons (MIT; files of the plugin, each named in [the notices](../../addon/THIRD_PARTY_LICENSES.txt), which the build checks) for the rest (Data and Table, the four sync states,
 List, Map as connected points, Chart, centre, full view and back, Lines, Years, Save Version, Check, PDF). The plugin's rings stand for the layout Orbits and the position of a work only. 20 px in the
 rail, 16 elsewhere, in the colour of their text.
+
+The mark of OpenAlex stands on the buttons that open its page of a work, in a row, in the card of a work and in Paper Info (user,
+2026-12-27). Its shape is not altered, and it has its own two colours, black on light and white on dark, not that of the text.
 
 ## Not tried on a real system
 

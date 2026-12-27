@@ -226,6 +226,7 @@ result-read-label = 已读
 result-baseline-label = 基线
 result-untitled-work = 无标题文献
 result-unknown-date = 日期未知
+result-views = 视图
 result-unread = { $count } 篇未读
 center-rail-label = 主导航
 center-rail-citations = 引用

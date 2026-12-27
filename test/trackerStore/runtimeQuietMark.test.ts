@@ -416,8 +416,9 @@ describe("marking a work read or unread disturbs nothing else", function () {
     const { win, card, row } = center;
     win.document.hasFocus = () => true;
     const work = workOf(0, 30);
+    // Its official page is greyed: it has no DOI.
     const button = () =>
-      card(work)?.querySelector<HTMLButtonElement>("button") ?? null;
+      card(work)?.querySelector<HTMLButtonElement>("button:enabled") ?? null;
     button()!.focus();
     assert.strictEqual(win.document.activeElement, button());
     row(1)!.click();
@@ -516,8 +517,9 @@ describe("marking a work read or unread disturbs nothing else", function () {
   it("the user comes back to the window while its list is painted: the focus waits for the work", async function () {
     const { win, card, row } = center;
     const work = workOf(0, 30);
+    // Its official page is greyed: it has no DOI.
     const button = () =>
-      card(work)?.querySelector<HTMLButtonElement>("button") ?? null;
+      card(work)?.querySelector<HTMLButtonElement>("button:enabled") ?? null;
     await goTo(win);
     button()!.focus();
     row(1)!.click();

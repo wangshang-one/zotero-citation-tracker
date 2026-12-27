@@ -46,9 +46,9 @@ import {
 } from "./referenceImports";
 import type { PaneFooter } from "./paneFooter";
 import { openCitationCenterReferences } from "./resultsDialog";
-import { normalizePublicHttpUrl } from "./externalUrl";
+import { officialPage, openAlexPage } from "./citationIdentifiers";
 import { libraryTitleFor, renderTitlesIn, titleText } from "./richTitle";
-import { openRowButton, resultRow, rowButton } from "./resultRow";
+import { resultRow, rowButton } from "./resultRow";
 import { centerViewMenuLabel, CENTER_VIEW_CHOICES } from "./citationCenterView";
 import {
   openNativePopupMenuAtAnchor,
@@ -59,7 +59,7 @@ import {
  * hosts it as the References View (doc/archive/CENTER_MERGE_PLAN.md). */
 export interface ReferencePaneHost {
   readonly window: Window;
-  /** Names this window so a row's menu Open reuses it. */
+  /** Names this window so a row's menu Views reuses it. */
   readonly windowKey: string;
   readonly closed: boolean;
   readonly model?: ReferenceCenterModel;
@@ -557,9 +557,6 @@ export class ReferencePane {
         : "";
     const title = this.shownTitle(row);
     const id = work?.id || row.id;
-    const url = normalizePublicHttpUrl(
-      work?.landingPageUrl || (doi ? `https://doi.org/${doi}` : ""),
-    );
     const card = ztoolkit.UI.createElement(
       document,
       "article",
@@ -623,22 +620,11 @@ export class ReferencePane {
                 : []),
             ],
           },
-          open: openRowButton([
-            ...(url
-              ? [
-                  {
-                    label: getString("action-official-page"),
-                    command: () => this.run(() => Zotero.launchURL(url)),
-                  },
-                ]
-              : []),
-            {
-              label: "OpenAlex",
-              command: () =>
-                this.run(() => Zotero.launchURL(`https://openalex.org/${id}`)),
-            },
-            ...this.viewEntries({ id, title: work?.title, doi: work?.doi }),
-          ]),
+          pages: {
+            official: officialPage(work?.landingPageUrl, doi),
+            openAlex: openAlexPage(id),
+          },
+          views: this.viewEntries({ id, title: work?.title, doi: work?.doi }),
         },
         { "data-citation-result-entry-id": row.id },
       ),

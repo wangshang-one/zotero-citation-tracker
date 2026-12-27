@@ -7,6 +7,8 @@ import type { CitationLibraryStatus } from "./citationLibrary";
 import {
   normalizeCitationDoi,
   normalizeOpenAlexWorkId,
+  officialPage,
+  openAlexPage,
 } from "./citationIdentifiers";
 import { citationLibraryPlace } from "./citationPresentation";
 import { citationWorkActionButtons } from "./citationWorkActions";
@@ -17,12 +19,7 @@ import {
 } from "./citationWindowFeedback";
 import { runAsyncUiAction } from "./asyncUiAction";
 import { focusReader } from "./citationReadingPosition";
-import {
-  openRowButton,
-  resultRow,
-  rowMarkPress,
-  type ResultRow,
-} from "./resultRow";
+import { resultRow, rowMarkPress, type ResultRow } from "./resultRow";
 import {
   registerUnreadView,
   trackerRuntimeEpoch,
@@ -151,7 +148,6 @@ export function citationCenterWorkCard(
   // 2026-09-24). It also ends a split where one paper read one way in the
   // sidebar and another in its card.
   const shownTitle = libraryTitleFor(libraryStatus.matches) || work.title || "";
-  const officialUrl = work.primary_location?.landing_page_url || work.doi;
   const doi = normalizeCitationDoi(work.doi);
   const primarySource = work.primary_location?.source?.display_name?.trim();
   const alternateSource = work.best_oa_location?.source?.display_name?.trim();
@@ -204,17 +200,10 @@ export function citationCenterWorkCard(
         ...citationLibraryPlace(libraryStatus),
         actions: citationWorkActionButtons(work, libraryID, libraryStatus),
       },
-      open: openRowButton([
-        ...(officialUrl
-          ? [
-              {
-                label: getString("action-official-page"),
-                command: () => Zotero.launchURL(officialUrl),
-              },
-            ]
-          : []),
-        { label: "OpenAlex", command: () => Zotero.launchURL(work.id) },
-      ]),
+      pages: {
+        official: officialPage(work.primary_location?.landing_page_url, doi),
+        openAlex: openAlexPage(work.id),
+      },
     },
     {
       "data-citation-work-card": "true",

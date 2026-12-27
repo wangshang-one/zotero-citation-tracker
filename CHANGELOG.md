@@ -6,6 +6,12 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **The actions of a result have a line of their own**, last and at the left, in both lists. **Official Page** and **OpenAlex** are buttons with a
+  sign each in place of the menu Open; in References the menu **Views** opens the work in a list or a Map. Official Page opens the page of the DOI
+  where the stored address is of no use. **Paper Info** is wider and opens in the middle of the content.
+
+Validation: the rows and the card measured in a running Zotero in both languages and tones, in wide and narrow windows; the whole suite follows with the version.
+
 - Collection marks return when you reopen the main window. Monitoring retries a failed lookup and read cards stay under Unread through library scans.
   Untitled citations show their ID. Map counts and DOI labels match the lists. Saving a key while testing the connection keeps the later key.
 

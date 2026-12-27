@@ -831,7 +831,11 @@ describe("Citations & References Center native window integration", function () 
         '#citation-center-references [data-citation-result-entry-id="W2"] button',
       ),
     ].map((button) => button.getAttribute("data-card-action"));
-    assert.deepEqual(cardActions, ["open"], "a work without a DOI has no more");
+    assert.deepEqual(
+      cardActions,
+      ["official", "openalex", "views"],
+      "a work without a DOI has no more",
+    );
     // Rule 9: what a block over the list said is in the card of the work.
     const info = doc.getElementById(
       "citation-center-paper-info-button",
@@ -3270,8 +3274,8 @@ describe("Citations & References Center native window integration", function () 
                 : id === "W3"
                   ? ["location", "Add to Library…", "plus"]
                   : ["location", "Show in Library", "folder"],
-              ["official", "Official Page", "open-link"],
-              ["openalex", "OpenAlex", "open-link"],
+              ["official", "Official Page", "globe"],
+              ["openalex", "OpenAlex", "openalex"],
             ] as const) {
               const button = action(win, key);
               assert.equal(button.textContent, name);
@@ -7137,14 +7141,14 @@ describe("Citations & References Center native window integration", function () 
         Boolean(action("W2", "add") && card("W3")),
       "the references of W1",
     );
-    const old = action("W2", "open")!;
+    const old = action("W2", "openalex")!;
     old.focus();
     assert.strictEqual(document.activeElement, old);
     await article(parent, "Fixture W2", doi);
     notifyCitationUiChanged({ kind: "library-scope" });
     await until(() => Boolean(action("W2", "show")), "W2 is in the library");
     assert.isFalse(old.isConnected, "the card is painted anew");
-    assert.strictEqual(document.activeElement, action("W2", "open"));
+    assert.strictEqual(document.activeElement, action("W2", "openalex"));
 
     // The other paper lists the same work: the focus does not go there.
     open("W9");
@@ -7152,7 +7156,7 @@ describe("Citations & References Center native window integration", function () 
     assert.isNull(document.activeElement!.closest("[data-card-action]"));
     open("W1");
     await until(
-      () => isOpen("W1") && document.activeElement === action("W2", "open"),
+      () => isOpen("W1") && document.activeElement === action("W2", "openalex"),
       "the focus is back with W1",
     );
   });
@@ -7177,7 +7181,7 @@ describe("Citations & References Center native window integration", function () 
         `#citation-center-references [data-citation-result-entry-id="${id}"] [data-card-action="${name}"]`,
       ) ?? null;
     await until(
-      () => Boolean(action("W2", "add") && action("W3", "open")),
+      () => Boolean(action("W2", "add") && action("W3", "openalex")),
       "the references",
     );
     const [win] = centers();
@@ -7187,7 +7191,7 @@ describe("Citations & References Center native window integration", function () 
       await until(() => window.document.hasFocus(), "the window in front");
     };
     await goTo(win);
-    const old = action("W2", "open")!;
+    const old = action("W2", "openalex")!;
     old.focus();
     await goTo(main);
     await article(parent, "Fixture W2", doi);
@@ -7196,7 +7200,7 @@ describe("Citations & References Center native window integration", function () 
     assert.isFalse(old.isConnected, "the card is painted anew");
     assert.isTrue(main.document.hasFocus(), "the other window stays in front");
     await goTo(win);
-    assert.strictEqual(win.document.activeElement, action("W2", "open"));
+    assert.strictEqual(win.document.activeElement, action("W2", "openalex"));
     // The list is complete, so the pane stands in for a work that is gone.
     await goTo(main);
     const filter = win.document.querySelector(
@@ -7204,7 +7208,7 @@ describe("Citations & References Center native window integration", function () 
     ) as CenterDropdown;
     filter.value = "ref-absent";
     change(win, filter, "command");
-    await until(() => !action("W2", "open"), "W2 is filtered out");
+    await until(() => !action("W2", "openalex"), "W2 is filtered out");
     await goTo(win);
     assert.equal(win.document.activeElement?.id, "citation-center-references");
   });

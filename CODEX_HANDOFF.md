@@ -10,7 +10,7 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 [`window-details`](ROADMAP.md#window-details), with the lost marks and four faults that the clean-up of the tests found, then one version with
 pictures for the user before it (the user's order, 2026-12-27). Normal. Designed and confirmed by Codex Sol: `window-details\design.md`,
 `window-details\openalex-mark\`, `lost-marks\diagnosis.md` of the records; the four faults: `old-way-out\step2\register.md`, last section.
-Package A (the lost marks and the small faults, `window-details\design-2.md`) is in. Next: package B (rows, actions, Paper Info; `brief-code-B.md`), then C
+Packages A (the lost marks and the small faults, `window-details\design-2.md`) and B (rows, actions, Paper Info; `code-B2.md`, `check-B*.md`) are in. Next: C
 (one window and its size; `interface-C.md`), the whole suite on Windows and Linux, the pictures for the user, the version.
 
 - **Before it** the clean-up of [`storage-sync`](ROADMAP.md#storage-sync) ended (2026-12-28): the switch, the JSON state and its import are gone, by the

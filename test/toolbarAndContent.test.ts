@@ -27,6 +27,8 @@ import {
 } from "../src/modules/openAlexCredentialStore";
 import { OpenAlexRelationshipReader } from "../src/modules/openAlexRelationships";
 import { paneFooterFor } from "../src/modules/paneFooter";
+import { openAlexPage } from "../src/modules/citationIdentifiers";
+import { resultRow } from "../src/modules/resultRow";
 import { openCenterPaper, openWorkView } from "../src/modules/referenceCenter";
 import type { RelationshipQuery } from "../src/modules/relationshipData";
 import { RelationshipService } from "../src/modules/relationshipService";
@@ -59,7 +61,8 @@ const FONT_SIZE = "extensions.zotero.fontSize";
 const WIDE = "Verdana, 'DejaVu Sans', monospace";
 
 interface Remote {
-  landingPage?: boolean;
+  /** Its landing page: its own, none, or this address. */
+  landingPage?: boolean | string;
   id: string;
   title: string;
   doi?: string;
@@ -83,7 +86,22 @@ const WORKS: Remote[] = [
   { id: "W9196", title: "Library copy", doi: "10.1234/tac-2" },
   { id: "W9197", title: "Outside", doi: "10.1234/tac-7", landingPage: false },
   { id: "W9198", title: "Stored DOI" },
+  { id: "W9199", title: "Pages", doi: "10.1234/tac-9" },
+  {
+    id: "W9191",
+    title: "An address of no use",
+    doi: "10.1234/tac(91)#a?b",
+    landingPage: "http://localhost/paper",
+  },
+  { id: "W9192", title: "A page without a DOI" },
+  { id: "W9193", title: "Neither", landingPage: false },
+  { id: "W9194", title: "Both", doi: "10.1234/tac-94" },
 ];
+/** What a work cites, and what cites it. */
+const LISTS: Record<string, string[]> = {
+  W9101: ["W9102", "W9103", "W9104"],
+  W9199: ["W9191", "W9192", "W9193", "W9194"],
+};
 const remote = ({
   landingPage = true,
   id,
@@ -98,12 +116,13 @@ const remote = ({
   title,
   doi: doi ? `https://doi.org/${doi}` : null,
   publication_date: `${year}-${day}`,
-  referenced_works: id === "W9101" ? ["W9102", "W9103", "W9104"] : [],
+  referenced_works: [...(LISTS[id] ?? [])],
   authorships: Array.from({ length: authors }, (_, n) => ({
     author: { display_name: `Author ${n + 1}` },
   })),
   primary_location: {
-    landing_page_url: landingPage ? `https://example.org/${id}` : null,
+    landing_page_url:
+      landingPage === true ? `https://example.org/${id}` : landingPage || null,
     pdf_url: null,
     source: { display_name: "Journal of Fixtures" },
   },
@@ -183,7 +202,10 @@ describe("The toolbar and the content of the main window", function () {
         if (query.kind === "batch") return { results: query.ids.map(known) };
         if (query.kind === "citing")
           return {
-            results: ["W9102", "W9103", "W9104", ...crowded(20_000)].map(known),
+            results: [
+              ...(LISTS[query.id] ?? LISTS.W9101),
+              ...crowded(20_000),
+            ].map(known),
             meta: { count: 3 + crowd, next_cursor: null },
           };
         const { value } = query.target;
@@ -536,13 +558,40 @@ describe("The toolbar and the content of the main window", function () {
     if (line.top === groups[0].top && head.bottom - parts.bottom < 20)
       assert.closeTo(box(bar).bottom, head.bottom, 0.6, `${what}: one rule`);
   }
+  /** The lines that the word of a button of a row takes. */
+  const lines = (button: Element) => {
+    const word = button.querySelector("[data-row-label]")!;
+    return Math.round(box(word).height / parseFloat(css(word).lineHeight));
+  };
   const rect = (element: Element) => {
     const { left, right, top, bottom, width, height } = box(element);
     return { left, right, top, bottom, width, height };
   };
 
-  /** Rules 4 and 9: columns that all rows share, and nothing cut. */
-  function assertRows(what: string): void {
+  /** Rules 4 and 9: the actions last, the first below the title, whole ones on the
+   * next line where one line cannot hold them, and nothing cut. While all columns
+   * of the list fit on one line, rows with the same actions share them; else each
+   * button has its own width, and only the mark that of its widest word. */
+  function assertRows(what: string): "shared" | "own" {
+    const ruler = $(list()).previousElementSibling!;
+    const columnsOfAll = [...ruler.children].filter(
+      (column) => css(column).display !== "none",
+    );
+    const widths = new Map(
+      columnsOfAll.map((column) => [
+        column.getAttribute("data-column"),
+        box(column).width,
+      ]),
+    );
+    assert.equal(
+      widths.has("read"),
+      Boolean(doc.querySelector(`${list()} [data-column="read"]`)),
+      `${what}: marks only where a list has unread states`,
+    );
+    const all =
+      [...widths.values()].reduce((sum, width) => sum + width + 12, 0) - 12;
+    const own = all > box(".cc-detail-pane").width - 23 + 0.1;
+    assert.equal($(list()).hasAttribute("data-own-widths"), own, what);
     const lefts = new Map<string, number>();
     const same = (name: string, left: number, place: string) => {
       if (!lefts.has(name)) lefts.set(name, left);
@@ -551,14 +600,19 @@ describe("The toolbar and the content of the main window", function () {
     assert.isAbove(rows().length, 1, what);
     for (const one of rows()) {
       const place = `${what}: ${one.dataset.citationResultEntryId}`;
-      const { left, right, height } = box(one);
+      const { left, right, top, bottom, height } = box(one);
       assert.isAtLeast(height, 56, place);
       assert.closeTo(left, box(".cc-detail-pane").left, 0.6, place);
       assert.closeTo(right, box(".cc-detail-pane").right, 0.6, place);
       for (const part of one.querySelectorAll(
         "h3, .cc-result-count, .cc-card-meta, .cc-state, button",
       )) {
-        assert.isAtLeast(box(part).left, left + 15.5, place);
+        // The padding of the first button hangs out, short of the edge.
+        assert.isAtLeast(
+          box(part).left,
+          left + (part.localName === "button" ? 6.5 : 15.5),
+          place,
+        );
         assert.isAtMost(
           box(part).right,
           right - 15.5,
@@ -569,35 +623,52 @@ describe("The toolbar and the content of the main window", function () {
       const [status, actions] = [".cc-card-status", ".cc-card-actions"].map(
         (name) => one.querySelector(name)!,
       );
+      assert.closeTo(box(one.firstElementChild!).top - top, 8, 0.6, place);
+      assert.closeTo(bottom - 1 - box(actions).bottom, 8, 0.6, place);
       const states = [...status.querySelectorAll(".cc-state")].map(box);
       states.forEach((state, n) => same(`state ${n}`, state.left, place));
-      const columns = [...actions.children].map(box);
+      assert.strictEqual(one.lastElementChild, actions, `${place}: the last`);
+      assert.closeTo(box(actions).top - box(status).bottom, 2, 0.6, place);
+      assert.closeTo(box(status).left, left + 16, 0.6, place);
+      assert.closeTo(box(status).right, right - 16, 0.6, `${place}: whole`);
+      const cells = [...actions.children].filter(
+        (cell) => cell.childElementCount,
+      );
+      const names = cells.map((cell) => cell.getAttribute("data-column")!);
+      const columns = cells.map(box);
       columns.forEach((column, n) => {
-        same(`column ${n}`, column.left, place);
-        if (n && Math.abs(column.top - columns[n - 1].top) < 2)
-          assert.closeTo(column.left - columns[n - 1].right, 12, 0.6, place);
+        const keeps = !own || names[n] === "read";
+        assert.closeTo(
+          column.width,
+          keeps
+            ? widths.get(names[n])!
+            : Math.max(...[...cells[n].children].map((one) => box(one).width)),
+          0.6,
+          `${place}: ${names[n]}, ${keeps ? "the shared" : "its own"} width`,
+        );
+        if (!own) same(`${names[n]} of ${names}`, column.left, place);
+        const before = columns[n - 1];
+        if (!before) assert.closeTo(column.left, left + 7, 0.6, place);
+        else if (before.right + 12 + column.width <= right - 16 + 0.5) {
+          assert.closeTo(column.left - before.right, 12, 0.6, place);
+          assert.closeTo(column.top, before.top, 0.6, `${place}, one line`);
+        } else {
+          assert.closeTo(column.left, columns[0].left, 0.6, place);
+          assert.isAtLeast(column.top, before.bottom, `${place}, next line`);
+        }
       });
-      const inside = right - left - 32;
-      const beside = box(actions).top < box(status).bottom - 1;
-      if (beside)
-        assert.isAtLeast(box(status).width, inside / 3 - 1, `${place}: beside`);
-      // Together to the next line; one by one only if a line cannot hold them.
-      const alone = columns.reduce(
-        (sum, { width }, n) => sum + width + (n ? 12 : 0),
-        0,
-      );
-      if (alone <= inside)
-        for (const column of columns)
-          assert.closeTo(column.top, columns[0].top, 0.6, `${place}, one line`);
       assert.closeTo(
-        Math.max(...columns.map((column) => column.right)),
-        right - 16,
+        box(actions.querySelector("button > *")!).left,
+        box(one.querySelector("h3")!).left,
         0.6,
-        `${place}: at the trailing edge`,
+        `${place}: below the title`,
       );
-      for (const button of actions.querySelectorAll("button"))
+      for (const button of actions.querySelectorAll("button")) {
         assert.isAtLeast(box(button).height, 28, place);
+        assert.equal(lines(button), 1, `${place}: ${button.textContent}`);
+      }
     }
+    return own ? "own" : "shared";
   }
 
   describe("The toolbar", function () {
@@ -839,7 +910,7 @@ describe("The toolbar and the content of the main window", function () {
       await start(open, "references");
       await shows("references");
       row("W9104")
-        .querySelector<HTMLElement>('[data-card-action="open"]')!
+        .querySelector<HTMLElement>('[data-card-action="views"]')!
         .click();
       [...doc.querySelectorAll("#citation-tracker-location-popup menuitem")]
         .find(
@@ -908,7 +979,7 @@ describe("The toolbar and the content of the main window", function () {
         await start(open, "references");
         await shows("references");
         row("W9104")
-          .querySelector<HTMLElement>('[data-card-action="open"]')!
+          .querySelector<HTMLElement>('[data-card-action="views"]')!
           .click();
         [...doc.querySelectorAll("#citation-tracker-location-popup menuitem")]
           .find(
@@ -1163,9 +1234,9 @@ describe("The toolbar and the content of the main window", function () {
         await name(old);
       }
     });
-    // Faults: a card beside its button or over the edge; one that cannot be
-    // read to its end.
-    it("lies below its button, 16 from each edge, and scrolls in itself", async function () {
+    // Faults: a card at the side, over the toolbar or over the edge; one as high
+    // as the pane, or that cannot be read to its end.
+    it("lies in the middle of the content below the toolbar, 640 wide, 16 from each edge, and scrolls in itself", async function () {
       const long = "Averyveryverylongnameofacollectionwithoutaspace".repeat(3);
       const { name } = collection;
       collection.name = long;
@@ -1181,15 +1252,16 @@ describe("The toolbar and the content of the main window", function () {
             await type(scale);
             await widen(width);
             info().click();
-            await until(
-              () => Math.abs(box(card()).top - box(info()).bottom - 4) < 1,
-              `${view}: below its button`,
-            );
-            const [at, pane] = [box(card()), box(".cc-detail-pane")];
-            assert.closeTo(at.width, 344, 1);
-            assert.closeTo(pane.right - at.right, 16, 1);
-            assert.isAtLeast(at.left - pane.left, 15.5);
-            assert.isAtMost(at.bottom, pane.bottom - 15.5);
+            const middle = (what: string) => {
+              const [at, pane] = [box(card()), box(".cc-detail-pane")];
+              const top = box(".cc-detail-toolbar").bottom;
+              const name = `${view} ${width}, ${what}`;
+              assert.closeTo(at.width, Math.min(640, pane.width - 32), 1, name);
+              assert.closeTo(at.left - pane.left, pane.right - at.right, 1);
+              assert.closeTo(at.top - top, pane.bottom - at.bottom, 1, name);
+              assert.isAtLeast(at.top - top, 15.5, name);
+            };
+            middle("at its height");
             assert.isAtMost(card().scrollWidth, card().clientWidth, "wraps");
             win.resizeBy(0, 420 - win.innerHeight);
             await until(
@@ -1198,10 +1270,20 @@ describe("The toolbar and the content of the main window", function () {
                 box(card()).bottom <= box(".cc-detail-pane").bottom - 15.5,
               "a low window",
             );
+            middle("in a low window");
             assert.isAbove(card().scrollHeight, card().clientHeight);
             assert.equal(css(card()).overflowY, "auto");
+            win.resizeBy(0, 1100 - win.innerHeight);
+            await until(() => win.innerHeight === 1100, "a high window");
+            await until(
+              () => card().scrollHeight <= card().clientHeight,
+              "as high as its content",
+            );
+            middle("in a high window");
+            const room = box(".cc-detail-pane").bottom - box(card()).bottom;
+            assert.isAbove(room, 20, "no higher than its content");
             win.resizeBy(0, 700 - win.innerHeight);
-            await until(() => win.innerHeight === 700, "a high window");
+            await until(() => win.innerHeight === 700, "a window as before");
             info().click();
           }
           Services.prefs.clearUserPref(FONT_SIZE);
@@ -1213,6 +1295,51 @@ describe("The toolbar and the content of the main window", function () {
         await collection.saveTx();
       }
     });
+
+    // Faults: a row broken by a narrow card; a dimmed Map; a Map that the wheel
+    // moves under the card.
+    for (const language of ["en-US", "zh-CN"])
+      it(`has its place, its buttons and each date on one line, and leaves the Map as it is (${language})`, async function () {
+        speak(language);
+        await start(open, "references-map");
+        await shows("references-map");
+        await widen(760);
+        info().click();
+        const line = (part: Element) =>
+          Math.round(box(part).height / parseFloat(css(part).lineHeight));
+        const parts = [
+          ...card().querySelectorAll("[data-map-location], .map-card-date"),
+        ];
+        assert.lengthOf(parts, 3);
+        for (const part of parts)
+          assert.equal(line(part), 1, part.textContent!);
+        const tops = ["location", "official", "openalex"].map(
+          (name) => box(action(name)).top,
+        );
+        assert.deepEqual(tops, Array(3).fill(tops[0]), "the three buttons");
+        assert.isFalse(visible($("#citation-center-map .map-scrim")));
+        const svg = $("#citation-center-map svg");
+        const wheel = (element: Element) => {
+          const { left, top } = box(element);
+          element.dispatchEvent(
+            new win.WheelEvent("wheel", {
+              bubbles: true,
+              cancelable: true,
+              clientX: left + 40,
+              clientY: top + 40,
+              deltaY: 120,
+            }),
+          );
+        };
+        const view = () => svg.getAttribute("viewBox");
+        const was = view();
+        wheel(card().querySelector("h2")!);
+        await Zotero.Promise.delay(120);
+        assert.equal(view(), was, "the wheel over the card");
+        wheel(svg);
+        await until(() => view() !== was, "the wheel over the Map");
+        assert.isFalse(card().hidden);
+      });
 
     // Faults: the focus lost with the card, or taken from where the reader put
     // it; a button that looks pressed without its card.
@@ -1272,6 +1399,45 @@ describe("The toolbar and the content of the main window", function () {
       press(second);
       isOpen(false);
       assert.isFalse(button.disabled);
+    });
+
+    // Faults: a card that its own menu closes; one that stays in the full view.
+    it("stays while its own menu is open, and closes for the full view of a Map", async function () {
+      const second = new Zotero.Collection({
+        libraryID: open.libraryID,
+        name: "A second place",
+      } as never);
+      await second.saveTx();
+      const were = open.getCollections();
+      try {
+        open.setCollections([...were, second.id]);
+        await open.saveTx();
+        await start(open, "references-map");
+        await shows("references-map");
+        win.document.hasFocus = () => true;
+        press(info());
+        const places = action("location");
+        assert.equal(places.getAttribute("aria-haspopup"), "menu");
+        press(places);
+        const entry = () =>
+          doc.querySelector<HTMLElement>(
+            "#citation-tracker-location-popup menuitem",
+          );
+        await until(entry, "the menu of the places");
+        press(entry()!.parentElement!);
+        card().dispatchEvent(
+          new win.FocusEvent("focusout", { relatedTarget: entry() }),
+        );
+        assert.isFalse(card().hidden, "its own menu");
+        entry()!.closest("menupopup")!.remove();
+        $("#citation-center-map [data-map-fullscreen]").click();
+        assert.isTrue(card().hidden, "the full view");
+        assert.equal(info().getAttribute("aria-expanded"), "false");
+      } finally {
+        open.setCollections(were);
+        await open.saveTx();
+        await second.eraseTx();
+      }
     });
 
     it("follows the open work while it is open, in its place and with its focus", async function () {
@@ -1365,19 +1531,19 @@ describe("The toolbar and the content of the main window", function () {
         count: cited(86),
         details: `Author 1, Author 2 · ${about} · 10.1234/tac-2`,
         states: [unread, place],
-        actions: ["read", "show", "open"],
+        actions: ["read", "show", "official", "openalex"],
       });
       assert.deepEqual(said("W9103"), {
         title: "Nobody's own",
         count: "",
         details: `${[1, 2, 3, 4, 5, 6].map((n) => `Author ${n}`).join(", ")} et al. · ${about} · 10.1234/tac-3`,
         states: [unread, getString("citation-status-not-in-library")],
-        actions: ["read", "add", "open"],
+        actions: ["read", "add", "official", "openalex"],
       });
       const old = said("W9104");
       assert.equal(old.count, cited(1234));
       assert.deepEqual(old.states, [read, getString("citation-status-no-doi")]);
-      assert.deepEqual(old.actions, ["open"]);
+      assert.deepEqual(old.actions, ["official", "openalex"]);
       const weight = (id: string) => css(row(id).querySelector("h3")!);
       assert.equal(weight("W9102").fontWeight, "600");
       assert.equal(weight("W9104").fontWeight, "400");
@@ -1401,13 +1567,271 @@ describe("The toolbar and the content of the main window", function () {
       );
     });
 
-    // Faults: a mark that builds rows anew or moves a column.
-    it("keeps its row and every column where they are when it is marked, also in Chinese", async function () {
-      for (const language of ["en-US", "zh-CN"]) {
+    // Faults: actions beside the state or at the trailing edge; a column that
+    // another word moves; a button torn or cut where a whole one could go on.
+    it("has its actions last, at the leading edge, in columns that go on whole, in both lists and languages", async function () {
+      for (const language of ["en-US", "zh-CN"])
+        for (const view of ["citations", "references"] as const) {
+          speak(language);
+          await start(open, view);
+          await shows(view);
+          if (view === "citations") pick("all");
+          const what = `${language} ${view}`;
+          for (const scale of ["1.00", "1.50"]) {
+            await type(scale);
+            for (const width of [480, 760]) {
+              await widen(width);
+              assertRows(`${what} ${scale} ${width}`);
+            }
+          }
+          // Narrower than any pane: only here a button is wider than its row.
+          const whole = new Map(
+            [...doc.querySelectorAll(`${list()} .cc-result-column`)].map(
+              (column) => [column, box(column).width],
+            ),
+          );
+          const style = doc.createElementNS(
+            "http://www.w3.org/1999/xhtml",
+            "style",
+          );
+          doc.documentElement!.append(style);
+          let torn = 0;
+          for (const width of [420, 260, 150]) {
+            style.textContent = `.cc-card { width: ${width}px; }`;
+            for (const [column, alone] of whole) {
+              const button = column.querySelector("button");
+              if (!button) continue;
+              const place = `${what} ${width}: ${button.textContent}`;
+              const { right } = box(column.closest(".cc-card")!);
+              assert.isAtMost(box(button).right, right - 15.5, place);
+              assert.isAtMost(button.scrollWidth, button.clientWidth, place);
+              if (alone <= width - 23) assert.equal(lines(button), 1, place);
+              else if (lines(button) > 1) torn++;
+            }
+          }
+          assert.isAbove(torn, 0, `${what}: a wider one wraps`);
+          disposeCitationCenter();
+          await until(() => win.closed, "the window closes");
+        }
+    });
+
+    // Faults: a page that a work does not have offered, or gone from its place;
+    // another sign in the card than in the row; the mark in a colour of ours.
+    it("opens the pages of its work, each with its sign, and greys the one it does not have", async function () {
+      const { launchURL } = Zotero;
+      const launched: string[] = [];
+      Zotero.launchURL = (url: string) => void launched.push(url);
+      const tone = "browser.theme.toolbar-theme";
+      try {
+        for (const view of ["citations", "references"] as const) {
+          await start({ id: "W9199", title: "Pages" }, view);
+          await until(() => rows().length === 4, `what ${view} shows`);
+          assertRows(view);
+          const button = (id: string, name: string) =>
+            row(id).querySelector<HTMLButtonElement>(
+              `[data-card-action="${name}"]`,
+            )!;
+          for (const id of LISTS.W9199)
+            for (const name of ["official", "openalex"])
+              button(id, name).click();
+          assert.deepEqual(
+            launched.splice(0),
+            [
+              "https://doi.org/10.1234/tac(91)%23a%3Fb",
+              "https://openalex.org/W9191",
+              "https://example.org/W9192",
+              "https://openalex.org/W9192",
+              "https://openalex.org/W9193",
+              "https://example.org/W9194",
+              "https://openalex.org/W9194",
+            ],
+            "its page, or the whole DOI where the address is of no use",
+          );
+          assert.equal(
+            button("W9191", "official").textContent,
+            getString("action-official-page"),
+          );
+          assert.equal(button("W9191", "openalex").textContent, "OpenAlex");
+          const greyed = button("W9193", "official");
+          assert.isTrue(greyed.disabled, "no page and no DOI");
+          assert.isTrue(visible(greyed));
+          assert.closeTo(
+            box(greyed).left,
+            box(button("W9192", "official")).left,
+            0.6,
+          );
+          assert.isFalse(button("W9193", "openalex").disabled);
+
+          info().click();
+          for (const dark of [false, true]) {
+            Services.prefs.setIntPref(tone, dark ? 0 : 1);
+            await until(
+              () =>
+                win.matchMedia("(prefers-color-scheme: dark)")!.matches ===
+                dark,
+              "the tone",
+            );
+            for (const [name, file] of [
+              ["official", "/globe.svg"],
+              ["openalex", "/icons/openalex.svg"],
+            ]) {
+              const sign = button("W9191", name).querySelector(".cc-sign")!;
+              const inCard = card().querySelector<HTMLImageElement>(
+                `[data-map-focus-action="${name}"] img`,
+              )!;
+              assert.include(css(sign).backgroundImage, file);
+              assert.include(inCard.src, file);
+              await until(() => inCard.naturalWidth, `${file} is there`);
+              if (name === "openalex")
+                for (const one of [sign, inCard])
+                  // The colours follow the tone a moment later.
+                  await until(
+                    () =>
+                      css(one).fill ===
+                      (dark ? "rgb(255, 255, 255)" : "rgb(0, 0, 0)"),
+                    "its own two versions",
+                  );
+            }
+          }
+          Services.prefs.clearUserPref(tone);
+          disposeCitationCenter();
+          await until(() => win.closed, "the window closes");
+        }
+        // The card of a work, over the Map and as Paper Info.
+        const leads = [
+          ["W9191", "https://doi.org/10.1234/tac(91)%23a%3Fb"],
+          ["W9192", "https://example.org/W9192"],
+          ["W9193", null],
+        ] as const;
+        const opens = (one: Element, official: string | null, what: string) => {
+          const page = one.querySelector<HTMLButtonElement>(
+            '[data-map-focus-action="official"]',
+          )!;
+          assert.equal(page.disabled, !official, what);
+          page.click();
+          assert.deepEqual(
+            launched.splice(0),
+            official ? [official] : [],
+            what,
+          );
+        };
+        const node = (id: string) =>
+          doc.querySelector(`#citation-center-map [data-map-node="${id}"]`);
+        await start({ id: "W9199", title: "Pages" }, "references-map");
+        await until(() => node("W9191"), "the Map");
+        for (const [id, official] of leads) {
+          node(id)!.dispatchEvent(
+            new win.MouseEvent("contextmenu", { bubbles: true }),
+          );
+          const { title } = WORKS.find((work) => work.id === id)!;
+          const popup = $('#citation-center-map [data-map-card="node"]');
+          await until(() => popup.getAttribute("aria-label") === title, title);
+          opens(popup, official, `${title}, over the Map`);
+        }
+        for (const [id, official] of leads) {
+          disposeCitationCenter();
+          await until(() => win.closed, "the window closes");
+          const { title } = WORKS.find((work) => work.id === id)!;
+          await start({ id, title }, "references");
+          info().click();
+          await until(
+            () => card().textContent!.includes("Journal of Fixtures"),
+            "its record",
+          );
+          opens(card(), official, `${title}, Paper Info`);
+        }
+      } finally {
+        Zotero.launchURL = launchURL;
+        Services.prefs.clearUserPref(tone);
+      }
+    });
+
+    // Faults: a page offered for what is no work of OpenAlex; a greyed one gone.
+    it("greys OpenAlex, too, in its place where a row has no id of a work", async function () {
+      await start(open, "references");
+      await shows("references");
+      const built = ztoolkit.UI.createElement(
+        doc,
+        "article",
+        resultRow(
+          {
+            title: "No id",
+            authors: [],
+            details: [],
+            place: { kind: "unknown", text: "Unresolved", actions: [] },
+            pages: { official: null, openAlex: openAlexPage("local:1") },
+            views: [],
+          },
+          { "data-citation-result-entry-id": "local:1" },
+        ),
+      ) as HTMLElement;
+      row("W9104").after(built);
+      assertRows("a row without an id");
+      for (const name of ["official", "openalex"]) {
+        const page = built.querySelector<HTMLButtonElement>(
+          `[data-card-action="${name}"]`,
+        )!;
+        assert.isTrue(page.disabled && visible(page), name);
+      }
+      built.remove();
+    });
+
+    // Faults: hidden words that push an action to the next line; a row that cuts
+    // instead of going on; shared widths that do not come back.
+    it("gives each button its own width where the shared columns need a second line", async function () {
+      await start(open, "references");
+      await shows("references");
+      await type("1.50");
+      await widen(1100);
+      assert.equal(assertRows("wide"), "shared");
+      const total = (cells: Element[], of: (cell: Element) => Element) =>
+        cells.reduce((sum, cell) => sum + box(of(cell)).width + 12, 0) - 12;
+      const ruler = $(list()).previousElementSibling!;
+      const shared = total([...ruler.children], (cell) => cell);
+      const own = Math.max(
+        ...rows().map((one) =>
+          total(
+            [...one.querySelectorAll(".cc-result-column:not(:empty)")],
+            (cell) => cell.firstElementChild!,
+          ),
+        ),
+      );
+      assert.isBelow(own + 20, shared, "the hidden words take room");
+      const ends = () =>
+        rows().map((one) => {
+          const [first, ...others] = [...one.querySelectorAll("button")];
+          return others.every((next) => box(next).top - box(first).top < 1);
+        });
+      // Between the two: all fit with their own widths alone.
+      await widen(Math.round((own + shared) / 2) + 23 - 8);
+      assert.equal(assertRows("between"), "own");
+      assert.deepEqual(ends(), [true, true, true], "one line");
+      await widen(Math.max(480, Math.round(own) + 23 - 8 - 20));
+      assert.equal(assertRows("narrow"), "own");
+      assert.include(ends(), false, "the longest goes on");
+      await widen(1100);
+      assert.equal(assertRows("wide again"), "shared");
+    });
+
+    // Faults: a mark that builds rows anew, moves a column, loses the focus of
+    // the keys or tells a screen reader nothing.
+    it("keeps its row, every column and the focus where they are when it is marked with the keys or the mouse, with shared and with own widths, also in Chinese", async function () {
+      for (const [language, width] of [
+        ["en-US", 900],
+        ["en-US", 480],
+        ["zh-CN", 900],
+        ["zh-CN", 480],
+      ] as const) {
         speak(language);
         await start();
         await shows("citations");
         pick("new");
+        if (width === 480) await type("1.50");
+        await widen(width);
+        assert.equal(
+          assertRows(`${language} ${width}`),
+          width === 480 ? "own" : "shared",
+        );
         const before = rows();
         const own = [
           row("W9102"),
@@ -1424,16 +1848,17 @@ describe("The toolbar and the content of the main window", function () {
           );
         const places = () =>
           rows().flatMap((one) =>
-            [...one.querySelectorAll(".cc-state, .cc-result-column, h3")].map(
-              (part) => {
+            [one, ...one.querySelectorAll(".cc-state, .cc-result-column, h3")]
+              // Of the marked button all but its width, which has its word.
+              .concat([...one.querySelectorAll("button")])
+              .map((part) => {
                 const { left, top, height } = box(part);
                 // The lighter title may need a line less in its own box; the
                 // room for the heavier one stays, so nothing below it moves.
                 return [left, top, ...(part.matches("h3") ? [] : [height])]
-                  .map(Math.round)
+                  .map((n) => n.toFixed(1))
                   .join();
-              },
-            ),
+              }),
           );
         const were = places();
         const button = () =>
@@ -1441,24 +1866,51 @@ describe("The toolbar and the content of the main window", function () {
             '[data-card-action="read"]',
           )!;
         const word = button().textContent;
-        button().click();
+        const state = row("W9102").querySelector(".cc-state")!;
+        assert.equal(state.getAttribute("aria-live"), "polite");
+        // The name begins with the word that is seen.
+        const named = () =>
+          assert.isTrue(
+            button()
+              .getAttribute("aria-label")!
+              .startsWith(`${button().textContent}. `),
+          );
+        named();
+        win.focus();
+        await until(() => doc.hasFocus(), "the window in front");
+        button().focus();
+        const keys = keyboard(win);
+        keys("Enter", win.KeyEvent.DOM_VK_RETURN);
         await until(
           () => row("W9102").dataset.readState === "read",
           "the mark is shown",
         );
+        assert.equal(state.textContent, getString("result-read-label"));
+        await until(() => doc.activeElement === button(), "the focus stays");
         assert.notEqual(button().textContent, word);
+        named();
         stays();
         assert.deepEqual(places(), were, language);
         assert.lengthOf(rows(), before.length);
         assert.strictEqual(rows()[1], before[1], "the others stay as built");
-        button().click();
+        keys(" ", win.KeyEvent.DOM_VK_SPACE);
         await until(
           () => row("W9102").dataset.readState === "unread",
           "the mark is taken back",
         );
+        assert.equal(state.textContent, getString("result-unread-label"));
+        await until(() => doc.activeElement === button(), "the focus stays");
         stays();
         assert.equal(button().textContent, word);
+        named();
         assert.deepEqual(places(), were, language);
+        for (const read of ["read", "unread"]) {
+          press(button());
+          await until(() => row("W9102").dataset.readState === read, read);
+          stays();
+          named();
+          assert.deepEqual(places(), were, `${language}, the mouse: ${read}`);
+        }
         disposeCitationCenter();
         await until(() => win.closed, "the window closes");
       }
@@ -1570,28 +2022,24 @@ describe("The toolbar and the content of the main window", function () {
     });
 
     // Fault: an entry of the menu that leads to another view, work or window.
-    it("opens each of the four views of a reference from its menu Open", async function () {
+    it("opens each of the four views of a reference from its menu Views", async function () {
       for (const view of CENTER_VIEW_CHOICES) {
         await start(open, "references");
         await shows("references");
-        row("W9103")
-          .querySelector<HTMLElement>('[data-card-action="open"]')!
-          .click();
+        const views = row("W9103").querySelector<HTMLElement>(
+          '[data-card-action="views"]',
+        )!;
+        assert.equal(views.textContent, getString("result-views"));
+        assert.equal(views.getAttribute("aria-haspopup"), "menu");
+        views.click();
         const entries = [
           ...doc.querySelectorAll("#citation-tracker-location-popup menuitem"),
         ];
         assert.deepEqual(
           entries.map((entry) => entry.getAttribute("label")),
-          [
-            getString("action-official-page"),
-            "OpenAlex",
-            ...[
-              "citations",
-              "citations-map",
-              "references",
-              "references-map",
-            ].map((choice) => centerViewMenuLabel(choice as CenterViewChoice)),
-          ],
+          ["citations", "citations-map", "references", "references-map"].map(
+            (choice) => centerViewMenuLabel(choice as CenterViewChoice),
+          ),
         );
         entries
           .find(

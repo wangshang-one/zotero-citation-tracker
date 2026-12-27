@@ -86,14 +86,14 @@ of a work. A row always says the read state of a monitored result: green
 Unread or gray Read, with a dot before the word. Mark as Read and the retained row's Mark as Unread
 are quiet buttons without a colour of a state. A work in a library (including another Zotero library) shows its
 library/collection path in blue; Not in Library is gray. Read-only results
-have no recorded read state. The last button of a row, **Open**, is a menu with Official Page and
-OpenAlex. In the Reference List it goes on with what is about
-that work alone: View This Work's Citations, View This Work's References
-(the work joins the list and opens on the named view; a remote work whose
-DOI matches a library item — the hosted model's entries first, then the
-library index, the first copy when several exist — opens as that local
-paper), Open This Work's Citation Map and Open This Work's Reference Map
-(the work joins the list and the view switches to the named graph).
+have no recorded read state. The actions of a row stand in its last line, among them
+Official Page and OpenAlex as buttons of their own (user decision 2026-12-27, in
+place of a menu Open). In the Reference List the last one is **Views**, a menu
+with what is about that work alone: Open in Citation List, Open in Citation
+Map, Open in Reference List and Open in Reference Map (the work joins the list
+and opens on the named view; a remote work whose DOI matches a library item —
+the hosted model's entries first, then the library index, the first copy when
+several exist — opens as that local paper).
 The former "Show in Current Paper's Map" reveal and "Add to Another
 Library…" entries are withdrawn.
 

@@ -286,8 +286,19 @@
 .cc-sign[data-sign="plus"] {
   background-image: url("chrome://zotero/skin/16/universal/plus.svg");
 }
-.cc-sign[data-sign="open-link"] {
-  background-image: url("chrome://zotero/skin/16/universal/open-link.svg");
+.cc-sign[data-sign="globe"] {
+  background-image: url("chrome://zotero/skin/16/universal/globe.svg");
+}
+.cc-sign[data-sign="openalex"] {
+  background-image: url("icons/openalex.svg");
+}
+/* The mark of OpenAlex has its own two colours, not that of the text. */
+.cc-sign[data-sign="openalex"],
+#citation-center-host .cc-work-card .map-card-icon[data-sign="openalex"] {
+  fill: var(--ct-openalex);
+}
+.cc-sign[data-sign="view"] {
+  background-image: url("chrome://zotero/skin/16/universal/view.svg");
 }
 .cc-sign[data-sign="view-list"] {
   background-image: url("icons/view-list.svg");
@@ -557,28 +568,31 @@
   background: var(--ct-halo);
   pointer-events: none;
 }
+/* In the middle of what it lies over, as high as its card and never higher than
+ * the room there. */
 .cc-card-place {
   position: absolute;
   display: flex;
   flex-direction: column;
+  inset: var(--ct-space-4);
+  width: min(var(--cc-card-width, 560px), 100% - 2 * var(--ct-space-4));
+  height: fit-content;
+  max-height: calc(100% - 2 * var(--ct-space-4));
+  margin: auto;
   border-radius: var(--ct-corner-card);
 }
 .cc-card-place:has(> [hidden]) {
   display: none;
 }
-/* The card of the open work lies over the content, below its button
- * (paperInfoCard.ts sets where that ends). */
+/* The card of the open work lies in the middle of the content below the toolbar,
+ * however many lines that has: its row of the grid is what the card is placed in. */
 #citation-center-host .cc-paper-info > .cc-work-card {
   z-index: 10;
 }
-#citation-center-host .cc-card-place.cc-paper-info {
-  top: calc(var(--cc-info-top, var(--ct-toolbar-height)) + var(--ct-space-1));
-  inset-inline-end: var(--ct-space-4);
-  width: min(344px, calc(100% - 2 * var(--ct-space-4)));
-  max-height: calc(
-    100% - var(--cc-info-top, var(--ct-toolbar-height)) - var(--ct-space-1) -
-      var(--ct-space-4)
-  );
+.cc-card-place.cc-paper-info {
+  --cc-card-width: 640px;
+  grid-row: 2;
+  grid-column: 1;
 }
 /* Explicit rows: the two view scrollers share the middle row and only one
  * is shown at a time. */
@@ -851,15 +865,6 @@
   overflow: hidden;
   box-sizing: border-box;
 }
-/* The card of a work over the Map: centred over the frame, never taller than
- * it. */
-#citation-center-map .cc-card-place {
-  inset: var(--ct-space-4);
-  width: min(560px, 100% - 2 * var(--ct-space-4));
-  height: fit-content;
-  max-height: calc(100% - 2 * var(--ct-space-4));
-  margin: auto;
-}
 #citation-center-map .map-popup {
   z-index: 9;
 }
@@ -1022,6 +1027,12 @@
   color: var(--ct-disabled-text);
   opacity: 1;
   cursor: default;
+}
+#citation-center-host
+  .cc-work-card
+  button:disabled
+  > .map-card-icon[data-sign="openalex"] {
+  opacity: var(--ct-disabled);
 }
 /* The present position. */
 #citation-center-host .cc-work-card .map-card-rows button[aria-pressed="true"] {

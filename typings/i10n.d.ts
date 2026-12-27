@@ -416,6 +416,7 @@ export type FluentMessageId =
   | 'result-unread-label'
   | 'result-untitled-work'
   | 'result-version-label'
+  | 'result-views'
   | 'store-sync-action-link'
   | 'store-sync-action-link-other'
   | 'store-sync-action-sign-in'

@@ -3,6 +3,7 @@ const subscriptionOrder = ["ui", "projection", "status"] as const;
 const ownerOrder = [
   "rail",
   "layout",
+  "columns",
   "sidebar",
   "referenceIndexSubscription",
   "references",

@@ -1056,6 +1056,19 @@ describe("real tracker-store user actions", function () {
             "unread",
             'reminderState(win, journal.title) must equal "unread"',
           );
+          assert.deepEqual(
+            [...cardWithTitle(win, preprint.title)!.children].map(
+              (line) => line.classList[0],
+            ),
+            [
+              "cc-result-head",
+              "cc-card-meta",
+              "cc-card-versions",
+              "cc-card-status",
+              "cc-card-actions",
+            ],
+            "the versions with the details, the actions last",
+          );
           assert.isTrue(
             versions(),
             "batch must render counterpart label from the store",

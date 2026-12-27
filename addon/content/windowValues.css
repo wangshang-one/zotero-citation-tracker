@@ -148,6 +148,9 @@
   --ct-glass-blue: #1d4f9e;
   --ct-glass-amber: #6f4000;
 
+  /* The mark of OpenAlex: black, or white on a dark ground, and no other colour. */
+  --ct-openalex: #000000;
+
   /* The Map: its own colours, on the ground of the content. */
   --map-canvas: var(--ct-halo);
   --map-text: var(--ct-text);
@@ -237,6 +240,7 @@
     --ct-glass-green: #6fd494;
     --ct-glass-blue: #a3c8ff;
     --ct-glass-amber: #f4c06d;
+    --ct-openalex: #ffffff;
 
     --map-year: #b1b6bf;
     --map-guide: rgba(150, 155, 165, 0.24);

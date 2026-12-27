@@ -1,4 +1,5 @@
 import { assert } from "chai";
+import { config } from "../../package.json";
 import { getString } from "../../src/utils/locale";
 import { runAsyncUiAction } from "../../src/modules/asyncUiAction";
 // Enter the Center/Map module cycle through the Center, as the app does.
@@ -1131,8 +1132,8 @@ const centerFrameColor = "rgba(127, 127, 127, 0.28)";
 // and the dot of a state has the colour of its word.
 const quietButton = () => centerGraphic(4, "rgba(0, 0, 0, 0)");
 const stateDot = () => centerGraphic(999, undefined, "currentColor");
-const rowSign = (sign: string) =>
-  `element:graphic:background-image=url("chrome://zotero/skin/16/universal/${sign}.svg");radius=0px`;
+const rowSign = (sign: string, folder = "chrome://zotero/skin/16/universal") =>
+  `element:graphic:background-image=url("${folder}/${sign}.svg");radius=0px`;
 const chosenEntryMark =
   '::before:graphic:background-image=url("chrome://global/skin/icons/menu-check.svg");radius=0px';
 const nativeLabelContent = "::before:-moz-label-content";
@@ -1274,8 +1275,11 @@ function expectedCardPaint(
         ]
       : []),
     quietButton(),
-    rowSign("open-link"),
-    getString("map-card-open"),
+    rowSign("globe"),
+    getString("action-official-page"),
+    quietButton(),
+    rowSign("openalex", `chrome://${config.addonRef}/content/icons`),
+    "OpenAlex",
   ];
   return { work, versions: [...versions].sort(), marks, controls, paint };
 }

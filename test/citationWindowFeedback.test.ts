@@ -148,6 +148,12 @@ describe("citation window feedback channels", function () {
 
   it("names a card's work and offers to show the card when the anchor sits in it", function () {
     const { document, footer, cardAction } = fixture();
+    // A page that the work does not have, greyed before it.
+    const greyed = cardAction.cloneNode() as HTMLButtonElement;
+    greyed.disabled = true;
+    cardAction.before(greyed);
+    let focused = 0;
+    cardAction.focus = () => void focused++;
     reportCitationWindowError(
       { document, anchor: cardAction },
       new Error("import failed"),
@@ -159,6 +165,21 @@ describe("citation window feedback channels", function () {
     assert.equal(show.textContent, getString("center-message-show"));
     show.click();
     assert.lengthOf(messages(footer), 0);
+    assert.equal(focused, 1, "the first button that can be used");
+  });
+
+  // Fault: the focus stays in the footer, whose message goes.
+  it("shows the card itself where all of its buttons are greyed", function () {
+    const { document, footer, card, cardAction } = fixture();
+    (cardAction as HTMLButtonElement).disabled = true;
+    assert.equal(card.tabIndex, -1);
+    assert.isFalse(card.hasAttribute("tabindex"));
+    let focused = 0;
+    card.focus = () => void focused++;
+    reportCitationWindowNotice({ document, anchor: cardAction }, "greyed");
+    messages(footer)[0].querySelector("button")!.click();
+    assert.equal(focused, 1);
+    assert.equal(card.getAttribute("tabindex"), "-1", "it can take the focus");
   });
 
   it("writes nothing to a closed view or a document without a footer", function () {

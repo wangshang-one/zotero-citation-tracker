@@ -1,10 +1,11 @@
 /**
  * The card of a work, one build for its two places: over the Map, where every
- * work has it, and below Paper Info for the open work
+ * work has it, and in Paper Info for the open work
  * (doc/design/MAIN_WINDOW_DESIGN.md, "Paper Info"). A line without content is
  * left out; the buttons of the row Open always stand, so that they keep their
  * places.
  */
+import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
 import {
@@ -13,7 +14,7 @@ import {
 } from "./citationNavigation";
 import { showPaperLocation } from "./citationCenterView";
 import { showActionLabel } from "./citationWorkActions";
-import { normalizePublicHttpUrl } from "./externalUrl";
+import { officialPage, openAlexPage } from "./citationIdentifiers";
 import { renderTitle, titleText } from "./richTitle";
 import { htmlElement } from "./windowDom";
 
@@ -64,7 +65,7 @@ export interface WorkCardContent {
     readonly busy: boolean;
     run(): unknown;
   };
-  readonly url: string;
+  readonly landingPage: string;
   readonly openAlexId: string;
   /** The dates of a monitored work. */
   readonly monitoring: readonly string[];
@@ -207,12 +208,12 @@ export function workCardParts(
     );
   rows.append(library);
 
-  /** A symbol of Zotero's own set, which says what it does, and its name.
-   * Without an action it is disabled. */
+  /** A symbol, of Zotero's own set or the mark of OpenAlex, and its name, as in a
+   * row of the lists (resultRow.ts). Without an action it is disabled. */
   const open = (
     key: string,
     label: string,
-    symbol: "folder" | "open-link" | "plus",
+    symbol: "folder" | "globe" | "openalex" | "plus",
     action: false | (() => unknown),
   ) => {
     const element = button("", () => action && action());
@@ -220,7 +221,11 @@ export function workCardParts(
     element.setAttribute(FOCUS, key);
     const icon = htmlElement(document, "img");
     icon.className = "map-card-icon";
-    icon.src = `chrome://zotero/skin/16/universal/${symbol}.svg`;
+    icon.dataset.sign = symbol;
+    icon.src =
+      symbol === "openalex"
+        ? `chrome://${config.addonRef}/content/icons/openalex.svg`
+        : `chrome://zotero/skin/16/universal/${symbol}.svg`;
     icon.alt = "";
     element.append(icon, htmlElement(document, "span", label));
     return element;
@@ -251,8 +256,8 @@ export function workCardParts(
   // Greyed while the work is added, it keeps the focus.
   if (add?.busy) location.setAttribute("aria-disabled", "true");
   if (destinations.length > 1) location.setAttribute("aria-haspopup", "menu");
-  const url = normalizePublicHttpUrl(content.url);
-  const { openAlexId } = content;
+  const url = officialPage(content.landingPage, content.doi);
+  const page = openAlexPage(content.openAlexId);
   rows.append(
     workCardRow(
       document,
@@ -262,15 +267,14 @@ export function workCardParts(
       open(
         "official",
         getString("action-official-page"),
-        "open-link",
+        "globe",
         Boolean(url) && (() => Zotero.launchURL(url!)),
       ),
       open(
         "openalex",
         "OpenAlex",
-        "open-link",
-        Boolean(openAlexId) &&
-          (() => Zotero.launchURL(`https://openalex.org/${openAlexId}`)),
+        "openalex",
+        Boolean(page) && (() => Zotero.launchURL(page!)),
       ),
     ),
   );

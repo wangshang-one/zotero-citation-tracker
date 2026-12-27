@@ -1,10 +1,10 @@
 /**
  * One row of a list of results, the same in the Citation and the Reference List
  * (doc/design/MAIN_WINDOW_DESIGN.md, "A result"): the title with its count, the
- * details, and a line with the state, the place in the library and the actions
- * in columns that all rows share. A column has the width of the widest word that
- * can stand in it, which its cells carry unseen, so nothing is measured and
- * nothing moves when a word changes.
+ * details, the state with the place in the library and, last, the actions. What a
+ * row does not offer takes no room there. A column has the width of the widest
+ * word that can stand in it, which its cells carry unseen, so nothing moves when a
+ * word changes; in a pane too narrow for all columns only the mark keeps that.
  */
 import type { TagElementProps } from "zotero-plugin-toolkit";
 import { getString } from "../utils/locale";
@@ -18,7 +18,7 @@ import { RICH_TITLE_ATTRIBUTE, titleText } from "./richTitle";
 import { authorsLine } from "./workCard";
 
 /** A sign of the window (citationCenter.css). */
-export type RowSign = "folder" | "plus" | "open-link";
+export type RowSign = "folder" | "plus" | "globe" | "openalex" | "view";
 
 export function rowSign(sign: RowSign): TagElementProps {
   return {
@@ -79,24 +79,30 @@ export function setRowButton(
   button.querySelector(".cc-sign")?.setAttribute("data-sign", sign);
 }
 
-/** What the last button of a row opens: the pages of the work and, where a
- * list offers them, its views. */
-export function openRowButton(
-  entries: readonly { label: string; command: () => void }[],
-): TagElementProps {
-  return rowButton(
-    "open",
-    getString("map-card-open"),
-    "open-link",
+/** Opens a page of the work. Without one it is greyed and keeps its place, as in
+ * the card of a work. */
+const pageButton = (
+  action: "official" | "openalex",
+  label: string,
+  sign: RowSign,
+  url: string | null,
+): TagElementProps =>
+  rowButton(action, label, sign, () => url && Zotero.launchURL(url), {
+    disabled: !url,
+  });
+
+/** The menu with the views of the work. */
+const viewsButton = (
+  entries: readonly NativePopupMenuEntry[],
+): TagElementProps =>
+  rowButton(
+    "views",
+    getString("result-views"),
+    "view",
     (button) =>
-      openNativePopupMenuAtAnchor(
-        button.ownerDocument!,
-        button,
-        entries as readonly NativePopupMenuEntry[],
-      ),
-    { attributes: { "aria-haspopup": "menu" }, disabled: !entries.length },
+      openNativePopupMenuAtAnchor(button.ownerDocument!, button, entries),
+    { attributes: { "aria-haspopup": "menu" } },
   );
-}
 
 /** What marks a work read or unread. */
 export interface RowMark {
@@ -143,7 +149,13 @@ export interface ResultRow {
     readonly title?: string;
     readonly actions: readonly TagElementProps[];
   };
-  readonly open: TagElementProps;
+  /** The addresses of its pages, null where there is none. */
+  readonly pages: {
+    readonly official: string | null;
+    readonly openAlex: string | null;
+  };
+  /** Where a list offers the views of the work. */
+  readonly views?: readonly NativePopupMenuEntry[];
 }
 
 const span = (
@@ -182,17 +194,50 @@ const columnWords = () => ({
     getString("add-to-zotero-adding"),
     getString("add-to-zotero-finding-pdf"),
   ],
-  open: [getString("map-card-open")],
+  official: [getString("action-official-page")],
+  openalex: ["OpenAlex"],
+  views: [getString("result-views")],
 });
 
 const column = (
-  name: "read" | "place" | "open",
+  name: keyof ReturnType<typeof columnWords>,
   children: readonly TagElementProps[],
 ): TagElementProps =>
   div(["cc-result-column"], [...children], {
     "data-column": name,
     "data-words": columnWords()[name].join("\n"),
   });
+
+/** Gives the actions of a list their shared widths while all its columns fit on
+ * one line; else each has its own width (`data-own-widths`). The columns stand once
+ * beside the list, unseen, and are measured there. Ends with what it returns. */
+export function fitResultColumns(
+  list: HTMLElement,
+  names: readonly Parameters<typeof column>[0][],
+): () => void {
+  const document = list.ownerDocument!;
+  const ruler = ztoolkit.UI.createElement(
+    document,
+    "div",
+    div(
+      ["cc-card-actions", "cc-result-ruler"],
+      names.map((name) => column(name, [])),
+      { "aria-hidden": "true" },
+    ),
+  ) as HTMLElement;
+  list.before(ruler);
+  const { ResizeObserver: Observer } =
+    document.defaultView as unknown as typeof globalThis;
+  const sizes = new Observer(() => {
+    const { right } = ruler.lastElementChild!.getBoundingClientRect();
+    list.toggleAttribute(
+      "data-own-widths",
+      right > ruler.getBoundingClientRect().right + 0.1,
+    );
+  });
+  for (const part of [ruler, ...ruler.children]) sizes.observe(part);
+  return () => sizes.disconnect();
+}
 
 /** "Cited by 1,234" with the number apart. */
 function countElement(count: number): TagElementProps {
@@ -243,6 +288,7 @@ export function resultRow(
 ): TagElementProps {
   const unread = getString("result-unread-label");
   const read = getString("result-read-label");
+  const { official, openAlex } = row.pages;
   const details = [
     row.untitledId ?? "",
     authorsLine(row.authors),
@@ -301,47 +347,48 @@ export function resultRow(
       ),
       ...(row.notes ?? []),
       div(
-        ["cc-result-foot"],
+        ["cc-card-status"],
         [
-          div(
-            ["cc-card-status"],
-            [
-              ...(row.read
-                ? [
-                    div(
-                      ["cc-result-read"],
-                      [
-                        stateElement(row.read.unread ? unread : read, {
-                          "data-read-state": row.read.unread
-                            ? "unread"
-                            : "read",
-                        }),
-                      ],
-                      { "data-words": `${unread}\n${read}` },
-                    ),
-                  ]
-                : []),
-              stateElement(row.place.text, {
-                "data-reference-membership": row.place.kind,
-                ...(row.place.title ? { title: row.place.title } : {}),
-              }),
-            ],
-          ),
-          div(
-            ["cc-card-actions"],
-            [
-              ...(row.read
-                ? [
-                    column(
-                      "read",
-                      row.read.mark ? [markButton(row.read.mark)] : [],
-                    ),
-                  ]
-                : []),
-              column("place", row.place.actions),
-              column("open", [row.open]),
-            ],
-          ),
+          ...(row.read
+            ? [
+                div(
+                  ["cc-result-read"],
+                  [
+                    stateElement(row.read.unread ? unread : read, {
+                      "data-read-state": row.read.unread ? "unread" : "read",
+                      // A mark changes the word in place: a screen reader says it.
+                      "aria-live": "polite",
+                    }),
+                  ],
+                  { "data-words": `${unread}\n${read}` },
+                ),
+              ]
+            : []),
+          stateElement(row.place.text, {
+            "data-reference-membership": row.place.kind,
+            ...(row.place.title ? { title: row.place.title } : {}),
+          }),
+        ],
+      ),
+      div(
+        ["cc-card-actions"],
+        [
+          ...(row.read
+            ? [column("read", row.read.mark ? [markButton(row.read.mark)] : [])]
+            : []),
+          column("place", row.place.actions),
+          column("official", [
+            pageButton(
+              "official",
+              getString("action-official-page"),
+              "globe",
+              official,
+            ),
+          ]),
+          column("openalex", [
+            pageButton("openalex", "OpenAlex", "openalex", openAlex),
+          ]),
+          ...(row.views ? [column("views", [viewsButton(row.views)])] : []),
         ],
       ),
     ],
@@ -356,8 +403,11 @@ export function markResultRow(
   const state = unread ? "unread" : "read";
   row.setAttribute("data-read-state", state);
   const said = row.querySelector(".cc-result-read > .cc-state")!;
-  said.setAttribute("data-read-state", state);
-  said.lastElementChild!.textContent = getString(`result-${state}-label`);
+  // Written only when it changes: a screen reader says each word written here.
+  if (said.getAttribute("data-read-state") !== state) {
+    said.setAttribute("data-read-state", state);
+    said.lastElementChild!.textContent = getString(`result-${state}-label`);
+  }
   const cell = row.querySelector('[data-column="read"]')!;
   const button = cell.querySelector("button");
   if (!mark) {

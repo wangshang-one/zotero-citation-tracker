@@ -126,13 +126,10 @@ failure preserves the saved item and offers its actual location.
 Disabling the plugin cancels subsequent import steps; already saved items remain.
 Re-enabling it does not automatically resume an old request.
 
-The last button of a result, **Open**, is a menu with **Official Page** and **OpenAlex**. In the
-Reference List it has four more entries about that work:
-**View This Work's Citations** and **View This Work's References** open the
-work in this window on the named list (a
-work with a copy in your library opens as that local paper), and **Open This
-Work's Citation Map** / **Open This Work's Reference Map** switch to the
-named graph view for it.
+The buttons of a result stand in its last line, among them **Official Page** and **OpenAlex**; a page
+that the work does not have is greyed. In the Reference List the last one is **Views**, a menu that opens
+the work in this window: **Open in Citation List**, **Open in Citation Map**, **Open in Reference List** and
+**Open in Reference Map** (a work with a copy in your library opens as that local paper).
 A monitored paper's Citation List shows its recorded results; an
 unmonitored paper or an OpenAlex work gets a read-only list read on demand
 (nothing is recorded, no unread state exists, the Unread filter choice is
@@ -393,8 +390,8 @@ and says No DOI. A result is one row: its title, bold while unread, with how oft
 date, venue and DOI; then whether you have read it, where it is in your library, and its buttons.
 Authors and count appear with the next check of a paper. An alternate source is named as such when no primary venue is given.
 On monitored results, Unread is green and Read is gray; the library/collection path of a work
-in your library is blue, and Not in Library is gray. **Open** leads to its official page and to
-OpenAlex. The **Mark as Read** button on a citing work marks it as read
+in your library is blue, and Not in Library is gray. **Official Page** and
+**OpenAlex** open its pages in the browser. The **Mark as Read** button on a citing work marks it as read
 in the list of every paper it cites, also in one where it is found later. Two versions of
 one work, such as a preprint and the article, count as one. A result whose alert counts as
 read has **Mark as Unread**, which brings the alerts back, also after a restart;

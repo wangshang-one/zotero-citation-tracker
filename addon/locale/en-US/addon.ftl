@@ -241,6 +241,7 @@ result-read-label = Read
 result-baseline-label = Baseline
 result-untitled-work = Untitled work
 result-unknown-date = Unknown date
+result-views = Views
 result-unread = { $count } unread
 center-rail-label = Main navigation
 center-rail-citations = Citations

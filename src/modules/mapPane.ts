@@ -2561,7 +2561,7 @@ export class MapPane {
         data && !items.length
           ? this.host.adding(data, node.id === root)
           : undefined,
-      url: data?.landingPageUrl || data?.doi || "",
+      landingPage: data?.landingPageUrl ?? "",
       openAlexId: localOnly ? "" : node.id,
       monitoring: node.id === root ? this.host.monitoringDates() : [],
       rows,

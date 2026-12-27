@@ -109,7 +109,7 @@ The reference list is the **Reference List** of the Citation Tracker
 window since the 2026-09-23 merge (the plan and its stages are recorded in
 [the merge record](../archive/CENTER_MERGE_PLAN.md)). The
 [paper entry points](../../src/modules/referenceCenter.ts) — the item context
-menu's four Open in … entries and the four about a work in the menu Open of a result in the Reference List — open that one
+menu's four Open in … entries and the four in the menu **Views** of a result in the Reference List — open that one
 window on the named view through `openCitationCenterReferences`: in the
 originating Center window while it is open, else through the Center's
 registry (a local paper's own window, the overview window for a remote work,
@@ -162,7 +162,7 @@ outcome remains in the originating window after a card disappears under filterin
 including actual navigation after partial filing failure. Closing the window
 discards presentation, not accepted saved items or created collections.
 
-The menu Open of a result in the Reference List has its pages, then its own subject: four entries open that work
+The menu **Views** of a result in the Reference List is about its own subject: four entries open that work
 on a named view of the same window (a remote work's citations as a read-only
 list). A non-owning originating Center key is a routing hint: an eligible
 live origin is preferred without interrupting unrelated reads/checks, and

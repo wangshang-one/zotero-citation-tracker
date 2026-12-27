@@ -180,7 +180,7 @@ describe("Citation Center view contract", function () {
         viewNodes(unreadCard)
           .filter((node) => node.tag === "button")
           .map((node) => node.attributes?.["data-card-action"]),
-        ["read", "add", "open"],
+        ["read", "add", "official", "openalex"],
         "each button of a row says its action, in the order of the columns",
       );
       const readOnlyCard = citationCenterWorkCard(

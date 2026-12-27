@@ -1,5 +1,5 @@
 /**
- * Paper Info: the card of the open work, over the content below its button
+ * Paper Info: the card of the open work, in the middle over the content
  * (doc/design/MAIN_WINDOW_DESIGN.md, "Paper Info"). It is the card that the
  * star of a Map has (workCard.ts), so that both say the same.
  */
@@ -128,7 +128,7 @@ export function listedWorkCard(paper: {
     locations,
     feedback: paper.feedback,
     add: paper.add,
-    url: work?.landingPageUrl || (doi ? `https://doi.org/${doi}` : ""),
+    landingPage: work?.landingPageUrl ?? "",
     openAlexId: /W\d+$/.exec(work?.id || paper.openAlexId)?.[0] ?? "",
     monitoring: paper.dates,
   };
@@ -136,9 +136,7 @@ export function listedWorkCard(paper: {
 
 export interface PaperInfoCardHost {
   readonly document: Document;
-  /** What the card lies over. */
-  readonly pane: HTMLElement;
-  /** The first row, with the button. */
+  /** The first row, with the button; the card lies over what is below it. */
   readonly toolbar: HTMLElement;
   readonly button: HTMLButtonElement;
   readonly closed: boolean;
@@ -153,18 +151,16 @@ export interface PaperInfoCardHost {
 
 export class PaperInfoCard {
   readonly element: HTMLElement;
-  private readonly placed: HTMLElement;
   /** The work of the open card, and what the card says of it. */
   private open?: { key: string; said: string };
-  private readonly observer?: ResizeObserver;
 
   constructor(private readonly host: PaperInfoCardHost) {
     const { document, button } = host;
     this.element = workCardElement(document);
     this.element.id = "citation-center-paper-info";
-    this.placed = workCardPlace(this.element);
-    this.placed.classList.add("cc-paper-info");
-    host.toolbar.after(this.placed);
+    const place = workCardPlace(this.element);
+    place.classList.add("cc-paper-info");
+    host.toolbar.after(place);
     button.setAttribute("aria-haspopup", "dialog");
     button.setAttribute("aria-expanded", "false");
     button.setAttribute("aria-controls", this.element.id);
@@ -172,16 +168,6 @@ export class PaperInfoCard {
     document.addEventListener("keydown", this.escape);
     document.addEventListener("pointerdown", this.pressOutside, true);
     this.element.addEventListener("focusout", this.focusLeaves);
-    const Observer = (
-      document.defaultView as unknown as {
-        ResizeObserver?: typeof ResizeObserver;
-      }
-    ).ResizeObserver;
-    if (Observer) {
-      this.observer = new Observer(() => this.place());
-      this.observer.observe(host.toolbar);
-      this.observer.observe(host.pane);
-    }
   }
 
   get isOpen(): boolean {
@@ -210,7 +196,6 @@ export class PaperInfoCard {
 
   dispose(): void {
     const { document, button } = this.host;
-    this.observer?.disconnect();
     button.removeEventListener("click", this.press);
     document.removeEventListener("keydown", this.escape);
     document.removeEventListener("pointerdown", this.pressOutside, true);
@@ -229,7 +214,6 @@ export class PaperInfoCard {
     this.element.hidden = false;
     this.fill();
     this.element.scrollTop = 0;
-    this.place();
     // A press of a key has no count of clicks.
     if ((event as MouseEvent).detail === 0) focusWorkCard(this.element, true);
   };
@@ -268,14 +252,6 @@ export class PaperInfoCard {
         () => this.close(true),
       ),
     );
-  }
-
-  /** Below its button, wherever that stands in a toolbar of several lines. */
-  private place(): void {
-    if (!this.open) return;
-    const { bottom } = this.host.button.getBoundingClientRect();
-    const { top } = this.host.pane.getBoundingClientRect();
-    this.placed.style.setProperty("--cc-info-top", `${bottom - top}px`);
   }
 
   private readonly escape = (event: KeyboardEvent): void => {

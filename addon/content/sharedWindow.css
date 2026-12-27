@@ -163,14 +163,14 @@
 :where(#citation-center-host) [data-rich-title] sup {
   top: -0.4em;
 }
-/* A result (resultRow.ts): title and count, details, and a line with state, place
- * and the actions in columns. A rule ends each row; the row is as wide as the
- * pane, whether or not there is a scrollbar over its end. */
+/* A result (resultRow.ts): title and count, details, state and place, and last the
+ * actions in columns. A rule ends each row; the row is as wide as the pane,
+ * whether or not there is a scrollbar over its end. */
 .cc-card {
   box-sizing: border-box;
   width: 100cqi;
   min-height: 56px;
-  padding: 10px var(--ct-space-4);
+  padding: var(--ct-space-2) var(--ct-space-4);
   border-bottom: 1px solid var(--ct-line);
   border-radius: var(--ct-corner-row);
 }
@@ -229,32 +229,22 @@
   max-width: 100%;
   white-space: pre-wrap;
 }
-.cc-result-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0 var(--ct-space-3);
-  margin-top: 2px;
-}
-/* With less than a third of the row left for them the actions go below. */
 .cc-card-status {
   display: flex;
-  flex: 1 1 33.34%;
   align-items: flex-start;
   gap: var(--ct-space-4);
-  min-width: 0;
-  padding: 6px 0;
+  margin-top: 2px;
   font-size: var(--ct-type-detail);
   line-height: var(--ct-line-detail);
 }
+/* The frame and the padding of the first button hang out, so that its word or
+ * sign stands below the title. */
 .cc-card-actions {
   display: flex;
-  flex: 0 1 auto;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--ct-space-1) var(--ct-space-3);
-  max-width: 100%;
-  margin-inline-start: auto;
+  margin-top: 2px;
+  margin-inline-start: -9px;
 }
 .cc-card-actions button {
   gap: 6px;
@@ -263,7 +253,11 @@
   text-align: start;
 }
 /* A column is as wide as the widest word that can stand in it, which each of
- * its cells carries unseen, one word a line. */
+ * its cells carries unseen, one word a line. An action that a row does not have
+ * takes no room. */
+.cc-card .cc-result-column:empty {
+  display: none;
+}
 .cc-result-column,
 .cc-result-read {
   flex: 0 0 auto;
@@ -289,6 +283,28 @@
 }
 .cc-result-column:not([data-column="read"])::after {
   padding-inline-start: 31px;
+}
+/* The columns of a list, once and unseen: where they do not fit on one line, each
+ * button has its own width (`fitResultColumns`), but for the mark, whose word
+ * changes. A list without unread states has no marks. */
+.cc-result-ruler {
+  position: absolute;
+  inset-inline: var(--ct-space-4);
+  flex-wrap: nowrap;
+  height: 0;
+  overflow: clip;
+  visibility: hidden;
+}
+.cc-result-ruler > .cc-result-column {
+  max-width: none;
+}
+.cc-detail-pane:not(:has(.cc-card [data-column="read"]))
+  > .cc-result-ruler
+  > [data-column="read"] {
+  display: none;
+}
+[data-own-widths] .cc-result-column:not([data-column="read"])::after {
+  display: none;
 }
 /* The dot of a state before its word. */
 .cc-result-read::after {

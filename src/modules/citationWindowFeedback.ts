@@ -72,10 +72,14 @@ function showCitationWindowFeedback(
             label: getString("center-message-show"),
             run: () => {
               (card as HTMLElement).scrollIntoView({ block: "nearest" });
-              (
-                card.querySelector<HTMLElement>("button") ??
-                (card as HTMLElement)
-              ).focus?.({ preventScroll: true });
+              const button = card.querySelector<HTMLElement>(
+                "button:not(:disabled)",
+              );
+              // A card does nothing by itself; Tab goes on from there.
+              if (!button) (card as HTMLElement).tabIndex = -1;
+              (button ?? (card as HTMLElement)).focus?.({
+                preventScroll: true,
+              });
             },
           }
         : undefined),
