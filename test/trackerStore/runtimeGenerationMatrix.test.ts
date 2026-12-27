@@ -1240,6 +1240,7 @@ function expectedCardPaint(
     ),
   ];
   const details = [
+    facts?.title ? undefined : work,
     facts?.publicationDate || getString("result-unknown-date"),
     facts?.sourceName,
     facts?.doi,

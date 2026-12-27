@@ -15,31 +15,44 @@ export interface OpenAlexCredentialStore {
 
 let currentApiKey = "";
 
+// Separate store instances write the same login. A rejection reaches its
+// caller while the next write can proceed.
+let writes = Promise.resolve();
+function writeLogin(action: () => Promise<void>): Promise<void> {
+  const result = writes.then(action);
+  writes = result.catch(() => {});
+  return result;
+}
+
 export class ZoteroOpenAlexCredentialStore implements OpenAlexCredentialStore {
   async load(): Promise<string | null> {
     return this.findLogin()?.password ?? null;
   }
 
-  async save(apiKey: string): Promise<void> {
-    const manager = getLoginManager();
-    const existing = this.findLogin();
-    const login = createLoginInfo(apiKey.trim());
-    if (existing) {
-      manager.modifyLogin(existing, login);
-      return;
-    }
-    await manager.addLoginAsync(login);
+  save(apiKey: string): Promise<void> {
+    return writeLogin(async () => {
+      const manager = getLoginManager();
+      const existing = this.findLogin();
+      const login = createLoginInfo(apiKey.trim());
+      if (existing) {
+        manager.modifyLogin(existing, login);
+        return;
+      }
+      await manager.addLoginAsync(login);
+    });
   }
 
-  async remove(): Promise<void> {
-    const manager = getLoginManager();
-    for (const login of manager.findLogins(
-      OPENALEX_ORIGIN,
-      NO_FORM_ACTION_ORIGIN,
-      OPENALEX_REALM,
-    )) {
-      manager.removeLogin(login);
-    }
+  remove(): Promise<void> {
+    return writeLogin(async () => {
+      const manager = getLoginManager();
+      for (const login of manager.findLogins(
+        OPENALEX_ORIGIN,
+        NO_FORM_ACTION_ORIGIN,
+        OPENALEX_REALM,
+      )) {
+        manager.removeLogin(login);
+      }
+    });
   }
 
   private findLogin(): nsILoginInfo | null {

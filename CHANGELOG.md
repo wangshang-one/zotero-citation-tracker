@@ -6,6 +6,12 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- Collection marks return when you reopen the main window. Monitoring retries a failed lookup and read cards stay under Unread through library scans.
+  Untitled citations show their ID. Map counts and DOI labels match the lists. Saving a key while testing the connection keeps the later key.
+
+Validation: On 2026-12-28, with Zotero 10.0.11 and made-up data in isolated profiles: a test for each fault, seen to fail before the repair, and the
+main window closed and opened again with 0.25.0 (marks gone) and with this version (marks there). Windows 11; Linux runs what CI runs.
+
 - This version no longer takes over data from 0.21.0 or earlier. If you still need that data, install 0.25.0 first. It is the last version that can take it over.
 
 Validation: On 2026-12-28, with Zotero 10.0.11 and made-up data in isolated profiles: the whole test suite on Windows 11, and on Linux what CI

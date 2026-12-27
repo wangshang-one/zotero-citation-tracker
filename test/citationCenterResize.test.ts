@@ -33,7 +33,10 @@ import {
   unreadWorks,
 } from "./trackerStore/fixtures";
 import type { TrackerRuntime } from "../src/modules/trackerStore/runtimeContract";
-import { whenUnreadViewSettled } from "../src/modules/trackerStoreAccess";
+import {
+  rebuildTrackerLibraryIndex,
+  whenUnreadViewSettled,
+} from "../src/modules/trackerStoreAccess";
 
 /** The result filter is a native menulist (windowDropdown.ts): fixtures set
  * its value and commit with "command", as the Map fixtures do. */
@@ -82,14 +85,22 @@ async function frame(window: Window): Promise<void> {
 }
 
 /** On a busy computer a new window shows its list later than `frame` waits. */
-async function resultFilterIs(window: Window, filter: string): Promise<void> {
+async function resultFilterIs(
+  window: Window,
+  filter: string,
+  card?: () => Element | null,
+): Promise<void> {
   const deadline = Date.now() + 10_000;
-  while (currentResultFilter(window) !== filter && Date.now() < deadline)
+  while (
+    (currentResultFilter(window) !== filter || (card && !card())) &&
+    Date.now() < deadline
+  )
     await new Promise<void>((resolve) => window.setTimeout(resolve, 50));
   assert.equal(currentResultFilter(window), filter);
+  if (card) assert.exists(card(), "the filtered card is present");
 }
 
-async function openCenter(): Promise<Window> {
+async function openCenter(focusedItem?: Zotero.Item): Promise<Window> {
   const opened: Window[] = [];
   const observer = {
     observe(subject: unknown, topic: string) {
@@ -98,7 +109,7 @@ async function openCenter(): Promise<Window> {
   };
   Services.ww.registerNotification(observer);
   try {
-    await showCitationCenter().catch((cause) => {
+    await showCitationCenter({ focusedItem }).catch((cause) => {
       assert.equal(String(cause), "Citation Center opens successfully");
     });
     // Its page can come later than one frame when the computer is busy.
@@ -1515,6 +1526,80 @@ describe("Citation Center native resize", function () {
     disposeCitationCenter();
   });
 
+  it("keeps a just-read card under Unread across a library index rebuild", async function () {
+    const item = new Zotero.Item("journalArticle");
+    try {
+      item.setField("title", "Index rebuild fixture");
+      item.setField("DOI", "10.1000/index-rebuild");
+      await item.saveTx();
+      await recordCitationCoverageSuccess(item, "W123");
+      await setPapersMonitored([item], true);
+      await recordHistory(runtime, item, {
+        seed: "W123",
+        read: [],
+        unread: ["W790"],
+        start: "2026-09-01T00:00:00.000Z",
+        at: "2026-09-02T00:00:00.000Z",
+      });
+      await persistCitationResultCacheWrites([
+        {
+          checkedAt: getCitationStateItemIndex().get(
+            `${item.libraryID}:${item.key}`,
+          )!.status.lastCheckedAt,
+          seedOpenAlexId: "W123",
+          totalCount: 1,
+          libraryID: item.libraryID,
+          itemKey: item.key,
+          itemTitle: item.getDisplayTitle(),
+          doi: "10.1000/index-rebuild",
+          works: [
+            {
+              id: "https://openalex.org/W790",
+              title: "A work kept under Unread",
+              doi: null,
+              publication_date: "2026-09-01",
+              primary_location: null,
+              best_oa_location: null,
+            },
+          ],
+        },
+      ]);
+      const win = await openCenter(item);
+      await whenUnreadViewSettled(win, "center-detail");
+      pickResultFilter(win, "new");
+      const card = () =>
+        win.document.querySelector(
+          '[data-citation-result-entry-id="https://openalex.org/W790"]',
+        );
+      await resultFilterIs(win, "new", card);
+      assert.include(card()?.textContent ?? "", getString("action-mark-read"));
+      await markCitationRead("W123", "W790", {
+        libraryID: item.libraryID,
+        key: item.key,
+      });
+      await whenUnreadViewSettled(win, "center-detail");
+      await frame(win);
+      assert.include(
+        card()?.textContent ?? "",
+        getString("action-mark-unread"),
+      );
+      await rebuildTrackerLibraryIndex();
+      await whenUnreadViewSettled(win, "center-detail");
+      await frame(win);
+      assert.include(
+        card()?.textContent ?? "",
+        getString("action-mark-unread"),
+        "an index rebuild preserves the read card",
+      );
+    } finally {
+      disposeCitationCenter();
+      if (item.id) {
+        await setPapersMonitored([item], false);
+        await item.eraseTx();
+      }
+    }
+  });
+
   it("keeps overview and two same-DOI item windows independent across sidebar navigation and reopen", async function () {
     const a = new Zotero.Item("journalArticle");
     const c = new Zotero.Item("journalArticle");
@@ -1820,17 +1905,19 @@ describe("Citation Center native resize", function () {
         "All Citations is not a narrowing choice",
       );
       pickResultFilter(wa, "new");
-      await frame(wa);
       const cardA = () =>
         wa.document.querySelector(
           '[data-citation-result-entry-id="https://openalex.org/W789"]',
         );
+      await resultFilterIs(wa, "new", cardA);
       const cardOpen = () =>
         [...cardA()!.querySelectorAll("button")].find(
           (button) => button.dataset.cardAction === "open",
         )!;
-      // Fault of the plugin: the card does not name the work, so several look alike. With
-      // the repair this asks for the work's ID (W789) in the text again.
+      assert.match(
+        cardA()?.querySelector(".cc-card-meta")?.textContent ?? "",
+        /^W789 · /,
+      );
       assert.include(
         cardA()?.textContent || "",
         getString("result-untitled-work"),
@@ -1959,9 +2046,6 @@ describe("Citation Center native resize", function () {
         "Renamed window fixture A",
       );
       assert.exists(cardA(), "a detail rebuild preserves the read card");
-      // Not asked for here: a new index of the library, as when a collection is renamed,
-      // takes the card away. That is a fault of the plugin. When it is repaired, the card
-      // must also stay after `await rebuildTrackerLibraryIndex()` and a frame.
       assert.equal(
         rowA()?.getAttribute("data-citation-center-read-state"),
         "read",

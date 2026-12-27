@@ -14,64 +14,60 @@ export async function waitForMainWindowTrees(
   win: _ZoteroTypes.MainWindow,
   signal: AbortSignal,
 ): Promise<boolean> {
-  if (signal.aborted || win.closed) return false;
-  const pane = win.ZoteroPane;
-  const collectionTree = pane?.collectionsView;
-  const itemTree = pane?.itemsView;
-  if (!collectionTree || !itemTree) {
-    throw new Error("The Zotero main-window trees are unavailable.");
-  }
-  const isCurrent = () => {
-    if (signal.aborted || win.closed) return false;
-    if (
-      win.ZoteroPane !== pane ||
-      pane.collectionsView !== collectionTree ||
-      pane.itemsView !== itemTree
-    ) {
-      throw new Error("The Zotero main-window trees changed while loading.");
+  // Zotero starts _loadPane without awaiting it. Window load can run
+  // before either tree is assigned; waitForLoad exists only on the views.
+  while (!signal.aborted && !win.closed) {
+    const pane = win.ZoteroPane;
+    const collections = pane?.collectionsView;
+    const items = pane?.itemsView;
+    if (!collections || !items) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      continue;
     }
-    return true;
-  };
-  // Zotero 10 resolves the item view's first load while it still renders a
-  // placeholder. Collection-tree load completes initial selection; only then
-  // does waiting for the current item load establish column readiness.
-  await collectionTree.waitForLoad();
-  if (!isCurrent()) return false;
-  await itemTree.waitForLoad();
-  return isCurrent();
-}
-
-async function waitForNativeItemTree(
-  win: _ZoteroTypes.MainWindow,
-  signal: AbortSignal,
-): Promise<void> {
-  if (!(await waitForMainWindowTrees(win, signal))) return;
-  if (signal.aborted || win.closed) return;
-  if (!registerTrackingColumn()) {
-    throw new Error("The Citation Status column could not be registered.");
+    const current = () =>
+      !signal.aborted &&
+      !win.closed &&
+      win.ZoteroPane === pane &&
+      pane.collectionsView === collections &&
+      pane.itemsView === items;
+    // A discarded tree need never finish loading. Watch its identity only
+    // until the native load settles or the window ceases to own these views.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const replaced = new Promise<boolean>((resolve) => {
+      const check = () => {
+        if (!current()) resolve(false);
+        else timer = setTimeout(check, 50);
+      };
+      check();
+    });
+    const loaded = async () => {
+      // Collection selection replaces the item tree's placeholder load.
+      await collections.waitForLoad();
+      if (!current()) return false;
+      await items.waitForLoad();
+      return current();
+    };
+    try {
+      if (await Promise.race([loaded(), replaced])) return true;
+    } catch (error) {
+      if (current()) throw error;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
+  return false;
 }
 
 const lifecycle = new MainWindowUiLifecycle<_ZoteroTypes.MainWindow>(
   {
     async attach(win, signal) {
+      if (!(await waitForMainWindowTrees(win, signal))) return;
+      if (signal.aborted || win.closed) return;
       registerTrackingColumnStyles(win);
-      const results = await Promise.allSettled([
-        waitForNativeItemTree(win, signal),
-        registerCollectionTreeCitationBadgesForWindow(win, signal),
-      ]);
-      const failures = results.filter(
-        (result): result is PromiseRejectedResult =>
-          result.status === "rejected",
-      );
-      if (failures.length) {
-        for (const failure of failures) {
-          Zotero.logError(failure.reason as Error);
-        }
-        throw new Error(
-          "Citation Tracker could not attach the main-window UI.",
-        );
+      if (!registerTrackingColumn()) {
+        throw new Error("The Citation Status column could not be registered.");
       }
+      registerCollectionTreeCitationBadgesForWindow(win);
     },
     detach(win) {
       unregisterCollectionTreeCitationBadgesForWindow(win);

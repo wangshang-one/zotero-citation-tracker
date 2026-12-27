@@ -1006,6 +1006,12 @@
 #citation-center-host .cc-work-card .map-card-nowhere {
   color: var(--ct-text-secondary);
 }
+#citation-center-host
+  .cc-work-card
+  [data-reference-membership="unknown"]
+  .map-card-nowhere {
+  color: var(--ct-amber);
+}
 /* Greyed: a button without a target, and a part of the star that cannot be
  * taken, which stays reachable to say why. */
 #citation-center-host

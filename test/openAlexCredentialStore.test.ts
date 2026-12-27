@@ -5,6 +5,7 @@ import {
   initializeOpenAlexCredential,
   initializeOpenAlexLoginInfo,
   setOpenAlexApiKey,
+  ZoteroOpenAlexCredentialStore,
   type OpenAlexCredentialStore,
 } from "../src/modules/openAlexCredentialStore";
 
@@ -67,6 +68,30 @@ describe("OpenAlex credential store", function () {
     await setOpenAlexApiKey("", store);
     assert.isTrue(removed);
     assert.equal(getOpenAlexApiKey(), "");
+  });
+
+  it("orders simultaneous first saves across store instances", async function () {
+    const store = new ZoteroOpenAlexCredentialStore();
+    assert.isTrue(
+      (await store.load()) === null,
+      "requires the empty test profile",
+    );
+    try {
+      const results = await Promise.allSettled([
+        store.save("first-fixture"),
+        new ZoteroOpenAlexCredentialStore().save("second-fixture"),
+      ]);
+      for (const result of results)
+        if (result.status === "rejected") throw result.reason;
+      const manager = Cc["@mozilla.org/login-manager;1"].getService(
+        Ci.nsILoginManager,
+      );
+      const [origin, action, realm] = initializeOpenAlexLoginInfo("");
+      assert.lengthOf(manager.findLogins(origin, action, realm), 1);
+      assert.equal(await store.load(), "second-fixture");
+    } finally {
+      await store.remove();
+    }
   });
 
   it("uses a scoped password-only Login Manager record", function () {

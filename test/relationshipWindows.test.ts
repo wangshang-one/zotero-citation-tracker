@@ -404,7 +404,18 @@ describe("Citations & References Center native window integration", function () 
         batchStarted();
         await held;
       }
-      return { results: query.ids.map((id) => work(id)) };
+      return {
+        results: query.ids.map((id) =>
+          id === "W3"
+            ? {
+                ...work(id),
+                title: "",
+                doi: "invalid",
+                authorships: [{ author: { display_name: "An author" } }],
+              }
+            : work(id),
+        ),
+      };
     };
     openWorkView({ id: "W1", title: "Fixture W1" }, "references");
     await started;
@@ -464,6 +475,18 @@ describe("Citations & References Center native window integration", function () 
       "citation-center-refresh-again",
     ) as HTMLButtonElement;
     assert.isAbove(again.getBoundingClientRect().width, 0);
+    assert.equal(
+      center.document.querySelector(
+        '#citation-center-references [data-reference-membership="unknown"]',
+      )?.textContent,
+      getString("reference-center-filter-unknown"),
+      "pending metadata",
+    );
+    assert.equal(
+      center.document.querySelector('[data-citation-result-entry-id="W3"] h3')
+        ?.textContent,
+      "W3",
+    );
     assert.isFalse(again.disabled);
     assert.equal(again.textContent, getString("reference-center-refresh"));
     assert.exists(pausedNotice(), "the pause is announced");
@@ -517,8 +540,24 @@ describe("Citations & References Center native window integration", function () 
     assert.equal(again.getBoundingClientRect().width, 0);
     assert.isUndefined(pausedNotice(), "the notice clears once resolved");
     assert.isFalse(readButton().hasAttribute("data-attention"));
-    // The fixture works carry no DOI, so their library membership stays
-    // Unresolved after their metadata resolves; the choice still counts them.
+    const untitled = center.document.querySelector(
+      '[data-citation-result-entry-id="W3"]',
+    )!;
+    assert.equal(
+      untitled.querySelector("h3")?.textContent,
+      getString("result-untitled-work"),
+    );
+    assert.match(
+      untitled.querySelector(".cc-card-meta")?.textContent ?? "",
+      /^W3 · An author/,
+    );
+    // The filter still counts works without a DOI.
+    assert.equal(
+      center.document.querySelector(
+        '#citation-center-references [data-citation-result-entry-id="W3"] [data-reference-membership]',
+      )?.textContent,
+      getString("citation-status-no-doi"),
+    );
     assert.equal(
       unresolvedChoice()?.getAttribute("label"),
       getString("result-filter-count", {
@@ -2149,6 +2188,19 @@ describe("Citations & References Center native window integration", function () 
       win.document.querySelector("#citation-center-map-footer")!.textContent!;
     const card = (win: Window) =>
       win.document.querySelector<HTMLElement>('[data-map-card="node"]')!;
+    function checkColor(win: Window, token: string) {
+      const state = card(win).querySelector<HTMLElement>(".map-card-nowhere")!;
+      const probe = win.document.createElement("span");
+      probe.style.color = `var(${token})`;
+      state.parentElement!.append(probe);
+      assert.equal(
+        win.getComputedStyle(state)!.color,
+        win.getComputedStyle(probe)!.color,
+        token,
+      );
+      probe.remove();
+    }
+
     const openCard = async (win: Window, id: string) => {
       node(win, id)!.dispatchEvent(
         new win.MouseEvent("contextmenu", { bubbles: true }),
@@ -2825,9 +2877,10 @@ describe("Citations & References Center native window integration", function () 
         await openCard(win, "W2");
         assert.equal(
           card(win).querySelector(".map-card-nowhere")?.textContent,
-          "Unresolved",
-          "the card claims nothing that it cannot show",
+          getString("reference-center-filter-unknown"),
+          "the card claims nothing that it cannot show yet",
         );
+        checkColor(win, "--ct-amber");
       } finally {
         Zotero.Items.getAll = getAll;
         release();
@@ -2935,6 +2988,50 @@ describe("Citations & References Center native window integration", function () 
     // "position" and "read"; `[data-map-focus-action]` on every button, whatever its state;
     // `[data-map-detail-action]` only on a part of the control that can be taken.
     describe("work card", function () {
+      it("names a read untitled work with a malformed DOI on the node and its card", async function () {
+        await fixture();
+        const answer = read;
+        read = async (query) => {
+          const value = (await answer(query)) as { results?: { id: string }[] };
+          if (!value.results) return value;
+          return {
+            ...value,
+            results: value.results.map((entry) =>
+              entry.id === "W4"
+                ? { ...entry, title: "", doi: "invalid" }
+                : entry,
+            ),
+          };
+        };
+        const win = await openMap();
+        const work = node(win, "W4")!;
+        const title = getString("result-untitled-work");
+        for (const label of [
+          work.querySelector("title")?.textContent,
+          work.getAttribute("aria-label"),
+        ]) {
+          assert.isTrue(label?.startsWith(title));
+          assert.include(label ?? "", "W4");
+          assert.include(label ?? "", getString("citation-status-no-doi"));
+        }
+        work.dispatchEvent(
+          new win.MouseEvent("contextmenu", { bubbles: true }),
+        );
+        await until(
+          () => card(win).getAttribute("aria-label") === title,
+          "the untitled work",
+        );
+        assert.equal(card(win).querySelector("h2")?.textContent, title);
+        assert.equal(
+          card(win).querySelector(".cc-detail-sub")?.textContent,
+          "W4",
+        );
+        assert.equal(
+          card(win).querySelector(".map-card-nowhere")?.textContent,
+          getString("citation-status-no-doi"),
+        );
+        checkColor(win, "--ct-text-secondary");
+      });
       const row = (win: Window, name: string) =>
         card(win).querySelector<HTMLElement>(`[data-map-action-row="${name}"]`);
       const action = (win: Window, key: string) =>
@@ -3135,7 +3232,7 @@ describe("Citations & References Center native window integration", function () 
         const words = {
           local: undefined,
           absent: "Not in Library",
-          unknown: "Unresolved",
+          none: getString("citation-status-no-doi"),
         };
         const launchURL = Zotero.launchURL;
         Zotero.launchURL = (url) => void launched.push(url);
@@ -3144,7 +3241,7 @@ describe("Citations & References Center native window integration", function () 
             ["W2", "local", []],
             ["W3", "absent", []],
             // Without a DOI there is no page and no way to find a copy.
-            ["W4", "unknown", ["location", "official"]],
+            ["W4", "none", ["location", "official"]],
           ] as const) {
             await openCard(win, id);
             assert.exists(

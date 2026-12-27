@@ -281,10 +281,10 @@ export interface CitationPaperResults {
   /** Read through the relationship service for an unmonitored paper: no
    * baseline, no unread state, nothing recorded (stage 3c). */
   readOnly?: boolean;
-  /** Of a read-only list: the DOI of the item it was read for, and how often
-   * OpenAlex's record of the work says that it is cited. */
+  /** Of a read-only list: the DOI of the item it was read for and the
+   * work already fetched to read its citations. */
   readFor?: string;
-  recordedCount?: number | null;
+  sourceWork?: RelationshipWork;
   /** Each listed card's state by work ID,
    * from `TrackerRuntime.citations`. */
   storeCards?: Record<string, StoreCitationCardState>;
@@ -1124,6 +1124,9 @@ async function openCitationCenterDialog(
         libraryStatus: CitationLibraryStatus;
       };
       type DetailEntry = CitationResultListEntry<DetailValue>;
+      // While a library scan withdraws the cards, keep only the IDs for
+      // this selection. The rebuilt model admits only works still present.
+      let heldReadIds: string[] = [];
       let detailView:
         | {
             key: string;
@@ -1252,19 +1255,23 @@ async function openCitationCenterDialog(
           cached?.readOnly && (!item || cached.readFor === itemDoi(item))
             ? cached
             : undefined;
-        const work = referenceView.remoteWorkFor(paper.key);
+        const work =
+          referenceView.remoteWorkFor(paper.key) ??
+          (item ? undefined : read?.sourceWork);
         return listedWorkCard({
           title: paper.title,
           item,
           work,
-          doi: item ? itemDoi(item) : paper.remote?.doi || read?.doi || "",
+          doi: item ? itemDoi(item) : referenceSourceFor(paper)?.doi || "",
           openAlexId:
             checked?.seedOpenAlexId ||
             read?.seedOpenAlexId ||
             paper.remote?.id ||
             "",
           published: read?.seedPublished || "",
-          citedBy: read?.recordedCount ?? checked?.entry?.snapshot.totalCount,
+          citedBy:
+            read?.sourceWork?.citedByCount ??
+            checked?.entry?.snapshot.totalCount,
           monitored: paper.monitored,
           dates: openWorkDates(paper),
           index: libraryIndex.current,
@@ -2041,7 +2048,10 @@ async function openCitationCenterDialog(
       const setSelectedUnavailable = (message: string | null) => {
         selectedUnavailable = message !== null;
         detailFooter.setStatus("unavailable", message);
-        if (selectedUnavailable) withdrawDetailActions();
+        if (selectedUnavailable) {
+          heldReadIds = [];
+          withdrawDetailActions();
+        }
       };
       const refreshAllButton = () =>
         document.getElementById(
@@ -2550,7 +2560,7 @@ async function openCitationCenterDialog(
             initialFilter: "all",
             readOnly: true,
             readFor,
-            recordedCount: source.value.citedByCount,
+            sourceWork: source.value,
           };
           cacheDetail(paper.key, data);
           await renderDetail(data, expectedSelectionVersion);
@@ -2839,6 +2849,7 @@ async function openCitationCenterDialog(
         hideDetailRefreshProgress();
         const paperKey = paper.key;
         if (paperKey !== selectedKey) {
+          heldReadIds = [];
           sidebar.releaseRetained();
           // Do not leave A's writable cards under B's selection while B's
           // asynchronous cache/library lookup is pending. Reading was saved above.
@@ -2994,7 +3005,9 @@ async function openCitationCenterDialog(
           !filterOverride && detailView?.key === key
             ? detailView.model
             : undefined;
-        const retainedReadIds = previousList?.readRetention() || [];
+        const retainedReadIds = filterOverride
+          ? []
+          : (previousList?.readRetention() ?? heldReadIds);
         const storeCards = data.storeCards;
         const temporalStatus = storeCards
           ? (workId: string) =>
@@ -3239,6 +3252,7 @@ async function openCitationCenterDialog(
           if (saved) restoreCitationReadingPosition(container, saved.position);
           else container.scrollTop = 0;
         }
+        heldReadIds = [];
         requestedResultFilter = undefined;
         announceReadOnly(data);
         paintDetailAvailability();
@@ -3457,6 +3471,8 @@ async function openCitationCenterDialog(
             ".cc-card, [data-citation-result-entry-id]",
           ))
             card.remove();
+          if (detailView && trackerLibraryIndex().kind === "pending")
+            heldReadIds = detailView.model.readRetention();
           // The page count and Load More belonged to the withdrawn cards.
           const status = detail.querySelector("#citation-paper-results-status");
           if (status) status.textContent = "";

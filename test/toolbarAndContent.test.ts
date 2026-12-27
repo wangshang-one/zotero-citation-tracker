@@ -59,6 +59,7 @@ const FONT_SIZE = "extensions.zotero.fontSize";
 const WIDE = "Verdana, 'DejaVu Sans', monospace";
 
 interface Remote {
+  landingPage?: boolean;
   id: string;
   title: string;
   doi?: string;
@@ -78,8 +79,13 @@ const WORKS: Remote[] = [
   },
   { id: "W9103", title: "Nobody's own", doi: "10.1234/tac-3", authors: 8 },
   { id: "W9104", title: "Without a DOI", citedBy: 1234 },
+  { id: "W9195", title: "" },
+  { id: "W9196", title: "Library copy", doi: "10.1234/tac-2" },
+  { id: "W9197", title: "Outside", doi: "10.1234/tac-7", landingPage: false },
+  { id: "W9198", title: "Stored DOI" },
 ];
 const remote = ({
+  landingPage = true,
   id,
   title,
   doi,
@@ -97,7 +103,7 @@ const remote = ({
     author: { display_name: `Author ${n + 1}` },
   })),
   primary_location: {
-    landing_page_url: `https://example.org/${id}`,
+    landing_page_url: landingPage ? `https://example.org/${id}` : null,
     pdf_url: null,
     source: { display_name: "Journal of Fixtures" },
   },
@@ -828,6 +834,125 @@ describe("The toolbar and the content of the main window", function () {
       assert.isTrue(action("official").disabled);
       assert.isTrue(action("openalex").disabled);
     });
+
+    it("shows No DOI over the citations of a reference", async function () {
+      await start(open, "references");
+      await shows("references");
+      row("W9104")
+        .querySelector<HTMLElement>('[data-card-action="open"]')!
+        .click();
+      [...doc.querySelectorAll("#citation-tracker-location-popup menuitem")]
+        .find(
+          (entry) =>
+            entry.getAttribute("label") === centerViewMenuLabel("citations"),
+        )!
+        .dispatchEvent(new win.Event("command", { bubbles: true }));
+      await until(
+        () => shownView(doc) === "citations" && row("W9102"),
+        "the citations of the reference",
+      );
+      info().click();
+      assert.include(card().textContent, "Without a DOI");
+      assert.equal(
+        card().querySelector(".map-card-nowhere")?.textContent,
+        getString("citation-status-no-doi"),
+      );
+    });
+
+    const citationInfo = async (id: string, doi?: string) => {
+      const work = WORKS.find((one) => one.id === id)!;
+      await start({ id, title: work.title, doi });
+      await shows("citations");
+      info().click();
+    };
+
+    it("puts the id first under an untitled work without a DOI", async function () {
+      await citationInfo("W9195");
+      assert.equal(
+        card().querySelector("h2")?.textContent,
+        getString("result-untitled-work"),
+      );
+      assert.equal(
+        card().querySelector(".cc-detail-sub")?.textContent,
+        "W9195",
+      );
+      assert.equal(
+        card().querySelector(".map-card-nowhere")?.textContent,
+        getString("citation-status-no-doi"),
+      );
+    });
+
+    it("finds the library copy by the DOI read with citations", async function () {
+      await citationInfo("W9196");
+      await until(
+        () => card().textContent!.includes("DOI: 10.1234/tac-2"),
+        "the DOI",
+      );
+      assert.equal(action("location").dataset.mapDetailAction, "location");
+      assert.isFalse(action("location").disabled);
+    });
+
+    it("opens the DOI address once for a work outside the library", async function () {
+      await citationInfo("W9197");
+      assert.equal(leadsTo("official"), "https://doi.org/10.1234/tac-7");
+    });
+
+    it("keeps the stored DOI when the answer lacks one", async function () {
+      await citationInfo("W9198", "https://doi.org/10.1234/tac-8");
+      assert.include(card().textContent, "DOI: 10.1234/tac-8");
+    });
+
+    for (const language of ["en-US", "zh-CN"]) {
+      it(`groups the count over the List and Map and explains a missing DOI in Paper Info (${language})`, async function () {
+        speak(language);
+        await start(open, "references");
+        await shows("references");
+        row("W9104")
+          .querySelector<HTMLElement>('[data-card-action="open"]')!
+          .click();
+        [...doc.querySelectorAll("#citation-tracker-location-popup menuitem")]
+          .find(
+            (entry) =>
+              entry.getAttribute("label") === centerViewMenuLabel("references"),
+          )!
+          .dispatchEvent(new win.Event("command", { bubbles: true }));
+        await until(
+          () =>
+            $(".cc-detail-toolbar")
+              .getAttribute("aria-label")
+              ?.includes("Without a DOI") &&
+            $("#citation-center-refresh-selected").dataset.referenceRead ===
+              "refresh",
+          "the reference is read",
+        );
+        info().click();
+        await until(
+          () => card().querySelector(".map-figure-value"),
+          "the count over the list",
+        );
+        assert.equal(cited(), (1234).toLocaleString(language));
+        assert.equal(
+          card().querySelector(".map-card-nowhere")?.textContent,
+          getString("citation-status-no-doi"),
+        );
+        disposeCitationCenter();
+        await until(() => win.closed, "the window closes");
+        await start(open, "references-map");
+        await shows("references-map");
+        $('#citation-center-map [data-map-node="W9104"]').dispatchEvent(
+          new win.MouseEvent("contextmenu", { bubbles: true }),
+        );
+        const popup = $('#citation-center-map [data-map-card="node"]');
+        await until(
+          () => popup.getAttribute("aria-label") === "Without a DOI",
+          "the card over the map",
+        );
+        assert.equal(
+          popup.querySelector(".map-figure-value")?.textContent,
+          (1234).toLocaleString(language),
+        );
+      });
+    }
 
     it("says that a work is not in a library, and in a Map what the star's card says", async function () {
       await start(

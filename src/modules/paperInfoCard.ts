@@ -13,6 +13,7 @@ import {
 } from "./citationNavigation";
 import type { PaperMonitored } from "./effectiveMonitoring";
 import { itemPublishedLine, workPublishedLine } from "./citationCenterView";
+import { referenceWorkDoi } from "./referenceCenterModel";
 import type { RelationshipWork } from "./relationshipData";
 import { htmlElement } from "./windowDom";
 import {
@@ -69,7 +70,8 @@ export function listedWorkCard(paper: {
   /** How the work is added to a library, where that is possible. */
   add?: WorkCardContent["add"];
 }): WorkCardContent {
-  const { item, work, doi, index } = paper;
+  const { item, work, index } = paper;
+  const doi = item ? paper.doi : referenceWorkDoi(work) || paper.doi;
   const matches = !item && doi ? index?.get(doi) : undefined;
   const locations = (): ZoteroNavigationDestination[] => {
     if (!item)
@@ -89,13 +91,21 @@ export function listedWorkCard(paper: {
   const year = /\d{4}/.exec(published)?.[0];
   const citedBy = work?.citedByCount ?? paper.citedBy;
   return {
-    title: paper.title,
+    title:
+      work && !item && !work.title && paper.title === work.id
+        ? ""
+        : paper.title,
     authors: item ? itemAuthors(item) : (work?.authors ?? []),
     published,
     doi,
     figures: [
       ...(typeof citedBy === "number"
-        ? [{ value: String(citedBy), label: getString("map-figure-cited-by") }]
+        ? [
+            {
+              value: citedBy.toLocaleString(Zotero.locale),
+              label: getString("map-figure-cited-by"),
+            },
+          ]
         : []),
       ...(year
         ? [{ value: year, label: getString("map-figure-published") }]
@@ -109,9 +119,11 @@ export function listedWorkCard(paper: {
           : [],
     membership: destinations.length
       ? "local"
-      : item || (index && doi)
-        ? "absent"
-        : "unknown",
+      : work && !item && !doi
+        ? "none"
+        : item || (index && doi)
+          ? "absent"
+          : "unknown",
     destinations,
     locations,
     feedback: paper.feedback,

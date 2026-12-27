@@ -530,8 +530,7 @@ export class ReferencePane {
     const matches = doi ? this.host.index?.get(doi) : undefined;
     return (
       (matches?.length ? libraryTitleFor(matches) : undefined) ||
-      row.work?.title ||
-      row.id
+      (row.work ? row.work.title || "" : row.id)
     );
   }
 
@@ -539,6 +538,7 @@ export class ReferencePane {
     const { document } = this.host.window;
     const { work } = row;
     const doi = referenceWorkDoi(work);
+    const noDoi = work && !doi;
     const matches = doi ? this.host.index?.get(doi) : undefined;
     const destinations = matches?.length
       ? zoteroNavigationDestinationsForMatches(matches)
@@ -550,14 +550,12 @@ export class ReferencePane {
       row.membership === "absent" &&
       referenceImportLibraries(work, this.host.index, this.writableLibraries())
         .length;
-    const note =
-      work && !doi
-        ? getString("reference-center-no-import-doi")
-        : work &&
-            row.membership === "absent" &&
-            !this.writableLibraries().length
-          ? getString("citation-destination-no-editable-library")
-          : "";
+    const note = noDoi
+      ? getString("reference-center-no-import-doi")
+      : work && row.membership === "absent" && !this.writableLibraries().length
+        ? getString("citation-destination-no-editable-library")
+        : "";
+    const title = this.shownTitle(row);
     const id = work?.id || row.id;
     const url = normalizePublicHttpUrl(
       work?.landingPageUrl || (doi ? `https://doi.org/${doi}` : ""),
@@ -567,7 +565,8 @@ export class ReferencePane {
       "article",
       resultRow(
         {
-          title: this.shownTitle(row),
+          title,
+          untitledId: title ? undefined : id,
           citedBy: work?.citedByCount,
           authors: work?.authors ?? [],
           details: work
@@ -584,10 +583,11 @@ export class ReferencePane {
               ]
             : [],
           place: {
-            kind: row.membership,
-            text:
-              places.join("; ") ||
-              getString(`reference-center-filter-${row.membership}`),
+            kind: noDoi ? "none" : row.membership,
+            text: noDoi
+              ? getString("citation-status-no-doi")
+              : places.join("; ") ||
+                getString(`reference-center-filter-${row.membership}`),
             title: places.join("\n"),
             actions: [
               ...(destinations.length

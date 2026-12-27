@@ -37,7 +37,6 @@ const ROW_ID_PATTERN = /^collection-tree-row-(\d+)$/;
 
 interface CollectionTreeView {
   getRow(index: number): { id?: string } | undefined;
-  waitForLoad(): Promise<void>;
 }
 
 interface CollectionTreeWindow extends Window {
@@ -435,7 +434,6 @@ function decorateVisibleRows(win: CollectionTreeWindow): void {
     }
   } catch (error) {
     Zotero.logError(error as Error);
-    detachCollectionTreeCitationBadges(win);
   }
 }
 
@@ -447,8 +445,11 @@ function isMark(node: Node): boolean {
   );
 }
 
-function attachCollectionTreeCitationBadges(win: Window): void {
-  if (windowDecorations.has(win)) return;
+/** Called after the main window's native trees have loaded. */
+export function registerCollectionTreeCitationBadgesForWindow(
+  win: Window,
+): void {
+  if (!active || win.closed || windowDecorations.has(win)) return;
   const collectionWindow = win as CollectionTreeWindow;
   const root = win.document.getElementById(
     "collection-tree",
@@ -489,18 +490,6 @@ function detachCollectionTreeCitationBadges(win: Window): void {
   }
   win.document.getElementById(STYLE_ID)?.remove();
   windowDecorations.delete(win);
-}
-
-export async function registerCollectionTreeCitationBadgesForWindow(
-  win: Window,
-  signal?: AbortSignal,
-): Promise<void> {
-  if (!active || signal?.aborted || windowDecorations.has(win)) return;
-  const view = (win as CollectionTreeWindow).ZoteroPane?.collectionsView;
-  if (!view) throw new Error("The Zotero collection tree is unavailable.");
-  await view.waitForLoad();
-  if (!active || signal?.aborted) return;
-  attachCollectionTreeCitationBadges(win);
 }
 
 export function unregisterCollectionTreeCitationBadgesForWindow(

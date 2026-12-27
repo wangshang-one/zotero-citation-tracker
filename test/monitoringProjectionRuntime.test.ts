@@ -200,12 +200,6 @@ describe("monitoring projection runtime boundaries", function () {
       }) as typeof find;
       await monitor(a);
       await wait();
-      // A user has this step only with a later change: the listener of the store's notice
-      // reads the set before it asks for the reconciliation, so a failing index ends it.
-      // That is a fault of the plugin. When it is repaired this line goes, and the commit
-      // alone must show the failure and bring the recovery.
-      requestMonitoringProjection();
-      await wait();
       assert.isOk(getMonitoringProjectionHealth()?.error);
       assert.lengthOf(getMonitoredPaperRefs(), 1);
       const told = notifications;

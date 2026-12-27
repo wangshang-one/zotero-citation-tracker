@@ -1593,6 +1593,12 @@ export class MapPane {
       : undefined;
   }
 
+  private noDoi(node: GraphNode): boolean {
+    return Boolean(
+      node.metadata && !node.id.startsWith("local:") && !this.doi(node),
+    );
+  }
+
   private membership(node: GraphNode): "local" | "absent" | "unknown" {
     const doi = this.doi(node);
     const index = this.host.membershipIndex;
@@ -1604,7 +1610,11 @@ export class MapPane {
    * the SVG's own `<title>` are all plain text, so the markup Zotero
    * keeps in a title is stripped rather than printed. */
   private nodeTitle(node: GraphNode): string {
-    return titleText(node.metadata?.title || node.id);
+    return node.metadata &&
+      !node.metadata.title &&
+      !node.id.startsWith("local:")
+      ? [getString("result-untitled-work"), node.id].join("; ")
+      : titleText(node.metadata?.title || node.id);
   }
 
   /** The notices this render collected replace the previous render's: a
@@ -2161,7 +2171,9 @@ export class MapPane {
     const labels = new Map(
       scope.nodes.map((n) => [
         n.id,
-        getString(`reference-center-filter-${this.membership(n)}`),
+        this.noDoi(n)
+          ? getString("citation-status-no-doi")
+          : getString(`reference-center-filter-${this.membership(n)}`),
       ]),
     );
     // The rings are publication years around the root's year; a root
@@ -2476,12 +2488,12 @@ export class MapPane {
       );
     }
     return {
-      title: data?.title || node.id,
+      title: data && !localOnly ? data.title || "" : data?.title || node.id,
       authors: data?.authors ?? [],
       published: [data?.publicationDate, data?.venue]
         .filter(Boolean)
         .join(" · "),
-      doi: this.doi(node) || data?.doi || "",
+      doi: this.doi(node),
       relation: mapRelationLabel(
         state.sides && state.graph && mapSideLists(state.graph, root),
         node.id,
@@ -2492,18 +2504,20 @@ export class MapPane {
         {
           value:
             typeof data?.citedByCount === "number"
-              ? String(data.citedByCount)
+              ? data.citedByCount.toLocaleString(Zotero.locale)
               : unknown,
           label: getString("map-figure-cited-by"),
         },
         {
-          value: String(drawn.edges.filter((e) => e.citing === node.id).length),
+          value: drawn.edges
+            .filter((e) => e.citing === node.id)
+            .length.toLocaleString(Zotero.locale),
           label: getString("map-figure-cites-in-map"),
         },
         {
-          value: String(
-            drawn.edges.filter((e) => e.referenced === node.id).length,
-          ),
+          value: drawn.edges
+            .filter((e) => e.referenced === node.id)
+            .length.toLocaleString(Zotero.locale),
           label: getString("map-figure-cited-in-map"),
         },
         {
@@ -2535,7 +2549,11 @@ export class MapPane {
       ],
       unresolved: !data && !localOnly,
       // While a scan runs no place can be shown, so nothing is claimed either.
-      membership: this.host.index ? this.membership(node) : "unknown",
+      membership: this.noDoi(node)
+        ? "none"
+        : this.host.index
+          ? this.membership(node)
+          : "unknown",
       destinations: places(),
       locations: places,
       feedback: () => this.host.feedbackAnchor(),

@@ -807,8 +807,8 @@ decision 2026-12-26, in place of like buttons for unlike things and a "Core N"
 badge):
 
 - **Library**: the work's places in Zotero, each path on its own line, at most three,
-  then how many more. Without a place **Not in Library** or **Unresolved** stands there,
-  greyed like the labels, and Show in Library below it is disabled. A path already says
+  then how many more. Without a place **Not in Library** or **No DOI** stands there in grey,
+  or **Unresolved** in amber while the work or its place is unknown. Show in Library below it is disabled. A path already says
   that the work is in the library (user decision 2026-12-26, in place of a coloured
   In Library as the label).
 - **Open**: Show in Library, Official Page and OpenAlex, always these three in this

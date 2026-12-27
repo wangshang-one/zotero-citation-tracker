@@ -137,6 +137,32 @@ describe("Citation Center view contract", function () {
       );
       assert.notInclude(words(unknown), "10.1000");
       assert.notInclude(JSON.stringify(unknown), "Source:");
+      for (const id of ["W123", "W456"]) {
+        const missing = citationCenterWorkCard(
+          {
+            id: `https://openalex.org/${id}`,
+            title: null,
+            doi: null,
+            publication_date: null,
+            primary_location: null,
+            best_oa_location: null,
+          },
+          "baseline",
+          status,
+          1,
+          "W789",
+        );
+        assert.include(words(missing), "result-untitled-work");
+        assert.match(
+          words(
+            viewNodes(missing).find((node) =>
+              node.classList?.includes("cc-card-meta"),
+            ),
+          ),
+          new RegExp(`^${id} · `),
+        );
+      }
+      assert.notInclude(metadata.join(""), "W123");
 
       const unreadCard = citationCenterWorkCard(
         work,

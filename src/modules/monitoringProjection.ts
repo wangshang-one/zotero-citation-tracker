@@ -212,11 +212,16 @@ export function startMonitoringProjection(): void {
     },
   });
   unsubscribe = subscribeTrackerAvailability(() => {
-    const pending = getEffectiveMonitoringSnapshot().pending === true;
-    // What waits for the set goes on as soon as it is known.
-    const known = waiting && !pending;
-    waiting ||= pending;
-    task?.request(known);
+    let known = false;
+    try {
+      const pending = getEffectiveMonitoringSnapshot().pending === true;
+      // What waits for the set goes on as soon as it is known.
+      known = waiting && !pending;
+      waiting ||= pending;
+    } finally {
+      // A failed lookup must reach the same retry lane as a failed pass.
+      task?.request(known);
+    }
   });
   // Establish a baseline without treating all existing rules as newly monitored.
   try {

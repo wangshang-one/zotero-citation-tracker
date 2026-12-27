@@ -71,23 +71,54 @@ describe("main-window native tree readiness", function () {
         if (action === "abort") f.controller.abort();
         if (action === "close") f.window.closed = true;
         if (action === "replace") {
-          f.window.ZoteroPane.itemsView = { waitForLoad: async () => {} };
+          f.window.ZoteroPane.collectionsView = {
+            waitForLoad: async () => {
+              f.events.push("new collection");
+            },
+          };
+          f.window.ZoteroPane.itemsView = {
+            waitForLoad: async () => {
+              f.events.push("new item");
+            },
+          };
         }
-        f[stage].resolve();
+        // A discarded native load may never settle.
         if (action === "replace") {
-          let error: unknown;
-          try {
-            await waiting;
-          } catch (cause) {
-            error = cause;
-          }
-          assert.match(String(error), /trees changed while loading/);
-        } else {
-          assert.isFalse(await waiting);
+          assert.isTrue(await waiting);
+          assert.deepEqual(
+            f.events,
+            stage === "collection"
+              ? ["collection", "new collection", "new item"]
+              : ["collection", "item", "new collection", "new item"],
+          );
+          return;
         }
+        assert.isFalse(await waiting);
         if (stage === "collection") assert.deepEqual(f.events, ["collection"]);
       });
     }
+  }
+
+  for (const action of ["close", "abort", "load"]) {
+    it(`ends a wait for late trees on ${action}`, async function () {
+      const f = fixture();
+      const pane = f.window.ZoteroPane;
+      Object.assign(f.window, { ZoteroPane: {} });
+      const waiting = f.wait();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      if (action === "close") f.window.closed = true;
+      if (action === "abort") f.controller.abort();
+      if (action === "load") {
+        f.window.ZoteroPane = pane;
+        f.collection.resolve();
+        f.item.resolve();
+      }
+      assert.equal(await waiting, action === "load");
+      assert.deepEqual(
+        f.events,
+        action === "load" ? ["collection", "item"] : [],
+      );
+    });
   }
 
   it("does not start loading an already cancelled window", async function () {

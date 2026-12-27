@@ -4,7 +4,10 @@ import { htmlElement } from "./windowDom";
 import type { OpenAlexCitingWork } from "./openalex";
 import type { CitationTemporalStatus } from "./citationClassification";
 import type { CitationLibraryStatus } from "./citationLibrary";
-import { normalizeCitationDoi } from "./citationIdentifiers";
+import {
+  normalizeCitationDoi,
+  normalizeOpenAlexWorkId,
+} from "./citationIdentifiers";
 import { citationLibraryPlace } from "./citationPresentation";
 import { citationWorkActionButtons } from "./citationWorkActions";
 import { markCitationRead, markCitationUnread } from "./citationState";
@@ -162,6 +165,7 @@ export function citationCenterWorkCard(
   return resultRow(
     {
       title: shownTitle,
+      untitledId: shownTitle ? undefined : normalizeOpenAlexWorkId(work.id),
       citedBy: work.cited_by_count,
       authors: (work.authorships ?? []).flatMap(
         (entry) => entry.author?.display_name?.trim() || [],

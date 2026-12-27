@@ -51,7 +51,7 @@ export interface WorkCardContent {
   }[];
   /** Only the identity of the work is known. */
   readonly unresolved?: boolean;
-  readonly membership: "local" | "absent" | "unknown";
+  readonly membership: "local" | "absent" | "unknown" | "none";
   readonly destinations: readonly ZoteroNavigationDestination[];
   /** The places as they are when the button is pressed. */
   locations(): readonly ZoteroNavigationDestination[];
@@ -129,10 +129,11 @@ export function workCardParts(
   const heading = line("", "cc-detail-heading");
   const title = htmlElement(document, "h2");
   title.className = "cc-detail-title";
-  renderTitle(title, content.title);
+  renderTitle(title, content.title || getString("result-untitled-work"));
   heading.append(
     title,
     ...[
+      content.title ? "" : content.openAlexId,
       authorsLine(content.authors),
       content.published,
       content.doi && `DOI: ${content.doi}`,
@@ -198,7 +199,9 @@ export function workCardParts(
   if (!destinations.length)
     library.append(
       line(
-        getString(`reference-center-filter-${membership}`),
+        membership === "none"
+          ? getString("citation-status-no-doi")
+          : getString(`reference-center-filter-${membership}`),
         "map-card-content map-card-nowhere",
       ),
     );
@@ -334,7 +337,10 @@ export function fillWorkCard(
   const itself = active === card;
   const action = active?.getAttribute(FOCUS);
   const { scrollTop } = card;
-  card.setAttribute("aria-label", titleText(title));
+  card.setAttribute(
+    "aria-label",
+    titleText(title) || getString("result-untitled-work"),
+  );
   card.replaceChildren(...parts);
   card.scrollTop = scrollTop;
   if (!inside) return;

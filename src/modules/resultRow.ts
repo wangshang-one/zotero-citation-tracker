@@ -123,6 +123,7 @@ export const rowMarkPress = (button: HTMLButtonElement) => marks.get(button);
 export interface ResultRow {
   /** With Zotero's markup. */
   readonly title: string;
+  readonly untitledId?: string;
   readonly citedBy?: number | null;
   readonly authors: readonly string[];
   /** Date, venue and DOI. */
@@ -242,7 +243,11 @@ export function resultRow(
 ): TagElementProps {
   const unread = getString("result-unread-label");
   const read = getString("result-read-label");
-  const details = [authorsLine(row.authors), ...row.details].filter(Boolean);
+  const details = [
+    row.untitledId ?? "",
+    authorsLine(row.authors),
+    ...row.details,
+  ].filter(Boolean);
   return {
     tag: "article",
     namespace: "html",

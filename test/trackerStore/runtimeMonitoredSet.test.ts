@@ -1,4 +1,9 @@
 import { chooseView } from "../centerToolbar";
+import {
+  startMainWindowUi,
+  stopMainWindowUi,
+} from "../../src/modules/mainWindowUi";
+import { unregisterTrackingColumn } from "../../src/modules/trackingColumn";
 import { assert } from "chai";
 import { config } from "../../package.json";
 // Enter the Center/Map import cycle through the application entry.
@@ -236,6 +241,7 @@ type Truth = Awaited<ReturnType<typeof recompute>>;
 async function badgeRows(
   ids: readonly string[],
   beside?: (tree: Element) => void,
+  arrival?: "late" | "closed" | "draw",
 ) {
   const host = Zotero.getMainWindow();
   const frame = host.document.createXULElement("iframe") as XULElement & {
@@ -263,19 +269,74 @@ async function badgeRows(
     tree.append(row);
     return row;
   });
+  const manager = Zotero.ItemTreeManager;
+  const { registerColumn, unregisterColumn } = manager;
+  const { getMainWindows, logError } = Zotero;
+  const errors: string[] = [];
+  const pane = {
+    itemsView: { waitForLoad: async () => {} },
+    collectionsView: {
+      getRow: (index: number) => ({ id: ids[index] }),
+      waitForLoad: async () => {},
+    },
+  };
   const win = {
     document: doc,
     MutationObserver: host.MutationObserver,
-    ZoteroPane: {
-      collectionsView: {
-        getRow: (index: number) => ({ id: ids[index] }),
-        waitForLoad: async () => {},
-      },
-    },
+    closed: false,
+    ZoteroPane: pane,
   } as unknown as Window;
   try {
     beside?.(tree);
-    await registerCollectionTreeCitationBadgesForWindow(win);
+    if (arrival) {
+      if (arrival === "draw") {
+        // Force a single native row lookup failure, then a normal tree redraw.
+        const getRow = pane.collectionsView.getRow;
+        pane.collectionsView.getRow = () => {
+          pane.collectionsView.getRow = getRow;
+          setTimeout(() => tree.append(doc.createElement("div")), 0);
+          throw new Error("one collection redraw fixture");
+        };
+      } else Object.assign(win, { ZoteroPane: {} });
+      // Only the fixture is opening. Leave the running plugin's native column alone.
+      Zotero.getMainWindows = () => [win as _ZoteroTypes.MainWindow];
+      manager.registerColumn = () => "late-column-fixture";
+      manager.unregisterColumn = () => true;
+      Zotero.logError = (error) => {
+        errors.push(String(error));
+      };
+      startMainWindowUi();
+      Zotero.getMainWindows = getMainWindows;
+      if (arrival !== "draw")
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      const style = () =>
+        doc.getElementById("citation-tracker-status-column-style");
+      if (arrival !== "draw")
+        assert.isNull(style(), "no style before the trees");
+      if (arrival === "closed") {
+        Object.assign(win, { closed: true });
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        assert.isNull(style());
+        assert.isEmpty(errors);
+        assert.isNull(
+          doc.getElementById("citation-tracker-collection-tree-style"),
+        );
+      } else {
+        if (arrival === "late") Object.assign(win, { ZoteroPane: pane });
+        await until(
+          () =>
+            Boolean(
+              style() &&
+              tree.querySelector("[data-citation-tracker-collection-badge]"),
+            ),
+          arrival,
+        );
+        assert.deepEqual(
+          errors,
+          arrival === "draw" ? ["Error: one collection redraw fixture"] : [],
+        );
+      }
+    } else await registerCollectionTreeCitationBadgesForWindow(win);
     // Whatever answers the marks has answered them.
     if (beside) await new Promise((resolve) => setTimeout(resolve, 50));
     return rows.map((row) => ({
@@ -286,7 +347,14 @@ async function badgeRows(
           ?.getAttribute("aria-label") ?? null,
     }));
   } finally {
-    unregisterCollectionTreeCitationBadgesForWindow(win);
+    if (arrival) {
+      Zotero.getMainWindows = getMainWindows;
+      Zotero.logError = logError;
+      await stopMainWindowUi();
+      unregisterTrackingColumn();
+      manager.registerColumn = registerColumn;
+      manager.unregisterColumn = unregisterColumn;
+    } else unregisterCollectionTreeCitationBadgesForWindow(win);
     frame.remove();
   }
 }
@@ -1235,6 +1303,24 @@ describe("F1 native monitored-set property", function () {
       await rebuilt;
     }
   });
+
+  for (const arrival of ["late", "closed", "draw"] as const) {
+    it(`attaches the column style and collection marks only on a ready live window: ${arrival}`, async function () {
+      runtime = await running(f);
+      await newAnchor();
+      subscribe();
+      await whenUnreadViewSettled(undefined, "collection-badges");
+      const [row] = await badgeRows(
+        [libraryRow(anchor!.libraryID)],
+        undefined,
+        arrival,
+      );
+      assert.equal(
+        row.name,
+        arrival === "closed" ? null : badgeName(false, 1, 1),
+      );
+    });
+  }
 
   it("does not draw a mark again because another plugin instance took it away", async function () {
     runtime = await running(f);
