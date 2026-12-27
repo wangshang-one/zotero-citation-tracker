@@ -5,18 +5,14 @@ import {
   parseLocalCitationState,
   parseLocalMonitoringPreference,
 } from "../../src/modules/localStateValidation";
-import {
-  applySyncImportPreviewV2,
-  type SyncApplyPlanV2,
-  type SyncApplyPreferencesV2,
-} from "../../src/modules/syncApplyV2";
+import type { LocalStatePayload } from "../../src/modules/localStateFiles";
 
 import { fixture } from "./fixture";
 
 describe("local state migration stage A (isolated native probe)", function () {
   this.timeout(300_000);
 
-  it("measures real files, validators, no-op calls and shutdown capabilities", async function () {
+  it("measures real files, validators and shutdown capabilities", async function () {
     const profile = Services.dirsvc.get("ProfD", Ci.nsIFile);
     assert.equal(profile.leafName, "profile");
     assert.equal(profile.parent!.leafName, "test");
@@ -80,28 +76,6 @@ describe("local state migration stage A (isolated native probe)", function () {
     );
     report.capabilities.removeResult =
       io.profileBeforeChange.removeBlocker(cancelled);
-
-    const small = fixture(1);
-    let writes = 0,
-      refreshes = 0;
-    await applySyncImportPreviewV2({ preferences: small } as SyncApplyPlanV2, {
-      read: (key) => small[key],
-      write: () => {
-        writes++;
-      },
-      refresh: async () => {
-        refreshes++;
-      },
-      log: (error) => {
-        throw error;
-      },
-    });
-    report.currentNoOp = {
-      adapterWriteCalls: writes,
-      refreshCalls: refreshes,
-      nativeDiskWrites: "not inferred from adapter calls",
-    };
-    assert.equal(writes, 7);
 
     const main = path.join(dir, "state.json");
     const previous = path.join(dir, "state.previous.json");
@@ -178,9 +152,7 @@ describe("local state migration stage A (isolated native probe)", function () {
         );
         sample.nativeHashMs = now() - t;
         t = now();
-        const reload = JSON.parse(
-          await io.readUTF8(main),
-        ) as SyncApplyPreferencesV2;
+        const reload = JSON.parse(await io.readUTF8(main)) as LocalStatePayload;
         parseLocalCitationState(reload.citationState);
         parseSyncBundleV2(reload.syncCanonicalState);
         sample.reloadValidateMs = now() - t;

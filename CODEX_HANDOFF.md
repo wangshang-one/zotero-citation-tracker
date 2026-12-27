@@ -13,13 +13,16 @@ the import of old data, was discussed with Codex Astra and reviewed by Claude Fa
 `old-way-out\`: `design-v2-with-import.md`, `design-v3.md`, `sol-v3-*.md`).
 
 - **The fact it rests on** (the user, 2026-12-27): they alone use the plugin, on two computers, both on the newest version.
-- **Step 1, now** (normal): the hosted v2 synchronization goes. Codex Sol writes, a Claude Opus checks. The table of the test cases is
-  made before it. Then step 2 (the default suite on the store) and step 3 (switch, JSON state and import; critical).
-- **0.25.0** with the new main window ([`shell`](ROADMAP.md#shell)) is published since 2026-12-27; the user: "最新插件测试了，流畅太多了". The
-  acceptance of the published package is under way (`shell\release-0250\`); its result goes to the [changelog](CHANGELOG.md).
+- **The order** (the user, 2026-12-27): the three steps in a row, then [`window-details`](ROADMAP.md#window-details), then a version.
+- **Step 1 is done** (normal): the hosted v2 synchronization is gone. Codex Sol wrote it, Claude Opus checked it: ready, with small findings, all settled.
+  Every removed test case has its reason or the case that covers it (`old-way-out\step1\cases.md`).
+- **Step 2, next** (normal): the default suite runs on the store; the cases move area by area, `src` does not change. One model writes, another
+  checks. The names of the cases before it: `old-way-out\cases.ps1` on the last run of step 1. **Step 3** (switch, JSON state and import) is critical.
+- **CI** of e536656: the group `runtimeGenerationMatrix-3of4` hung once, because its test page was loaded twice; the second run passed. Look for who loads
+  the page again if it comes back.
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`), and
   `test:parallel` on Windows.
-- **After it:** `doi-corrected`, `zotero-11`.
+- **After these:** `doi-corrected`, `zotero-11`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
   `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it. The old
   decisions are in the table `citation_tracker_old_decisions`, which stays.
@@ -75,8 +78,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-27 14:15): Claude usable (week 72 %, Fable 77 %, reset 2027-01-01 14:00; paid usage off);
-Codex usable (Pro account; 7d 14 %, reset 2027-01-03 07:32; no credits).
+Families (2026-12-27 17:30): Claude usable (week 74 %, Fable 78 %, reset 2027-01-01 14:00; paid usage off);
+Codex usable (Pro account; 7d 21 %, reset 2027-01-03 07:32; no credits).
 
 ## Waits for the user
 

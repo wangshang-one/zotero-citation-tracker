@@ -1,5 +1,7 @@
 # Sync worker isolation measurement
 
+> Historical record of the snapshot synchronization through 0.21.0. The scripts and samples named here are in Git at e536656.
+
 The benchmark runs only in the scaffold Zotero test profile. It compares the
 saved beta.6 production worker (shared merge/storage queue) with beta.7's
 separate merge and storage workers. It uses synthetic 3,000/10,000 relationship

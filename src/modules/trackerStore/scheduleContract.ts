@@ -82,7 +82,6 @@
  *   logged.
  * - `hostedAccountIsConfigured(): boolean` in `src/modules/supabaseRuntime.ts`.
  */
-import type { RealtimeSyncFailure, RealtimeSyncStatus } from "../syncRealtime";
 import type { SupabaseSyncSession } from "../supabaseSyncTypes";
 import type { StoreSync } from "./syncContract";
 
@@ -163,7 +162,15 @@ export interface CheckCoordination {
   delayMs: number;
 }
 
-/** One table over Supabase Realtime. `syncRealtime.ts` and the notices are its uses. */
+export type RealtimeSyncStatus =
+  "disabled" | "connecting" | "connected" | "disconnected" | "error";
+export type RealtimeSyncFailure =
+  | "transport-unavailable"
+  | "connection-timeout"
+  | "subscription-rejected"
+  | "connection-failed";
+
+/** One table over Supabase Realtime. */
 export interface RealtimeChannelOptions {
   table: string;
   event: "*" | "INSERT" | "UPDATE" | "DELETE";

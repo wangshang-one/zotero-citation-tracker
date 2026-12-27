@@ -12,11 +12,8 @@ import { commitSyncStatePreferences } from "./syncStateTransaction";
 import { canonicalUtcTimestamp } from "./syncPrimitives";
 import { notifyCitationUiChanged } from "./citationUiInvalidation";
 import {
-  activeTrackerRuntime,
   requireTrackerRuntime,
   trackerItemPath,
-  trackerKnown,
-  trackerPathTarget,
   trackerStoreEnabled,
   trackerSummary,
 } from "./trackerStoreAccess";
@@ -221,25 +218,6 @@ export function serializeCitationCoverageState(
         .map((record) => [targetId(record), record]),
     ),
   });
-}
-
-export function getCitationCoverageRecords(): CitationCoverageRecord[] {
-  if (trackerStoreEnabled())
-    return (
-      trackerKnown(activeTrackerRuntime()?.projection.summaries()) ?? []
-    ).flatMap((summary) => {
-      const target = trackerPathTarget(summary.path);
-      return summary.coverage && target?.kind === "items"
-        ? [
-            {
-              libraryID: target.libraryID,
-              key: target.key,
-              ...summary.coverage,
-            },
-          ]
-        : [];
-    });
-  return Object.values(readState().entries);
 }
 
 /** The stored record of a paper: from the store's projection under the

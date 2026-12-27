@@ -179,13 +179,6 @@ export function prepareCanonicalCitationStatesV2(
   });
 }
 
-export function prepareCanonicalCitationStateV2(
-  seedOpenAlexId: string,
-  seed: CanonicalCitationSeed,
-): PreparedCanonicalStateUpdateV2 | undefined {
-  return prepareCanonicalCitationStatesV2([[seedOpenAlexId, seed]]);
-}
-
 export interface CanonicalCoverageRecordV2 {
   item: CanonicalTargetReference;
   source: "openalex";

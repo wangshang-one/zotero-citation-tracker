@@ -1074,13 +1074,9 @@ describe("the page of the synchronization", function () {
     page = await SettingsPage.open(registerPrefsScripts);
     await settle();
     assert.isFalse(page.visible("store-sync"));
-    for (const present of [
-      "supabase-sign-in",
-      "check-sync-configuration",
-      "sync-now",
-      "refresh-sync-devices",
-      "refresh-statistics",
-    ])
-      assert.isTrue(page.visible(present), present);
+    assert.isTrue(page.has("supabase-sign-out"));
+    assert.isTrue(page.has("sync-mode"));
+    assert.isFalse(page.has("supabase-sign-in"));
+    assert.isFalse(page.has("sync-now"));
   });
 });

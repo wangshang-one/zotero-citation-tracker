@@ -23,7 +23,7 @@ assert.ok(artifact?.endsWith(".xpi"), "Name the XPI that the build packed");
 
 const checker = resolve("scripts/check-production-bundle.mjs");
 const main = "content/scripts/citationtracker.js";
-const worker = "content/scripts/sync-merge-worker.js";
+const otherScript = "content/scripts/unrelated.js";
 const setup = "content/citation_tracker_sync.sql";
 const script = new AdmZip(artifact).readAsText(main);
 const sql = readFileSync("supabase/sync/citation_tracker_sync.sql");
@@ -82,7 +82,7 @@ test("a build without the store is refused, also with the setup in it", async ()
 });
 
 test("the store in another script does not count", async () => {
-  const files = { [main]: await scriptWithoutStore(), [worker]: script };
+  const files = { [main]: await scriptWithoutStore(), [otherScript]: script };
   refused(check([copyWith(files)]), "state.sqlite");
 });
 
@@ -99,7 +99,7 @@ test("a build with another setup of the server is refused", () => {
 
 test("a build with test-only code of the old preferences is refused", () => {
   const marker = "legacyLocalStateFallbackAllowed";
-  for (const name of [main, worker])
+  for (const name of [main, otherScript])
     refused(
       check([copyWith({ [name]: `${script}\n/* ${marker} */\n` })]),
       marker,

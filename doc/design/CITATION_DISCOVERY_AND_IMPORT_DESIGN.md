@@ -248,26 +248,20 @@ views select papers, while result filters select citing works. Window and
 reading-state behaviour is in the [product design](CITATION_CENTER_DESIGN.md#citation-tracker).
 
 Local-library membership is device-local derived state and is not synchronized
-through Supabase. Temporal citation state continues to use canonical v2 hosted
-snapshots.
+through Supabase. The [store protocol](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) keeps check times and read marks together across computers.
 
 ## Check timestamps and synchronization boundary
 
 - A paper's `initializedAt` is the first successful baseline check and
   `lastCheckedAt` is its most recent successful check. These timestamps are
-  part of canonical citation state and synchronize through v2 snapshots.
+  kept in the tracker store.
 - Refresh All executes individual paper checks. Successful papers commit even
   if the batch is later cancelled; failed, partial or cancelled paper checks
   do not advance that paper's successful-check timestamps.
 - Batch progress is transient. The obsolete `collectionCheckHistory`
   preference is removed by `runtimePreferenceCleanup.ts`; there is no current
   persisted collection-run history. Machine-local attempt/error diagnostics
-  remain outside hosted snapshots.
-
-Keeping attempt diagnostics out of the strict v2 document prevents one device's
-network failures, cancellation or local collection layout from becoming
-cross-device data. Synchronizing collection-run history would therefore
-require an explicit future schema revision rather than an undeclared v2 field.
+  stay on this computer.
 
 ## Implementation and verification
 

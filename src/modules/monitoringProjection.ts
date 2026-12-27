@@ -29,7 +29,6 @@ import {
   notifyCitationUiChanged,
   type CitationUiChangeTarget,
 } from "./citationUiInvalidation";
-import type { SyncOperationGuard } from "./syncOperation";
 import {
   activeTrackerRuntime,
   subscribeTrackerAvailability,
@@ -59,8 +58,6 @@ let libraryChanged = false;
 /** The monitored set was pending: the automatic check is woken when it is
  * known. */
 let waiting = false;
-let hostedPending = false;
-let hostedGuard: SyncOperationGuard | undefined;
 const pendingChecks = new Map<string, string>();
 const pendingUiTargets = new Map<string, CitationUiChangeTarget>();
 let fullUiRefresh = false;
@@ -142,8 +139,6 @@ function reconcile(): void {
   const valuesChanged =
     !published || nextInputs.some((value, i) => value !== published![i]);
   if (!valuesChanged && !libraryChanged && !pendingChecks.size && observation) {
-    hostedPending = false;
-    hostedGuard = undefined;
     pendingUiTargets.clear();
     fullUiRefresh = false;
     return;
@@ -186,15 +181,10 @@ function reconcile(): void {
     ? diffEffectiveMonitoringObservations(previous, next)
     : undefined;
   const pending = new Map(pendingChecks);
-  let allowChecks = !trackerStoreEnabled();
-  try {
-    hostedGuard?.throwIfCancelled();
-  } catch {
-    allowChecks = false;
-  }
-  for (const item of allowChecks
-    ? [...(diff?.added || []), ...(diff?.doiChanged || [])]
-    : []) {
+  const changedItems = trackerStoreEnabled()
+    ? []
+    : [...(diff?.added || []), ...(diff?.doiChanged || [])];
+  for (const item of changedItems) {
     const id = `${item.libraryID}:${item.key}`;
     pending.set(id, next.doiByIdentity.get(id) || "");
   }
@@ -216,29 +206,20 @@ function reconcile(): void {
   // Without it, the views marked while the set was pending are told here.
   const notify =
     !trackerStoreEnabled() &&
-    (waiting ||
-      ((monitorChanged || libraryChanged || (hostedPending && valuesChanged)) &&
-        wasInitialized));
-  const hosted = hostedPending;
+    (waiting || ((monitorChanged || libraryChanged) && wasInitialized));
   const targets =
-    !waiting &&
-    !hosted &&
-    !libraryChanged &&
-    !fullUiRefresh &&
-    pendingUiTargets.size
+    !waiting && !libraryChanged && !fullUiRefresh && pendingUiTargets.size
       ? [...pendingUiTargets.values()]
       : undefined;
   observation = next;
   published = nextInputs;
   initialRules = undefined;
   libraryChanged = false;
-  hostedPending = false;
-  hostedGuard = undefined;
   pendingUiTargets.clear();
   fullUiRefresh = false;
   if (notify)
     notifyCitationUiChanged({
-      kind: hosted ? "hosted-state" : "monitoring",
+      kind: "monitoring",
       targets,
     });
   if (waiting) {
@@ -287,8 +268,6 @@ export function currentMonitoringObservation() {
 
 export function requestMonitoringProjection(
   libraryMutation = false,
-  hosted = false,
-  guard?: SyncOperationGuard,
   localTargets?: readonly CitationUiChangeTarget[],
 ): void {
   if (localTargets) {
@@ -300,8 +279,6 @@ export function requestMonitoringProjection(
       pendingUiTargets.clear();
     }
   }
-  hostedPending ||= hosted;
-  if (hosted) hostedGuard = guard;
   if (libraryMutation) {
     libraryChanged = true;
     invalidateEffectiveMonitoringIndex();
@@ -355,8 +332,6 @@ export function stopMonitoringProjection(): void {
   initialRules = undefined;
   libraryChanged = false;
   waiting = false;
-  hostedPending = false;
-  hostedGuard = undefined;
   pendingChecks.clear();
   pendingUiTargets.clear();
   fullUiRefresh = false;

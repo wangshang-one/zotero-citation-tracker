@@ -10,7 +10,6 @@ import {
 } from "../../src/modules/localStateValidation";
 import { validateLocalStatePayload } from "../../src/modules/localStatePayloadValidation";
 import { sha256Hex } from "../../src/modules/syncHash";
-import type { SyncApplyPreferencesV2 } from "../../src/modules/syncApplyV2";
 import {
   LOCAL_STATE_COMPONENT_FILES,
   type LocalStateComponentKey,
@@ -59,7 +58,7 @@ const scope = globalThis as unknown as {
   onmessage: (event: { data: ProbeMessage }) => Promise<void>;
   postMessage(value: unknown, transfer?: ArrayBuffer[]): void;
 };
-let payload: SyncApplyPreferencesV2;
+let payload: LocalStatePayload;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 // Only the two generations validated by this worker may use checksum-only readback.
@@ -88,11 +87,11 @@ async function envelopeHash(content: string): Promise<string> {
   return byteHash(encoder.encode(content));
 }
 
-function validate(value: SyncApplyPreferencesV2) {
+function validate(value: LocalStatePayload) {
   return validateLocalStatePayload(value);
 }
 
-function validateLocal(value: SyncApplyPreferencesV2) {
+function validateLocal(value: LocalStatePayload) {
   parseLocalCitationState(value.citationState);
   parseLocalMonitoringPreference(value.monitoredPapers, "papers");
   parseLocalMonitoringPreference(value.monitoredCollections, "collections");

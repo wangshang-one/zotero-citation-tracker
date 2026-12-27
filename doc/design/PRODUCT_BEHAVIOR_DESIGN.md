@@ -14,18 +14,14 @@ Import and PDF retrieval have their own document,
 [CITATION_DISCOVERY_AND_IMPORT_DESIGN.md](CITATION_DISCOVERY_AND_IMPORT_DESIGN.md).
 The state and its synchronization have
 [the plan of the tracker store](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#design), which every
-build now has. Where this document speaks of generations, canonical v2, snapshots or
-**Sync Data**, it describes versions up to 0.21.0
-([CROSS_DEVICE_SYNC_DESIGN.md](CROSS_DEVICE_SYNC_DESIGN.md)).
+build now has.
 Focus behaviour has [CITATION_WINDOW_FOCUS_DESIGN.md](CITATION_WINDOW_FOCUS_DESIGN.md).
 
 ## Runtime lifecycle and startup boundaries
 
 Process-owned services follow one restartable lifecycle contract: they may be
 started, stopped, and started again in the same plugin sandbox. Runtime stop is
-joinable and waits for generation-owned work; hosted transactions use the same
-process guard for manual and automatic entry points and stop before any later
-local apply or hosted write once their runtime is invalidated. Per-main-window
+joinable and waits for generation-owned work. Per-main-window
 status UI attaches atomically after Zotero's native trees are ready, rolls back
 partial attachment, and remains eligible for an explicit retry. Menu
 registration likewise rolls back partial registration, and process-owned
@@ -221,11 +217,7 @@ and Chinese-journal items are not excluded categorically: a valid DOI is still
 resolved through OpenAlex.
 
 Stable coverage records are keyed by portable Zotero paper path, bound to the
-normalized DOI, and merged in canonical v2 with their own Lamport stamps.
-Request errors, retry counters, and OpenAlex health remain machine-local. This
-means shared snapshots now include normalized DOI coverage identifiers; they
-still exclude titles, collection names, API credentials, local paths, and
-request diagnostics.
+normalized DOI and synchronized with the tracker store. Request errors, retry counts and OpenAlex health stay on the computer.
 
 `getCitationAvailability()` is the sole product-level availability selector.
 It derives immediate metadata boundaries, validates a DOI-bound coverage row,
@@ -233,7 +225,7 @@ and never consults request diagnostics. A normal citation check reuses a known
 OpenAlex work ID; only DOI identity resolution may create a not-found coverage
 record. Errors from the later citing-works request remain request failures.
 Unchanged successful identity resolution is idempotent and does not publish a
-new local or hosted state mutation.
+new state change.
 
 The native status-column hot path is indexed: citation state, coverage state,
 and bounded local diagnostics are parsed only when their exact preference text
@@ -262,8 +254,7 @@ it marks nothing read, and without a click nothing opens. Only the automatic che
 gives this notification. What a synchronization brings into the tracker store is
 announced to the views as a change of the monitoring or of the citations: the
 status column, the collection reminders and the Center follow it, without a
-notification. (The diff of unread IDs after a `hosted-state` change belongs to the
-state without the store.) The item context submenu reads the same
+notification. The item context submenu reads the same
 canonical unread state and a machine-local exact-result action index: a selected
 paper with unread citations can open its Unread view directly, and its most
 recent cached unread citing work exposes safe Official Page and OpenAlex links.
@@ -271,8 +262,7 @@ Opening either link does not mark the citation read, and opening a menu never
 performs disk or network I/O. Local citation-state invalidations update only the
 affected in-memory unread/action entries. Exact cached-result resolution is
 serialized and limited to affected papers after result-cache or read-state
-changes; a hosted-state apply performs one bounded full rebuild because that
-event does not carry paper-level targets.
+changes.
 
 Successful fetched checks coalesce citation-state and exact-cache readiness
 into one targeted `citation-results` invalidation. The final `check-status`
@@ -318,7 +308,7 @@ the library row, direct collections, and every valid ancestor. Targeted
 monitoring, citation-result, and view-status changes subtract the previous
 contribution and add only the affected paper's current contribution, then
 decorate only affected visible rows. A full rebuild materializes citation state
-once for all monitored papers. Hosted state, collection hierarchy changes, or
+once for all monitored papers. Collection hierarchy changes or
 an incremental resolution failure use the safe full-rebuild path. Zotero item
 `refresh` events used by the custom status column are ignored by the collection
 observer to prevent a duplicate rebuild.
@@ -365,33 +355,13 @@ Citation checks have exactly one mode:
 - failed automatic checks use persistent machine-local bounded recovery.
 
 Multiple selected papers or collections can be added to or removed from
-monitoring through one verified local/canonical transaction. Automatic checking
+monitoring in one store transaction. Automatic checking
 uses the deduplicated union of direct papers and recursively covered collection
 members.
 
-## Sync Data in settings
+## Synchronization in settings
 
-Current Sync Data is one feature divided into Local Data and Cloud Data. Local
-Data always shows citation records, the estimated next device snapshot size
-and its capacity status. Cloud Data always shows the hosted
-payload estimate, active/retired snapshot counts, and cleanup availability;
-signed-out, loading, empty, and unavailable states remain explicit rather than
-hiding the rows. Background automatic and Realtime syncs skip optional storage
-diagnostics. Optional summary or maintenance RPCs never determine core
-readiness. Developer snapshot controls remain implemented but hidden from the
-ordinary settings pane.
-
-The hosted account action is stateful: it is an enabled **Sign In** command
-while signed out and a disabled **Signed In** indicator after authentication.
-It stays disabled while a protected session is being restored.
-
-## Settings controllers and the local overview
-
-The strict-v2 growth policy retains complete citation baselines and forbids
-automatic age/count pruning. The local overview is deferred and cached by
-canonical-state SHA-256; explicit large-fixture budgets guard detailed
-measurement regressions. The settings and Supabase client controllers are now
-split by responsibility while preserving their existing public behavior.
+[Supabase Connection](../PREFERENCES_UI_GUIDE.md) offers sign-in and a separate choice to link the computer. A saved session alone does not link the computer. The [setup guide](../guides/SUPABASE_SYNC_SETUP.md) describes linking and the two modes.
 
 ## Paper context menu
 

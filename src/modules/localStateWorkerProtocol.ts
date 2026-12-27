@@ -7,7 +7,6 @@ import type {
   ImportRefusal,
 } from "./trackerStore/legacyImportContract";
 import type { RecordBatch } from "./trackerStore/contract";
-import type { StorageStateMetrics } from "./storageStateMetrics";
 import type { SerializedSyncWorkerError } from "./syncWorkerErrors";
 import {
   LOCAL_STATE_COMPONENT_KEYS,
@@ -34,7 +33,6 @@ export type LocalStateWorkerPreparedComponents = Record<
 >;
 
 export type LocalStateWorkerRequest =
-  | { id: number; operation: "measureStorage"; payload: LocalStatePayload }
   | {
       id: number;
       operation: "upgradeCitations";
@@ -127,12 +125,6 @@ export type LocalStateWorkerRequestWithoutId =
     : never;
 
 export type LocalStateWorkerSuccess =
-  | {
-      id: number;
-      ok: true;
-      operation: "measureStorage";
-      metrics: StorageStateMetrics;
-    }
   | {
       id: number;
       ok: true;

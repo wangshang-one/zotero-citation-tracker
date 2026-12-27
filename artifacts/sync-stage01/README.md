@@ -1,5 +1,7 @@
 # Stage 0/1 validation and diagnostics
 
+> Historical record of the snapshot synchronization through 0.21.0. The scripts and samples named here are in Git at e536656.
+
 This round preserves canonical v2, field conflict rules, guarded remote writes,
 full validation and the separate local-storage worker. It does not implement
 selective downloads, local rebase, scheduler optimization or worker reuse.

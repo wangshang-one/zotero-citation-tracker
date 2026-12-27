@@ -62,7 +62,7 @@ const FIELDS: Record<string, (value: unknown) => boolean> = {
     /^([0-9A-Z]{5}|PGRST[0-9A-Z]{3}|[a-z]+(_[a-z]+){1,6})$/.test(String(value)),
   /** What the product takes an answer for. */
   kind: oneOf(
-    ...["configuration", "unsupported-schema", "authentication"],
+    ...["configuration", "authentication"],
     ...["authorization", "conflict", "network", "server", "response"],
   ),
   /** `SyncProblem`. */

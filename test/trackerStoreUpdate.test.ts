@@ -1,8 +1,7 @@
 /**
- * C6.9: the plugin is updated inside a running Zotero. The plugin of before still writes,
- * and its synchronization brings a result, when Zotero ends it and starts the new one.
- * It stands in the default suite, because the old synchronization refuses to run under
- * the build switch.
+ * C6.9: Zotero ends the old plugin with writes still in progress, including
+ * a change from a second computer. This runs in the default suite, which
+ * starts the JSON service without the store.
  */
 import { assert } from "chai";
 import { zoteroLocalStateGenerationIo } from "../src/modules/localStateGenerationIo";
@@ -15,16 +14,12 @@ import {
   startLocalStateService,
   stopLocalStateService,
 } from "../src/modules/localStateService";
-import { readLocalStateSnapshot } from "../src/modules/localStateAccess";
+import {
+  readLocalStateSnapshot,
+  transactLocalState,
+} from "../src/modules/localStateAccess";
 import { config } from "../package.json";
 import { monitorPapers } from "../src/modules/monitoredPapers";
-import { zoteroSyncApplyResolver } from "../src/modules/syncApply";
-import {
-  applySyncImportPreviewV2,
-  buildSyncApplyPlanV2,
-  currentSyncApplyPreferencesV2,
-} from "../src/modules/syncApplyV2";
-import { parseSyncBundleV2 } from "../src/modules/syncBundleV2";
 import { stopTrackerRuntime } from "../src/modules/trackerStore/runtime";
 import { day, DEVICE, oldState } from "./legacyImportFixtures";
 import {
@@ -96,8 +91,16 @@ describe("C6.9 the plugin is updated inside a running Zotero", function () {
 
   /** A result of the old synchronization: another computer has read W2. */
   const synchronize = () => {
-    const current = currentSyncApplyPreferencesV2();
     const state = oldState({
+      histories: [
+        {
+          libraryID: 1,
+          key: "AAAA1111",
+          ...HISTORY,
+          read: ["W1", "W2"],
+          unread: [],
+        },
+      ],
       canonical: {
         targets: { [PAPER_A]: { monitored: true, sequence: 11 } },
         histories: {
@@ -105,10 +108,14 @@ describe("C6.9 the plugin is updated inside a running Zotero", function () {
         },
       },
     });
-    const merged = parseSyncBundleV2(state.payload.syncCanonicalState);
-    return applySyncImportPreviewV2(
-      buildSyncApplyPlanV2({ merged }, current, zoteroSyncApplyResolver),
-    );
+    const transaction = transactLocalState(({ payload }) => ({
+      ...payload,
+      citationState: state.payload.citationState,
+      syncCanonicalState: state.payload.syncCanonicalState,
+    }));
+    if (!transaction)
+      throw new Error("The old service did not accept the write.");
+    return transaction;
   };
 
   const imported = async () => {

@@ -1,11 +1,9 @@
-import type { SyncDiagnosticTrace } from "./syncDiagnostics";
-import { cancelHostedMergeWorker } from "./syncMergeWorkerClient";
 let syncOperationRunning = false;
 let syncRuntimeActive = true;
 let syncRuntimeGeneration = 0;
 let activeOperation: Promise<unknown> | undefined;
 
-/** Serializes every Citation Tracker synchronization in this Zotero process. */
+/** Serializes guarded operations in this Zotero process. */
 export class SyncOperationBusyError extends Error {
   constructor() {
     super("A Citation Tracker sync is already running.");
@@ -21,7 +19,6 @@ export class SyncOperationCancelledError extends Error {
 }
 
 export interface SyncOperationGuard {
-  trace?: SyncDiagnosticTrace;
   throwIfCancelled(): void;
 }
 
@@ -34,7 +31,6 @@ export function startSyncOperationRuntime(): void {
 /** Cancel captured contexts without disabling future operations in this runtime. */
 export function invalidateSyncOperationSession(): void {
   syncRuntimeGeneration += 1;
-  cancelHostedMergeWorker(new SyncOperationCancelledError());
 }
 
 export async function stopSyncOperationRuntime(): Promise<void> {
@@ -42,7 +38,6 @@ export async function stopSyncOperationRuntime(): Promise<void> {
     syncRuntimeActive = false;
     syncRuntimeGeneration += 1;
   }
-  cancelHostedMergeWorker(new SyncOperationCancelledError());
   try {
     await activeOperation;
   } catch {

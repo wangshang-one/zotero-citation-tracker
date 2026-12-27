@@ -1,5 +1,7 @@
 # 数据规模与同步基准
 
+> Historical record of the snapshot synchronization through 0.21.0. The scripts and samples named here are in Git at e536656.
+
 beta.12 首先完善测量，不改变合并、重试、读取批量、调度或提交语义。保留 beta.11 的 All 总数显示。此前少量监控时的 3–5 秒不能作为当前大量监控的版本对照。
 
 ## 新增诊断口径

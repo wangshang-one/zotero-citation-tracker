@@ -135,6 +135,10 @@ export class SettingsPage {
     for (const undo of this.undo.splice(0).reverse()) undo();
   }
 
+  has(name: string): boolean {
+    return !!this.host.querySelector(`#${config.addonRef}-${name}`);
+  }
+
   element<T extends Element = HTMLElement>(name: string): T {
     const element = this.host.querySelector<T>(`#${config.addonRef}-${name}`);
     if (!element) throw new Error(`The page has no ${name}`);

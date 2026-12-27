@@ -152,6 +152,6 @@ export function validateCitationStateComponent(content: string): number {
 export function assertCitationWritesReady(state: ItemCitationState): void {
   if (state.recoveryPending)
     throw new LocalStateValidationError(
-      "Complete manual synchronization to restore citation history before changing citation state.",
+      "Restore citation history with the original version before changing citation state.",
     );
 }

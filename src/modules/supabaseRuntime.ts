@@ -1,17 +1,14 @@
 import {
   invalidateSyncOperationSession,
   SyncOperationCancelledError,
-  type SyncOperationGuard,
 } from "./syncOperation";
 import { getPref, setPref } from "../utils/prefs";
-import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 import { ZoteroSupabaseRefreshTokenStore } from "./supabaseCredentialStore";
 import { SupabaseSessionManager } from "./supabaseSession";
 import { SupabaseSyncClient, SupabaseSyncError } from "./supabaseSyncClient";
 
 interface HostedSyncRuntime {
   signature: string;
-  client: SupabaseSyncClient;
   session: SupabaseSessionManager;
 }
 
@@ -26,23 +23,6 @@ function invalidateSession(): number {
   sessionEpoch += 1;
   invalidateSyncOperationSession();
   return sessionEpoch;
-}
-
-/** Captures configuration even before startup restores the protected session. */
-export function captureHostedSyncSessionGuard(): SyncOperationGuard {
-  const epoch = sessionEpoch;
-  const signature = JSON.stringify(configuration());
-  return {
-    throwIfCancelled() {
-      if (
-        transitioning ||
-        epoch !== sessionEpoch ||
-        signature !== JSON.stringify(configuration())
-      ) {
-        throw new SyncOperationCancelledError();
-      }
-    },
-  };
 }
 
 function assertRuntimeCurrent(current: HostedSyncRuntime, epoch: number): void {
@@ -82,6 +62,7 @@ function changeSession(
     }
   });
 }
+
 let restorePromise: Promise<boolean> | undefined;
 export type HostedSyncSessionState =
   "unconfigured" | "signed-out" | "restoring" | "signed-in";
@@ -141,7 +122,6 @@ function configuredRuntime(): HostedSyncRuntime {
   const client = new SupabaseSyncClient(config);
   runtime = {
     signature,
-    client,
     session: new SupabaseSessionManager(
       config.projectUrl,
       client,
@@ -152,24 +132,9 @@ function configuredRuntime(): HostedSyncRuntime {
   return runtime;
 }
 
-/** The project and the account, for whichever synchronization uses them. */
 export function hostedAccountIsConfigured(): boolean {
   const config = configuration();
   return Boolean(config.projectUrl && config.publishableKey && config.email);
-}
-
-export function hostedSyncIsConfigured(): boolean {
-  // Under the tracker store switch hosted v2 sync is not offered: it does not
-  // run and its Realtime does not connect.
-  return !trackerStoreEnabled() && hostedAccountIsConfigured();
-}
-
-export function hostedSyncIsSignedIn(): boolean {
-  try {
-    return configuredRuntime().session.isSignedIn;
-  } catch {
-    return false;
-  }
 }
 
 /** Who is signed in, as long as the preferences name the account of the session. */
@@ -221,7 +186,6 @@ export async function configureAndSignInHostedSync(
     setPref("supabaseEmail", normalizedEmail);
     runtime = {
       signature: JSON.stringify(configuration()),
-      client,
       session,
     };
     signedOut = false;
@@ -272,26 +236,6 @@ export async function stopHostedSyncSessionRuntime(): Promise<void> {
   await sessionMutationQueue;
   await restoring?.catch(() => undefined);
   if (epoch === sessionEpoch) transitioning = false;
-}
-
-export async function hostedSyncConnection(forceRefresh = false): Promise<{
-  client: SupabaseSyncClient;
-  accessToken: string;
-}> {
-  const current = configuredRuntime();
-  const epoch = sessionEpoch;
-  if (!current.session.isSignedIn) {
-    const restored = await restoreHostedSyncSession();
-    if (!restored) {
-      throw new SupabaseSyncError(
-        "authentication",
-        "Sign in before accessing hosted synchronization.",
-      );
-    }
-  }
-  const accessToken = await current.session.getAccessToken(forceRefresh);
-  assertRuntimeCurrent(current, epoch);
-  return { client: current.client, accessToken };
 }
 
 export async function hostedRealtimeConnection(forceRefresh = false): Promise<{

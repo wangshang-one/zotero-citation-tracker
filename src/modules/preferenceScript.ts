@@ -7,8 +7,6 @@ import {
 } from "./automaticCheck";
 import { getPref, setPref } from "../utils/prefs";
 import { getString, joinSentences, shownTime } from "../utils/locale";
-import { registerPreferenceDeveloperToolsController } from "./preferenceDeveloperToolsController";
-import { registerPreferenceHostedSyncController } from "./preferenceHostedSyncController";
 import { showOpenAlexPreferenceStatus } from "./preferenceOpenAlexPresentation";
 import { trackerStoreEnabled } from "../utils/trackerStoreSwitch";
 import { runAsyncUiAction, windowUiActionErrorReporter } from "./asyncUiAction";
@@ -114,17 +112,6 @@ export function registerPrefsScripts(window: Window): void {
   );
   let openAlexChecksInFlight = 0;
   if (trackerStoreEnabled()) {
-    // Under the tracker store switch hosted v2 sync and the v2 import and
-    // export are not offered: their controllers are not registered, and the
-    // synchronization of the store has the group of the connection.
-    for (const group of ["sync-storage", "sync-tools"]) {
-      const title = doc.getElementById(`citationtracker-${group}-title`);
-      const box =
-        doc.querySelector(
-          `[aria-labelledby="citationtracker-${group}-title"]`,
-        ) ?? title?.parentElement;
-      box?.setAttribute("hidden", "true");
-    }
     // Tested inline, so that a build without the store, which only the tests of
     // the old state use, does not hold the new page.
     if (typeof __trackerStore__ !== "boolean" || __trackerStore__)
@@ -133,14 +120,6 @@ export function registerPrefsScripts(window: Window): void {
           if (!window.closed) registerTrackerSyncSettings(window);
         })
         .catch(reportPreferenceError);
-  } else {
-    const developerTools = registerPreferenceDeveloperToolsController(window);
-    registerPreferenceHostedSyncController(window, {
-      onCanonicalStateChanged: () => {
-        developerTools.clearPendingImport();
-        restartAutomaticCitationChecks();
-      },
-    });
   }
 
   updateEnabledState(doc);

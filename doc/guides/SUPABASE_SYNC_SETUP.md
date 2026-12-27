@@ -72,8 +72,8 @@ It takes over what the old version has saved on the computer, but it does not re
 tables, and it does not go on synchronizing by itself: each computer has to be linked
 once. The old files and tables stay as they are; the tables can
 [be removed](#remove-the-old-tables) at the end.
-The setup of the old version is in
-[its own guide](https://github.com/wangshang-one/zotero-citation-tracker/blob/v0.21.0/doc/guides/SUPABASE_SYNC_SETUP.md).
+Only 0.21.0 has the snapshot controls mentioned below. See
+[its setup guide](https://github.com/wangshang-one/zotero-citation-tracker/blob/v0.21.0/doc/guides/SUPABASE_SYNC_SETUP.md).
 
 If no computer has the new version yet, go over in this order. Zotero installs an update by
 itself; to have the time for the steps, turn off **Update Plugins Automatically** in the

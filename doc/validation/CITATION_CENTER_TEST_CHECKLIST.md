@@ -358,12 +358,12 @@ server failure separately; it must not be confused with source coverage.
 ## Cached and synchronized detail restoration
 
 - [ ] Opening a paper with a current exact cache performs no network request.
-- [ ] When canonical v2 state exists without a current cache, only metadata for
+- [ ] When the store has the citation list without a current cache, only metadata for
       the exact recorded OpenAlex work IDs is restored; baseline, unread set,
       totals, and last-checked time remain unchanged.
-- [ ] Cancellation or restoration failure leaves canonical state untouched and
+- [ ] Cancellation or restoration failure leaves the store untouched and
       exposes retry without silently starting a full citation discovery check.
-- [ ] Apply a hosted-state update while the center is open. The affected paper
+- [ ] Pull a change from the linked account while the center is open. The affected paper
       refreshes without closing the window or repainting unrelated rows.
 - [ ] Synchronize an unavailable coverage assessment to a second device and
       confirm its item row, context menu, and open Citations Center update after
@@ -753,9 +753,7 @@ Open of a citation has Official Page and OpenAlex; in References it has four mor
       modes and refreshing a large fixture. Do not infer a network-speed promise
       or a passed responsiveness check from a state-only test.
 
-These are carried-forward acceptance cases, not new passed results. Real-device
-mapping/recovery is covered by
-[the cross-device checklist](CROSS_DEVICE_SYNC_TEST_CHECKLIST.md#shared-work-item-isolation).
+These are carried-forward acceptance cases, not new passed results. The [store protocol](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) describes how records are shared.
 
 ## Outstanding desktop scenarios
 
@@ -810,7 +808,7 @@ Zotero error-log excerpts with credentials removed, and whether reopening Zotero
 changes the result. Record passed, failed, skipped and not-run scenarios
 separately, with environment and build. This document defines checks, not a
 record of their completion. Windows UI acceptance requires the applicable
-non-sync checks; hosted-state and two-device scenarios remain optional and do
+non-sync checks; account and two-device scenarios remain optional and do
 not gate release. Repeat platform checks on macOS when hardware is available
 before claiming macOS validation. Release procedure is in
 [RELEASE_CHECKLIST.md](../RELEASE_CHECKLIST.md).

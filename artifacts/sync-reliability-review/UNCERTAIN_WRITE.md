@@ -1,5 +1,7 @@
 # 不确定上传结果的恢复验证
 
+> Historical record of the snapshot synchronization through 0.21.0. The scripts and samples named here are in Git at e536656.
+
 2026-09-14，基于 beta.13。本轮仅补充测试，没有更改插件运行时代码、版本或协议。
 
 ## 原生事务测试

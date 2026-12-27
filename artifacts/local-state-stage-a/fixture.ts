@@ -2,13 +2,13 @@ import {
   chunkSyncCitationsV2,
   type SyncMaterializedCitationV2,
 } from "../../src/modules/syncBundleV2";
-import type { SyncApplyPreferencesV2 } from "../../src/modules/syncApplyV2";
+import type { LocalStatePayload } from "../../src/modules/localStateFiles";
 
 const DOCUMENT = "11111111-1111-4111-8111-111111111111";
 const DEVICE = "22222222-2222-4222-8222-222222222222";
 const WHEN = "2026-09-06T00:00:00.000Z";
 
-export function fixture(papers: number): SyncApplyPreferencesV2 {
+export function fixture(papers: number): LocalStatePayload {
   const citations: Record<string, SyncMaterializedCitationV2> = {};
   const seeds: Record<string, unknown> = {};
   const targets: Record<string, unknown> = {};

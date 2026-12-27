@@ -1,24 +1,17 @@
 /**
  * C6.8: three computers of the old synchronization, each linked with the button of its
- * page, in every order. The old merge itself says what they have to hold after a last
- * old synchronization.
+ * page, in every order. The last old synchronization is a fixed fixture.
  */
 import { assert } from "chai";
 import type { LocalStatePayload } from "../../src/modules/localStateFiles";
 import { validateLocalStatePayload } from "../../src/modules/localStatePayloadValidation";
 import { registerPreferenceTrackerSyncController } from "../../src/modules/preferenceTrackerSyncController";
 import {
-  buildSyncApplyPlanV2,
-  type SyncApplyPreferencesV2,
-} from "../../src/modules/syncApplyV2";
-import {
   chunkSyncCitationsV2,
-  type CitationTrackerSyncBundleV2,
   materializeSyncCitationsV2,
   parseSyncBundleV2,
   serializeSyncBundleV2,
 } from "../../src/modules/syncBundleV2";
-import { mergeSyncBundlesV2 } from "../../src/modules/syncMergeV2";
 import type {
   ObjectPath,
   RecordBatch,
@@ -157,54 +150,11 @@ const OLD: Old[] = [
   },
 ];
 
-const bundleOf = ({ payload }: LegacyState) =>
-  parseSyncBundleV2(payload.syncCanonicalState);
-
-/** What the old plugin leaves on a computer after a synchronization that brought it
- * this result of the merge. */
-function afterOldSync(
-  state: LegacyState,
-  merged: CitationTrackerSyncBundleV2,
-): LegacyState {
-  const plan = buildSyncApplyPlanV2(
-    { merged },
-    state.payload as unknown as SyncApplyPreferencesV2,
-    {
-      paper: (path) => ({ ...refOf(path), title: "P", doi: "10.1000/item" }),
-      collection: (path) => ({ ...refOf(path), name: "C" }),
-    },
-  );
-  return withPayload(state, plan.preferences);
-}
-
 /** What the user sees: the monitoring, the lists, and what is unread. */
 interface Shown {
   monitored: Record<ObjectPath, boolean>;
   lists: Record<ObjectPath, WorkId[]>;
   unread: Record<ObjectPath, WorkId[]>;
-}
-
-function shownBy(bundle: CitationTrackerSyncBundleV2): Shown {
-  const citations = Object.entries(materializeSyncCitationsV2(bundle));
-  const lists = (of: (read: boolean) => boolean) =>
-    Object.fromEntries(
-      citations.map(([path, { works }]) => [
-        path,
-        Object.keys(works)
-          .filter((work) => of(works[work].read.value))
-          .sort(),
-      ]),
-    );
-  return {
-    monitored: Object.fromEntries(
-      Object.entries(bundle.document.targets).map(([path, target]) => [
-        path,
-        target.monitored,
-      ]),
-    ),
-    lists: lists(() => true),
-    unread: lists((read) => !read),
-  };
 }
 
 async function shownOn(computer: Computer): Promise<Shown> {
@@ -337,21 +287,53 @@ describe("C6.8 old states linked in every order", function () {
   // Faults: a read of the old synchronization that comes back as unread; a paper that is
   // monitored again although it was taken off elsewhere.
   it("gives what the old merge gives after a last old synchronization", async function () {
-    const states = OLD.map(stateOf);
-    const merged = states.map(bundleOf).reduce(mergeSyncBundlesV2);
-    const expected = shownBy(merged);
-    assert.deepEqual(expected.monitored, {
-      [PAPER_A]: false,
-      [PAPER_B]: true,
-      [PAPER_C]: true,
-      [COLLECTION_A]: false,
-    });
-    assert.deepEqual(expected.unread, {
-      [PAPER_A]: ["W3", "W5", "W7"],
-      [PAPER_B]: ["W4"],
-      [PAPER_C]: ["W8"],
-    });
-    const synchronized = states.map((state) => afterOldSync(state, merged));
+    // The winners and the works of each paper are fixed independently of the store.
+    // The stamps are shared, but each copy names its own last writer.
+    const targets: Old["targets"] = {
+      [PAPER_A]: [false, 15],
+      [PAPER_B]: [true, 12],
+      [PAPER_C]: [true, 14],
+      [COLLECTION_A]: [false, 16],
+    };
+    const reads: Old["reads"] = {
+      [PAPER_A]: {
+        W1: [true, 25],
+        W2: [true, 25],
+        W3: [false, 20],
+        W5: [false, 25],
+        W7: [false, 30],
+      },
+      [PAPER_B]: { W1: [true, 20], W4: [false, 20] },
+      [PAPER_C]: { W6: [true, 30], W8: [false, 30] },
+    };
+    const merged = stateOf({ device: device(1), targets, reads });
+    const bundle = parseSyncBundleV2(merged.payload.syncCanonicalState);
+    const synchronized = OLD.map(({ device }) =>
+      withPayload(merged, {
+        syncCanonicalState: serializeSyncBundleV2({
+          ...bundle,
+          document: { ...bundle.document, updatedBy: device },
+        }),
+      }),
+    );
+    const expected: Shown = {
+      monitored: {
+        [PAPER_A]: false,
+        [PAPER_B]: true,
+        [PAPER_C]: true,
+        [COLLECTION_A]: false,
+      },
+      lists: {
+        [PAPER_A]: ["W1", "W2", "W3", "W5", "W7"],
+        [PAPER_B]: ["W1", "W4"],
+        [PAPER_C]: ["W6", "W8"],
+      },
+      unread: {
+        [PAPER_A]: ["W3", "W5", "W7"],
+        [PAPER_B]: ["W4"],
+        [PAPER_C]: ["W8"],
+      },
+    };
     for (const order of ORDERS) {
       const { shown } = await linked(synchronized, order);
       assert.deepEqual(shown, expected, `the order ${order}`);

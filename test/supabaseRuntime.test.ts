@@ -1,9 +1,7 @@
 import { assert } from "chai";
 import {
-  captureHostedSyncSessionGuard,
   configureAndSignInHostedSync,
-  hostedSyncConnection,
-  hostedSyncIsSignedIn,
+  hostedRealtimeConnection,
   hostedSyncUser,
   signOutHostedSync,
   stopHostedSyncSessionRuntime,
@@ -78,9 +76,12 @@ describe("hosted runtime identity boundaries", function () {
 
   it("rejects a captured configuration after preferences change", async function () {
     await signIn();
-    const guard = captureHostedSyncSessionGuard();
+    const connecting = hostedRealtimeConnection();
     setPref("supabaseEmail", "replacement@example.com");
-    assert.throws(() => guard.throwIfCancelled(), SyncOperationCancelledError);
+    assert.instanceOf(
+      await connecting.catch((error: unknown) => error),
+      SyncOperationCancelledError,
+    );
   });
 
   // Fault: the user of one project, named with the e-mail or beside the project of another,
@@ -106,18 +107,21 @@ describe("hosted runtime identity boundaries", function () {
 
   it("invalidates at sign-out request time, before credential removal finishes", async function () {
     await signIn();
-    const guard = captureHostedSyncSessionGuard();
+    const connecting = hostedRealtimeConnection().catch(
+      (error: unknown) => error,
+    );
     let release!: () => void;
     tokenPrototype.remove = async () =>
       new Promise<void>((resolve) => {
         release = resolve;
       });
     const signingOut = signOutHostedSync();
-    assert.throws(() => guard.throwIfCancelled(), SyncOperationCancelledError);
+    assert.isNull(hostedSyncUser());
     while (!release) await Promise.resolve();
-    assert.isFalse(hostedSyncIsSignedIn());
+    const rejected = await connecting;
     release();
     await signingOut;
+    assert.instanceOf(rejected, SyncOperationCancelledError);
     tokenPrototype.remove = async () => {
       tokens.clear();
     };
@@ -139,11 +143,11 @@ describe("hosted runtime identity boundaries", function () {
       release();
       assert.instanceOf(await signingIn, SyncOperationCancelledError);
       await stopping;
-      assert.isFalse(hostedSyncIsSignedIn());
+      assert.isNull(hostedSyncUser());
       assert.equal(tokens.size, 0);
       authPrototype.signInWithPassword = async () => ({ ...session });
       await signIn();
-      assert.isTrue(hostedSyncIsSignedIn());
+      assert.isNotNull(hostedSyncUser());
     });
   }
 
@@ -154,14 +158,16 @@ describe("hosted runtime identity boundaries", function () {
       new Promise((resolve) => {
         release = () => resolve({ ...session });
       });
-    const connecting = hostedSyncConnection().catch((error: unknown) => error);
+    const connecting = hostedRealtimeConnection().catch(
+      (error: unknown) => error,
+    );
     while (!release) await Promise.resolve();
     const signingOut = signOutHostedSync();
     // Let sign-out clear the manager before delivering its pending refresh.
     await signingOut;
     release();
     assert.instanceOf(await connecting, Error);
-    assert.isFalse(hostedSyncIsSignedIn());
+    assert.isNull(hostedSyncUser());
     assert.equal(tokens.size, 0);
   });
 
@@ -170,7 +176,7 @@ describe("hosted runtime identity boundaries", function () {
     const signingOut = signOutHostedSync();
     const stopping = stopHostedSyncSessionRuntime();
     await Promise.all([signingOut, stopping]);
-    assert.isFalse(hostedSyncIsSignedIn());
+    assert.isNull(hostedSyncUser());
     assert.equal(tokens.size, 0);
   });
 });

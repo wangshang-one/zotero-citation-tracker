@@ -1,5 +1,7 @@
 # beta.13 reliability fixes
 
+> Historical record of the snapshot synchronization through 0.21.0. The scripts and samples named here are in Git at e536656.
+
 Automatic and Realtime status notifications isolate each observer, including
 logging failures. Automatic start notification is inside the cleanup boundary.
 An observer exception cannot leave the scheduler busy or interrupt subsequent

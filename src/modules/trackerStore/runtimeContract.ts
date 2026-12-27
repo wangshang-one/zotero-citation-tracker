@@ -14,10 +14,7 @@
  *   `trackerRuntime()` in `runtime.ts` beside this file.
  *
  * With the switch off nothing here runs and no store file is created. With it
- * on, the JSON local-state service, hosted v2 sync with its session restore,
- * Realtime, and the v2 import and export commands are not started or offered;
- * the existing module functions below answer from the runtime instead of the
- * JSON state:
+ * on, the JSON local-state service stays off. These functions read the store:
  * - synchronous readers, from `TrackerRuntime.projection`:
  *   `getCitationStatusForItem`, `isPaperDirectlyMonitored`,
  *   `isCollectionDirectlyMonitored`, `getMonitoredPaperRefs`,

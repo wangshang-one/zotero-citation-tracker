@@ -1,5 +1,7 @@
 # Test suite audit
 
+> Historical review of the suite on 2026-11-10. For the current suite layout see the [repository guide](../guides/REPOSITORY_LAYOUT.md).
+
 Review date: 2026-11-10. Scope: the complete current test/ inventory (124 test
 modules, pluginInstance.ts, trackerReadFixture.ts, tsconfig.json and generated
 ignored metadata if present). This is a structural sweep plus targeted semantic

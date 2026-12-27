@@ -7,7 +7,6 @@ import {
   type LegacyState,
   type StoredState,
 } from "../modules/trackerStore/legacyImportContract";
-import { measureStorageState } from "../modules/storageStateMetrics";
 import { serializeSyncWorkerError } from "../modules/syncWorkerErrors";
 import {
   LOCAL_STATE_COMPONENT_KEYS,
@@ -218,15 +217,6 @@ async function handle(request: LocalStateWorkerRequest): Promise<void> {
     return;
   }
   const { id, operation } = request;
-  if (operation === "measureStorage") {
-    respond({
-      id,
-      ok: true,
-      operation,
-      metrics: measureStorageState(exactPayload(request.payload)),
-    });
-    return;
-  }
   if (operation === "upgradeCitations") {
     const payload = prepareItemCitationUpgrade(
       exactPayload(request.payload),

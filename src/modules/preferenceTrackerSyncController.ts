@@ -1,7 +1,7 @@
 /**
  * The settings of the synchronization of the tracker store (trackerStore/settingsContract.ts):
  * the page around `syncSettingsView`. `preferenceScript.ts` loads it behind the build
- * switch, in place of the controller of the hosted v2 synchronization.
+ * switch.
  */
 import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
@@ -379,8 +379,6 @@ export function registerPreferenceTrackerSyncController(
     render();
   }
 
-  for (const old of doc.querySelectorAll(`.${config.addonRef}-old-sync`))
-    old.setAttribute("hidden", "true");
   part("store-sync").hidden = false;
   // Zotero sends it to the element of the page alone, whenever the user comes to it.
   doc

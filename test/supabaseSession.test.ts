@@ -218,7 +218,6 @@ describe("SupabaseSessionManager", function () {
     let service: AuthService;
     let answer: AuthAnswer;
     let store: MemoryTokenStore;
-    let client: SupabaseSyncClient;
     let manager: SupabaseSessionManager;
 
     beforeEach(function () {
@@ -242,7 +241,7 @@ describe("SupabaseSessionManager", function () {
           options,
         )) as typeof request;
       store = new MemoryTokenStore();
-      client = new SupabaseSyncClient({
+      const client = new SupabaseSyncClient({
         projectUrl: PROJECT_URL,
         publishableKey: KEY,
       });
@@ -300,7 +299,15 @@ describe("SupabaseSessionManager", function () {
     // Fault: a refused request for data that is told as a session that is over.
     it("takes a 400 for the end of a session only from a request for a token", async function () {
       answer = { status: 400, body: { code: "22000", message: "Refused" } };
-      assert.equal(await kindOf(client.checkContract("access")), "response");
+      assert.equal(
+        await kindOf(
+          new SupabaseSyncTransport({
+            projectUrl: PROJECT_URL,
+            publishableKey: KEY,
+          }).requestJson("POST", "/rest/v1/rpc/test", {}, true, "access"),
+        ),
+        "response",
+      );
     });
 
     // Fault: a wrong password that is told as a fault of the service.

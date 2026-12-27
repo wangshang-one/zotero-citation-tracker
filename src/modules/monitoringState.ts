@@ -161,7 +161,7 @@ function ensureMonitoringState(): void {
   } catch (error) {
     monitoringStateCorruption = error as Error;
     throw new LocalStateValidationError(
-      "Local monitoring state is damaged and was not overwritten. Restore a valid canonical v2 snapshot before changing monitoring state.",
+      "Local monitoring state is damaged and was not overwritten. Restore a valid backup before changing monitoring state.",
       { cause: error },
     );
   }
@@ -212,7 +212,7 @@ async function commitMonitoringState(
 ): Promise<void> {
   if (monitoringStateCorruption) {
     throw new LocalStateValidationError(
-      "Local monitoring state is damaged and was not overwritten. Restore a valid canonical v2 snapshot before changing monitoring state.",
+      "Local monitoring state is damaged and was not overwritten. Restore a valid backup before changing monitoring state.",
       { cause: monitoringStateCorruption },
     );
   }
@@ -227,8 +227,6 @@ async function commitMonitoringState(
   ensureMonitoringState();
   requestMonitoringProjection(
     false,
-    false,
-    undefined,
     refreshScope.collections.length ? [] : refreshScope.papers,
   );
   if (!monitoringProjectionActive())

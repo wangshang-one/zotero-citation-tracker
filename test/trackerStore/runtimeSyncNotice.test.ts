@@ -275,6 +275,8 @@ describe("what a start of the plugin offers", function () {
           `the page offers to link, not "${action}"`,
         );
         for (const old of [
+          "sync-storage-title",
+          "sync-tools-title",
           "supabase-sign-in",
           "check-sync-configuration",
           "sync-now",
@@ -285,7 +287,7 @@ describe("what a start of the plugin offers", function () {
           "import-sync-data",
           "apply-sync-import",
         ])
-          assert.isFalse(page.visible(old), old);
+          assert.isFalse(page.has(old), old);
         assert.isNotEmpty(page.merge, "what linking means");
         page.chooseMode("automatic");
         await new Promise((resolve) => setTimeout(resolve, 50));

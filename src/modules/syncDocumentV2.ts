@@ -1,5 +1,4 @@
 import {
-  MAX_SYNC_DOCUMENT_BYTES,
   MAX_SYNC_PAPERS,
   MAX_SYNC_TARGETS,
   canonicalUtcTimestamp,
@@ -560,18 +559,6 @@ export function validateSyncCitationChunkV2(
     paperPath,
     works,
   };
-}
-
-export function serializeSyncDocumentV2(value: unknown): string {
-  const content = `${JSON.stringify(
-    sortedJson(validateSyncDocumentV2(value)),
-    null,
-    2,
-  )}\n`;
-  if (utf8ByteLength(content) > MAX_SYNC_DOCUMENT_BYTES) {
-    return invalid("sync document v2", "exceeds the document byte limit.");
-  }
-  return content;
 }
 
 export function serializeSyncCitationChunkV2(value: unknown): string {

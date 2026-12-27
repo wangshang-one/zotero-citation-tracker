@@ -222,27 +222,7 @@ function requestError({
 }: RequestErrorDetails): SupabaseSyncError {
   type ErrorKind = ConstructorParameters<typeof SupabaseSyncError>[0];
   const create = (kind: ErrorKind, message: string) =>
-    new SupabaseSyncError(
-      kind,
-      message,
-      status,
-      code,
-      undefined,
-      undefined,
-      details,
-    );
-  if (code === "0A000")
-    return create(
-      "unsupported-schema",
-      "This client does not support the active hosted-sync format.",
-    );
-  if (code === "55000")
-    return create("configuration", "This hosted-sync device has been retired.");
-  if (code === "40001")
-    return create(
-      "conflict",
-      "The hosted-sync snapshot changed; reload it before retrying.",
-    );
+    new SupabaseSyncError(kind, message, status, code, undefined, details);
   if (code === "28000")
     return create(
       "authentication",
@@ -268,11 +248,10 @@ function requestError({
       "authorization",
       "The hosted-sync request was not authorized.",
     );
+  if (code === "40001")
+    return create("conflict", "The database transaction needs to be retried.");
   if (status === 409)
-    return create(
-      "conflict",
-      "The hosted-sync snapshot changed; reload it before retrying.",
-    );
+    return create("conflict", "The request conflicts with the current state.");
   // A 429 asks to wait, so the request is repeated later like after a 503.
   if (status === 429 || (status !== undefined && status >= 500))
     return create(

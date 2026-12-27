@@ -7,10 +7,6 @@ import {
   initializeLocalCitationLibraryIndex,
 } from "../../src/modules/citationLibrary";
 import { config } from "../../package.json";
-import { registerPrefsScripts } from "../../src/modules/preferenceScript";
-import { applyDeveloperSyncImport } from "../../src/modules/syncDeveloperImport";
-import { createCurrentSyncExportPreviewV2 } from "../../src/modules/syncExportV2";
-import type { SyncApplyPlanV2 } from "../../src/modules/syncApplyV2";
 import {
   monitorCollections,
   unmonitorCollections,
@@ -27,7 +23,6 @@ import type {
   StoreChange,
   TrackerStore,
 } from "../../src/modules/trackerStore/contract";
-import { assertRejects } from "../assertRejects";
 import {
   cleanupRuntime,
   fakeLibrary,
@@ -35,25 +30,13 @@ import {
   pause,
   running,
   assertFresh,
-  initialState,
   until,
 } from "./fixtures";
 import { ZoteroOpenAlexCredentialStore } from "../../src/modules/openAlexCredentialStore";
 import { pluginInstance } from "../pluginInstance";
 import { getString } from "../../src/utils/locale";
-import {
-  startAutomaticStateSync,
-  stopAutomaticStateSync,
-} from "../../src/modules/syncAutomatic";
-import {
-  startRealtimeStateSync,
-  stopRealtimeStateSync,
-  getRealtimeSyncStatus,
-} from "../../src/modules/syncRealtime";
-import { stopHostedSyncSessionRuntime } from "../../src/modules/supabaseRuntime";
 import { whenUnreadViewSettled } from "../../src/modules/trackerStoreAccess";
 import { registerFixtureItemMenu } from "./menuFixture";
-import { ZoteroSupabaseRefreshTokenStore } from "../../src/modules/supabaseCredentialStore";
 
 describe("store-mode commands", function () {
   this.timeout(120_000); // It only ends a case that hangs (runtimePass.test.ts).
@@ -425,100 +408,6 @@ describe("store-mode commands", function () {
     }
   }
 
-  it("the v2 export and developer import entry points refuse the active store", async function () {
-    const f = await fixture();
-    const runtime = await running(f);
-    const preferences = initialState().payload;
-    const plan: SyncApplyPlanV2 = {
-      baseStateToken: JSON.stringify(Object.entries(preferences)),
-      preferences,
-      applied: { papers: 0, collections: 0, citations: 0 },
-      changes: {
-        papers: { added: 0, removed: 0, unchanged: 0 },
-        collections: { added: 0, removed: 0, unchanged: 0 },
-        citations: { updated: 0, unchanged: 0 },
-      },
-      retainedMissing: { targets: 0, citations: 0 },
-    };
-    assert.throws(
-      () => createCurrentSyncExportPreviewV2(),
-      /v2 export is not available with the tracker store/,
-    );
-    assert.match(
-      String(await assertRejects(() => applyDeveloperSyncImport(plan))),
-      /v2 import is not available with the tracker store/,
-    );
-    await assertFresh(f, runtime);
-  });
-
-  // What the page offers of the old synchronization: runtimeSyncNotice.test.ts, on the
-  // page itself.
-  it("the preferences caller does not offer v2 import/export", async function () {
-    const f = await fixture();
-    await running(f);
-    // A detached settings surface with the actual command IDs. Keep every
-    // service unconfigured (and network denied by fakeLibrary) even if a
-    // broken controller proceeds into its usual initialization.
-    for (const name of [
-      "supabaseProjectUrl",
-      "supabasePublishableKey",
-      "supabaseEmail",
-    ])
-      library.prefs.set(config.prefsPrefix + "." + name, "");
-    library.prefs.set(config.prefsPrefix + ".syncMode", "manual");
-    const host = Zotero.getMainWindow();
-    const doc = host.document.implementation.createHTMLDocument(
-      "Fixture preferences",
-    );
-    const root = doc.body!;
-    const group = (id: string) => {
-      const box = doc.createElement("groupbox");
-      const label = doc.createElement("h2");
-      label.id = `citationtracker-${id}-title`;
-      box.setAttribute("aria-labelledby", label.id);
-      box.append(label);
-      root.append(box);
-      return box;
-    };
-    const developer = group("sync-tools");
-    const ids = ["export-sync-data", "import-sync-data", "apply-sync-import"];
-    for (const id of ids) {
-      const button = doc.createElement("button");
-      button.id = "citationtracker-" + id;
-      developer.append(button);
-    }
-    const events = doc.createElement("div");
-    const window = {
-      document: doc,
-      addEventListener: events.addEventListener.bind(events),
-      removeEventListener: events.removeEventListener.bind(events),
-    } as unknown as Window;
-    const join = PathUtils.join;
-    PathUtils.join = ((...parts: string[]) =>
-      parts[1] === "citation-tracker" && parts[2] === "local-state-v1"
-        ? join(f.files.old, ...parts.slice(3))
-        : join(...parts)) as typeof join;
-    try {
-      registerPrefsScripts(window);
-      for (const id of ids) {
-        const element = doc.getElementById(
-          "citationtracker-" + id,
-        ) as HTMLButtonElement | null;
-        assert.isTrue(
-          !element ||
-            element.disabled ||
-            Boolean(element.closest('[hidden]:not([hidden="false"])')),
-          `${id} must be unavailable in store mode`,
-        );
-      }
-    } finally {
-      const event = doc.createEvent("Event");
-      event.initEvent("unload", false, false);
-      events.dispatchEvent(event);
-      PathUtils.join = join;
-    }
-  });
-
   it("an inert store does not admit a scheduled or forced citation pass", async function () {
     const {
       startAutomaticCitationChecks,
@@ -541,58 +430,6 @@ describe("store-mode commands", function () {
       );
     } finally {
       await stopAutomaticCitationChecks();
-    }
-  });
-
-  it("store-mode hosted service entry points do not start a timer or Realtime session", async function () {
-    await running(await fixture());
-    library.prefs.set(config.prefsPrefix + ".syncMode", "automatic");
-    library.prefs.set(config.prefsPrefix + ".automaticSyncIntervalMinutes", 0);
-    // Deliberately configured-looking synthetic values. No token can be read
-    // or supplied even if an unfixed service attempts restoration.
-    library.prefs.set(
-      config.prefsPrefix + ".supabaseProjectUrl",
-      "https://fixture.supabase.co",
-    );
-    library.prefs.set(
-      config.prefsPrefix + ".supabasePublishableKey",
-      "sb_publishable_fixture_only",
-    );
-    library.prefs.set(
-      config.prefsPrefix + ".supabaseEmail",
-      "fixture@example.invalid",
-    );
-    const timer = globalThis.setTimeout;
-    const load = ZoteroSupabaseRefreshTokenStore.prototype.load;
-    const delays: number[] = [];
-    let loads = 0;
-    globalThis.setTimeout = ((
-      callback: Parameters<typeof setTimeout>[0],
-      delay?: number,
-      ...args: (void | undefined)[]
-    ) => {
-      delays.push(delay ?? 0);
-      return timer(callback, delay, ...args);
-    }) as typeof timer;
-    ZoteroSupabaseRefreshTokenStore.prototype.load = async () => {
-      loads++;
-      return null;
-    };
-    try {
-      startAutomaticStateSync();
-      startRealtimeStateSync();
-      assert.isEmpty(
-        delays,
-        "automatic hosted synchronization schedules no work",
-      );
-      assert.equal(getRealtimeSyncStatus(), "disabled");
-      assert.equal(loads, 0);
-    } finally {
-      stopAutomaticStateSync();
-      stopRealtimeStateSync();
-      await stopHostedSyncSessionRuntime();
-      ZoteroSupabaseRefreshTokenStore.prototype.load = load;
-      globalThis.setTimeout = timer;
     }
   });
 

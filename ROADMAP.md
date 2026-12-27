@@ -168,12 +168,14 @@ The packages inside stage 2 and the places of all other items are the lead's.
   reaches the other computer at once, and the first full check pass ended without an error
   on 2026-12-26 (about 9 minutes). The store is on in every build for users, and 0.22.0 is
   published and accepted (2026-12-26, [changelog](CHANGELOG.md)); 0.23.0 followed the same day.
-  The order from here is the user's (2026-12-26): 0.24.0, published and accepted on 2026-12-27, with what was finished
-  since 0.23.0; the main window (`shell`) is built next; then the data of papers. The clean-up below, `doi-corrected` and `zotero-11` follow the main window.
+  0.24.0 and 0.25.0, with the new main window, are published and accepted since 2026-12-27 (the user on 0.25.0:
+  "最新插件测试了，流畅太多了").
+  The order from here is the user's (2026-12-27): the three steps of the clean-up below in a row, then `window-details`; `doi-corrected`,
+  `zotero-11` and the data of papers follow.
 - **Remaining:** stage 3, the clean-up: the hosted v2 tables are gone (2026-12-26, by the user, with the
   [script](doc/design/OLD_TABLES_REMOVAL_DESIGN.md); the old decisions stay in one small table).
   What remains: the old way goes from the code, in the three steps of its [design](doc/design/ONE_STATE_DESIGN.md), the
-  taking over of data of 0.21.0 and older with it. It rests on a fact that the user stated on 2026-12-27: they
+  taking over of data of 0.21.0 and older with it. Step 1, the hosted v2 synchronization, is done (2026-12-27). It rests on a fact that the user stated on 2026-12-27: they
   alone use the plugin, on two computers, both on the newest version. The old local files stay on the disk.
 - **Before it is called validated,** go through the scenarios of the
   [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) and the
@@ -193,6 +195,22 @@ The packages inside stage 2 and the places of all other items are the lead's.
   with it on two computers.
 - **Function:** core.
 
+### `window-details`
+
+- **Purpose.** What the user met in 0.25.0 on 2026-12-27, in one version, with pictures for the user before it. All of it is the user's wish, except where the lead is named:
+  - **The actions of a result** stand in a line of their own, the last one, under its state and at the left edge, in Citations and References alike.
+  - **Open is taken apart:** Official Page and OpenAlex are buttons with a sign each, for OpenAlex its own mark.
+  - **One window:** what is opened from Zotero's own window goes to the window of the plugin used last. A new one comes only when none is open, or through Open in New Window.
+  - **The size of the window is a setting:** Automatic (the size at the last closing), 80 %, 90 % or Maximized. It replaces the decision of 2026-09-22, no memory of the size.
+  - **Paper Info** is larger and stands in the middle of the content.
+  - **The marks of the collections come back** when Zotero's main window is closed and opened again while a window of the plugin stays open. Until then it helps to close all windows of Zotero.
+  - From the acceptance of 0.25.0 (the lead): the count in the card of a work has no separator, a work without DOI is called "Unresolved" in the Map and "No DOI" in the list, and a login that is written twice at once shows an error.
+- **State.** Designed and confirmed by Codex Sol; the cause of the lost marks is found. Nothing is built.
+- **Records:** `%LOCALAPPDATA%\agent-records\zotero-citation-tracker\window-details\design.md`, `lost-marks\diagnosis.md`.
+- **Order.** After the clean-up of `storage-sync` (the user, 2026-12-27).
+- **Ends when** it is published and the user has accepted it.
+- **Function:** support.
+
 ### `doi-corrected`
 
 - **Purpose.** A paper whose DOI is changed in Zotero to that of another work can be checked again.
@@ -205,16 +223,6 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Limits.** The old list and its marks are not dropped without a word.
 - **Order.** After `storage-sync`, because the store's form for two lists of one paper comes from there.
 - **Ends when** such a paper gets the list of its new work, or the user is told what to do.
-- **Function:** support.
-
-### `shell`
-
-- **Purpose.** The main window of `main-window` above.
-- **State.** Designed with pictures (records: `shell\design.md`, `user-decisions.md`) and built in six packages, A to F
-  (`shell\packages.md`). Nothing of it is published before the user has seen pictures of the real window.
-  It also takes over the keyboard's focus that is lost when Pause or Cancel goes in a footer (package E). Package F repaired the details that an examination of the window found.
-- **Order.** Now, before every other item (the user, 2026-12-26).
-- **Ends when** it is published and the user has accepted it.
 - **Function:** support.
 
 ### `map-acceptance`
@@ -245,7 +253,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **New in 0.24.0 (2026-12-27),** published and accepted by tests: a click on the notice of new citations opens them;
   the marks of the collections and the window stay still when an item or a mark changes; the buttons of the card
   in the Map; the Map with one star, planets and moons, the menu Years, and references and citing works in one Map. The
-  pictures of the Map are accepted by the user (2026-12-26); its look is refined after `shell`.
+  pictures of the Map are accepted by the user (2026-12-26).
 - **Open since 0.20.1 and the work after it:**
   - the native dropdowns for View, Filter, Year and Level: the user's look at all four, a
     screen reader, choosing the same entry again by keyboard, and fast switching while a
@@ -323,7 +331,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
     bodies that collide, and the contour of a branch. Safe limits for large graphs need
     native evidence; no present guard counts as measured capacity.
   - Every Map keeps its works a little off the year marks, as the Map of both directions does already, so that
-    a year is not written under a work (looked at in the details of `shell`, 2026-12-27; works of late December
+    a year is not written under a work (seen in the details of the main window, 2026-12-27; works of late December
     and early January move a little).
 - **Order.** After `map-acceptance`, because it can change the same drawing.
 - **Ends when** each point is built, or dropped by the user.
@@ -365,6 +373,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
   proposes. Managing the library (tags, collections, metadata) is not part of it.
 - **To show first.** That an MCP service over HTTP runs inside a Zotero plugin and that
   both clients connect to it.
+- **A guide for the AI** (the user's need, 2026-12-27: the same instructions should not have to be given again on every
+  computer and to every model, and be understood alike). How it is kept and what it says is not decided; many papers are about methods, not
+  lasers. First thoughts: `%LOCALAPPDATA%\agent-records\data-grapher\ai-guide.md`.
 - **Remaining from `mcp-read`.** The acceptance on the real library with filled caches, old
   migrations and live monitoring, with the user's permission. The settings group that
   opens the companion goes with this item.
@@ -390,7 +401,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
   versions: mocha 12, TypeScript 7, zotero-plugin-toolkit 7, @types/node 26); the queue in
   the [archive](doc/archive/HANDOFF_ARCHIVE.md) is old. Update one dependency at a time,
   with its checks. Advisories that concern development only are met by compatible updates,
-  not by a forced step back.
+  not by a forced step back. The group of small updates fails in `lint` (run 52074294803).
 - **Test files** ([audit](doc/validation/TEST_SUITE_AUDIT.md)): taking helpers out of the
   large files and renaming the startup files are optional.
 - **Two small things from the check of package F** (2026-12-27): the buttons of the Citations list do not show an import

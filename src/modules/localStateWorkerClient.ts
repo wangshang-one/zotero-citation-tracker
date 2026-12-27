@@ -179,13 +179,6 @@ export class LocalStateWorkerClient {
     });
   }
 
-  async measureStorage(payload: LocalStatePayload) {
-    const result = await this.request<
-      Extract<LocalStateWorkerSuccess, { operation: "measureStorage" }>
-    >({ operation: "measureStorage", payload });
-    return result.metrics;
-  }
-
   async ping(): Promise<void> {
     await this.request({ operation: "ping" });
   }

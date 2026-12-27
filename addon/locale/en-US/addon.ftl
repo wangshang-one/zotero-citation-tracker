@@ -320,7 +320,6 @@ citation-center-remote-paper = OpenAlex work · not in your library
 citation-center-results-changed = The citation results changed while loading. Refresh to load the current results.
 citation-navigation-unavailable = This item or collection is no longer available. Refresh the list and choose a current location.
 
-
 menu-check-paper = Check Citations for This Paper
 menu-refresh-paper = Refresh Citations for This Paper
 menu-retry-paper = Recheck Citations for This Paper
@@ -348,7 +347,6 @@ citation-center-checking = Checking
 citation-center-checking-cancel = Checking. Click to cancel.
 projection-refresh-failed = This view could not be updated. Your saved data is unchanged.
 projection-retry = Try Again
-citation-history-recovery-required = Citation history was upgraded. Run Sync Now to restore all item histories before citation checks and read actions resume.
 citation-center-refreshing-paper = Refreshing citations for { $title }
 citation-center-refresh-all-progress = Checking { $current }/{ $total }
 citation-center-refresh-all-failed = { $failed } of { $total } papers could not be checked.
@@ -417,55 +415,6 @@ citation-availability-not-found = OpenAlex could not find a work matching this D
 citation-availability-not-found-next = This paper remains excluded from automatic citation checks. You can recheck its availability later.
 citation-availability-unavailable = Citation monitoring remains unavailable for this paper.
 citation-availability-check-failed = Availability could not be checked.
-sync-export-picker-title = Export Zotero Citation Tracker Snapshot
-sync-export-file-filter = JSON files
-sync-export-working = Exporting sync data…
-sync-export-success = Sync data exported. Converted { $papers } papers, { $collections } collections, and { $citations } citation records.
-sync-export-success-skipped =
-    { $count ->
-        [one] Sync data exported with 1 record skipped. The skipped record is listed below.
-       *[other] Sync data exported with { $count } records skipped. The skipped records are listed below.
-    }
-sync-export-failed = Zotero Citation Tracker could not export sync data. No Zotero item data was changed.
-sync-export-diagnostic-paper = Paper
-sync-export-diagnostic-collection = Collection
-sync-export-diagnostic-citation = Citation record
-sync-export-reason-missing-object = The corresponding Zotero object was not found on this device.
-sync-export-reason-non-portable-path = The object does not have a portable Zotero sync path.
-sync-export-reason-invalid-record = The local citation record contains invalid data.
-sync-export-reason-duplicate-citation = Multiple local citation records refer to the same Zotero paper.
-sync-export-diagnostic-entry = { $source } { $reference }: { $reason }
-sync-import-working = Validating and merging sync data in memory…
-sync-import-picker-title = Preview Zotero Citation Tracker Snapshot Import
-sync-import-success = Preview only—nothing was imported. The in-memory merge contains { $monitoredPapers } monitored papers, { $monitoredCollections } monitored collections, { $citationRecords } citation records, { $knownWorks } known citing works, { $unreadWorks } unread works, and { $tombstones } stop-monitoring records.
-sync-import-invalid = Import preview stopped because the selected file is not valid Zotero Citation Tracker sync JSON. Local state was not changed.
-sync-import-clock-warning = Import preview stopped because the selected file contains a timestamp more than 24 hours in the future. Check the clocks on both devices. Local state was not changed.
-sync-import-conflict-document = Import preview stopped because this file belongs to a different Zotero Citation Tracker sync set. Local state was not changed.
-sync-import-conflict-seed = Import preview found conflicting OpenAlex seed IDs for the same Zotero paper. Local state was not changed.
-sync-import-conflict-mutation = Import preview found contradictory values with the same mutation stamp. Local state was not changed.
-sync-import-failed = Zotero Citation Tracker could not preview this sync import. Local state and Zotero item data were not changed.
-sync-import-apply-confirm = Apply this validated merge to local Zotero Citation Tracker state? Original Zotero items and collections will not be changed.
-sync-import-applying = Saving the validated merge to local Zotero Citation Tracker state…
-sync-import-apply-success = Import applied safely.
-sync-import-result-paper-targets = Updated paper targets
-sync-import-result-collection-targets = Updated collection targets
-sync-import-result-citations = Updated citation records
-sync-import-result-missing-targets = Retained unavailable targets
-sync-import-result-missing-citations = Retained unavailable citation records in portable state
-sync-now-working = Reading, merging, and verifying the shared sync document…
-sync-now-success = Sync completed safely in { $attempts } attempt(s). Local changes — papers: { $papersAdded } added, { $papersRemoved } removed, { $papersUnchanged } unchanged; collections: { $collectionsAdded } added, { $collectionsRemoved } removed, { $collectionsUnchanged } unchanged; citation records: { $citationsUpdated } updated, { $citationsUnchanged } unchanged. Read { $snapshots } hosted device snapshot(s). Retained { $missingTargets } unavailable target(s) and { $missingCitations } unavailable citation record(s).
-    { $written ->
-        [yes] Uploaded the merged state for this device.
-       *[no] No upload was needed because this device snapshot was already current.
-    }
-sync-now-failed-with-reason = Zotero Citation Tracker could not complete manual sync: { $reason }. Local citation checking remains available; original Zotero item data was not changed.
-sync-last-never = Never
-sync-recovery-syncing = Automatic sync is running…
-sync-recovery-retry = Automatic sync is waiting to retry after attempt { $attempts }. Next retry: { $time }
-sync-recovery-action-required = Automatic sync needs attention: { $reason }
-sync-import-apply-failed = Zotero Citation Tracker could not apply this import. Previous local plugin state was restored; Zotero item data was not changed.
-sync-import-apply-unavailable = Preview succeeded, but this result cannot be applied safely to the current local state. Nothing was changed.
-sync-import-apply-plan-failed = Preview succeeded, but Zotero Citation Tracker could not prepare the local application plan. Nothing was changed.
 
 openalex-error-authentication = OpenAlex authentication failed. Add or update your API key in Zotero Settings → Zotero Citation Tracker.
 openalex-error-rate-limit = OpenAlex rate limit reached. Please wait and try again.

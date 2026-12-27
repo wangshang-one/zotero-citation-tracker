@@ -788,20 +788,17 @@ describe("monitoring projection runtime boundaries", function () {
     }
   });
 
-  it("notifies hosted citation-only changes without rebuilding the monitoring index", async function () {
+  it("keeps the monitoring index on local citation-only commits", async function () {
     const f = fixture();
     const original = Zotero.Items.getByLibraryAndKey;
-    let lookups = 0,
-      notices = 0;
+    let lookups = 0;
     const item = {
       libraryID: 1,
       key: "ABCD2345",
       isRegularItem: () => true,
       getField: () => "10.1000/fixture",
     } as unknown as Zotero.Item;
-    const remove = subscribeToCitationUiChanges((change) => {
-      if (change.kind === "hosted-state") notices++;
-    });
+
     installLocalStateRuntime(f.runtime);
     try {
       f.change();
@@ -812,17 +809,14 @@ describe("monitoring projection runtime boundaries", function () {
       startMonitoringProjection();
       const before = lookups;
       f.changeCitations();
-      requestMonitoringProjection(false, true);
+      requestMonitoringProjection();
       await new Promise((resolve) => setTimeout(resolve, 30));
-      assert.equal(notices, 1);
       assert.equal(lookups, before);
-      requestMonitoringProjection(false, true);
+      requestMonitoringProjection();
       await new Promise((resolve) => setTimeout(resolve, 30));
-      assert.equal(notices, 1);
       assert.equal(lookups, before);
     } finally {
       stopMonitoringProjection();
-      remove();
       Zotero.Items.getByLibraryAndKey = original;
       uninstallLocalStateRuntime(f.runtime);
       reloadMonitoringState();

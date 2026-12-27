@@ -25,16 +25,10 @@ declare namespace _ZoteroTypes {
       "openAlexApiKey": string;
       "openAlexConnectionState": string;
       "syncDeviceId": string;
-      "syncDeviceIdentityVersion": number;
-      "syncCoverageBootstrapVersion": number;
       "supabaseProjectUrl": string;
       "supabasePublishableKey": string;
       "supabaseEmail": string;
-      "supabaseTransportInitialized": boolean;
-      "syncLastSuccessAt": string;
       "syncMode": string;
-      "automaticSyncIntervalMinutes": number;
-      "automaticSyncRecoveryState": string;
       "trackerSyncMemory": string;
       "trackerSyncAccount": string;
       "trackerSyncDeclined": boolean;

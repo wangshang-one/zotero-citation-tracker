@@ -41,6 +41,8 @@ Settings elements, messages, diagnostics and scripts of the old way: they go. No
      Left aside: a setting of the versions before 0.21.0 that still waits in Zotero's synchronized settings. No computer has one,
      and it is not touched.
      The receipt keeps its form, so that 0.25.0 still understands it.
+     The exports that only tests use since step 1 go too, with those tests: `runExclusiveSyncOperation`, `SyncOperationBusyError`,
+     `SyncOperationGuard` (`syncOperation.ts`) and `subscribeLocalSyncStateChanges` (`syncInvalidation.ts`).
 
 Step 1 also shows with the real `hooks.ts` that a start with the old settings, signed in and not, keeps the session and links no computer by
 itself. The table of the cases begins before step 1.

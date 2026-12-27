@@ -189,8 +189,7 @@ Store new diagnostic logs under .scaffold/logs and temporary probes under
 npm test automatically runs npm run test:node first through pretest. This covers
 isolated production startup/shutdown wiring and citation status decision branches;
 the same pretest runs in the existing CI/release npm test steps. Optional native
-suite commands retain their existing routing. The manual storage-growth benchmark
-is documented in the artifact index and imposes no default CI timing threshold.
+suite commands retain their existing routing.
 
 ## Delivery and records
 

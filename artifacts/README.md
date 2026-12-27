@@ -59,24 +59,6 @@ changelog.
 
 ## Benchmarks: run by hand
 
-`sync-monitor-performance` and `sync-worker-performance` each contain a
-`worker.test.ts`, but no npm script points at either. They are driven
-from the source-owned runners `node artifacts/sync-monitor-performance/run.mjs`
-and `node artifacts/sync-worker-performance/run.mjs`, from the repository root.
-Configure a disposable Zotero profile as in the development guide and run them
-sequentially, never alongside a build. These promoted entry points were syntax
-checked in the layout migration, not benchmark-executed; historical measurements
-are not newly validated. They are not part of `npm test` or CI. The `results-*.json` beside each one records what a
-particular run measured on a particular machine.
-
-### Storage growth timing
-
-Run `node artifacts/sync-storage-growth/run.mjs` from the repository root with
-an isolated Zotero profile. It records three samples per large fixture with Zotero
-version/platform through Zotero.debug; record hardware/load alongside the output.
-Default tests retain fixture correctness without 2s/8s hardware-dependent gates.
-This manual benchmark is not CI and was not rerun as a performance acceptance.
-
 ### Storage redesign, stage 0
 
 `storage-redesign-stage0/run-local.mjs` measures a local SQLite store in an isolated
@@ -111,7 +93,7 @@ automatically.
 - `remaining-issues`
 - `startup-columns`, whose `ORIGINAL_OBSERVATION.md` sat loose in this
   directory until 2026-09-18
-- `sync-reliability-review`
+- `sync-monitor-performance`, `sync-worker-performance` and `sync-reliability-review` (reports of snapshot synchronization through 0.21.0)
 - `sync-stage01`
 - `undefined-startup`
 

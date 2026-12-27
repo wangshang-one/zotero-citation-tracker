@@ -23,21 +23,10 @@ import {
   stopAutomaticCitationChecks,
 } from "./modules/automaticCheck";
 import { registerPrefsScripts } from "./modules/preferenceScript";
-import {
-  startAutomaticStateSync,
-  stopAutomaticStateSync,
-} from "./modules/syncAutomatic";
 import { cleanupObsoleteRuntimePreferences } from "./modules/runtimePreferenceCleanup";
 import { getString, initLocale } from "./utils/locale";
 import { createNotification } from "./utils/notification";
-import {
-  restoreHostedSyncSession,
-  stopHostedSyncSessionRuntime,
-} from "./modules/supabaseRuntime";
-import {
-  startRealtimeStateSync,
-  stopRealtimeStateSync,
-} from "./modules/syncRealtime";
+import { stopHostedSyncSessionRuntime } from "./modules/supabaseRuntime";
 import {
   disposeLocalCitationLibraryIndex,
   initializeLocalCitationLibraryIndex,
@@ -1233,24 +1222,6 @@ export async function startRuntime(
     startAutomaticCitationChecks();
     runtimeLifecycle.addCleanup(stopOpenAlexHealthMonitoring);
     startOpenAlexHealthMonitoring();
-    // Under the tracker store switch hosted v2 sync, its session restore and
-    // Realtime are not started.
-    if (!trackerStoreEnabled()) {
-      runtimeLifecycle.addCleanup(stopRealtimeStateSync);
-      runtimeLifecycle.run(
-        generation,
-        async () => {
-          const restored = await restoreHostedSyncSession();
-          if (runtimeLifecycle.isCurrent(generation) && restored) {
-            startRealtimeStateSync();
-          }
-        },
-        (error) => Zotero.logError(error as Error),
-      );
-      runtimeLifecycle.addCleanup(stopAutomaticStateSync);
-      startAutomaticStateSync();
-    }
-
     if (runtimeLifecycle.markRunning(generation)) {
       addon.data.initialized = true;
       // Under the tracker store switch the read API answers from the store.

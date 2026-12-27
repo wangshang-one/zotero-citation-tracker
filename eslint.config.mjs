@@ -70,8 +70,6 @@ export default zotero({
         "modules/automaticCheck",
         "modules/centerLibraryIndex",
         "modules/monitoringProjection",
-        "modules/preferenceStorageStatistics",
-        "modules/supabaseSyncTransactionV2",
         "modules/trackerStoreAccess",
       ],
       store(),

@@ -22,7 +22,7 @@ already supplies the relevant behavior.
    Zotero. Do not remove, restyle, or duplicate it in plugin markup; allowing
    the host preferences UI to render it preserves Zotero's default structure.
 2. **Feature title.** Citation Checks, OpenAlex Connection, Supabase Connection,
-   and Sync Data are peers. Each visible feature must be a
+   and MCP Access are peers. Each visible feature must be a
    top-level `groupbox` with a `<label><html:h2>…</html:h2></label>` title. Do
    not set their font size, weight, or vertical margins in plugin CSS; Zotero's
    stylesheet owns these values. English feature titles use Title Case.
@@ -44,15 +44,7 @@ already supplies the relevant behavior.
    subheading. What cannot be undone stands beside its button in normal text color. Long paths and diagnostics may use custom wrapping.
 
 Place each feature's complete content below its title in one native
-`indented-pref` container. Sync Data uses **Local Data** and **Cloud Data** as peer `h3`
-subheadings within that single content level. Keep their read-only values visible
-in normal, empty, loading, signed-out, and unavailable states. **Device List**
-and its controls and entries likewise share the Supabase Connection content
-level; do not add a second indentation level. Developer snapshot export/import
-remains an internal recovery capability and is hidden from the ordinary settings
-pane. Since the build switch of the tracker store is on, **Sync Data**, **Device List** and the
-sync frequencies are hidden too: they belong to the old synchronization, and
-**Supabase Connection** holds the controls of the new one.
+`indented-pref` container. Keep the account controls, synchronization mode, and status in **Supabase Connection**.
 
 The spacing hierarchy is therefore:
 
@@ -95,9 +87,9 @@ by Zotero. All visible strings must use Fluent localization in both `en-US` and
   custom button height, padding, border, radius, or disabled opacity.
 - Represent an exactly-one choice with a horizontal XUL `radiogroup`, as Zotero
   does for Color Scheme. Do not simulate an exclusive choice with checkboxes.
-  Show only the dependent settings for the selected radio option. Citation and
-  sync frequency rows align with their mode rows because the dynamic visibility
-  already communicates their dependency; do not add a second indentation cue.
+  Show only the dependent settings for the selected radio option. The citation check
+  frequency row aligns with its mode row because the dynamic visibility
+  already communicates its dependency; do not add a second indentation cue.
 - Keep HTML only where it provides a clear benefit, such as password inputs,
   long wrapping paths, structured diagnostics, and live status regions.
 - Of the synchronization, keep together what belongs together (the user, 2026-12-27): below the
@@ -116,9 +108,7 @@ by Zotero. All visible strings must use Fluent localization in both `en-US` and
   conditional retry time as separate aligned status fields rather than one
   concatenated sentence.
 - Use **Last citation check** for the scheduled citation pass so it cannot be
-  confused with a connection health check. Do not repeat the Supabase signed-in
-  state as body text when the stateful Sign In/Signed In button already conveys
-  it; transient and failure feedback belongs in the adjacent live status region.
+  confused with a connection health check. Show the status of synchronization below the mode row.
 - Check Now and Synchronize Now stand in the row of their mode, right after the choice. Align other
   action buttons to the feature group's left content edge. Peer actions use the same native button
   markup and must not acquire different sizing.

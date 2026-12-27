@@ -14,7 +14,8 @@ import {
 } from "../../src/modules/localStateFiles";
 import {
   publishLocalStateGeneration,
-  readCurrentLocalStateGeneration,
+  LOCAL_STATE_CURRENT_FILE,
+  readLocalStateGenerationFromPointerFile,
   type PreparedLocalStateComponents,
 } from "../../src/modules/localStateGenerationStore";
 import { zoteroLocalStateGenerationIo } from "../../src/modules/localStateGenerationIo";
@@ -467,8 +468,9 @@ describe("local state worker feasibility (isolated)", function () {
             let loaded;
             try {
               await call("beginComponentLoad");
-              loaded = await readCurrentLocalStateGeneration(
+              loaded = await readLocalStateGenerationFromPointerFile(
                 root,
+                LOCAL_STATE_CURRENT_FILE,
                 zoteroLocalStateGenerationIo,
                 {
                   async verify(key, bytes, expected) {

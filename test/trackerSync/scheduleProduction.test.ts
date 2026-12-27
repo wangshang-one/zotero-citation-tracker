@@ -20,7 +20,6 @@ import {
   configureAndSignInHostedSync,
   getHostedSyncSessionState,
   hostedAccountIsConfigured,
-  hostedSyncIsConfigured,
   signOutHostedSync,
 } from "../../src/modules/supabaseRuntime";
 import { SupabaseSyncClient } from "../../src/modules/supabaseSyncClient";
@@ -224,7 +223,6 @@ describe("C11 the synchronization as the plugin runs it", function () {
   // a computer that the server cannot tell from the others.
   it("restores the saved session before the first link, and sends nothing for it", async function () {
     assert.isTrue(hostedAccountIsConfigured());
-    assert.isFalse(hostedSyncIsConfigured(), "the present synchronization");
     const tracker = await start();
     await monitor(1);
     await clock.pass(60 * MINUTES);

@@ -1,5 +1,7 @@
 # Sync Storage lifecycle test matrix
 
+> Historical record of synchronization through 0.21.0. The snapshot client has been removed. See the [store protocol](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) and the [setup guide](../guides/SUPABASE_SYNC_SETUP.md).
+
 The per-device snapshots named here are the synchronization of versions up to 0.21.0. Every
 build now has [the synchronization of the tracker store](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol);
 which scenarios carry over is part of `storage-sync` in

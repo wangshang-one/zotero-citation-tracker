@@ -17,23 +17,13 @@ export function localStateRuntimeEpoch(): number {
 let mutationQueue: Promise<void> = Promise.resolve();
 let acceptingMutations = true;
 const stateObservers = new Set<() => void>();
-const runtimeObservers = new Set<() => void>();
-
-/** Lifecycle invalidation is separate from successful/no-op transaction notifications. */
-export function subscribeLocalStateRuntimeChanges(
-  observer: () => void,
-): () => void {
-  runtimeObservers.add(observer);
-  return () => runtimeObservers.delete(observer);
-}
-
 export function subscribeLocalStateCommits(observer: () => void): () => void {
   stateObservers.add(observer);
   return () => stateObservers.delete(observer);
 }
 
-function notifyStateObservers(observers = stateObservers): void {
-  for (const observer of [...observers]) {
+function notifyStateObservers(): void {
+  for (const observer of [...stateObservers]) {
     try {
       observer();
     } catch (error) {
@@ -53,14 +43,12 @@ export function installLocalStateRuntime(runtime: LocalStateRuntime): void {
   activeRuntime = runtime;
   runtimeEpoch++;
   acceptingMutations = true;
-  notifyStateObservers(runtimeObservers);
 }
 
 export function uninstallLocalStateRuntime(runtime: LocalStateRuntime): void {
   if (activeRuntime === runtime) {
     activeRuntime = undefined;
     runtimeEpoch++;
-    notifyStateObservers(runtimeObservers);
   }
 }
 

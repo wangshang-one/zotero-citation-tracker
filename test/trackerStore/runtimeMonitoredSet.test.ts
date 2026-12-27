@@ -64,9 +64,6 @@ import {
   subscribeMonitoringProjectionStatus,
 } from "../../src/modules/monitoringProjection";
 import { registerPrefsScripts } from "../../src/modules/preferenceScript";
-import { installStorageStatistics } from "../../src/modules/preferenceStorageStatistics";
-import { measureStorageState } from "../../src/modules/storageStateMetrics";
-import { defaultSupabaseSyncTransactionWorkflowV2 } from "../../src/modules/supabaseSyncTransactionV2";
 import { createTrackerReadAPI } from "../../src/modules/trackerReadAPI";
 import {
   TrackerReadError,
@@ -110,7 +107,6 @@ import {
   emptyFixture,
   fakeCitingService,
   holdCoordinatorTurn,
-  initialState,
   reminderBadges,
   running,
   until,
@@ -3432,90 +3428,6 @@ describe("F1 native monitored-set property", function () {
     }
   });
 
-  for (const stage of ["shown", "measuring", "changed"] as const) {
-    it(
-      "case 8 statistics guard / W-12 withdraws an obsolete monitoring count: " +
-        stage,
-      async function () {
-        runtime = await running(f);
-        await newAnchor();
-        const win = await settingsWindow();
-        const entered = deferred();
-        const release = deferred();
-        const doc = win.document;
-        const host = doc.getElementById("citation-center-host")!;
-        const ns = "http://www.w3.org/1999/xhtml";
-        const count = doc.createElementNS(ns, "span");
-        count.id = "citationtracker-statistics-monitored";
-        const button = doc.createElementNS(ns, "button") as HTMLButtonElement;
-        button.id = "citationtracker-refresh-statistics";
-        host.append(count, button);
-        try {
-          const snapshot = {
-            revision: 1,
-            generationId: "fixture",
-            payload: initialState().payload,
-          };
-          installStorageStatistics(doc, win, async () => {}, {
-            readSnapshot: () => snapshot,
-            disk: async () => ({ storedBytes: 0, availableBytes: 1024 }),
-            createWorker: () => ({
-              async measureStorage(payload) {
-                entered.resolve();
-                if (stage !== "shown") await release.promise;
-                return measureStorageState(payload);
-              },
-              close() {},
-            }),
-          });
-          await entered.promise;
-          if (stage === "shown")
-            await until(
-              () => !button.disabled && count.textContent === "1",
-              "a measured count is visible before loading",
-            );
-          if (stage === "changed") {
-            const group = await newGroup();
-            const later = await newPaper(
-              group.libraryID,
-              "ABCD4567",
-              "10.1000/w12-ready-change",
-            );
-            await later.item.saveTx();
-            await runtime.write({
-              papers: [{ path: later.path, monitored: true }],
-            });
-            const ready = trackerMonitoringSnapshot();
-            assert.isFalse(Boolean(ready.pending));
-            assert.lengthOf("items" in ready ? ready.items : [], 2);
-          }
-          const held = stage === "changed" ? undefined : await pendingRule();
-          release.resolve();
-          await until(
-            () => !button.disabled,
-            "the worker response has been handled",
-          );
-          assert.notEqual(
-            count.textContent,
-            "1",
-            "an old count is no longer a statistics result",
-          );
-          if (held)
-            assert.equal(
-              count.textContent,
-              getString("pref-sync-storage-local-unavailable"),
-              "an unknown set has an unavailable label and no count",
-            );
-          held?.load.release();
-          await held?.completion();
-        } finally {
-          release.resolve();
-          win.close();
-        }
-      },
-    );
-  }
-
   it("case 10 guard / W-13 Check Now returns the button while loading and reports the resumed 401", async function () {
     runtime = await running(f);
     await newAnchor();
@@ -3578,7 +3490,7 @@ describe("F1 native monitored-set property", function () {
     }
   });
 
-  it("W-14 guards pending sync count, disabled Monitor and disabled Center Check All", async function () {
+  it("W-14 guards pending monitoring count, disabled Monitor and disabled Center Check All", async function () {
     runtime = await running(f);
     await newAnchor();
     await openNativeCenter("10.1000/w14-local");
@@ -3590,16 +3502,19 @@ describe("F1 native monitored-set property", function () {
       () => Boolean(checkAll() && !checkAll().disabled),
       "Check All begins enabled",
     );
-    const count = defaultSupabaseSyncTransactionWorkflowV2.monitoredPaperCount!;
+    const count = () => {
+      const snapshot = trackerMonitoringSnapshot();
+      return snapshot.pending ? undefined : snapshot.items.length;
+    };
     assert.equal(count(), 1);
     const held = await pendingRule();
     const menu = await registerFixtureItemMenu();
     try {
       menu.select(anchor!);
       const monitor = menu.paperAction("monitor");
+      assert.isUndefined(count());
       assert.isTrue(monitor.visible);
       assert.isFalse(monitor.enabled);
-      assert.equal(count(), -1);
       assert.isTrue(
         checkAll().disabled,
         "the open Center does not offer a check of an unknown set",

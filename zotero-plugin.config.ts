@@ -210,15 +210,6 @@ export default defineConfig({
         target: "firefox115",
         outfile: ".scaffold/build/addon/content/scripts/local-state-worker.js",
       },
-      {
-        entryPoints: ["src/workers/syncMergeWorker.ts"],
-        define: defines,
-        bundle: true,
-        platform: "browser",
-        format: "iife",
-        target: "firefox115",
-        outfile: ".scaffold/build/addon/content/scripts/sync-merge-worker.js",
-      },
     ],
   },
 

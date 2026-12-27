@@ -1,5 +1,6 @@
 import { assert } from "chai";
-import { buildSyncApplyStatePlan } from "../src/modules/syncApply";
+import { convertLegacyState } from "../src/modules/trackerStore/legacyConversion";
+import { day, oldState } from "./legacyImportFixtures";
 import {
   recordCitationChecks,
   markCitationRead,
@@ -235,60 +236,26 @@ describe("multiple Zotero items for one OpenAlex seed", function () {
   });
 
   it("preserves independent read states while applying both item paths", function () {
-    const paths = ["users/1/items/AAAA2222", "users/1/items/BBBB2222"];
-    const plan = buildSyncApplyStatePlan(
-      {
-        canonicalContent: "",
-        documentId: "",
-        targets: {},
-        citations: Object.fromEntries(
-          paths.map((path, i) => [
-            path,
-            {
-              seedOpenAlexId: "W123",
-              initializedAt: "2026-09-15T00:00:00.000Z",
-              lastCheckedAt: "2026-09-15T00:00:00.000Z",
-              totalCount: 1,
-              works: { W456: { read: { value: i === 0 } } },
-            },
-          ]),
-        ),
+    const paths = ["users/7/items/AAAA2222", "users/7/items/BBBB2222"];
+    const common = { seed: "W123", start: day(1), check: day(2), count: 1 };
+    const state = oldState({
+      canonical: {
+        histories: {
+          [paths[0]]: { ...common, read: ["W456"], unread: [] },
+          [paths[1]]: { ...common, read: [], unread: ["W456"] },
+        },
       },
-      {
-        syncCanonicalState: "",
-        syncDocumentId: "",
-        monitoredPapers: '{"papers":[]}',
-        monitoredCollections: '{"collections":[]}',
-        citationState: JSON.stringify({
-          version: 2,
-          items: {},
-          recoveryPending: true,
-          unboundLegacySeeds: {
-            W999: {
-              seenWorkIds: ["W888"],
-              unreadWorkIds: ["W888"],
-              initializedAt: "2026-09-15T00:00:00.000Z",
-              lastCheckedAt: "2026-09-15T00:00:00.000Z",
-            },
-          },
-        }),
-      },
-      {
-        paper: (path) => ({
-          libraryID: 1,
-          key: path.split("/").pop()!,
-          title: "fixture",
-          doi: "",
-        }),
-        collection: () => undefined,
-      },
+    });
+    const rows = [...convertLegacyState(state)].flatMap(
+      (batch) => batch.relationships ?? [],
     );
-    const state = JSON.parse(plan.preferences.citationState);
-    assert.equal(state.version, 2);
-    assert.isTrue(state.recoveryPending);
-    assert.deepEqual(state.unboundLegacySeeds.W999.unreadWorkIds, ["W888"]);
-    assert.deepEqual(state.items["1:AAAA2222"].unreadWorkIds, []);
-    assert.deepEqual(state.items["1:BBBB2222"].unreadWorkIds, ["W456"]);
-    assert.equal(plan.applied.citations, 2);
+    assert.lengthOf(rows, 2);
+    assert.sameDeepMembers(
+      rows.map(({ paper, work, alert }) => ({ paper, work, alert })),
+      [
+        { paper: paths[0], work: "W456", alert: false },
+        { paper: paths[1], work: "W456", alert: true },
+      ],
+    );
   });
 });

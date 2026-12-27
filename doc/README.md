@@ -37,11 +37,7 @@ route rather than every document; the recording workflow owns what to update.
 - **Change settings:** [preferences UI rules](PREFERENCES_UI_GUIDE.md), then the
   applicable product or sync design and validation checklist.
 - **Configure hosted sync:** [setup guide](guides/SUPABASE_SYNC_SETUP.md); for sync code,
-  start with [the redesign plan](plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol). The old
-  synchronization, whose code goes with its stage 3, has
-  [the sync design](design/CROSS_DEVICE_SYNC_DESIGN.md) and
-  [lifecycle coverage](validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md). Real-device checks
-  belong to [the cross-device checklist](validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md).
+  start with [the redesign plan](plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol). The [old checklist](validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) records the scenarios for versions through 0.21.0.
 - **Commit or release:** [recording workflow](CHANGE_RECORDING_WORKFLOW.md#before-committing),
   then [release checklist](RELEASE_CHECKLIST.md) when preparing publication.
   [CHANGELOG.md](../CHANGELOG.md) owns version scope and validation.
@@ -83,22 +79,17 @@ and release gates remain in their owning rule documents, linked from guides.
 | [ONE_STATE_DESIGN.md](design/ONE_STATE_DESIGN.md)                                         | How the code of the state and synchronization up to 0.21.0 goes in three steps, and what stays.                          |
 | [PRODUCT_BEHAVIOR_DESIGN.md](design/PRODUCT_BEHAVIOR_DESIGN.md)                           | Current repository behavior: lifecycle, status and coverage, checks, monitoring, the Citation Tracker, the result cache. |
 | [CITATION_WINDOW_FOCUS_DESIGN.md](design/CITATION_WINDOW_FOCUS_DESIGN.md)                 | Window focus contract and its acceptance evidence.                                                                       |
-| [CROSS_DEVICE_SYNC_DESIGN.md](design/CROSS_DEVICE_SYNC_DESIGN.md)                         | Authenticated Supabase canonical-v2 per-device snapshots, up to 0.21.0.                                                  |
 | [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The v2 schema contract, up to 0.21.0; the import reads this state.                                                       |
-| [SYNC_STORAGE_GROWTH_POLICY.md](design/SYNC_STORAGE_GROWTH_POLICY.md)                     | What the v2 runtime is allowed to keep and for how long.                                                                 |
 | [OLD_TABLES_REMOVAL_DESIGN.md](design/OLD_TABLES_REMOVAL_DESIGN.md)                       | How the script compares the old server tables with the new ones before it removes them.                                  |
 
 ## Test checklists and audits
 
-| Document                                                                                  | Scope                                                                                |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| [TEST_SUITE_AUDIT.md](validation/TEST_SUITE_AUDIT.md)                                     | Test-module inventory, confirmed assertion/isolation issues and coverage gaps.       |
-| [NATIVE_UI_REUSE_AUDIT.md](validation/NATIVE_UI_REUSE_AUDIT.md)                           | Native/custom control inventory, dropdown findings and scoped reuse recommendations. |
-| [CITATION_MAP_TEST_CHECKLIST.md](validation/CITATION_MAP_TEST_CHECKLIST.md)               | Multi-hop Map and theme acceptance.                                                  |
-| [CITATION_CENTER_TEST_CHECKLIST.md](validation/CITATION_CENTER_TEST_CHECKLIST.md)         | Manual checks for the Citation Tracker, indicators and entry points.                 |
-| [CROSS_DEVICE_SYNC_TEST_CHECKLIST.md](validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md)     | Scope and evidence requirements for optional hosted-sync validation.                 |
-| [SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md](validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md) | Automated lifecycle coverage around the v2 transport.                                |
-| [ZOTERO_10_COMPATIBILITY_AUDIT.md](validation/ZOTERO_10_COMPATIBILITY_AUDIT.md)           | Maintained API compatibility audit and remaining manual checks.                      |
+| Document                                                                          | Scope                                                                                |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [NATIVE_UI_REUSE_AUDIT.md](validation/NATIVE_UI_REUSE_AUDIT.md)                   | Native/custom control inventory, dropdown findings and scoped reuse recommendations. |
+| [CITATION_MAP_TEST_CHECKLIST.md](validation/CITATION_MAP_TEST_CHECKLIST.md)       | Multi-hop Map and theme acceptance.                                                  |
+| [CITATION_CENTER_TEST_CHECKLIST.md](validation/CITATION_CENTER_TEST_CHECKLIST.md) | Manual checks for the Citation Tracker, indicators and entry points.                 |
+| [ZOTERO_10_COMPATIBILITY_AUDIT.md](validation/ZOTERO_10_COMPATIBILITY_AUDIT.md)   | Maintained API compatibility audit and remaining manual checks.                      |
 
 ## Plans and deferred proposals
 
@@ -110,7 +101,6 @@ check its acceptance criteria against implementation and evidence.
 | Document                                                                             | Scope                                                                                                                                        |
 | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | [LOCAL_STATE_STORAGE_MIGRATION_PLAN.md](plans/LOCAL_STATE_STORAGE_MIGRATION_PLAN.md) | Storage migration stages, recovery boundaries and acceptance criteria.                                                                       |
-| [SYNC_IMPLEMENTATION_PLAN.md](plans/SYNC_IMPLEMENTATION_PLAN.md)                     | Staged synchronization goals and acceptance criteria, with links to current mechanisms and evidence.                                         |
 | [STORAGE_SYNC_REDESIGN_PLAN.md](plans/STORAGE_SYNC_REDESIGN_PLAN.md)                 | Row-level local database and account-wide incremental sync for 5,000 papers on the Free plan; what is built: `storage-sync`, in the roadmap. |
 | [LOCAL_STATE_CAPACITY_FOLLOWUP.md](plans/LOCAL_STATE_CAPACITY_FOLLOWUP.md)           | Deferred capacity analysis; authorizes no capacity increase or migration.                                                                    |
 | [CITATION_MAP_PLAN.md](plans/CITATION_MAP_PLAN.md)                                   | Graph semantics, shared data contracts and acceptance; its window, handoff and collection passages are historical since 2026-09-23.          |
@@ -128,6 +118,12 @@ descriptions of current behaviour and must not be read as instructions.
 
 | Document                                                                                     | Records                                                                                                                                                 |
 | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [TEST_SUITE_AUDIT.md](validation/TEST_SUITE_AUDIT.md)                                        | The test inventory and findings of 2026-11-10.                                                                                                          |
+| [SYNC_IMPLEMENTATION_PLAN.md](plans/SYNC_IMPLEMENTATION_PLAN.md)                             | The stages once proposed for the per-device snapshots.                                                                                                  |
+| [CROSS_DEVICE_SYNC_TEST_CHECKLIST.md](validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md)        | Scenarios for the old per-device snapshots.                                                                                                             |
+| [SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md](validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md)    | Test coverage of the old snapshot transport.                                                                                                            |
+| [SYNC_STORAGE_GROWTH_POLICY.md](design/SYNC_STORAGE_GROWTH_POLICY.md)                        | Retention of the old per-device snapshots.                                                                                                              |
+| [CROSS_DEVICE_SYNC_DESIGN.md](design/CROSS_DEVICE_SYNC_DESIGN.md)                            | The per-device snapshot protocol through 0.21.0.                                                                                                        |
 | [WORKSPACE_ORGANIZATION_PLAN.md](archive/WORKSPACE_ORGANIZATION_PLAN.md)                     | Completed workspace migration plan; current placement and source-path constraints are in the layout guide.                                              |
 | [TYPOGRAPHY_ADAPTATION_PLAN.md](archive/TYPOGRAPHY_ADAPTATION_PLAN.md)                       | Original native typography audit and implemented proposal; current rules and remaining platform acceptance are linked in its notice.                    |
 | [CITATION_CENTER_MIGRATION_PLAN.md](archive/CITATION_CENTER_MIGRATION_PLAN.md)               | Implemented chrome-host and stylesheet migration; later merges supersede the separate-window structure, with remaining acceptance linked in its notice. |

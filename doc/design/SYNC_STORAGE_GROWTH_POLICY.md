@@ -1,9 +1,6 @@
 # Sync Storage growth policy
 
-This document describes the synchronization of versions up to 0.21.0. Every build now has the
-tracker store and its synchronization instead
-([plan](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#design)); that nothing known is removed
-by age or number holds there too.
+> Historical record of synchronization through 0.21.0. The snapshot client has been removed. See the [store protocol](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) and the [setup guide](../guides/SUPABASE_SYNC_SETUP.md).
 
 This policy defines retention and safe cleanup for canonical Supabase v2 state.
 

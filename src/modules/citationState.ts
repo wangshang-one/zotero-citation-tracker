@@ -215,7 +215,7 @@ function readState(forMutation = false): LocalCitationStateV1 {
     }
     if (forMutation) {
       throw new LocalStateValidationError(
-        "Local citation state is damaged and was not overwritten. Restore a valid canonical v2 snapshot before changing citation state.",
+        "Local citation state is damaged and was not overwritten. Restore a valid backup before changing citation state.",
         { cause: error },
       );
     }
@@ -338,8 +338,7 @@ export function getCitationStateItemIndex(): CitationStateItemIndex {
 
 /**
  * Reads only the state required by notifications and context-menu actions.
- * Unlike the sync snapshot API, this never copies the potentially large
- * complete seen-work baseline.
+ * It does not copy the complete set of previously seen works.
  */
 export function getCitationUnreadStateIndex(
   targets?: readonly { libraryID: number; key: string }[],
@@ -528,27 +527,6 @@ export function getCitationStatusForItem(
     citationStateItemIdentity(item.libraryID, item.key),
   )?.status;
   return status ? { ...status } : undefined;
-}
-
-export function getCitationStateSyncSnapshots(): CitationStateSyncSnapshot[] {
-  if (trackerStoreEnabled()) return [];
-  const state = readState();
-  return Object.values(state.items)
-    .map((seed) => [seed.seedOpenAlexId, seed] as const)
-    .map(([seedOpenAlexId, seed]) => ({
-      seedOpenAlexId,
-      seenWorkIds: [...seed.seenWorkIds],
-      unreadWorkIds: [...(seed.unreadWorkIds || [])],
-      initializedAt: seed.initializedAt,
-      lastCheckedAt: seed.lastCheckedAt,
-      totalCount: seed.totalCount,
-      zoteroItem: seed.zoteroItem
-        ? {
-            libraryID: seed.zoteroItem.libraryID,
-            key: seed.zoteroItem.key,
-          }
-        : undefined,
-    }));
 }
 
 export async function markCitationRead(

@@ -45,13 +45,13 @@ logs and remaining probes stay at their existing paths. No log was deleted. Its 
 
 ## Source responsibility map
 
-These groups are navigation aids, not enforced layers or independent packages.
+For synchronization, start with `trackerStore/sync.ts`, `trackerStore/syncProduction.ts` and `supabaseRuntime.ts`.
+The groups below are navigation aids, not enforced layers or independent packages.
 The 2026-11-10 static direct-import review covered 176 modules; counts are a dated
 snapshot, not requirements. No runtime code or tests were moved.
 
 | Responsibility       | Files in snapshot | Start here                                                                 |
 | -------------------- | ----------------- | -------------------------------------------------------------------------- |
-| Hosted sync          | 50                | supabaseSyncTransactionV2.ts, syncApplyV2.ts, syncAutomatic.ts             |
 | Citation domain      | 25                | citationState.ts, citationResultCache.ts, citationUiInvalidation.ts        |
 | Local state          | 19                | localStateService.ts, localStateStartup.ts, localStateGenerationStore.ts   |
 | Center               | 16                | resultsDialog.ts, centerLayout.ts, citationCenterModel.ts                  |
@@ -77,7 +77,7 @@ separate from workspace/document organization.
 
 Any future source-folder migration must audit these concrete dependencies:
 
-- src/index.ts and both src/workers entry points are explicit scaffold build
+- src/index.ts and src/workers/localStateWorker.ts are explicit scaffold build
   inputs; packaged worker URLs are runtime contracts, not source folder names.
 - test/tsconfig.json explicitly includes ./*.ts. Moving tests into subfolders
   requires recursive inclusion and verification of scaffold discovery/order.
@@ -86,9 +86,6 @@ Any future source-folder migration must audit these concrete dependencies:
 - scripts/test-tracker-read-facade.mjs embeds a runtime source path and intercepts
   ./monitoringState and ./localStateAccess relative imports. Moving the importer
   requires updating these test ports, not merely TypeScript imports.
-- The scheduler regression in artifacts/sync-reliability-review constructs
-  src/modules paths from filenames; older measurement JSON preserves historical
-  source paths and must not be silently rewritten as new evidence.
 - Node production-hook regressions, artifact probes, source links and ignored
   manual scripts can depend on paths outside the normal TypeScript graph.
 

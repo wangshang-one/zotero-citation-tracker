@@ -489,8 +489,8 @@ removed by age or number.
 Synchronization is optional and needs a Supabase project of your own. Follow the
 [setup guide](doc/guides/SUPABASE_SYNC_SETUP.md); it also says how to go over from version
 0.21.0. The first **Sign In and Synchronize** or **Start Synchronizing** links the computer:
-its data is merged into the account, which cannot be taken back. With **Automatic sync** a
-change reaches the other running computers within seconds; with **Manual sync** it waits for
+its data is merged into the account, which cannot be taken back. A saved sign-in alone does not link a computer.
+With **Automatic sync** a change reaches the other running computers within seconds; with **Manual sync** it waits for
 **Synchronize Now**. Without a connection everything goes on and is sent later.
 
 The plugin does not encrypt the data in your project; only the signed-in user can read
@@ -504,7 +504,7 @@ OpenAlex key. How it works is in
 ## Known limitations
 
 - Synchronization is a preview and off until you set it up. It is new; not every case of
-  the [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) has been
+  the [store protocol](doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) has been
   gone through on real computers, and nothing on macOS.
 - Automatic citation-check recovery still needs manual restart, offline,
   rate-limit and corrected-credential validation.

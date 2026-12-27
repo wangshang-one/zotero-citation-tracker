@@ -6,6 +6,13 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- The download is smaller. Removing the old synchronization code leaves your settings, data and synchronization as they were.
+
+Validation: On 2026-12-27, with Zotero 10.0.11 on Windows 11 and made-up papers in isolated profiles: 2,753 tests of the
+window, the settings and the store and 290 of the synchronization, none failed, 2 not run; 47 of the server and 77 of the removal of the old
+tables; on Linux the 1,838 that CI runs. Each of the 206 names that went from the tests has its reason or the test that shows the same. A start with
+the settings of the old synchronization, signed in and not, keeps the sign-in, asks no server and links nothing.
+
 ## 0.25.0 - 2026-12-27
 
 The window of Citation Tracker is designed anew. It needs Zotero 10; Zotero 11 refuses it for now.
@@ -141,6 +148,13 @@ adding from both cards; of the state in the settings, whose fields were measured
 in both tones and languages.
 Not covered: the switches of Windows themselves, a contrast theme of Windows, Windows 10, a remote session, a
 scaled screen, macOS and a look at the window on Linux.
+
+Acceptance after publishing (2026-12-27): Claude Opus 5.6 tested the published 0.25.0 in separate Zotero 10.0.11
+profiles with a stand-in for OpenAlex. A clean installation and the updates from 0.24.0 and, in one step, from 0.21.0
+through Check for Updates passed. The monitoring data stayed equal; the history of opened papers was deleted, as
+announced. From 0.21.0, one paper of a group no longer in Zotero was left out and named in a message; the old files
+stayed unchanged and the old synchronization address was not called. The new window was checked in English (light and
+dark) and Chinese (light). Synchronization with an account and the real OpenAlex were not tested.
 
 ## 0.24.0 - 2026-12-27
 
@@ -697,9 +711,9 @@ build for users.
 Validation: Hosted-sync settings with option A (`zct-sync-settings-1`, local changes from
 `d8b05c1`): source and test typechecks, production build and changed-file lint
 passed. The documentation check reports the existing missing `.scaffold`
-targets. Added [maintenance status](test/preferenceHostedSyncController.test.ts),
-[orchestration](test/syncStorageMaintenance.test.ts) and
-[device presentation](test/preferenceDevicePresentation.test.ts) regressions.
+targets. Added maintenance status (`test/preferenceHostedSyncController.test.ts` at e536656),
+orchestration (`test/syncStorageMaintenance.test.ts` at e536656) and
+device presentation (`test/preferenceDevicePresentation.test.ts` at e536656) regressions.
 The lead's Zotero run before the localization test fix passed 876 and failed
 five maintenance status cases because `addon` was undefined in the test
 runner. The cases now supply a test localizer. The Zotero rerun and desktop
@@ -4992,7 +5006,7 @@ Validation: Earlier documentation governance at `7d9e2fa`:
 passed records, lint, build and Zotero tests. That run does not validate later
 navigation or documentation changes. The earlier scheduler review recorded
 13 passing deterministic scenarios in
-[the scheduler probe](artifacts/sync-reliability-review/scheduler-regression.mjs).
+the scheduler probe (`artifacts/sync-reliability-review/scheduler-regression.mjs` at e536656).
 
 ## 0.18.1 - 2026-09-18
 

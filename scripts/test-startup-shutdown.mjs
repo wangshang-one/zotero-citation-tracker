@@ -27,7 +27,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture(fail, store) {
+function fixture(fail, store, overrides = {}) {
   const entered = deferred();
   const acquisition = deferred();
   const closing = deferred();
@@ -53,6 +53,7 @@ function fixture(fail, store) {
     },
   );
   const modules = {
+    ...overrides,
     "./modules/runtimeLifecycle": load("../src/modules/runtimeLifecycle.ts"),
     "./modules/localStateStartup": load("../src/modules/localStateStartup.ts"),
     "./modules/zoteroRuntime": {
@@ -235,5 +236,191 @@ for (const fail of [false, true]) {
     assert.equal(f.events.includes("initializeOpenAlexCredential"), false);
     assert.equal(f.events.includes("logged-error"), false);
     assert.ok(f.events.indexOf("close") < f.events.indexOf("unregister"));
+  });
+}
+
+// Run the real automatic cycle in a store that was never linked. Opening
+// settings restores the session afterwards and only then may contact Auth.
+for (const saved of [true, false]) {
+  test(`production starts with old automatic settings and ${saved ? "a saved session" : "no saved session"} without linking`, async () => {
+    const legacy = {
+      syncMode: "automatic",
+      supabaseProjectUrl: "https://example.test",
+      supabasePublishableKey: "sb_publishable_for_the_tests_only",
+      supabaseEmail: "reader@example.test",
+      syncDeviceId: "00000001-0000-4000-8000-000000000000",
+      automaticSyncRecoveryState: '{"attempts":2}',
+      syncDeviceIdentityVersion: 0,
+      supabaseTransportInitialized: false,
+      automaticSyncIntervalMinutes: 0,
+      syncLastSuccessAt: "2026-12-25T01:00:00.000Z",
+    };
+    const prefs = { ...legacy, checkMode: "manual", runtimeCleanupVersion: 5 };
+    const requests = [],
+      errors = [],
+      timers = [],
+      writes = [],
+      notices = [];
+    let token = saved ? "saved" : null;
+    const globals = {
+      URL,
+      Zotero: {
+        Prefs: { registerObserver() {}, unregisterObserver() {} },
+        logError: (e) => errors.push(e),
+        HTTP: {
+          async request(method, url) {
+            requests.push([method, url]);
+            return {
+              status: 200,
+              response: {
+                access_token: "access",
+                refresh_token: "rotated",
+                expires_in: 3600,
+                user: { id: "11111111-1111-4111-8111-111111111111" },
+              },
+            };
+          },
+        },
+      },
+      setTimeout(action) {
+        timers.push(action);
+        return action;
+      },
+      clearTimeout() {},
+    };
+    // The database and merge code are never reached on an unlinked store.
+    const dependencies = {
+      prefs: {
+        getPref: (key) => prefs[key],
+        setPref: (key, value) => {
+          prefs[key] = value;
+        },
+        clearPref: (key) => {
+          delete prefs[key];
+        },
+      },
+      supabaseCredentialStore: {
+        ZoteroSupabaseRefreshTokenStore: class {
+          async load() {
+            return token;
+          }
+          async save(_url, _email, next) {
+            token = next;
+          }
+          async remove() {
+            token = null;
+          }
+        },
+      },
+      realtimeChannel: {
+        createRealtimeChannel() {
+          notices.push("channel");
+          return { start() {}, stop() {} };
+        },
+      },
+      automaticCheck: { setAutomaticCheckCoordination() {} },
+      database: {},
+      contract: {},
+      syncBatches: {},
+      mergeRecords: { canonicalJson: JSON.stringify },
+      "package.json": { config: { prefsPrefix: "fixture" } },
+      question: { askUser: () => 1 },
+      locale: { getString: (k) => k },
+    };
+    function requireModule(id) {
+      const name = id.split("/").at(-1);
+      if (!dependencies[name]) {
+        const directory =
+          id.includes("trackerStore/") ||
+          ["sync", "syncSchedule"].includes(name)
+            ? "trackerStore/"
+            : "";
+        dependencies[name] = load(
+          `../src/modules/${directory}${name}.ts`,
+          requireModule,
+          globals,
+        );
+      }
+      return dependencies[name];
+    }
+    const session = requireModule("supabaseRuntime");
+    const { synchronizeTracker } = requireModule("trackerStore/syncProduction");
+    const runtime = {
+      async account() {
+        return null;
+      },
+      async setAccount(value) {
+        writes.push(value);
+      },
+      onLocalChange: () => () => {},
+    };
+    let tracker;
+    const f = fixture(
+      false,
+      {
+        productionRuntimeEnvironment: () => ({
+          environment: { synchronize: synchronizeTracker },
+          dispose() {},
+        }),
+        startTrackerRuntime({ synchronize }) {
+          tracker = synchronize(runtime, "new-store-device");
+          return { kind: "running", runtime };
+        },
+        trackerRuntime: () => runtime,
+        stopTrackerRuntime() {
+          tracker.stop();
+        },
+      },
+      {
+        "./modules/runtimePreferenceCleanup": requireModule(
+          "runtimePreferenceCleanup",
+        ),
+        "./modules/supabaseRuntime": session,
+        "./modules/syncOperation": requireModule("syncOperation"),
+        "./modules/trackerStore/syncNotice": requireModule(
+          "trackerStore/syncNotice",
+        ),
+      },
+    );
+    await f.hooks.onStartup();
+    try {
+      await setImmediate();
+      assert.ok(f.data.initialized);
+      assert.ok(!f.events.includes("logged-error"));
+      assert.ok(!f.events.some((name) => /Sync|Realtime|Session/.test(name)));
+      assert.equal(timers.length, 1);
+      timers[0]();
+      await setImmediate();
+      assert.equal(tracker.sync.status.linked, false);
+      assert.equal(tracker.sync.status.problem, null);
+      assert.equal(tracker.sync.status.running, false);
+      assert.deepEqual(requests, []);
+      await tracker.restoreSession();
+      assert.equal(
+        session.getHostedSyncSessionState(),
+        saved ? "signed-in" : "signed-out",
+      );
+      assert.equal(token, saved ? "rotated" : null);
+      assert.deepEqual(
+        requests,
+        saved
+          ? [
+              [
+                "POST",
+                legacy.supabaseProjectUrl +
+                  "/auth/v1/token?grant_type=refresh_token",
+              ],
+            ]
+          : [],
+      );
+      assert.deepEqual(writes, []);
+      assert.deepEqual(notices, []);
+      assert.deepEqual(errors, []);
+      for (const [key, value] of Object.entries(legacy))
+        assert.equal(prefs[key], value, key);
+    } finally {
+      await f.hooks.onShutdown();
+    }
+    assert.equal(token, saved ? "rotated" : null);
   });
 }

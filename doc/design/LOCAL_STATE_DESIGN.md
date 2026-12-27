@@ -129,18 +129,12 @@ rejected. The upgrade verifies a separate raw-source backup and commits through
 the local transaction with a revision guard. It does not manufacture user
 mutations or recover history absent from all retained sources.
 
-When existing canonical history requires recovery, local `recoveryPending`
-survives restart and blocks citation writes/automatic checks until successful
-manual hosted recovery. New local-only data does not require hosted recovery.
-The field is local, not a cloud-protocol addition. Implementation and regression
+The importer refuses legacy state marked `recoveryPending` because the old version
+had not recovered all the history. The field is local. Implementation and regression
 scope are in [item state](../../src/modules/itemCitationState.ts),
 [upgrade reconciliation](../../src/modules/itemCitationUpgrade.ts),
 [migration transaction](../../src/modules/itemCitationMigration.ts) and
-[migration fixtures](../../test/itemCitationMigration.test.ts). Hosted mapping and
-unbound-state preservation belong to
-[the sync design](CROSS_DEVICE_SYNC_DESIGN.md#conflict-and-identity-rules);
-real-device acceptance belongs to
-[the cross-device checklist](../validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md#shared-work-item-isolation).
+[migration fixtures](../../test/itemCitationMigration.test.ts). The [import contract](../../src/modules/trackerStore/legacyImportContract.ts) describes the cases in which the store refuses to import the old files.
 
 ## Local state storage runtime
 
@@ -162,7 +156,7 @@ legacy source before commit, and clears only exact matching user values after a
 strict reload. An owned runtime composes migration, worker, store transactions,
 and idempotent shutdown. All business mutations enter one queue before reading
 state, canonical updates and logical-clock advances are prepared inside the
-file transaction, and stale hosted apply plans are rejected. The current and
+file transaction. The current and
 previous verified generations are retained; older generations are removed only
 after the new pointer commits. A verified previous pointer is offered when the
 current state is damaged or missing, but its revision and commit time are shown
@@ -182,6 +176,4 @@ current and retained previous state have been verified. The historical
 `citationTrackerMonitoring` SyncedSettings import is isolated in its own
 backup-first, idempotent startup importer and no longer runs from monitoring
 business initialization. Startup failures present a localized Retry/Cancel
-dialog and preserve the original files. The preferences pane separately reports
-the total local state/backup files, available profile disk space, and the next
-cloud snapshot budget.
+dialog and preserve the original files.

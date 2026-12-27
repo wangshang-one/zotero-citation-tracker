@@ -49,7 +49,7 @@ export class SyncStateTransactionError extends Error {
 /**
  * Commit the local preference representation and its prepared canonical
  * representation as one verified operation. A missing canonical update is
- * valid before hosted synchronization has initialized the canonical document.
+ * valid while the local state has no canonical document.
  */
 export async function commitSyncStatePreferences(
   localWrites: Partial<Record<LocalSyncStatePreference, string>>,

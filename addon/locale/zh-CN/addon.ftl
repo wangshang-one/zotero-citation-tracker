@@ -305,7 +305,6 @@ citation-center-remote-paper = OpenAlex 文献 · 不在库中
 citation-center-results-changed = 加载期间引用结果发生了变化。请刷新以加载当前结果。
 citation-navigation-unavailable = 该条目或文集已不可用。请刷新列表后选择当前的位置。
 
-
 menu-check-paper = 检查这篇文献的引用
 menu-refresh-paper = 刷新这篇文献的引用
 menu-retry-paper = 重新检查这篇文献的引用
@@ -329,7 +328,6 @@ citation-center-checking = 检查中
 citation-center-checking-cancel = 检查中，点击可取消。
 projection-refresh-failed = 此视图未能更新，已保存的数据没有改变。
 projection-retry = 重试
-citation-history-recovery-required = 引用历史已升级。请点击立即同步，补齐各条目历史后再恢复引用检查和已读操作。
 citation-center-refreshing-paper = 正在刷新“{ $title }”的引用
 citation-center-refresh-all-progress = 正在检查 { $current }/{ $total }
 citation-center-refresh-all-failed = { $total } 篇论文中有 { $failed } 篇检查失败。
@@ -389,51 +387,6 @@ citation-availability-not-found = OpenAlex 找不到与以下 DOI 匹配的文�
 citation-availability-not-found-next = 这篇文献将继续排除在自动引用检查之外。您可以稍后重新核实其可用性。
 citation-availability-unavailable = 这篇文献仍然无法进行引用监控。
 citation-availability-check-failed = 无法完成可用性核实。
-sync-export-picker-title = 导出 Zotero Citation Tracker 快照
-sync-export-file-filter = JSON 文件
-sync-export-working = 正在导出同步数据…
-sync-export-success = 同步数据已导出。已转换 { $papers } 篇论文、{ $collections } 个文件夹和 { $citations } 条引用记录。
-sync-export-success-skipped = 同步数据已导出，但跳过了 { $count } 条记录。跳过的记录及原因如下。
-sync-export-failed = Zotero Citation Tracker 无法导出同步数据。Zotero 文献数据没有被修改。
-sync-export-diagnostic-paper = 论文
-sync-export-diagnostic-collection = 文件夹
-sync-export-diagnostic-citation = 引用记录
-sync-export-reason-missing-object = 在本机找不到对应的 Zotero 对象。
-sync-export-reason-non-portable-path = 该对象没有可用于跨设备同步的 Zotero 路径。
-sync-export-reason-invalid-record = 本地引用记录包含无效数据。
-sync-export-reason-duplicate-citation = 多条本地引用记录指向同一篇 Zotero 论文。
-sync-export-diagnostic-entry = { $source } { $reference }：{ $reason }
-sync-import-working = 正在内存中验证并合并同步数据…
-sync-import-picker-title = 预览 Zotero Citation Tracker 快照导入
-sync-import-success = 仅供预览，未导入任何数据。内存合并结果包含 { $monitoredPapers } 篇受监控论文、{ $monitoredCollections } 个受监控文件夹、{ $citationRecords } 条引用记录、{ $knownWorks } 条已知施引用献、{ $unreadWorks } 条未读文献和 { $tombstones } 条停止监控记录。
-sync-import-invalid = 所选文件不是有效的 Zotero Citation Tracker 同步 JSON，导入预览已停止。本地状态未被修改。
-sync-import-clock-warning = 所选文件包含超过本机时间 24 小时的时间戳，导入预览已停止。请检查两台设备的时钟。本地状态未被修改。
-sync-import-conflict-document = 此文件属于另一组 Zotero Citation Tracker 同步数据，导入预览已停止。本地状态未被修改。
-sync-import-conflict-seed = 导入预览发现同一篇 Zotero 论文对应不同的 OpenAlex 源文献 ID。本地状态未被修改。
-sync-import-conflict-mutation = 导入预览发现相同变更时间戳对应互相矛盾的值。本地状态未被修改。
-sync-import-failed = Zotero Citation Tracker 无法预览此同步数据导入。本地状态和 Zotero 文献数据均未被修改。
-sync-import-apply-confirm = 是否将此经过验证的合并结果应用到本机 Zotero Citation Tracker 状态？Zotero 原始文献和文件夹不会被修改。
-sync-import-applying = 正在将经过验证的合并结果保存到本机 Zotero Citation Tracker 状态…
-sync-import-apply-success = 已安全应用导入。
-sync-import-result-paper-targets = 已更新论文监控目标
-sync-import-result-collection-targets = 已更新文件夹监控目标
-sync-import-result-citations = 已更新引用记录
-sync-import-result-missing-targets = 已保留本机不可用目标
-sync-import-result-missing-citations = 便携状态中已保留的本机不可用引用记录
-sync-now-working = 正在读取、合并并验证共享同步文档…
-sync-now-success = 已安全完成同步，共尝试 { $attempts } 次。本机变化——论文：新增 { $papersAdded } 个、移除 { $papersRemoved } 个、未变化 { $papersUnchanged } 个；文集：新增 { $collectionsAdded } 个、移除 { $collectionsRemoved } 个、未变化 { $collectionsUnchanged } 个；引用记录：更新 { $citationsUpdated } 条、未变化 { $citationsUnchanged } 条。已读取 { $snapshots } 个云端设备快照；保留 { $missingTargets } 个本机暂不可用目标和 { $missingCitations } 条本机暂不可用引用记录。
-    { $written ->
-        [yes] 已上传此设备的合并状态。
-       *[no] 此设备快照已是最新，无需上传。
-    }
-sync-now-failed-with-reason = Zotero Citation Tracker 无法完成手动同步：{ $reason }。本地引用检查仍可使用，Zotero 原始文献数据未被修改。
-sync-last-never = 从未同步
-sync-recovery-syncing = 正在执行自动同步…
-sync-recovery-retry = 自动同步第 { $attempts } 次尝试失败，正在等待重试。下次重试：{ $time }
-sync-recovery-action-required = 自动同步需要处理：{ $reason }
-sync-import-apply-failed = Zotero Citation Tracker 无法应用此导入。先前的本地插件状态已恢复，Zotero 文献数据未被修改。
-sync-import-apply-unavailable = 预览已成功，但此结果无法安全应用到当前本地状态。未修改任何数据。
-sync-import-apply-plan-failed = 预览已成功，但 Zotero Citation Tracker 无法生成本地应用计划。未修改任何数据。
 
 openalex-error-authentication = OpenAlex 身份验证失败。请在 Zotero 设置 → Zotero Citation Tracker 中添加或更新 API 密钥。
 openalex-error-rate-limit = 已达到 OpenAlex 请求频率限制，请稍后重试。
