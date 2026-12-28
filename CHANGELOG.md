@@ -30,8 +30,11 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 - In the menus the headings are bold, and a dot marks what is chosen. **Years** has no heading any more.
 - Going back to a paper with more than 20 citations brings you to where you were in its list, not to the top.
 
-Validation: On 2026-12-28, with Zotero 10.0.11 and made-up papers in isolated profiles: the whole suite on Windows 11 (2,694 tests, none failed,
-2 not run), and on Linux what CI runs. Pictures of the running Zotero in the light and the dark tone. Not tried with a high-contrast theme of Windows.
+Validation: On 2026-12-28 and 29, with Zotero 10.0.11 and made-up papers in isolated profiles: 2,853 tests of the window, the settings and the store on
+Windows 11, none failed, 2 not run; 296 of the synchronization, of which one failed beside other runs and passed twice alone; 54 of the server on PostgreSQL 17, among them the
+renaming of the tables; the change from 0.25.0 in one Zotero, also killed at five moments; on Linux what CI runs. A test for each fault that was found, seen to fail before
+its repair. Pictures of the running Zotero in the light and the dark tone. Not tried: the change on a computer and in a Supabase project with real data, and a
+high-contrast theme of Windows.
 
 - **One window for all papers.** Every entry shows its paper in the window you used last; another one opens only when none is open, or by Open in New
   Window. **Settings > Window size** says how it opens on this computer: Auto, as you closed it last, 80%, 90% or 100% (maximized).
