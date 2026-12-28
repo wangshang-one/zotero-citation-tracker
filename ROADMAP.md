@@ -224,7 +224,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
     without facts all say "Untitled work".
   - From the acceptance of 0.25.0 (the lead): the count in the card of a work has no separator, a work without DOI is called "Unresolved" in the Map and "No DOI" in the list, and a login that is written twice at once shows an error.
 - **State.** The current item. All of it is built. The user saw the pictures, finished the changes on 2026-12-28 and asked for the version
-  ("推送并发布新版本把"). What remains: the version, and a look at both computers.
+  ("推送并发布新版本把"). Published as 0.26.0 on 2026-12-29. What remains: the installation on both computers by the user, and a look at both.
 - **Records:** `%LOCALAPPDATA%\agent-records\zotero-craft\window-details\design.md`, `lost-marks\diagnosis.md`.
 - **Order.** After the clean-up of `storage-sync` (the user, 2026-12-27).
 - **Ends when** it is published and the user has accepted it.

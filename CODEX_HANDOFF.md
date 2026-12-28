@@ -1,14 +1,14 @@
 # Zotero Craft handoff
 
-Updated 2026-12-28. Only the current item and its next step. What comes later, the
+Updated 2026-12-29. Only the current item and its next step. What comes later, the
 decisions of the user and the open acceptances are in [the roadmap](ROADMAP.md). Commit ids
 from before 2026-12-24 belong to the history before the repository was started anew; it is
 kept on the user's computer (`publication\` and `history-rewrite\` of the records).
 
 ## Current item
 
-[`window-details`](ROADMAP.md#window-details), as the version 0.26.0. **The user finished the changes on 2026-12-28 and asked for the version**: test
-everything together after the renaming, push and publish. No further question stands before it.
+[`window-details`](ROADMAP.md#window-details), **published as 0.26.0 on 2026-12-29** at the user's word of 2026-12-28 and tried with
+the published files ([changelog](CHANGELOG.md); report in `window-details\acceptance-0260\`).
 Two parts, records in `%LOCALAPPDATA%\agent-records\zotero-craft\`:
 
 - **The window, the signs, the settings, the names shown and the new icon** (normal risk): written by Claude Opus 5.6 and Codex Sol, checked by Codex
@@ -17,7 +17,7 @@ Two parts, records in `%LOCALAPPDATA%\agent-records\zotero-craft\`:
   [folders](doc/design/ONE_STATE_DESIGN.md#the-names-of-the-folders) and [new names](doc/design/NEW_NAMES_DESIGN.md); tests by Claude Opus (high), code by Codex Sol (high),
   review by Codex Astra (high), "Work fit" (`data-folder\`, `identity\`: `review-work-1.md`, `confirm-work-2.md`, `closures-tests.md`).
 
-Next: the version by the [release checklist](doc/RELEASE_CHECKLIST.md), then both computers of the user, one after the other: remove the former plugin, install
+Next, by the user: both computers, one after the other: remove the former plugin, install
 `zotero-craft.xpi`, restart; run the setup SQL once. Until the script has run, synchronization waits. After a look at both,
 the code that knows the former names goes (roadmap, `name`).
 
@@ -50,7 +50,7 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 ## State of the tree and of the delivery
 
 - The repository starts with one commit of 2026-12-24.
-- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26), 0.24.0 and 0.25.0 (both 2026-12-27) are published
+- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26), 0.24.0 and 0.25.0 (both 2026-12-27) and 0.26.0 (2026-12-29) are published
   ([changelog](CHANGELOG.md)). Zotero's own update brings a published version to every computer.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.

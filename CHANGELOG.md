@@ -94,6 +94,13 @@ window, the settings and the store and 290 of the synchronization, none failed, 
 tables; on Linux the 1,838 that CI runs. Each of the 206 names that went from the tests has its reason or the test that shows the same. A start with
 the settings of the old synchronization, signed in and not, keeps the sign-in, asks no server and links nothing.
 
+Acceptance after publishing (2026-12-29): Claude Opus 5.6 tried the published files in Zotero 10.0.11 on Windows, with made-up papers and a stand-in for
+OpenAlex. 0.25.0 was removed and 0.26.0 installed through the Plugins window: 5 monitored papers, the monitored collection, 61 citation relationships, all read
+marks, the settings and the OpenAlex key were the same after two restarts, and also when 0.26.0 was installed before 0.25.0 was removed. The change with a
+sign-in to a made-up Supabase project, killed at five moments, passed with the published file too. A clean installation worked after a restart, and turning the
+plugin off gave Zotero its own folder icons back. If 0.26.0 is installed while the Plugins window still shows the removal of the old plugin, it asks once more to
+remove it; a restart is enough. Not tried: a real Supabase project, the real OpenAlex, real data and other systems.
+
 ## 0.25.0 - 2026-12-27
 
 The window of Citation Tracker is designed anew. It needs Zotero 10; Zotero 11 refuses it for now.
