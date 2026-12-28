@@ -97,9 +97,11 @@ git tag -a v<version> -m "Release v<version>"
 git push origin v<version>
 ```
 
-The release workflow independently verifies the tag/version match, runs lint,
-the default test suite and the tests of the tracker store in Zotero, and a production
-build, which fails when its XPI lacks the store or the setup of the server, then publishes the
+The release workflow verifies the tag/version match and runs lint. It publishes only a
+commit for which the CI workflow has passed on `main`, with the default test suite and the
+tests of the tracker store in Zotero; it does not run them a second time. If CI had not
+finished yet, run the workflow again afterwards. A production build follows, which fails
+when its XPI lacks the store or the setup of the server; then the workflow publishes the
 versioned XPI and refreshes the update manifest hosted by the `release` tag.
 No additional repository secret is required; it uses GitHub's scoped workflow
 token.

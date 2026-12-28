@@ -62,8 +62,8 @@ jobs:
       # Left to itself, the scaffold downloads the current beta. The tests run on
       # the newest stable release that the manifest supports: a later one refuses
       # to install the plugin. Raise the version together with
-      # strict_max_version in addon/manifest.json. Keep this step identical in the
-      # CI and Release workflows.
+      # strict_max_version in addon/manifest.json. The Release workflow publishes only
+      # a commit for which this workflow has passed.
       - name: Install the stable Zotero release
         run: |
           mkdir "$RUNNER_TEMP/zotero"
@@ -73,8 +73,7 @@ jobs:
           echo "ZOTERO_PLUGIN_ZOTERO_BIN_PATH=$RUNNER_TEMP/zotero/zotero" >> "$GITHUB_ENV"
 
       # Without --exit-on-finish the runner stays in watch mode, Zotero never
-      # quits, and the job cannot report a zero exit code. Keep this identical
-      # to the Release workflow's test step.
+      # quits, and the job cannot report a zero exit code.
       # The scaffold also exits with zero when Zotero ends before the suite has
       # finished, so the summary of a finished run without failures is required
       # as well.
@@ -101,8 +100,7 @@ jobs:
           tar -xf "$RUNNER_TEMP/zotero.tar" -C "$RUNNER_TEMP/zotero" --strip-components=1
           grep '^Version=' "$RUNNER_TEMP/zotero/app/application.ini"
           echo "ZOTERO_PLUGIN_ZOTERO_BIN_PATH=$RUNNER_TEMP/zotero/zotero" >> "$GITHUB_ENV"
-      # Keep the following three steps identical in the CI and Release workflows.
-      # Otherwise every group downloads this file for itself. The default suite may have
+      # Without this step every group downloads the file for itself. The default suite may have
       # left it here already.
       - name: Download chai.js for the scaffold
         run: test -s .scaffold/cache/chai.js || curl -fsSL --retry 3 --create-dirs -o .scaffold/cache/chai.js https://www.chaijs.com/chai.js
