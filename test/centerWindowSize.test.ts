@@ -9,6 +9,7 @@ import {
 import { pluginInstance } from "./pluginInstance";
 import { KeptPrefs, SettingsPage } from "./settingsPage";
 import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
+import { needWindowManager } from "./windowManager";
 
 /** The size of the main window at opening: point 2 of the design `window-details`. The
  * functions on every screen, the window on the one screen of a run without a display
@@ -459,6 +460,7 @@ describe("The size of the main window", function () {
     });
 
     it("opens maximized, with the first size of Automatic for Restore", async function () {
+      await needWindowManager(this);
       prefs.set("centerWindowSize", "maximized");
       const window = await open();
       await state(window, "it is maximized", MAXIMIZED);
@@ -468,6 +470,7 @@ describe("The size of the main window", function () {
     });
 
     it("opens Automatic as the window closed last: ordinary, maximized, and ordinary again", async function () {
+      await needWindowManager(this);
       let window = await open();
       await assertWindow(window, first(), "the first one");
       await resize(window, 960, 640);
@@ -488,6 +491,7 @@ describe("The size of the main window", function () {
     });
 
     it("forgets nothing when it is closed while minimized or in full screen", async function () {
+      await needWindowManager(this);
       let window = await open();
       await resize(window, 960, 640);
       await close(window);
@@ -545,8 +549,15 @@ describe("The size of the main window", function () {
           [960, 640, NORMAL],
           choice,
         );
+        assert.equal(prefs.get("centerWindowSize"), choice, "the choice stays");
       }
-      // The choice holds for one that opens after it.
+    });
+
+    it("opens the next window as chosen, and leaves the one that is open", async function () {
+      await needWindowManager(this);
+      const window = await open();
+      await resize(window, 960, 640);
+      prefs.set("centerWindowSize", "maximized");
       const next = await open(true);
       await state(next, "the next one is maximized", MAXIMIZED);
       assert.equal(window.windowState, NORMAL);

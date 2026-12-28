@@ -1288,8 +1288,9 @@ describe("The toolbar and the content of the main window", function () {
             middle("in a low window");
             assert.isAbove(card().scrollHeight, card().clientHeight);
             assert.equal(css(card()).overflowY, "auto");
-            win.resizeBy(0, 1100 - win.innerHeight);
-            await until(() => win.innerHeight === 1100, "a high window");
+            // High enough also for the wider letters of Linux, which wrap more.
+            win.resizeBy(0, 1700 - win.innerHeight);
+            await until(() => win.innerHeight === 1700, "a high window");
             await until(
               () => card().scrollHeight <= card().clientHeight,
               "as high as its content",
@@ -1611,7 +1612,8 @@ describe("The toolbar and the content of the main window", function () {
           );
           doc.documentElement!.append(style);
           let torn = 0;
-          for (const width of [420, 260, 150]) {
+          // The last one still holds the longest word with its sign, also on Linux.
+          for (const width of [420, 260, 170]) {
             style.textContent = `.cc-card { width: ${width}px; }`;
             for (const [column, alone] of whole) {
               const button = column.querySelector("button");

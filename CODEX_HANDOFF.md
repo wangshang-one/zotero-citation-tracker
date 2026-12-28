@@ -11,7 +11,9 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 pictures for the user before it (the user's order, 2026-12-27). Normal. Designed and confirmed by Codex Sol: `window-details\design.md`,
 `window-details\openalex-mark\`, `lost-marks\diagnosis.md` of the records; the four faults: `old-way-out\step2\register.md`, last section.
 Packages A (the lost marks and the small faults, `window-details\design-2.md`), B (rows, actions, Paper Info; `code-B2.md`, `check-B*.md`) and C (one
-window and its size; `interface-C.md`, `check-C*.md`) are in, not pushed. Next: the whole suite on Windows and Linux, push, the pictures for the user, the version.
+window and its size; `interface-C.md`, `check-C*.md`) are in and pushed (2026-12-28), with the tests put right for a screen without a window manager
+(`check-linux*.md`). The pictures lie in `window-details\pictures\`. Next: the user looks at them, then the version 0.26.0 by the
+[release checklist](doc/RELEASE_CHECKLIST.md).
 
 - **Before it** the clean-up of [`storage-sync`](ROADMAP.md#storage-sync) ended (2026-12-28): the switch, the JSON state and its import are gone, by the
   [design](doc/design/ONE_STATE_DESIGN.md). Reviews and findings: `old-way-out\step3\review-record.md`, all closed.

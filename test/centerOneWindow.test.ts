@@ -38,6 +38,7 @@ import {
   recordHistory,
   running,
 } from "./trackerStore/fixtures";
+import { needWindowManager } from "./windowManager";
 
 /** One main window, which shows the paper asked for last: point 1 of the design
  * `window-details`. The entries are the functions that Zotero's menus and the notice of
@@ -363,8 +364,13 @@ describe("One main window", function () {
     );
   }
   async function toFront(win: Window): Promise<void> {
-    win.focus();
-    await until(() => win.document.hasFocus(), "it is in front");
+    // Without a window manager a window that was closed just before can hand the focus
+    // to the main window after it was asked for here.
+    await until(() => {
+      if (win.document.hasFocus()) return true;
+      win.focus();
+      return false;
+    }, "it is in front");
   }
   /** What is reported in any way, to the caller or in the log, from now on. */
   async function reported(run: () => Promise<void>): Promise<unknown[]> {
@@ -453,6 +459,7 @@ describe("One main window", function () {
     });
 
     it("goes to the window used last, a comparison window too, and restores it", async function () {
+      await needWindowManager(this);
       await open(a);
       const first = await only();
       await shows(first, "a");
