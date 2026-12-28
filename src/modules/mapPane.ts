@@ -676,7 +676,7 @@ export class MapPane {
       groups: [
         {
           name: "years",
-          heading: getString("map-years-heading"),
+          heading: getString("map-years-label"),
           choices: (["show", "hide"] as const).map((value) => ({
             value,
             label: getString(`map-years-${value}`),

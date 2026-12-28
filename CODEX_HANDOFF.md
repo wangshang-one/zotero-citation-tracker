@@ -7,13 +7,15 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-[`window-details`](ROADMAP.md#window-details), with the lost marks and four faults that the clean-up of the tests found, then one version with
-pictures for the user before it (the user's order, 2026-12-27). Normal. Designed and confirmed by Codex Sol: `window-details\design.md`,
-`window-details\openalex-mark\`, `lost-marks\diagnosis.md` of the records; the four faults: `old-way-out\step2\register.md`, last section.
-Packages A (the lost marks and the small faults, `window-details\design-2.md`), B (rows, actions, Paper Info; `code-B2.md`, `check-B*.md`) and C (one
-window and its size; `interface-C.md`, `check-C*.md`) are in and pushed (2026-12-28), with the tests put right for a screen without a window manager
-(`check-linux*.md`). The pictures lie in `window-details\pictures\`. Next: the user looks at them, then the version 0.26.0 by the
-[release checklist](doc/RELEASE_CHECKLIST.md).
+[`window-details`](ROADMAP.md#window-details), normal risk, as the version 0.26.0. Packages A to C (marks and small faults; rows, actions,
+Paper Info; one window and its size) are in `main` since 2026-12-28 (`design.md`, `design-2.md`, `interface-C.md`, `check-B*.md`, `check-C*.md`,
+`check-linux*.md` of the records `window-details\`). Package D (which part of the list opens, lines of a result, menus, the signs of the column
+Status) was written by Codex Sol and checked by Codex Astra (`check-D*.md`). The icons in the tree of the collections were discussed blind by Codex Sol
+and Codex Astra and confirmed by both (`icon-system\integrated.md`, `design-1.md`, `answer-*.md`; the design is
+[Icons in the collection tree](doc/design/PRODUCT_BEHAVIOR_DESIGN.md#icons-in-the-collection-tree)). The pictures are in `window-details\pictures\`
+(`folders-real-3.png`, `main-real-3.png`); the user has them since 2026-12-28 and has not answered yet. **No version without the user's yes to them.**
+The whole suite passed on Windows and Linux on 2026-12-28.
+Next: that yes, then 0.26.0 by the [release checklist](doc/RELEASE_CHECKLIST.md).
 
 - **Before it** the clean-up of [`storage-sync`](ROADMAP.md#storage-sync) ended (2026-12-28): the switch, the JSON state and its import are gone, by the
   [design](doc/design/ONE_STATE_DESIGN.md). Reviews and findings: `old-way-out\step3\review-record.md`, all closed.

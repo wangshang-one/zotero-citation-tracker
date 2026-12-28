@@ -48,7 +48,11 @@ import { openCitationCenterReferences } from "./resultsDialog";
 import { officialPage, openAlexPage } from "./citationIdentifiers";
 import { libraryTitleFor, renderTitlesIn, titleText } from "./richTitle";
 import { resultRow, rowButton } from "./resultRow";
-import { centerViewMenuLabel, CENTER_VIEW_CHOICES } from "./citationCenterView";
+import {
+  centerViewMenuLabel,
+  CENTER_VIEW_CHOICES,
+  workPublishedLine,
+} from "./citationCenterView";
 import {
   openNativePopupMenuAtAnchor,
   openNativePopupMenuAtScreen,
@@ -58,7 +62,7 @@ import {
  * hosts it as the References View (doc/archive/CENTER_MERGE_PLAN.md). */
 export interface ReferencePaneHost {
   readonly window: Window;
-  /** Names this window so a row's menu Views reuses it. */
+  /** Names this window so a row's menu Open in reuses it. */
   readonly windowKey: string;
   readonly closed: boolean;
   readonly model?: ReferenceCenterModel;
@@ -556,9 +560,10 @@ export class ReferencePane {
           untitledId: title ? undefined : id,
           citedBy: work?.citedByCount,
           authors: work?.authors ?? [],
-          details: work
-            ? [work.publicationDate ?? "", work.venue ?? "", doi]
-            : [getString("reference-center-metadata-pending")],
+          published: work
+            ? workPublishedLine(work)
+            : getString("reference-center-metadata-pending"),
+          doi,
           notes: note
             ? [
                 {

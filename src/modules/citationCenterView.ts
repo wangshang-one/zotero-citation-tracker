@@ -166,11 +166,11 @@ export function citationCenterWorkCard(
       authors: (work.authorships ?? []).flatMap(
         (entry) => entry.author?.display_name?.trim() || [],
       ),
-      details: [
-        work.publication_date || getString("result-unknown-date"),
-        source,
-        doi,
-      ],
+      published: workPublishedLine({
+        publicationDate: work.publication_date,
+        venue: source,
+      }),
+      doi,
       notes: store?.versions.length
         ? [
             {

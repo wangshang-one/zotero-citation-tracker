@@ -9,6 +9,7 @@ import {
 } from "../utils/publication";
 import { renderTitlesIn } from "./richTitle";
 import {
+  type CitationReadingPosition,
   captureCitationReadingPosition,
   focusReader,
   restoreCitationReadingPosition,
@@ -281,6 +282,12 @@ export interface CitationResultMarking<T> {
   mark(row: HTMLElement, entry: CitationResultListEntry<T>): void;
 }
 
+/** The place that a new list is to show. It holds until all rows stand: the first
+ * ones can be too few for it. */
+export interface CitationResultPlace {
+  wanted?: CitationReadingPosition;
+}
+
 export function bindCitationResultList<T>(
   document: Document,
   listID: string,
@@ -289,6 +296,7 @@ export function bindCitationResultList<T>(
   filterControl?: CitationResultFilterControl,
   batch?: CitationResultBatching,
   marking?: CitationResultMarking<T>,
+  reading: CitationResultPlace = {},
 ): (options?: { resetReadingPosition?: boolean }) => void {
   const container = document.getElementById(`${listID}-items`);
   const status = document.getElementById(`${listID}-status`);
@@ -300,17 +308,39 @@ export function bindCitationResultList<T>(
   /** All that a row was painted from, and that without the read state. */
   const signatures = new WeakMap<Element, { all: string; rest?: string }>();
   let renders = 0;
+  /** A new list stays at its top, also when a line comes above its first row, until
+   * all rows stand or the reader scrolls. */
+  let atTop = !reading.wanted;
   const render = (options?: { resetReadingPosition?: boolean }) => {
     renders++;
     const scroller = container.closest(
       "#citation-center-detail",
     ) as HTMLElement | null;
     // Explicit filter choices start a new result list; passive updates keep
-    // the current reading anchor.
-    const position =
-      scroller && !options?.resetReadingPosition
-        ? captureCitationReadingPosition(scroller)
-        : undefined;
+    // the current reading anchor. Every part that is painted keeps it for
+    // itself, so that the reader can scroll or leave between two parts.
+    let toTop = options?.resetReadingPosition;
+    if (toTop) {
+      reading.wanted = undefined;
+      atTop = true;
+    }
+    const part = (rows: CitationResultListEntry<T>[], last: boolean) => {
+      const position =
+        toTop || (atTop && !scroller?.scrollTop)
+          ? { scrollTop: 0, anchors: [] }
+          : (reading.wanted ??
+            (scroller && captureCitationReadingPosition(scroller)));
+      toTop = false;
+      for (const entry of rows) paint(entry);
+      if (last) finish();
+      if (scroller && position)
+        restoreCitationReadingPosition(scroller, position);
+      if (!last) return;
+      reading.wanted = undefined;
+      atTop = false;
+      if (scroller) focusReader(scroller, true);
+      batch?.painted?.();
+    };
     const snapshot = model.snapshot();
     if (filterControl) {
       // The dropdown shows the current choice with its count.
@@ -383,8 +413,7 @@ export function bindCitationResultList<T>(
       place(card as Element);
     };
     if (!batch || snapshot.visible.length <= batch.size) {
-      for (const entry of snapshot.visible) paint(entry);
-      finish();
+      part(snapshot.visible, true);
       return;
     }
     // A long list is painted in batches that yield. Each batch carries the
@@ -396,11 +425,9 @@ export function bindCitationResultList<T>(
         for (let start = 0; ; start += batch.size) {
           const next = start + batch.size;
           const remaining = snapshot.visible.length - next;
-          const painted = publishIf(ticket, () => {
-            for (const entry of snapshot.visible.slice(start, next))
-              paint(entry);
-            if (remaining <= 0) finish();
-          });
+          const painted = publishIf(ticket, () =>
+            part(snapshot.visible.slice(start, next), remaining <= 0),
+          );
           if (!painted || remaining <= 0) return;
           await batch.yield(remaining, ticket);
         }
@@ -435,11 +462,6 @@ export function bindCitationResultList<T>(
           })
         : "";
       more.style.display = snapshot.hasMore ? "inline-flex" : "none";
-      if (scroller && options?.resetReadingPosition) scroller.scrollTop = 0;
-      else if (scroller && position)
-        restoreCitationReadingPosition(scroller, position);
-      if (scroller) focusReader(scroller, true);
-      batch?.painted?.();
     }
   };
 

@@ -632,6 +632,15 @@ describe("The toolbar and the content of the main window", function () {
       );
       assert.closeTo(box(one.firstElementChild!).top - top, 8, 0.6, place);
       assert.closeTo(bottom - 1 - box(actions).bottom, 8, 0.6, place);
+      const linesOfDetails = [...one.querySelectorAll(".cc-card-meta > span")];
+      let below = box(one.firstElementChild!).bottom;
+      for (const line of linesOfDetails) {
+        assert.isNotEmpty(line.textContent, place);
+        assert.isAtLeast(box(line).top, below - 0.5, place);
+        assert.isAtMost(line.scrollWidth, line.clientWidth + 1, place);
+        below = box(line).bottom;
+      }
+      assert.isAtLeast(box(status).top, below - 0.5, place);
       const states = [...status.querySelectorAll(".cc-state")].map(box);
       states.forEach((state, n) => same(`state ${n}`, state.left, place));
       assert.strictEqual(one.lastElementChild, actions, `${place}: the last`);
@@ -1409,6 +1418,7 @@ describe("The toolbar and the content of the main window", function () {
       // Another work: the card goes, the focus stays with the reader.
       button.click();
       isOpen(true);
+      $<HTMLButtonElement>("#citation-center-filter-all").click();
       const paper = [...doc.querySelectorAll<HTMLElement>(".cc-paper-row")];
       const second = paper.find((one) => one.ariaCurrent !== "true")!;
       win.document.hasFocus = () => true;
@@ -1526,7 +1536,9 @@ describe("The toolbar and the content of the main window", function () {
       const said = (id: string) => ({
         title: row(id).querySelector("h3")!.textContent,
         count: row(id).querySelector(".cc-result-count")?.textContent ?? "",
-        details: row(id).querySelector(".cc-card-meta")!.textContent,
+        details: [...row(id).querySelectorAll(".cc-card-meta > span")].map(
+          (line) => line.textContent,
+        ),
         states: [...row(id).querySelectorAll(".cc-state")].map(
           ({ textContent }) => textContent,
         ),
@@ -1545,14 +1557,18 @@ describe("The toolbar and the content of the main window", function () {
       assert.deepEqual(said("W9102"), {
         title: WORKS[1].title,
         count: cited(86),
-        details: `Author 1, Author 2 · ${about} · 10.1234/tac-2`,
+        details: ["Author 1, Author 2", about, "DOI: 10.1234/tac-2"],
         states: [unread, place],
         actions: ["read", "show", "official", "openalex"],
       });
       assert.deepEqual(said("W9103"), {
         title: "Nobody's own",
         count: "",
-        details: `${[1, 2, 3, 4, 5, 6].map((n) => `Author ${n}`).join(", ")} et al. · ${about} · 10.1234/tac-3`,
+        details: [
+          `${[1, 2, 3, 4, 5, 6].map((n) => `Author ${n}`).join(", ")} et al.`,
+          about,
+          "DOI: 10.1234/tac-3",
+        ],
         states: [unread, getString("citation-status-not-in-library")],
         actions: ["read", "add", "official", "openalex"],
       });
@@ -1612,8 +1628,15 @@ describe("The toolbar and the content of the main window", function () {
           );
           doc.documentElement!.append(style);
           let torn = 0;
-          // The last one still holds the longest word with its sign, also on Linux.
-          for (const width of [420, 260, 170]) {
+          // The last one is a little too narrow for the widest, whatever the letters.
+          const buttons = [...whole.keys()].flatMap((column) => [
+            ...column.querySelectorAll("button"),
+          ]);
+          const widest = Math.max(
+            ...buttons.map((button) => box(button).width),
+          );
+          const narrow = Math.round(widest) + 12;
+          for (const width of [420, 260, narrow]) {
             style.textContent = `.cc-card { width: ${width}px; }`;
             for (const [column, alone] of whole) {
               const button = column.querySelector("button");
@@ -1774,7 +1797,8 @@ describe("The toolbar and the content of the main window", function () {
           {
             title: "No id",
             authors: [],
-            details: [],
+            published: "",
+            doi: "",
             place: { kind: "unknown", text: "Unresolved", actions: [] },
             pages: { official: null, openAlex: openAlexPage("local:1") },
             views: [],
@@ -2039,7 +2063,7 @@ describe("The toolbar and the content of the main window", function () {
     });
 
     // Fault: an entry of the menu that leads to another view, work or window.
-    it("opens each of the four views of a reference from its menu Views", async function () {
+    it("opens each of the four views of a reference from its menu Open in", async function () {
       for (const view of CENTER_VIEW_CHOICES) {
         await start(open, "references");
         await shows("references");
@@ -2048,6 +2072,14 @@ describe("The toolbar and the content of the main window", function () {
         )!;
         assert.equal(views.textContent, getString("result-views"));
         assert.equal(views.getAttribute("aria-haspopup"), "menu");
+        const { content, width } = win.getComputedStyle(views, "::after")!;
+        assert.include(content, "arrow-down-12.svg");
+        assert.equal(width, "12px");
+        assert.isAtMost(
+          views.getBoundingClientRect().width,
+          views.parentElement!.getBoundingClientRect().width + 0.1,
+          "its column has room for the arrow",
+        );
         views.click();
         const entries = [
           ...doc.querySelectorAll("#citation-tracker-location-popup menuitem"),

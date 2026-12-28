@@ -6,6 +6,23 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- Open a paper from Zotero to see **Unread** when it has unread citations, **All** otherwise. For a paper you don’t monitor,
+  the list shows its title and **Not monitored** until you choose a part.
+- In both lists of results the authors, the date and journal together, and the DOI each have their own line.
+- In Zotero's list the column is now called **Status**. A green bell marks a paper with unread citations, with their number beside it, a gray outline
+  one a paper without. New signs also stand for a check in progress, a failed one, a paper that waits for its first and one that OpenAlex does not have.
+- The dots at the right of Zotero's collections are gone; the icon at the left says it instead, with the signs of the
+  column Status. A folder stands for a collection that you monitor as a whole, also through one above it, a document for
+  one where only papers inside are monitored. In its corner an eye means nothing new, a green bell unread citations, two
+  turning arrows a check in progress, and an orange exclamation mark that the last check of a paper inside failed, so
+  that new citations may be missing. My Library and groups have the same signs. Other icons stay Zotero's, and all are
+  Zotero's again when the plugin is off.
+- In the menus the headings are bold, and a dot marks what is chosen. **Years** has no heading any more.
+- Going back to a paper with more than 20 citations brings you to where you were in its list, not to the top.
+
+Validation: On 2026-12-28, with Zotero 10.0.11 and made-up papers in isolated profiles: the whole suite on Windows 11 (2,694 tests, none failed,
+2 not run), and on Linux what CI runs. Pictures of the running Zotero in the light and the dark tone. Not tried with a high-contrast theme of Windows.
+
 - **One window for all papers.** Every entry shows its paper in the window you used last; another one opens only when none is open, or by Open in New
   Window. **Settings > Window size** says how it opens on this computer: Auto, as you closed it last, 80%, 90% or 100% (maximized).
 
@@ -13,7 +30,7 @@ Validation: On 2026-12-28, with Zotero 10.0.11 on Windows 11 and made-up papers 
 windows open, and each size on one screen. Not tried on a second screen. The whole suite, also on Linux, follows with the version.
 
 - **The actions of a result have a line of their own**, last and at the left, in both lists. **Official Page** and **OpenAlex** are buttons with a
-  sign each in place of the menu Open; in References the menu **Views** opens the work in a list or a Map. Official Page opens the page of the DOI
+  sign each in place of the menu Open; in References the menu **Open in** opens the work in a list or a Map. Official Page opens the page of the DOI
   where the stored address is of no use. **Paper Info** is wider and opens in the middle of the content.
 
 Validation: the rows and the card measured in a running Zotero in both languages and tones, in wide and narrow windows; the whole suite follows with the version.

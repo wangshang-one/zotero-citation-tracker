@@ -37,7 +37,7 @@ known limitations before relying on it for long-term monitoring.
 
 The interface follows Zotero's English or Simplified Chinese language setting.
 Citation Tracker windows use the native system interface font and follow Zotero's
-interface text-size setting, including already-open windows. Unread numbers inherit the list font and size without a surrounding ring; Map text size is separate from graph zoom.
+interface text-size setting, including already-open windows. The bell of unread citations and its number scale with the list font; Map text size is separate from graph zoom.
 The plugin does not edit metadata, tags, notes or collection names of original
 Zotero items.
 
@@ -81,7 +81,7 @@ first (papers without a date last, then by title; the order never changes while 
 open). **Check All** stands beside them. A paper with unread citations shows their number in
 green at the end of its first line. Switching to All or Unread keeps the open paper and
 scrolls its row to the top of the list, so the papers around it are a
-wheel-turn away. A work without a row there stays open, and the footer of the list names it
+wheel-turn away. If the chosen part has no row for the open work, the footer of the list names it
 and says why: it is not monitored, not among the unread, or its citations are not
 confirmed, as after a change of its DOI. Such a monitored paper is not in the
 list and not in its numbers.
@@ -124,7 +124,7 @@ Disabling the plugin cancels subsequent import steps; already saved items remain
 Re-enabling it does not automatically resume an old request.
 
 The buttons of a result stand in its last line, among them **Official Page** and **OpenAlex**; a page
-that the work does not have is greyed. In the Reference List the last one is **Views**, a menu that opens
+that the work does not have is greyed. In the Reference List the last one is **Open in**, a menu that opens
 the work in this window: **Open in Citation List**, **Open in Citation Map**, **Open in Reference List** and
 **Open in Reference Map** (a work with a copy in your library opens as that local paper).
 A monitored paper's Citation List shows its recorded results; an
@@ -368,7 +368,16 @@ left. A right click only closes it, and it goes by itself after a few seconds.
 refreshing it (recorded results for a monitored paper, a read-only list
 otherwise). Since 2026-12-27, opening a paper from Zotero or a notification brings
 the last active Tracker window forward. If you have none open, Tracker opens one.
-A paper opens in the requested view and keeps the sidebar filter.
+In every view, opening a paper from Zotero selects **Unread** if you monitor it and it has
+unread citations. Otherwise a monitored paper opens on **All**. While the count is unknown
+you see All. When it arrives, Tracker follows the count once if you haven’t chosen a part or opened another work.
+Your filter on the right stays as you left it.
+
+For a paper you don’t monitor, the list shows just its title and **Not monitored** at the top.
+Neither part is selected. Click **All** or **Unread** to see that list and keep the paper open.
+Its name moves to the footer. If you start monitoring it while the list is empty, Tracker selects
+the part for that paper. Opening another work from a result or the Map keeps the part you chose.
+If neither is selected, another unmonitored work takes the first one’s place and a monitored one selects its part.
 Choose **Open in New Window** on a sidebar row to compare papers. Links in a result
 open in the window of that result.
 
@@ -379,16 +388,18 @@ the height, then remembers the last window you closed, including whether it was 
 The rail at the left edge shows the open part of the program, **Citations**; **Data** is
 greyed until a later version brings it. At its foot stand the state of the
 synchronization, whose button opens the sync settings, and **Settings**.
-The list beside it offers **All** and **Unread**. An ordinary window opens on All.
+Opening Tracker without a paper keeps the current part of the list. A new window without a paper opens on **All**.
 **View n Unread Citations** from a Zotero item
-opens both the left Unread list and the right Unread Citations filter. The toolbar of the right pane holds the
+opens both the left Unread list and the right Unread Citations filter; for a paper you don’t monitor the left list stays empty. The toolbar of the right pane holds the
 two switches for the view, the **Filter** dropdown
 (**All Citations**, **Unread Citations**, **In Library**, **Not in Library**,
 each with its count; the dropdown looks pressed while a narrowing choice
 is active), **Paper Info** and
 **Refresh Citations**. A work without a usable DOI stays under All Citations
-and says No DOI. A result is one row: its title, bold while unread, with how often it is cited; authors,
-date, venue and DOI; then whether you have read it, where it is in your library, and its buttons.
+and says No DOI. Each result starts with its title, bold while unread, and how often it is cited.
+The authors, date and venue together, and **DOI:** each have their own line. A work without a title or DOI
+shows its OpenAlex ID. Empty lines are skipped and long lines wrap. Below the details you see
+whether you have read the work, where it is in your library, and its buttons.
 Authors and count appear with the next check of a paper. An alternate source is named as such when no primary venue is given.
 On monitored results, Unread is green and Read is gray; the library/collection path of a work
 in your library is blue, and Not in Library is gray. **Official Page** and
@@ -442,29 +453,32 @@ reported; file it manually in Zotero.
 
 ## Citation Status
 
+The column **Status** in Zotero's list shows:
+
 | Indicator           | Meaning                  |
 | ------------------- | ------------------------ |
-| Green unread number | Unread citations         |
-| Neutral check       | Current results          |
-| Blue rotating arrow | Check in progress        |
-| Horizontal dash     | Awaiting the first check |
-| Muted circle slash  | Unavailable, see below   |
-| Orange exclamation  | Failed check             |
+| Green bell, number  | Unread citations         |
+| Gray outline bell   | No unread citations      |
+| Blue turning arrows | Check in progress        |
+| Gray bell with z    | Awaiting the first check |
+| OpenAlex mark, "?"  | Not found in OpenAlex    |
+| Orange circle, "!"  | Failed check             |
 
-Status SVGs scale with the list font; the checking arrow is static when reduced
-motion is requested. The circle with the slash means one of two things. Shown
-only under the pointer, it says that OpenAlex does not cover the paper, and its
-tooltip gives the reason. Shown all the time, it says that the plugin cannot read
-the unread state at the moment. Only a paper being checked has the turning arrow.
+Status SVGs scale with the list font; the checking arrows are static when reduced
+motion is requested. The mark of OpenAlex with a question mark is shown only under
+the pointer; its tooltip gives the reason. A gray circle with a slash says that the
+plugin cannot read the unread state at the moment. Only a paper being checked has the turning arrows.
 
-Collection reminders use solid dots: green for unread citations and a neutral
-color when there are no unread citations. My Library and each group have one too,
-for all their monitored papers, also those in no collection. An additional outer
-ring indicates direct collection monitoring. A circle with a slash in place of the
-dot means that the unread state cannot be read at the moment. Selected marks follow
-Zotero's native text color; unread and current dots intentionally look alike while
-selected. Hover descriptions
-retain their specific status. Selected item status icons and numbers also follow
+In Zotero's left pane a collection that you monitor, itself or through one above it, has a folder
+as its icon, and one where only papers inside are monitored a document. The sign in its corner is
+that of the column: two turning arrows during a check, a green bell for unread citations, an orange
+exclamation mark when the last check of a monitored paper inside failed, so that new citations may
+be missing, and an eye otherwise. If several hold, the first of these is shown. My Library and each
+group have the same signs for all their monitored papers, also those in no collection. A gray
+circle with a slash means that the state cannot be read at the moment, a faint icon that it is not
+known whether the row is monitored. Every other icon is Zotero's own. In the selected row of the
+focused pane the icon has the color of the text, as Zotero's own; pointing at an icon says the state in words, with the numbers.
+Selected item status icons and numbers also follow
 the native text color. The Map draws the same facts in its own language (see
 the Map views above): an atmosphere for a paper you hold, brighter when you
 monitor it, and an amber/gold glow for an unread citation.

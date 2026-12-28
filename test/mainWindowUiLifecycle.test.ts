@@ -55,6 +55,29 @@ describe("main-window UI lifecycle", function () {
     assert.sameMembers(detached, [1, 2]);
   });
 
+  it("leaves the other windows clean when one of them fails to detach", async function () {
+    const detached: number[] = [];
+    const errors: unknown[] = [];
+    const lifecycle = new MainWindowUiLifecycle<number>(
+      {
+        async attach() {},
+        detach(window) {
+          if (window === 1) throw new Error("gone");
+          detached.push(window);
+        },
+        reportError(error) {
+          errors.push(error);
+        },
+      },
+      createAbortController,
+    );
+    lifecycle.start([1, 2]);
+    await Promise.resolve();
+    await lifecycle.stop();
+    assert.deepEqual(detached, [2]);
+    assert.lengthOf(errors, 1);
+  });
+
   it("discards attachment that completes after a window unload", async function () {
     let finish!: () => void;
     let detached = 0;

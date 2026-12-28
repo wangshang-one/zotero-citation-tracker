@@ -1,3 +1,4 @@
+import { config } from "../../package.json";
 import { getCitationCheckDiagnostic } from "./citationCheckDiagnostics";
 import { getCitationStatusForItem } from "./citationState";
 import {
@@ -17,16 +18,20 @@ import {
 } from "./citationCoverageState";
 import {
   CITATION_UNAVAILABLE_SLASH,
+  citationStatusColors,
   formatCitationStatusTooltip,
 } from "./citationPresentation";
 
 const DATA_KEY = "citation-status-v2";
 const VALUE_SEPARATOR = "\u001f";
 const TRACKING_COLUMN_STYLE_ID = "citation-tracker-status-column-style";
-/** One turn of the arrow of a paper that is being checked. */
-const CHECKING_TURN_MS = 1400;
+/** One turn of the arrows of a paper that is being checked. */
+export const CHECKING_TURN_MS = 1400;
 
+/** In the first column Zotero puts what a cell holds into an element of its own. */
 export const TRACKING_COLUMN_STYLE = `
+${citationStatusColors('[data-citation-tracker-column="true"]')}
+
 .row.selected [data-citation-tracker-column="true"],
 .row[aria-selected="true"] [data-citation-tracker-column="true"] {
   color: inherit !important;
@@ -44,12 +49,12 @@ export const TRACKING_COLUMN_STYLE = `
   }
 }
 
-[data-citation-tracker-column="true"][data-citation-status="unavailable"] > svg {
+[data-citation-tracker-column="true"][data-citation-status="unavailable"] svg {
   opacity: 0;
   transition: opacity 100ms ease-out;
 }
 
-[data-citation-tracker-column="true"][data-citation-status="unavailable"]:hover > svg {
+[data-citation-tracker-column="true"][data-citation-status="unavailable"]:hover svg {
   opacity: 0.72;
 }
 
@@ -57,17 +62,17 @@ export const TRACKING_COLUMN_STYLE = `
   to { transform: rotate(360deg); }
 }
 
-[data-citation-status="checking"] > svg > g {
+[data-citation-status="checking"] svg > g {
   transform-box: view-box;
   transform-origin: 50% 50%;
   animation: citation-tracker-status-spin ${CHECKING_TURN_MS}ms linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-citation-status="checking"] > svg > g {
+  [data-citation-status="checking"] svg > g {
     animation: none;
   }
-  [data-citation-tracker-column="true"][data-citation-status="unavailable"] > svg {
+  [data-citation-tracker-column="true"][data-citation-status="unavailable"] svg {
     transition: none;
   }
 }
@@ -136,6 +141,14 @@ function rawStatus(item: Zotero.Item): RawCitationStatus {
   if (trackerSummaryState(item).availability === "unavailable")
     return { kind: "store-unavailable", sortKey: "8" };
   return projectedStatus(item, diagnostic);
+}
+
+/** Whether the column shows a paper as failed once no check of it runs. */
+export function showsFailedCheck(
+  item: Zotero.Item,
+  diagnostic: ReturnType<typeof getCitationCheckDiagnostic>,
+): boolean {
+  return projectedStatus(item, diagnostic).kind === "failed";
 }
 
 function projectedStatus(
@@ -241,16 +254,13 @@ export function parseCitationStatusCell(
 
 function svgIcon(
   doc: Document,
-  kind: Exclude<
-    CitationStatusCellData["kind"],
-    "hidden" | "unread" | "store-unavailable"
-  >,
+  kind: Exclude<CitationStatusCellData["kind"], "hidden">,
 ): SVGSVGElement {
   const namespace = "http://www.w3.org/2000/svg";
   const svg = doc.createElementNS(namespace, "svg") as unknown as SVGSVGElement;
   svg.setAttribute("viewBox", "0 0 20 20");
-  svg.style.width = "1em";
-  svg.style.height = "1em";
+  svg.style.width = "1.15em";
+  svg.style.height = "1.15em";
   svg.setAttribute("aria-hidden", "true");
   svg.style.flex = "0 0 auto";
   svg.style.fill = "none";
@@ -265,29 +275,70 @@ function svgIcon(
     const element = doc.createElementNS(namespace, "path");
     element.setAttribute("d", data);
     artwork.append(element);
+    return element;
   };
 
-  // Source-owned geometry keeps the status family coherent across Zotero versions.
-  if (kind === "current") {
-    path("M3 10l4.5 5L17 5");
-  } else if (kind === "checking") {
-    path("M16.1 6.5a7 7 0 1 0 .9 6.5");
-    path("M16.1 2.5v4.5h-4.5");
-    // The list draws its cells anew during a check: the arrow stands where the
-    // clock has it, so a new one goes on where the old one was.
-    artwork.style.animationDelay = `${-(Date.now() % CHECKING_TURN_MS)}ms`;
-  } else if (kind === "failed") {
-    path("M10 3.5v8");
-    path("M10 16.5h.01");
-  } else if (kind === "unavailable") {
+  const ring = () => {
     const circle = doc.createElementNS(namespace, "circle");
     circle.setAttribute("cx", "10");
     circle.setAttribute("cy", "10");
     circle.setAttribute("r", "7");
     artwork.append(circle);
-    path(CITATION_UNAVAILABLE_SLASH.svgPath);
+  };
+
+  // Source-owned geometry keeps the status family coherent across Zotero versions.
+  if (kind === "unread" || kind === "current" || kind === "not-checked") {
+    // A bell, between the top of the capitals and the base line of the row:
+    // filled with new citations, a thin outline without. Before the first check
+    // it sleeps, with a z where the number stands.
+    const bell = path(
+      "M4 13.5h12c-1.4-1.3-1.8-2.8-1.8-5.7a4.2 4.2 0 0 0-8.4 0c0 2.9-.4 4.4-1.8 5.7z",
+    );
+    if (kind === "unread") bell.setAttribute("fill", "currentColor");
+    else svg.style.strokeWidth = "1.5";
+    path("M8.4 16.6a1.7 1.7 0 0 0 3.2 0");
+    if (kind === "not-checked") {
+      svg.style.overflow = "visible";
+      path("M20.5 1.5h4.6l-4.6 5.6h4.6");
+    }
+  } else if (kind === "checking") {
+    svg.style.strokeWidth = "1.6";
+    path("M4 8.5a6.3 6.3 0 0 1 11-2.7l1 1.2");
+    path("M16 3.5v3.5h-3.5");
+    path("M16 11.5a6.3 6.3 0 0 1-11 2.7l-1-1.2");
+    path("M4 16.5v-3.5h3.5");
+    // The list draws its cells anew during a check: the arrows stand where the
+    // clock has them, so new ones go on where the old ones were.
+    artwork.style.animationDelay = `${-(Date.now() % CHECKING_TURN_MS)}ms`;
+  } else if (kind === "failed") {
+    svg.style.strokeWidth = "1.6";
+    ring();
+    path("M10 6.5v4.2");
+    path("M10 13.6h.01");
+  } else if (kind === "unavailable") {
+    // The mark of OpenAlex, its shape unaltered, with a question mark where the
+    // number of a bell stands: the paper is not found there.
+    svg.style.strokeWidth = "1.6";
+    svg.style.overflow = "visible";
+    const mark = doc.createElementNS(
+      namespace,
+      "image",
+    ) as unknown as SVGImageElement;
+    mark.setAttribute(
+      "href",
+      `chrome://${config.addonRef}/content/icons/openalex.svg`,
+    );
+    mark.setAttribute("width", "20");
+    mark.setAttribute("height", "20");
+    mark.style.setProperty("-moz-context-properties", "fill");
+    mark.style.fill = "currentColor";
+    artwork.append(mark);
+    path("M19.6 2.4a2.3 2.3 0 1 1 3.5 2c-.8.5-1.2.9-1.2 1.8");
+    path("M21.9 8.8h.01");
   } else {
-    path("M4 10h12");
+    svg.style.strokeWidth = "1.6";
+    ring();
+    path(CITATION_UNAVAILABLE_SLASH.svgPath);
   }
 
   return svg;
@@ -301,7 +352,6 @@ export function renderStatusCell(
   cell.style.display = "flex";
   cell.style.alignItems = "center";
   cell.style.justifyContent = "center";
-  cell.style.gap = "5px";
   cell.style.width = "100%";
   cell.style.height = "100%";
   cell.style.overflow = "hidden";
@@ -312,36 +362,46 @@ export function renderStatusCell(
   if (data.kind === "hidden") return cell;
   cell.dataset.citationStatus = data.kind;
   if (data.kind === "store-unavailable") {
+    cell.style.color = "var(--citation-status-unavailable)";
     cell.append(unavailableMarker(doc));
     return cell;
   }
-  const color =
-    data.kind === "unread"
-      ? "#2ea66a"
-      : data.kind === "checking"
-        ? "#4c8bf5"
-        : data.kind === "failed"
-          ? "#d28a34"
-          : undefined;
-  if (color) cell.style.setProperty("--citation-status-color", color);
-  cell.style.color = "var(--citation-status-color, currentColor)";
+  if (["unread", "checking", "failed"].includes(data.kind))
+    cell.style.color = `var(--citation-status-${data.kind})`;
   if (data.kind === "current" || data.kind === "not-checked") {
     cell.style.opacity = "0.72";
   }
   if (data.kind === "unread") {
-    const number = doc.createElementNS(
-      "http://www.w3.org/1999/xhtml",
-      "span",
-    ) as HTMLElement;
+    const html = "http://www.w3.org/1999/xhtml";
+    // The bell stands in the middle, like the other signs, with its number
+    // raised at its right, also in a right-to-left list. Both sides share the
+    // room; where the number needs more than its half, in a large font, the bell
+    // moves aside, and in a narrow column it is smaller: the number is never cut.
+    const content = doc.createElementNS(html, "span") as HTMLElement;
+    content.style.display = "flex";
+    content.style.alignItems = "center";
+    content.style.width = "100%";
+    content.style.direction = "ltr";
+    const bell = svgIcon(doc, "unread");
+    bell.style.flex = "0 1 auto";
+    bell.style.minWidth = "10px";
+    const side = doc.createElementNS(html, "span") as HTMLElement;
+    side.style.flex = "1 1 0";
+    const number = doc.createElementNS(html, "span") as HTMLElement;
     number.textContent = data.label;
     number.setAttribute("aria-hidden", "true");
     number.style.font = "inherit";
+    number.style.fontSize = "0.8em";
     number.style.fontWeight = "600";
+    number.style.lineHeight = "1";
     number.style.whiteSpace = "nowrap";
-    number.style.flex = "0 0 auto";
-    number.style.direction = "ltr";
+    number.style.flex = "1 1 0";
+    number.style.minWidth = "max-content";
+    number.style.position = "relative";
+    number.style.top = "-0.5em";
     number.style.unicodeBidi = "isolate";
-    cell.append(number);
+    content.append(side, bell, number);
+    cell.append(content);
   } else {
     cell.append(svgIcon(doc, data.kind));
   }
@@ -359,7 +419,7 @@ function unavailableMarker(doc: Document): HTMLElement {
   marker.setAttribute("aria-hidden", "true");
   marker.style.display = "inline-flex";
   marker.style.flex = "0 0 auto";
-  marker.append(svgIcon(doc, "unavailable"));
+  marker.append(svgIcon(doc, "store-unavailable"));
   return marker;
 }
 

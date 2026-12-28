@@ -1,4 +1,5 @@
 import {
+  trackerMonitoringSnapshot,
   setUnreadPublicationBatchHook,
   whenUnreadViewSettled,
 } from "../src/modules/trackerStoreAccess";
@@ -13,7 +14,10 @@ import {
 import { recordCitationCoverageSuccess } from "../src/modules/citationCoverageState";
 import { citationImportOperations } from "../src/modules/citationImportOperations";
 import { initializeLocalCitationLibraryIndex } from "../src/modules/citationLibrary";
-import { isPaperEffectivelyMonitored } from "../src/modules/effectiveMonitoring";
+import {
+  invalidateEffectiveMonitoringIndex,
+  isPaperEffectivelyMonitored,
+} from "../src/modules/effectiveMonitoring";
 import { setPapersMonitored } from "../src/modules/monitoringState";
 import { OpenAlexRelationshipReader } from "../src/modules/openAlexRelationships";
 import type { RelationshipQuery } from "../src/modules/relationshipData";
@@ -82,7 +86,11 @@ const ADDED = nth(SEEDS.a, 51);
 const work = (id: string) => ({
   id: `https://openalex.org/${id}`,
   title: `Work ${id}`,
-  doi: `https://doi.org/10.1234/${id.toLowerCase()}`,
+  // The second reference of the loose paper has a monitored library copy.
+  doi:
+    id === nth(SEEDS.loose, 52)
+      ? `https://doi.org/${DOIS.b}`
+      : `https://doi.org/10.1234/${id.toLowerCase()}`,
   publication_date: "2021-11-07",
   referenced_works: id === seedOf(id) ? [nth(id, 51), nth(id, 52)] : [],
   authorships: [{ author: { display_name: "Author" } }],
@@ -250,7 +258,11 @@ describe("One main window", function () {
     });
   /** Open in New Window, as the menu of the list calls it. */
   const compare = (item: Zotero.Item) =>
-    showCitationCenter({ focusedItem: item, newWindow: true });
+    showCitationCenter({
+      focusedItem: item,
+      newWindow: true,
+      sidebarFilter: "monitored",
+    });
 
   /** The main windows that are open, the oldest first. None is still starting. */
   async function centers(): Promise<Window[]> {
@@ -395,6 +407,274 @@ describe("One main window", function () {
       tells(report.cause, failure));
   const minimized = (win: Window) => win.windowState === win.STATE_MINIMIZED;
 
+  describe("The part of the list follows a paper opened from Zotero", function () {
+    const empty = (win: Window) => {
+      for (const [name, count] of [
+        ["all", 3],
+        ["unread", 2],
+      ] as const) {
+        const button = part(win, name);
+        assert.equal(button.getAttribute("aria-pressed"), "false");
+        assert.isFalse(button.disabled);
+        assert.equal(
+          button.querySelector(".cc-part-count")!.textContent,
+          String(count),
+        );
+      }
+      const list = $(win, "#citation-center-paper-list");
+      assert.isNull(list.querySelector(".cc-paper-row, .cc-dim"));
+      const heading = list.querySelector(".cc-paper-rows > .cc-open-work")!;
+      assert.equal(heading.getAttribute("role"), "status");
+      assert.deepEqual(
+        [...heading.children].map((child) => child.textContent),
+        ["Not monitored", getString("citation-center-open-not-monitored")],
+      );
+      assert.lengthOf(list.querySelectorAll(".cc-open-work"), 1);
+      assert.isNull(
+        win.document.querySelector(
+          "#citation-center-sidebar-footer .cc-open-work",
+        ),
+      );
+    };
+
+    for (const view of [
+      "citations",
+      "references",
+      "citations-map",
+      "references-map",
+      "button",
+    ] as const)
+      for (const [name, expected] of [
+        ["a", "unread"],
+        ["c", "all"],
+        ["loose", "neither"],
+      ] as const)
+        it(`${view} chooses ${expected} for ${name} on opening and from either part`, async function () {
+          const item = paperOf(name)!;
+          const enter = () =>
+            view === "button"
+              ? showCitationCenter({ focusedItem: item })
+              : open(item, view);
+          await enter();
+          const win = await only();
+          const check = async () => {
+            await shows(win, name, view === "button" ? "citations" : view);
+            await whenUnreadViewSettled(win, "center-sidebar");
+            if (expected === "neither") empty(win);
+            else assert.equal(listFilter(win), expected);
+          };
+          await check();
+          for (const previous of ["all", "unread"] as const) {
+            part(win, previous).click();
+            assert.equal(listFilter(win), previous);
+            assert.equal(selected(win), keyOf(item));
+            assert.isNull(
+              win.document.querySelector(
+                "#citation-center-paper-list .cc-open-work",
+              ),
+            );
+            if (name === "loose") {
+              assert.include(
+                $(win, "#citation-center-sidebar-footer .cc-open-work")
+                  .textContent!,
+                "Not monitored",
+              );
+              assert.lengthOf(
+                win.document.querySelectorAll(".cc-paper-row"),
+                previous === "all" ? 3 : 2,
+              );
+            }
+            await enter();
+            await pause();
+            await check();
+          }
+        });
+
+    it("opens retained unread history read-only when monitoring has stopped", async function () {
+      await setPapersMonitored([b], false);
+      try {
+        for (const opening of ["new", "reused"] as const) {
+          await openUnread(b);
+          const win = await only();
+          await until(
+            () => selected(win) === keyOf(b),
+            "the unread target opens",
+          );
+          await whenUnreadViewSettled(win, "center-sidebar");
+          assert.equal(
+            part(win, "unread").getAttribute("aria-pressed"),
+            "false",
+            "An unread entry for an unmonitored paper leaves neither part selected",
+          );
+          assert.equal(part(win, "all").getAttribute("aria-pressed"), "false");
+          assert.isNull(win.document.querySelector(".cc-paper-row"));
+          await shows(win, "b");
+          assert.sameMembers(
+            rows(win).map(workOf),
+            [nth(SEEDS.b, 1), nth(SEEDS.b, 2)],
+            "The read-only list includes every citation",
+          );
+          if (opening === "new") {
+            await openUnread(a);
+            await showsUnread(win, "a");
+          }
+        }
+      } finally {
+        await setPapersMonitored([b], true);
+      }
+    });
+
+    for (const outcome of ["unmonitored", "monitored", "choice"] as const)
+      it(`resolves an unread request after monitoring becomes known: ${outcome}`, async function () {
+        // C has no unread citations. An explicit Unread must still win over its count.
+        const target = outcome === "monitored" ? c : loose;
+        await open(a);
+        const win = await only();
+        await shows(win, "a");
+        const library = Zotero.Libraries.get(a.libraryID);
+        if (!library) throw new Error("Missing fixture library");
+        const loaded = library.getDataLoaded;
+        try {
+          library.getDataLoaded = () => false;
+          invalidateEffectiveMonitoringIndex();
+          await openUnread(target);
+          await until(() => selected(win) === keyOf(target), "pending target");
+          assert.isTrue(trackerMonitoringSnapshot().pending);
+          if (outcome === "choice") part(win, "all").click();
+        } finally {
+          library.getDataLoaded = loaded;
+          invalidateEffectiveMonitoringIndex();
+        }
+        // Publish a fresh monitored set without changing the target.
+        try {
+          await setPapersMonitored([b], false);
+          await until(
+            () =>
+              part(win, "all").querySelector(".cc-part-count")?.textContent ===
+              "2",
+            "the sidebar has painted the known monitored set",
+          );
+          await whenUnreadViewSettled(win, "center-sidebar");
+          assert.equal(selected(win), keyOf(target));
+          assert.equal(
+            part(win, "unread").getAttribute("aria-pressed"),
+            String(outcome === "monitored"),
+            "Late monitoring answer selects Unread only for a monitored target without a later choice",
+          );
+          assert.equal(
+            part(win, "all").getAttribute("aria-pressed"),
+            String(outcome === "choice"),
+          );
+          if (outcome === "unmonitored")
+            assert.isNull(win.document.querySelector(".cc-paper-row"));
+        } finally {
+          await setPapersMonitored([b], true);
+        }
+      });
+
+    it("follows a paper once it becomes monitored", async function () {
+      await setPapersMonitored([a], false);
+      try {
+        await open(a, "references");
+        const win = await only();
+        await shows(win, "a", "references");
+        await until(
+          () =>
+            win.document.querySelector(
+              "#citation-center-paper-list .cc-open-work",
+            ),
+          "the unmonitored work",
+        );
+        await setPapersMonitored([a], true);
+        await until(
+          () => Boolean(paperRow(win, a)) && listFilter(win) === "unread",
+          "A returns",
+        );
+        assert.equal(listFilter(win), "unread");
+        assert.isNull(win.document.querySelector(".cc-open-work"));
+      } finally {
+        await setPapersMonitored([a], true);
+      }
+    });
+
+    it("keeps the empty list for a remote result and finds the part of a monitored result", async function () {
+      await open(loose, "references");
+      const win = await only();
+      const entry = async (n: number, view: CenterViewChoice = "citations") => {
+        await shows(win, "loose", "references");
+        empty(win);
+        const id = nth(SEEDS.loose, n);
+        await until(
+          () => rows(win).some((one) => workOf(one) === id),
+          "the result has arrived",
+        );
+        const row = rows(win).find((one) => workOf(one) === id)!;
+        row.querySelector<HTMLElement>("button[aria-haspopup]")!.click();
+        [
+          ...win.document.querySelectorAll(
+            "#citation-tracker-location-popup menuitem",
+          ),
+        ]
+          .find(
+            (one) => one.getAttribute("label") === centerViewMenuLabel(view),
+          )!
+          .dispatchEvent(new win.Event("command", { bubbles: true }));
+      };
+      await entry(51);
+      await until(
+        () => selected(win) === "remote:id:" + nth(SEEDS.loose, 51),
+        "remote result",
+      );
+      assert.include(
+        $(win, "#citation-center-paper-list .cc-open-work").textContent!,
+        nth(SEEDS.loose, 51),
+      );
+      // Retain the work by ID before the result supplies its library DOI.
+      const id = nth(SEEDS.loose, 52);
+      await openCitationCenterReferences({
+        remote: { id },
+        view: "references",
+      });
+      await until(() => selected(win) === "remote:id:" + id, "retained remote");
+      for (const view of ["references", "citations"] as const) {
+        await open(loose, "references");
+        await entry(52, view);
+        await until(() => selected(win) !== keyOf(loose), "the result opens");
+        assert.equal(
+          selected(win),
+          keyOf(b),
+          "The result opens the monitored copy despite the retained remote in " +
+            view,
+        );
+        await shows(win, "b", view);
+        assert.equal(listFilter(win), "unread");
+      }
+    });
+
+    it("keeps All on an internal row, result and comparison, and follows the next Zotero request", async function () {
+      await open(c);
+      const win = await only();
+      await shows(win, "c");
+      await openTracker();
+      assert.equal(listFilter(win), "all");
+      paperRow(win, a).click();
+      await shows(win, "a");
+      assert.equal(listFilter(win), "all");
+      await openWork("remote");
+      await shows(win, "remote");
+      assert.equal(listFilter(win), "all");
+      await open(a);
+      await shows(win, "a");
+      assert.equal(listFilter(win), "unread");
+      part(win, "all").click();
+      await compare(b);
+      const other = (await centers()).at(-1)!;
+      await shows(other, "b");
+      assert.equal(listFilter(other), "all");
+      assert.equal(listFilter(win), "all");
+    });
+  });
+
   describe("Where an entry goes", function () {
     it("opens one, and shows every further paper in it, whatever the entry", async function () {
       await open(a);
@@ -463,6 +743,7 @@ describe("One main window", function () {
       await open(a);
       const first = await only();
       await shows(first, "a");
+      part(first, "all").click();
       // By the menu of the list, the only way to a second window.
       paperRow(first, b).dispatchEvent(
         new first.MouseEvent("contextmenu", { bubbles: true }),
@@ -483,6 +764,7 @@ describe("One main window", function () {
       );
       const [, second] = await centers();
       await shows(second!, "b");
+      assert.equal(listFilter(second!), "all");
       await toFront(second!);
       second!.minimize();
       await until(() => minimized(second!), "minimized");
@@ -670,8 +952,10 @@ describe("One main window", function () {
       await open(a);
       const win = await only();
       await shows(win, "a");
+      // A chosen part keeps an unmonitored work in the footer.
+      await open(loose);
+      await shows(win, "loose");
       part(win, "unread").click();
-      // One that is not monitored, a remote work, and one that the filter leaves out.
       for (const [name, title, reason] of [
         ["loose", "Not monitored", "citation-center-open-not-monitored"],
         [
@@ -681,7 +965,12 @@ describe("One main window", function () {
         ],
         ["c", "Paper C", "citation-center-open-not-unread"],
       ] as const) {
-        await (name === "remote" ? openWork(name) : open(paperOf(name)!));
+        if (name === "remote") await openWork(name);
+        if (name === "c") {
+          await open(c);
+          await shows(win, "c");
+          part(win, "unread").click();
+        }
         await shows(win, name);
         assert.equal(listFilter(win), "unread", "the filter of the list stays");
         assert.notExists(
@@ -1531,36 +1820,64 @@ describe("One main window", function () {
   });
 
   describe("A switch", function () {
-    it("brings the filter and the place in the list of results back", async function () {
-      await open(a);
-      const win = await only();
-      await shows(win, "a");
-      const detail = $(win, "#citation-center-detail");
-      pick(win, "all");
-      await allOfA(win);
-      await scrollTo(detail, 300);
-      // The place is that of the work that is read: a row that was not yet in view has a
-      // guessed height, so the same place can be another distance from the top.
-      const at = (id: string) => {
-        const row = rows(win).find((one) => workOf(one) === id);
-        return (
-          row &&
-          row.getBoundingClientRect().top - detail.getBoundingClientRect().top
+    for (const [where, index, way] of [
+      ["near the top", 4, ""],
+      ["beyond the first rows that are painted", 28, ""],
+      ["also after leaving again at once", 28, "hurried"],
+      ["also when it was left through the References", 28, "references"],
+    ] as const)
+      it(`brings the filter and the place in the list of results back, ${where}`, async function () {
+        await open(a);
+        const win = await only();
+        await shows(win, "a");
+        const detail = $(win, "#citation-center-detail");
+        pick(win, "all");
+        await allOfA(win);
+        rows(win)[index]!.scrollIntoView();
+        await pause();
+        // The place is that of the work that is read: a row that was not yet in view has a
+        // guessed height, so the same place can be another distance from the top.
+        const at = (id: string) => {
+          const row = rows(win).find((one) => workOf(one) === id);
+          return (
+            row &&
+            row.getBoundingClientRect().top - detail.getBoundingClientRect().top
+          );
+        };
+        const read = workOf(rows(win)[index]!);
+        assert.closeTo(at(read)!, 0, 60, "the row stands at the top");
+        const place = at(read)!;
+        const other = way === "references" ? "references" : "citations";
+        if (other === "references") {
+          await open(a, other);
+          await until(
+            () => shownView(win.document) === other,
+            "the References of A",
+          );
+        }
+        await open(b, other);
+        await until(
+          () =>
+            selected(win) === nameOf("b") && shownView(win.document) === other,
+          "B is shown",
         );
-      };
-      const read = workOf(rows(win).find((row) => at(workOf(row))! >= 0)!);
-      const place = at(read)!;
-      await open(b);
-      await shows(win, "b");
-      await open(a);
-      await shows(win, "a");
-      assert.equal(resultFilter(win), "all");
-      await until(
-        () => at(read) !== undefined && Math.abs(at(read)! - place) <= 2,
-        "the place comes back",
-      ).catch(() => assert.equal(at(read), place));
-      assert.strictEqual(await only(), win);
-    });
+        if (way === "hurried") {
+          await open(a);
+          await shows(win, "a");
+          await open(b);
+          await shows(win, "b");
+        }
+        await open(a);
+        await shows(win, "a");
+        assert.equal(resultFilter(win), "all");
+        // A long list is painted in parts; the last one must not move the place.
+        await allOfA(win);
+        await until(
+          () => at(read) !== undefined && Math.abs(at(read)! - place) <= 2,
+          "the place comes back",
+        ).catch(() => assert.equal(at(read), place));
+        assert.strictEqual(await only(), win);
+      });
 
     it("moves nothing for the same paper on the same view", async function () {
       await open(a);
@@ -1641,6 +1958,7 @@ describe("One main window", function () {
       const win = await only();
       await shows(win, "a");
       await until(() => win.screenX > win.screen.availLeft, "in the middle");
+      part(win, "all").click();
       // So low that the three papers do not have room.
       win.resizeTo(win.outerWidth, 260);
       const papers = $(win, "#citation-center-paper-list > .cc-paper-rows");
@@ -1660,7 +1978,7 @@ describe("One main window", function () {
       for (const [name, cover] of Object.entries({ info, menu })) {
         cover.open();
         await until(cover.is, `${name} is open`);
-        await open(a);
+        await openTracker();
         await until(() => !cover.is(), `${name} closes`);
         await pause();
         assert.deepEqual(place(), before.place, name);
@@ -1833,6 +2151,7 @@ describe("One main window", function () {
       await open(a, "references");
       win = await only();
       await shows(win, "a", "references");
+      part(win, "all").click();
       const add = () =>
         rows(win)
           .find((row) => workOf(row) === ADDED)
@@ -2179,6 +2498,7 @@ describe("One main window", function () {
     await shows(win, "a", "references");
     await showCitationCenter({ focusedItem: b });
     await shows(win, "b", "references");
+    assert.equal(listFilter(win), "unread");
     await openUnread(a);
     await showsUnread(win, "a");
     assert.strictEqual(await only(), win);

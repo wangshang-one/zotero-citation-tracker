@@ -1,0 +1,8 @@
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+<mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="16">
+<path d="M0 0H16V16H0Z" fill="#fff"/>
+<circle cx="5" cy="10.5" r="5.8" fill="#000"/>
+<path d="M0 10.5H5V16H0Z" fill="#000"/>
+</mask>
+<path mask="url(#gap)" d="M2.5 2.5a1 1 0 0 1 1 -1H6.5l1.8 2H14.5a1 1 0 0 1 1 1V13.5a1 1 0 0 1 -1 1H3.5a1 1 0 0 1 -1 -1z" stroke="context-fill"/>
+</svg>

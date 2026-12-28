@@ -154,6 +154,7 @@ describe("Native typography", function () {
     const badge = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
     badge.setAttribute("data-citation-tracker-collection-badge", "true");
     badge.setAttribute("data-citation-tracker-state", "unread");
+    badge.setAttribute("data-citation-tracker-scope", "whole");
     host.append(checking, unavailable, badge);
     const inspector = (
       window as unknown as { InspectorUtils: typeof InspectorUtils }
@@ -186,14 +187,11 @@ describe("Native typography", function () {
       assert.equal(window.getComputedStyle(svg)!.opacity, "0.72");
       inspector.removePseudoClassLock(unavailable, ":hover");
       assert.equal(window.getComputedStyle(svg)!.opacity, "0");
-      const normal = window.getComputedStyle(badge, "::before")!.borderTopColor;
+      const normal = window.getComputedStyle(badge)!.fill;
       for (const rule of colors) rule.media.mediaText = "all";
-      assert.notEqual(
-        window.getComputedStyle(badge, "::before")!.borderTopColor,
-        normal,
-      );
+      assert.notEqual(window.getComputedStyle(badge)!.fill, normal);
       assert.equal(
-        window.getComputedStyle(badge, "::before")!.borderTopColor,
+        window.getComputedStyle(badge)!.fill,
         window.getComputedStyle(badge)!.color,
       );
       assert.equal(window.getComputedStyle(badge)!.opacity, "1");
@@ -234,8 +232,8 @@ describe("Native typography", function () {
           row.style.fontSize = size + "px";
           const box = svg.getBoundingClientRect();
           const outer = cell.getBoundingClientRect();
-          assert.closeTo(box.width, size, 0.1);
-          assert.closeTo(box.height, size, 0.1);
+          assert.closeTo(box.width, size * 1.15, 0.1);
+          assert.closeTo(box.height, size * 1.15, 0.1);
           assert.closeTo(box.x + box.width / 2, outer.x + outer.width / 2, 0.1);
           assert.closeTo(
             box.y + box.height / 2,
@@ -265,7 +263,7 @@ describe("Native typography", function () {
     }
   });
 
-  it("inherits unread text typography live without a ring or measurement", async function () {
+  it("keeps the bell in the middle and its number raised beside it at every length and text size", async function () {
     const window = await openDocument("citationCenter");
     const doc = window.document;
     const host = doc.getElementById("citation-center-host")!;
@@ -273,20 +271,31 @@ describe("Native typography", function () {
       "http://www.w3.org/1999/xhtml",
       "div",
     ) as HTMLElement;
-    tree.style.cssText = "width:58px;font-family:serif;font-size:13px";
+    tree.style.cssText = "font-family:serif;font-size:13px";
     host.append(tree);
     registerTrackingColumnStyles(window);
     try {
-      for (const label of ["1", "7", "8", "11", "88", "99+"]) {
+      // 58px is the least width of the column; a right-to-left list turns nothing.
+      for (const [label, width, direction] of [
+        ...["1", "7", "8", "11", "88", "99+"].flatMap((label) =>
+          [78, 58].map((width) => [label, width, "ltr"] as const),
+        ),
+        ["99+", 78, "rtl"] as const,
+      ]) {
+        tree.style.direction = direction;
         const cell = renderStatusCell(doc, {
           kind: "unread",
           label,
           tooltip: "123 unread",
           sortKey: "0",
         });
+        // The host stretches its children, so the cell itself has the width.
+        cell.style.width = width + "px";
         tree.replaceChildren(cell);
-        const number = cell.firstElementChild!;
-        assert.isNull(cell.querySelector("svg"));
+        assert.equal(cell.getBoundingClientRect().width, width);
+        const bell = cell.querySelector("svg")!;
+        const number = bell.nextElementSibling!;
+        assert.equal(cell.textContent, label);
         assert.equal(number.textContent, label);
         assert.equal(cell.getAttribute("aria-label"), "123 unread");
         assert.equal(number.getAttribute("aria-hidden"), "true");
@@ -298,18 +307,39 @@ describe("Native typography", function () {
             computed.fontFamily,
             window.getComputedStyle(tree)!.fontFamily,
           );
-          assert.equal(parseFloat(computed.fontSize), size);
+          assert.closeTo(parseFloat(computed.fontSize), size * 0.8, 0.1);
           assert.equal(computed.fontWeight, "600");
           assert.equal(computed.whiteSpace, "nowrap");
-          const box = number.getBoundingClientRect(),
+          const box = bell.getBoundingClientRect(),
+            count = number.getBoundingClientRect(),
             outer = cell.getBoundingClientRect();
-          assert.isAtMost(box.width, outer.width);
-          assert.closeTo(box.x + box.width / 2, outer.x + outer.width / 2, 0.1);
+          // Only where both have no room the bell is smaller, never the number.
+          assert.closeTo(
+            box.width,
+            Math.min(size * 1.15, outer.width - count.width),
+            0.1,
+          );
+          assert.isAtLeast(box.width, 14);
+          assert.isAtLeast(number.clientWidth, number.scrollWidth);
+          // In the middle, or aside as far as the number needs the room.
+          assert.closeTo(
+            box.x + box.width / 2,
+            Math.min(
+              outer.x + outer.width / 2,
+              outer.right - count.width - box.width / 2,
+            ),
+            0.1,
+          );
+          assert.isAtLeast(box.left, outer.left);
           assert.closeTo(
             box.y + box.height / 2,
             outer.y + outer.height / 2,
             0.1,
           );
+          assert.closeTo(count.left, box.right, 0.1);
+          assert.isBelow(count.top, box.top);
+          assert.isBelow(count.bottom, box.bottom);
+          assert.isAtMost(count.right, outer.right + 0.1);
         }
       }
     } finally {

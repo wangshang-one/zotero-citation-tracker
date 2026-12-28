@@ -109,7 +109,7 @@ The reference list is the **Reference List** of the Citation Tracker
 window since the 2026-09-23 merge (the plan and its stages are recorded in
 [the merge record](../archive/CENTER_MERGE_PLAN.md)). The
 [paper entry points](../../src/modules/referenceCenter.ts) — the item context
-menu's four Open in … entries and the four in the menu **Views** of a result in the Reference List — open that one
+menu's four Open in … entries and the four in the menu **Open in** of a result in the Reference List — open that one
 window on the named view through `openCitationCenterReferences`: in the
 originating window while open, otherwise the last active one (user, 2026-12-27).
 A sidebar comparison opens another window. The
@@ -157,7 +157,7 @@ outcome remains in the originating window after a card disappears under filterin
 including actual navigation after partial filing failure. Closing the window
 discards presentation, not accepted saved items or created collections.
 
-The menu **Views** of a result in the Reference List is about its own subject: four entries open that work
+The menu **Open in** of a result in the Reference List is about its own subject: four entries open that work
 on a named view of the same window (a remote work's citations as a read-only
 list). A non-owning originating Center key is a routing hint: an eligible
 live origin is preferred. If it closed, the last active window takes the request.
@@ -191,10 +191,10 @@ See [Citation Map design](CITATION_MAP_DESIGN.md#map-views-and-reads).
 ## Citation status and source coverage
 
 Citation-source coverage is separate from request diagnostics. The shared
-status vocabulary is: native green numbers for unread citations, neutral
-standalone check for current results, blue rotating open arrow while checking,
-neutral dash before the first check, hover-only circle slash when source coverage
-is unavailable, and restrained orange standalone exclamation only for a
+status vocabulary is: a green bell with the number of unread citations, a neutral
+outline bell for current results, two blue turning arrows while checking,
+a neutral bell with a z before the first check, hover-only the mark of OpenAlex with a question mark when source coverage
+is unavailable, and a restrained orange exclamation in a circle only for a
 real failed attempt. Patents are excluded by the current OpenAlex source;
 missing/invalid DOIs and DOI records not currently found by OpenAlex are
 unavailable rather than failed. DOI misses receive a 30-day automatic recheck
@@ -311,7 +311,7 @@ mark is withdrawn for it: the rows are drawn once with the new numbers. An open
 Citation Tracker list changes only at the works whose local copies changed, and the Map
 keeps its highlights. When the unread works of a paper that has just come into the Map
 cannot be read, only that work is named as unavailable, in the footer and in its hover
-text, and the total of unread works has no number. A scan, with the circle with the slash in the collection tree
+text, and the total of unread works has no number. A scan, with faint icons in the collection tree
 while it runs, is left for collections that are moved, renamed or deleted, for groups
 that come or go, and for an item that cannot be read.
 Changes of the marks themselves cause no redraw.
@@ -395,16 +395,17 @@ checks remain in `doc/validation/CITATION_CENTER_TEST_CHECKLIST.md`.
 
 ## Citation Status rendering
 
-Unread counts render as native HTML text, inheriting the item row's family and
-size with weight 600, no wrapping and left-to-right numeric direction. The column
-centers the text without a fixed icon viewport, Canvas measurements, font caches
-or per-window font observers. Labels above 99 remain 99+; accessible names and
-hover descriptions retain the full count. Other status icons use a 1em square SVG viewport on a
-20-unit grid with 2-unit rounded strokes. Recentered artwork enlarges the check
-relative to the former small inner path. Current is a standalone check, checking
-an open clockwise rotating arrow, failed an exclamation, and not-checked a dash.
-Unavailable is a circle with a rising slash, the user-selected exception to ring
-removal; it remains hover-only. Checking rotates its inner group about the canvas
+The header of the column says **Status** (the user, 2026-12-28).
+Unread citations have a filled bell with their number raised beside it (the user, 2026-12-28).
+The bell stands in the middle of the column like every other status icon, on one line with the
+title. The number is native HTML text in the row's family, 0.8em, weight 600, no wrapping, left-to-right.
+It starts at the edge of the bell and grows away from it. The bell moves aside where the number needs more than half of the column, and gets smaller where both have no room, so that no digit is cut. The bell keeps at least 10px. Only where the user puts the column first can the number be cut, in a narrow column with enlarged text, because Zotero's own signs take 44px there: a wider column shows it, and pointing at it the whole number. No Canvas measurements,
+font caches or per-window font observers. Labels above 99 remain 99+; accessible names and
+hover descriptions retain the full count. The status icons use a 1.15em square SVG viewport on a
+20-unit grid with rounded strokes. Bells stand for a result: current is the same bell as an
+outline, not filled. Checking is two arrows that turn clockwise. Before the first
+check the outline bell sleeps, with a z where the number stands. Failed is a circle with an
+exclamation, unavailable the mark of OpenAlex, its shape unaltered and in the color of the row's text, with a question mark where the number of a bell stands, hover-only as before (the user, 2026-12-28). Checking rotates its inner group about the canvas
 center every 1.4 seconds using CSS; reduced motion makes it static. Only checking
 state matches the animation selector, so replacement or state changes stop it.
 A cell that the list draws again during a check goes on turning where the old one
@@ -412,23 +413,73 @@ was, because the start of the animation comes from the clock. Only a paper being
 has it; Check All records each paper before it asks for the next, and only an automatic
 check beside it, on another paper, can bring a second arrow. While the tracker store writes, the other papers and the collection
 reminders keep their values without a mark, and only an unread state that cannot be
-read at all has one, the circle with the slash; a paper being checked keeps its arrow
+read at all has one, in both the circle with the slash; a paper being checked keeps its arrow
 then too.
 No JavaScript animation timers, DPR multipliers or per-row measurements are used. Column identity, widths and sorting remain
 unchanged. Native font changes reflow existing numbers through CSS inheritance.
 Selected rows inherit native row text at full opacity, including inactive
 selection; status colors are not mixed into the foreground. Forced-colors mode
-uses system text colors. Collection-tree reminders use a solid 6px inner mark
-for both unread and no-unread states, retaining
-the separate outer ring for directly monitored collections. Ordinary unread
-marks remain green; selected and forced-color marks follow row text and retain
-the same solid shape. Selected and forced-color dots intentionally do not
-distinguish unread/current visually; localized hover and accessible names retain
-the state. A 3px border fills the 6px mark, avoiding reliance on background fills.
-Reminders reserve the same label space and expose native hover descriptions.
+uses system text colors. The marks in the collection tree: [next section](#icons-in-the-collection-tree).
 Isolated Zotero tests verify live font inheritance, centered text, no wrapping,
 58px-column clearance for the sampled sizes and native selected foregrounds. Full theme/scaling
 and system high-contrast visual acceptance remains manual.
+
+## Icons in the collection tree
+
+The mark of a row is the icon at its left, in the place of Zotero's own (the user, 2026-12-28). It answers two
+questions at a glance: the **base** says what is monitored, the **sign** at its lower left what is happening there,
+with the same signs and colors as the Status column. Discussed by Claude Opus,
+Codex Sol and Codex Astra, 2026-12-28; all agree but on one order: Sol would put the bell before the arrows, so that a
+long run does not hide the one of My Library.
+
+**Base.** A folder: the collection is monitored as a whole, by its own rule or by that of a collection above it, also
+while it is empty; this follows from the rules and the parents, never from the papers present. A document: only papers
+inside are monitored. A library or group with monitored papers keeps its building. Every other row, and every
+collection that is neither covered by a rule nor has monitored papers, keeps the icon of Zotero untouched: a set of our own for the whole tree would
+have to follow each change of Zotero and says nothing more.
+
+**Sign.** One at a time, the first that holds:
+
+| Order | Sign                         | When                                                                                    | Color, light / dark                    |
+| ----- | ---------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------- |
+| 1     | Slashed circle               | The unread state cannot be read, and the collection is known to be monitored as a whole | gray #6e6e6e / #a0a0a0                 |
+| 2     | Two turning arrows           | A monitored paper inside is being checked                                               | blue #3874d3 / #4c8bf5                 |
+| 3     | Filled bell                  | Unread citations                                                                        | green #208755 / #2ea66a                |
+| 4     | Exclamation mark in a circle | The last check of a monitored paper inside failed: new citations may be missing         | orange #b16a17 / #d28a34               |
+| 5     | Eye                          | None of these                                                                           | Zotero's own: #4072e5, a group #59adc4 |
+
+- The arrows take the place of the bell only while a paper of that row is checked, and half a second longer. The bell goes before the exclamation
+  mark: one paper that fails each day would otherwise hide the news of all others. The description on pointing names
+  every fact that holds, with its count, and says when the monitoring comes from a collection above.
+- Where it is not known whether a row is monitored at all (the start, a read that failed), the icon of Zotero stands
+  at 40% with "Monitoring status unavailable". The monitored papers and their counts come from one read:
+  when it fails, only the rules may still be known. While the store writes, a row keeps what the last read gave it.
+- That a paper waits for its first check or is not at OpenAlex stays in the list: the first passes by itself, the other
+  would mark its collections for ever. The kind of a failure and the number of citations stay there too.
+- A failed check counts until the next one of that paper ends, or until 256 later failures of others push it out of
+  what is kept. Only papers monitored now count, each once in a row.
+- A row keeps its arrows for half a second after the check of a paper inside ended, each paper for itself, so that a
+  run does not blink between two papers and another check elsewhere does not hold them. They turn once in 1.4 seconds,
+  by the clock, also in a row that Zotero draws anew, and stand still under reduced motion.
+- In the selected row of the focused pane and in forced colors the icon follows the text, as Zotero's own do there: the
+  shapes alone tell the signs apart, and only the faint icon differs by its strength, also in forced colors. The colors are the ones of the Status column, one place for both; on white they
+  are darker than on dark, for the raised number and thin lines.
+
+**Drawing.** 16 px like Zotero's icons, lines of 1 px. A sign has a square of 10 px at the lower left (0, 5.5) and a
+gap of about 1 px round it, a circle of radius 5.8 at (5, 10.5) in all three bases; the eye keeps the place and gap
+of Zotero's `preview-show.svg`, which is the document with the eye. The building loses its left columns to the sign.
+
+**Loading and leaving.** Per window a style sheet of ours and attributes on the icon elements Zotero has made; no
+function, file or cache of Zotero is changed.
+
+- The marks come after the trees of a window have loaded, in every open and later window, and again whenever Zotero
+  draws rows or puts a new tree in the place of the old.
+- Only an icon of the expected kind (collection, library, group) is marked. A row that cannot be read keeps Zotero's
+  icon and does not hold up the others. If the inputs cannot be read, every row says so. The Status column and these
+  icons do not depend on each other.
+- Leaving (disabling, removing, updating the plugin, closing a window, or a start that failed half-way) takes away the
+  style sheet, the observer and the timer and puts back what the elements had before, at once and without a redraw, also
+  during a check. One window that fails does not keep the others.
 
 ## Citation Tracker layout
 

@@ -1,6 +1,7 @@
 # Status symbols beside native text
 
-This plan retains the optical comparison and cross-platform acceptance work.
+This plan retains the optical comparison and cross-platform acceptance work. On 2026-12-28 the user chose new
+signs: the table below has them, and the sizes, the check mark and the dash in the later sections are history.
 The confirmed mapping, 1em viewport, 2-unit stroke and CSS rotation are implemented
 locally on 2026-11-10; visual proportions and physical-platform acceptance remain open.
 Current rendering is owned by [the product design](../design/PRODUCT_BEHAVIOR_DESIGN.md#citation-status-rendering).
@@ -55,20 +56,21 @@ Use native numbers plus one SVG status family. The user confirmed the following
 shapes; exact proportions still need native visual review. Characters here only
 illustrate shapes: status marks are SVG, not font glyphs or SVG text.
 
-| State              | Confirmed representation     | Behavior                                   |
-| ------------------ | ---------------------------- | ------------------------------------------ |
-| Unread             | Native decimal text / 99+    | Inherited family/size, weight 600          |
-| Current            | Standalone check             | Checked with no unread citations           |
-| Checking           | Rotating open circular arrow | Active checking; replaces hourglass        |
-| Failed             | Standalone exclamation       | Existing attention color and error tooltip |
-| Not checked        | Horizontal dash              | No result yet; explicit status tooltip     |
-| Unavailable        | Circle slash                 | Hover-only with specific coverage reason   |
-| Hidden/unmonitored | Empty                        | No enrollment change                       |
+| State              | Confirmed representation  | Behavior                                   |
+| ------------------ | ------------------------- | ------------------------------------------ |
+| Unread             | Bell, number raised / 99+ | Since 2026-12-28; weight 600               |
+| Current            | Outline bell              | Since 2026-12-28; no unread citations      |
+| Checking           | Two turning arrows        | Since 2026-12-28; active checking          |
+| Failed             | Exclamation in a circle   | Since 2026-12-28; attention color, tooltip |
+| Not checked        | Outline bell with a z     | Since 2026-12-28; explicit status tooltip  |
+| Unavailable        | OpenAlex mark with a ?    | Since 2026-12-28; hover-only with reason   |
+| Unread unreadable  | Circle slash              | Always shown while the state is unreadable |
+| Hidden/unmonitored | Empty                     | No enrollment change                       |
 
-The unavailable circle slash is the user-selected exception to earlier ring
-removal. Its slash rises from bottom-left to top-right. Do not restore enclosing
-circles around numbers, checks or exclamations. Checking uses an open curved
-arrow without an extra enclosing ring. The all-text-first proposal is superseded.
+Since 2026-12-28, by the user's choice, a paper that OpenAlex does not have shows the
+mark of OpenAlex with a question mark. The circle slash, rising from bottom-left to
+top-right, stays for an unread state that cannot be read. The all-text-first proposal is
+superseded.
 
 Preserve localized tooltips and accessible names: symbols cannot communicate
 every distinction unaided. Unavailable remains intentionally empty at rest.

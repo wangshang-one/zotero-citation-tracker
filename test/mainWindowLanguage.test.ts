@@ -21,6 +21,7 @@ import {
   releaseAllWindowMaterial,
   releaseWindowMaterial,
 } from "../src/modules/windowMaterial";
+import { createWindowRadioMenu } from "../src/modules/windowDropdown";
 import { getString } from "../src/utils/locale";
 import { pluginInstance } from "./pluginInstance";
 import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
@@ -1012,7 +1013,7 @@ describe("Language of the main window", function () {
         if (frosted()) {
           assert.equal(glass.appearance, "auto");
           assert.include(glass.panel, "transparent");
-          assert.equal(glass.chosen.color, role(window, "--ct-glass-teal"));
+          assert.equal(glass.chosen.color, role(window, "--ct-text"));
         }
         const before = look(foreign);
         Services.prefs.setIntPref(REDUCED, 1);
@@ -1035,8 +1036,8 @@ describe("Language of the main window", function () {
         for (const other of Services.wm.getEnumerator(""))
           if (other !== window) assert.equal(sheets(other as Window), 0);
         assert.equal(ours.appearance, "none");
-        assert.equal(ours.chosen.color, role(window, "--ct-teal"));
-        assert.equal(ours.chosen.fontWeight, "600");
+        assert.equal(ours.chosen.color, role(window, "--ct-text"));
+        assert.equal(ours.chosen.fontWeight, "400");
         assert.equal(ours.pointed.color, role(window, "--ct-text"));
         assert.deepEqual(
           rgba(ours.pointed.backgroundColor),
@@ -1081,6 +1082,74 @@ describe("Language of the main window", function () {
       }
     });
 
+    it("have bold headings over plain choices, and none for a single group", async function () {
+      const window = await openCenter();
+      const group = (name: string) => ({
+        name,
+        heading: `Heading ${name}`,
+        choices: [
+          { value: "one", label: "One" },
+          { value: "two", label: "Two" },
+        ],
+      });
+      const build = (...names: string[]) => {
+        const control = createWindowRadioMenu(window.document, {
+          data: "data-test-menu",
+          label: "Test",
+          image: "",
+          groups: names.map(group),
+          entryName: (heading, entry) => `${heading}: ${entry}`,
+          onCommand: () => undefined,
+        });
+        window.document
+          .querySelector("[data-center-refresh]")!
+          .parentElement!.append(control);
+        control.setChosen(names[0]!, "one");
+        return control;
+      };
+      const [several, single] = [build("a", "b"), build("c")];
+      try {
+        assert.lengthOf(several.querySelectorAll("menucaption"), 2);
+        assert.lengthOf(single.querySelectorAll("menucaption"), 0);
+        assert.deepEqual(
+          [...single.querySelectorAll("menuitem")].map((item) =>
+            item.getAttribute("aria-label"),
+          ),
+          ["Heading c: One", "Heading c: Two"],
+        );
+        if (!Zotero.isWin) return;
+        const popup = several.querySelector("menupopup") as XULMenuPopupElement;
+        await opened(popup, () =>
+          popup.openPopup(several, "after_start", 0, 0, false, false),
+        );
+        const start = (item: Element) =>
+          item.querySelector(".menu-text")!.getBoundingClientRect().left -
+          popup.querySelector("menuitem")!.getBoundingClientRect().left;
+        const caption = popup.querySelector("menucaption")!;
+        const [chosen, other] = [...popup.querySelectorAll("menuitem")];
+        const seen = {
+          heading: start(caption),
+          choices: [start(chosen!), start(other!)],
+          sizes: [caption, chosen!, other!].map((item) => css(item).fontSize),
+          colors: [caption, chosen!, other!].map((item) => css(item).color),
+          weights: [caption, chosen!, other!].map(
+            (item) => css(item).fontWeight,
+          ),
+          mark: css(chosen!, "::before").backgroundImage,
+        };
+        popup.hidePopup();
+        assert.equal(seen.heading, 32, "in line with the choices");
+        assert.deepEqual(seen.choices, [32, 32]);
+        assert.equal(new Set(seen.sizes).size, 1);
+        assert.equal(new Set(seen.colors).size, 1);
+        assert.deepEqual(seen.weights, ["600", "400", "400"]);
+        assert.include(seen.mark, "menu-radio");
+      } finally {
+        several.remove();
+        single.remove();
+      }
+    });
+
     it("mark the present choice of a selector", async function () {
       if (!Zotero.isWin) this.skip();
       const window = await openCenter();
@@ -1091,10 +1160,10 @@ describe("Language of the main window", function () {
       const other = selector.querySelector('menuitem:not([selected="true"])')!;
       assert.include(
         [role(window, "--ct-teal"), role(window, "--ct-glass-teal")],
-        css(chosen).color,
+        css(chosen, "::before").fill,
       );
-      assert.include(css(chosen, "::before").backgroundImage, "menu-check");
-      assert.notInclude(css(other, "::before").backgroundImage, "menu-check");
+      assert.include(css(chosen, "::before").backgroundImage, "menu-radio");
+      assert.notInclude(css(other, "::before").backgroundImage, "menu-radio");
       assert.equal(css(other, "::before").width, "16px");
       const popup = selector.querySelector("menupopup")!;
       await opened(popup, () => ((selector as any).open = true));

@@ -91,7 +91,12 @@ export class MainWindowUiLifecycle<TWindow> {
     this.windows.clear();
     for (const window of windows) {
       this.attached.delete(window);
-      await this.adapter.detach(window);
+      try {
+        await this.adapter.detach(window);
+      } catch (error) {
+        // The other windows are left clean all the same.
+        this.adapter.reportError(error);
+      }
     }
   }
 }

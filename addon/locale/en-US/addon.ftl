@@ -70,7 +70,6 @@ map-lines-still-reduced = Arrows are shown because the system asks for reduced m
 map-lines-still-forced = Arrows are shown because a contrast theme is on.
 map-lines-still-canvas = Arrows are shown because light cannot be drawn here.
 map-years-label = Years
-map-years-heading = Years on the rings
 map-years-show = Show
 map-years-hide = Hide
 map-years-state = Years: { $state }
@@ -240,8 +239,7 @@ result-unread-label = Unread
 result-read-label = Read
 result-baseline-label = Baseline
 result-untitled-work = Untitled work
-result-unknown-date = Unknown date
-result-views = Views
+result-views = Open in
 result-unread = { $count } unread
 center-rail-label = Main navigation
 center-rail-citations = Citations
@@ -374,7 +372,7 @@ monitor-status-collection-stopped = Stopped monitoring “{ $name }”.
 monitor-status-collections-started = Monitoring { $count } selected collections and their subcollections.
 monitor-status-collections-stopped = Stopped monitoring { $count } selected collections.
 
-tracking-column-label = Citation Status
+tracking-column-label = Status
 tracking-status-checking = Checking…
 tracking-status-failed-action = Citation check did not finish. Right-click this paper to retry.
 tracking-status-failed-authentication = Citation checking requires attention. Review the OpenAlex API key in Zotero Citation Tracker settings.
@@ -437,6 +435,32 @@ collection-tree-monitored-current =
         [one] { $papers } paper
        *[other] { $papers } papers
     } · no unread citations
+collection-tree-covered-unread =
+    Monitored with a collection above it · { $papers ->
+        [one] { $papers } paper
+       *[other] { $papers } papers
+    } · { $unread ->
+        [one] { $unread } unread citation
+       *[other] { $unread } unread citations
+    }
+collection-tree-covered-current =
+    Monitored with a collection above it · { $papers ->
+        [one] { $papers } paper
+       *[other] { $papers } papers
+    } · no unread citations
+collection-tree-monitored-unavailable = This collection is monitored · its citations cannot be read at the moment
+collection-tree-covered-unavailable = Monitored with a collection above it · its citations cannot be read at the moment
+collection-tree-checking =
+    { $papers ->
+        [one] { $papers } paper is being checked
+       *[other] { $papers } papers are being checked
+    }
+collection-tree-unavailable = Monitoring status unavailable
+collection-tree-checks-failed =
+    { $failed ->
+        [one] the last check of { $failed } paper failed
+       *[other] the last check of { $failed } papers failed
+    }, new citations may be missing
 
 map-requires-doi = A valid DOI is required to open this paper in Citation Map.
 menu-select-one-paper = Select one paper

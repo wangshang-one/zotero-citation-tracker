@@ -223,9 +223,8 @@
   line-height: var(--ct-line-detail);
   overflow-wrap: anywhere;
 }
-/* The line breaks between two parts before it breaks within one. */
 .cc-card-meta > span {
-  display: inline-block;
+  display: block;
   max-width: 100%;
   white-space: pre-wrap;
 }

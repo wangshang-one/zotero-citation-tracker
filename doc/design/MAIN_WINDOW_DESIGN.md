@@ -175,8 +175,9 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
   stands there for a time beyond that, as Check All over the open work, can cover the last row until it goes. In a Map the legend stands above a constant room at the bottom, in which every footer of one row fits, and Fit keeps the works out of
   it: a footer that comes or goes moves nothing.
 - **Menus** stay the native element. On Windows our documents give them entries of 28 px, a gray entry under the
-  pointer and the chosen one in teal behind a column of 16 px for its mark, through the toolkit's properties in
-  [windowMenus.css](../../addon/content/windowMenus.css). They are frosted as Zotero's own are: the system draws
+  pointer and a column of 16 px before the text, in which a teal dot marks the chosen one, through the toolkit's properties in
+  [windowMenus.css](../../addon/content/windowMenus.css). The heading of a group is bold and no entry is; colour, size and place do not
+  tell them apart (user, 2026-12-28). A menu with one group has no heading: its button names it. They are frosted as Zotero's own are: the system draws
   material, corner, edge and shadow, and our tint lies on it, 80 % light and 88 % dark. What the material of the system lets
   through is not known, so the tint alone holds the contrast: at least 4.6:1 for every text but a disabled one over white and
   over black. Where the system frosts no menus and with reduced transparency they are opaque, with corner 8, a quiet border
@@ -218,13 +219,21 @@ reader it says that it comes in a later version. No second word stands in the 64
 
 - Two parts (user): **All**, every monitored paper, and **Unread**, those with unread
   citations. A switch keeps the filter and reading place. An unread entry chooses
-  Unread on both sides. A request closes cards, menus and full view, even on
+  Unread on both sides; for a paper that is not monitored neither part is chosen. A request closes cards, menus and full view, even on
   the same paper and view. Lost focus goes to the selected List or Map button.
+- A paper opened from Zotero's own window, in any view, chooses the part (user, 2026-12-28): **Unread** when it is monitored and has unread
+  citations, else **All**, also while its number is not known. The filter of the results stays as the view has it; only an unread entry narrows both sides.
+  An opening without a paper keeps the part, a new window begins on All. A work opened within the plugin, from a result, the Map or a row, keeps the part.
+- A paper that is not monitored, opened from Zotero's own window, leaves the list empty (user, 2026-12-28): neither All nor Unread is chosen, no row
+  stands there, and at its head stand the title of the paper and Not monitored, in place of the footer. Nothing is stored for it. Both parts keep their
+  numbers and their look of a part that is not chosen, and can be pressed: that shows the part, and the open work stays, named in the footer. The empty list ends as well when the open work
+  comes to be monitored, or when another work that is monitored opens, also within the plugin: the part then follows from that work, as above. Another work that is not
+  monitored takes its place at the head.
 - Recent goes, and with it the viewing history, without a back arrow in its place. `centerRecentPapers`, `citationCenterRecentPapers`,
   `referenceCenterRecentPapers`, `recentPapersLimit` and `recentPapersDays` are cleared once and nothing is taken over from them; monitoring,
   unread marks, caches and what is open stay.
-- A work that is not monitored opens as today from Zotero's menu, a result or the Map, and stays open without a history. When the open work has no
-  visible row, the footer of the list shows its title and the reason, until it has one or another work is
+- A work that is not monitored stays open without a history. When the open work has no
+  visible row in the part that is chosen, the footer of the list shows its title and the reason, until it has one or another work is
   opened: not monitored, not among the unread, or its citations are not confirmed, as after a change of
   its DOI. A part counts the rows that it can show. Choosing All leaves the open work; a row opens its paper in the present view.
 - The entries of Zotero's menu that open a paper need exactly one that can be opened, when the menu shows and
@@ -309,8 +318,9 @@ the next line whole, 8 between lines, the actions always at the trailing edge. I
 filters go on. Its first line stays level with the head of the list; only the toolbar grows, and only then the two
 rules part. Where the head of the list itself takes a second line, with enlarged type, the toolbar is at least as high.
 
-**A result** ([resultRow.ts](../../src/modules/resultRow.ts)) has its title (600 unread, 400 read) with its count at the end; its details, in one line where they
-fit, else wrapped between their parts, with at most six authors, then "et al."; its state and place; and last, in a line of
+**A result** ([resultRow.ts](../../src/modules/resultRow.ts)) has its title (600 unread, 400 read) with its count at the end; its details,
+one kind to a line, in the order of Paper Info (user, 2026-12-28): the authors, at most six, then "et al."; date and journal; the DOI with its label, or the OpenAlex id of
+a work without a title. A line without content is left out, and a long one wraps for itself. Then its state and place; and last, in a line of
 their own at the leading edge, its actions (user, 2026-12-27):
 
 - A mark changes the word, the button and the weight of the title in place: the row and its buttons stay the same elements,
@@ -319,7 +329,7 @@ their own at the leading edge, its actions (user, 2026-12-27):
 - State and place in the library, each with its dot, over the whole width. The places of all rows begin at one line, and a
   long place wraps for itself. A screen reader is told the state that a mark leaves.
 - The actions: Mark as Read or Unread; Show in Collection or Add to Library; **Official Page**; **OpenAlex**; and in
-  References **Views**, a menu with the four views of the work. A page that the work does not have is greyed and keeps its place;
+  References **Open in** (the user, 2026-12-28; before Views) with the sign for related and an arrow, a menu with the four views of the work. A page that the work does not have is greyed and keeps its place;
   an action that a row does not offer (no mark, no copy to show and none to add) takes no room, and the others move up. The official
   page is the landing page or, where that is no address of the web, the page of the DOI, here and in the card of a work.
 - They stand in columns that rows with the same actions share, each as wide as its widest whole label in the language, with sign,
@@ -373,13 +383,14 @@ windows: the badges in Zotero's list of collections, the column of its list of i
 ## 13. Signs
 
 Signs come from two sets and are not drawn by hand, in the rail, the head of the list, the content and its cards, and over a Map: Zotero's own where it has one (Citations,
-Settings, refresh, folder, add, open, export, pause, the globe of an official page, the eye of Views), so that they match the program around them, and Fluent UI
+Settings, refresh, folder, add, open, export, pause, the globe of an official page, the linked rings of Open in), so that they match the program around them, and Fluent UI
 System Icons (MIT; files of the plugin, each named in [the notices](../../addon/THIRD_PARTY_LICENSES.txt), which the build checks) for the rest (Data and Table, the four sync states,
 List, Map as connected points, Chart, centre, full view and back, Lines, Years, Save Version, Check, PDF). The plugin's rings stand for the layout Orbits and the position of a work only. 20 px in the
 rail, 16 elsewhere, in the colour of their text.
 
 The mark of OpenAlex stands on the buttons that open its page of a work, in a row, in the card of a work and in Paper Info (user,
-2026-12-27). Its shape is not altered, and it has its own two colours, black on light and white on dark, not that of the text.
+2026-12-27). Its shape is not altered, and it has its own two colours, black on light and white on dark, not that of the text. Only
+in the column Status of Zotero's list, with a question mark for a paper that OpenAlex does not have, it follows the text of its row like the other signs there (user, 2026-12-28).
 
 ## Not tried on a real system
 

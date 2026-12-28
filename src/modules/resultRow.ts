@@ -15,10 +15,10 @@ import {
 import type { NativePopupMenuEntry } from "./nativePopupMenu";
 import { openNativePopupMenuAtAnchor } from "./nativePopupMenu";
 import { RICH_TITLE_ATTRIBUTE, titleText } from "./richTitle";
-import { authorsLine } from "./workCard";
+import { workDetails } from "./workCard";
 
 /** A sign of the window (citationCenter.css). */
-export type RowSign = "folder" | "plus" | "globe" | "openalex" | "view";
+export type RowSign = "folder" | "plus" | "globe" | "openalex" | "related";
 
 export function rowSign(sign: RowSign): TagElementProps {
   return {
@@ -98,7 +98,7 @@ const viewsButton = (
   rowButton(
     "views",
     getString("result-views"),
-    "view",
+    "related",
     (button) =>
       openNativePopupMenuAtAnchor(button.ownerDocument!, button, entries),
     { attributes: { "aria-haspopup": "menu" } },
@@ -132,8 +132,8 @@ export interface ResultRow {
   readonly untitledId?: string;
   readonly citedBy?: number | null;
   readonly authors: readonly string[];
-  /** Date, venue and DOI. */
-  readonly details: readonly string[];
+  readonly published: string;
+  readonly doi: string;
   /** Listed versions of the same work, and what keeps it from being added. */
   readonly notes?: readonly TagElementProps[];
   /** Absent where a list has no unread state. */
@@ -289,11 +289,12 @@ export function resultRow(
   const unread = getString("result-unread-label");
   const read = getString("result-read-label");
   const { official, openAlex } = row.pages;
-  const details = [
-    row.untitledId ?? "",
-    authorsLine(row.authors),
-    ...row.details,
-  ].filter(Boolean);
+  const details = workDetails(
+    row.authors,
+    row.published,
+    row.doi,
+    row.untitledId,
+  );
   return {
     tag: "article",
     namespace: "html",
@@ -338,13 +339,14 @@ export function resultRow(
             : []),
         ],
       ),
-      // A line breaks between the parts first.
-      div(
-        ["cc-card-meta"],
-        details.map((text, index) =>
-          span([], index < details.length - 1 ? `${text} · ` : text),
-        ),
-      ),
+      ...(details.length
+        ? [
+            div(
+              ["cc-card-meta"],
+              details.map((text) => span([], text)),
+            ),
+          ]
+        : []),
       ...(row.notes ?? []),
       div(
         ["cc-card-status"],

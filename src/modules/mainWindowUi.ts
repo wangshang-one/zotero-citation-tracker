@@ -63,15 +63,30 @@ const lifecycle = new MainWindowUiLifecycle<_ZoteroTypes.MainWindow>(
     async attach(win, signal) {
       if (!(await waitForMainWindowTrees(win, signal))) return;
       if (signal.aborted || win.closed) return;
-      registerTrackingColumnStyles(win);
-      if (!registerTrackingColumn()) {
-        throw new Error("The Citation Status column could not be registered.");
-      }
-      registerCollectionTreeCitationBadgesForWindow(win);
+      // The column and the icons of the collections do not depend on each other:
+      // one that fails is named in the log, the other is there.
+      for (const install of [
+        () => {
+          registerTrackingColumnStyles(win);
+          if (!registerTrackingColumn())
+            throw new Error(
+              "The Citation Status column could not be registered.",
+            );
+        },
+        () => registerCollectionTreeCitationBadgesForWindow(win),
+      ])
+        try {
+          install();
+        } catch (error) {
+          Zotero.logError(error as Error);
+        }
     },
     detach(win) {
-      unregisterCollectionTreeCitationBadgesForWindow(win);
-      unregisterTrackingColumnStyles(win);
+      try {
+        unregisterCollectionTreeCitationBadgesForWindow(win);
+      } finally {
+        unregisterTrackingColumnStyles(win);
+      }
     },
     reportError(error) {
       Zotero.logError(error as Error);

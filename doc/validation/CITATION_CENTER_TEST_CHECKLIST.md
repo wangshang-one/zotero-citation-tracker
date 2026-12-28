@@ -61,19 +61,17 @@ fixed green collection fills on selected rows and the item column's former 35%
 status-color mix. Current rendering belongs to the
 [product design](../design/PRODUCT_BEHAVIOR_DESIGN.md#citation-status-rendering).
 
-Keep Zotero's selection background and the direct-monitoring outer ring. Green
-currently signals unread citations, not monitoring alone. Both unread and current use the same solid 6px inner mark;
-the separated outer ring continues to mean direct collection monitoring.
-The user explicitly accepts identical unread/current dots when selected or in
-forced colors. Do not restore hollow centers to distinguish those states.
+Since 2026-12-28 the icon of a collection carries the mark, in place of a dot, with the signs of the Status column:
+[the rules](../design/PRODUCT_BEHAVIOR_DESIGN.md#icons-in-the-collection-tree). The shapes tell the states apart when
+selected or in forced colors.
 
 Selected item glyphs inherit the actual native row foreground at full
 opacity instead of mixing green into it. Numbers, checkmarks, failure and checking
-shapes already distinguish states. Selected collection marks use the same
-foreground rule with uniform solid centers. Normal unread remains green;
+shapes already distinguish states. Selected collection icons use the same
+foreground rule. Normal unread remains green;
 no ordinary light-theme contrast measurement is claimed. Inactive
 selection must follow its own native text/background rather than forcing white.
-Forced colors use system foregrounds and retain the direct-monitoring outer ring.
+Forced colors use system foregrounds and retain the eye of direct monitoring.
 
 The review covers all related surfaces but does not prescribe one hex value for
 every role. The words of a state have
@@ -86,8 +84,8 @@ markers or composed parent opacity.
 
 - [x] User confirms the current display, including ordinary unselected green,
       is acceptable; retain the palette without further changes.
-- [ ] For additional environments, review solid centers with and without the direct
-      outer ring; preserve reminder meaning, position and
+- [ ] For additional environments, review the icons of the collections, with the eye of a directly
+      monitored one; preserve reminder meaning, position and
       monitoring behavior. Scale status SVG viewports with native text and center all content in the column.
 - [ ] Measure rendered computed foreground/background and ancestor opacity in
       light/dark themes, active/inactive selection, hover and forced colors.
@@ -149,12 +147,12 @@ server failure separately; it must not be confused with source coverage.
       never starts citation discovery.
 - [ ] Invoke the global entry again. The same window is focused instead of a
       second window being created.
-- [ ] Use **Refresh Citations for This Paper** on a monitored paper. Its own
-      window opens or activates and refreshes that paper; the overview is not
-      retargeted. **Open in Citation List** opens available saved
+- [ ] Use **Refresh Citations for This Paper** on a monitored paper.
+      The last active Tracker window selects and refreshes that paper, opening
+      a window if needed. **Open in Citation List** opens available saved
       results without refreshing, and a read-only list for an unchecked paper.
 - [ ] Use **Check Citations for This Paper** on an unmonitored DOI item with
-      available coverage. Its paper window checks the focused paper without
+      available coverage. The same window checks the focused paper without
       adding it to monitoring.
 - [ ] Trigger new citations from a background check while another application
       has focus. The hosted progress notification reports counts without
@@ -165,18 +163,24 @@ server failure separately; it must not be confused with source coverage.
 - [ ] Minimize the center, invoke another entry point, and confirm it restores
       and focuses. Close it from the native title bar and confirm the next open
       creates a clean window.
-- [ ] Open a paper's own window from the Zotero paper context menu while the
-      overview is open. Both stay open: windows are keyed as `overview` and
-      `paper:<library>:<itemKey>`, so they are peers rather than replacements.
-- [ ] Confirm a paper window offers Check All like the overview (2026-09-23)
-      and that it checks every monitored paper whichever filter is shown.
-- [ ] An ordinary window opens on **All** and the entry for unread citations on **Unread**.
+- [ ] With two Tracker windows open, activate each in turn and open a paper
+      from Zotero's context menu. Only the last active window changes paper.
+- [ ] In either window, Check All checks every monitored paper whichever
+      filter is shown.
+- [ ] With a new window, then with **All** and **Unread** selected in turn, open a paper from each Zotero menu view and
+      the button. A monitored paper with unread citations selects **Unread**, one without selects **All**.
+      Keep the result filter. An unread entry for a monitored paper selects both unread filters. Opening without a paper keeps
+      the chosen part and starts a new window on All. Delay the counts and see All, then the part once
+      the counts arrive. A choice or another opening during the wait takes precedence.
       After an update from 0.24.0 nothing of the former list Recent is left: no button, no
       settings; the papers you monitor and their marks are as before.
-- [ ] Filter and scroll in a paper window, switch away, and invoke its entry
-      again while it remains open. Its filter and reading position remain
-      independent of the overview. Closing it ends that reading session;
-      do not require closed-window reading-state persistence.
+- [ ] Stop monitoring a paper with unread citations before clicking its notification.
+      Repeat with View n Unread Citations. Neither part is pressed, the list holds
+      only the title and Not monitored, and the read-only results include read citations.
+- [ ] In a list of more than 50 papers press All from that state and reopen
+      the unmonitored paper before rendering finishes. No rows remain.
+- [ ] Filter and scroll in one window, then switch to another and back.
+      Each window keeps its own filter and reading position until closed.
 - [ ] In either window type, ordinary sidebar clicks switch the current detail
       without opening/activating another window and retain All/Unread. Mark the
       selected paper's last unread citation read, then click a remaining unread
@@ -185,9 +189,8 @@ server failure separately; it must not be confused with source coverage.
       window opens even when that paper already has a window; it inherits the
       sidebar filter. The source selection remains unchanged. Check English and
       Chinese labels and the existing Show in Library/Collection commands.
-- [ ] After navigating a paper entry's window to another paper, invoke the
-      original Zotero entry again: its window selects the requested paper and
-      updates its title without creating another standard-entry window.
+- [ ] After navigating to another paper, invoke the original Zotero entry
+      again. The active window selects the requested paper and updates its title.
 
 ## Sidebar, unread state, and native Zotero surfaces
 
@@ -218,9 +221,13 @@ server failure separately; it must not be confused with source coverage.
       Citations / Refresh References, Continue, Read Again), and
       a Map view shows the menu of its shown works, Year, Level
       and Refresh Map. A remote work opened from a card and an
-      unmonitored paper have no row; the footer of the list names them with Not monitored. They open a read-only Citation
+      unmonitored paper have no row. With a part chosen the footer names them with Not monitored. They open a read-only Citation
       List: the read-only status sits in the
       footer, no Unread choice, nothing recorded.
+- [ ] Open an unmonitored paper from Zotero. Only the title and Not monitored stand at the head of the list.
+      Listen for one announcement. Neither part looks pressed and both counts stay. Press either part:
+      its rows return and the footer names the same paper. From the empty list, start monitoring it or
+      open a monitored result and check that the part follows the paper. An unmonitored result replaces the title.
 - [ ] Sidebar titles wrap to at most two lines; long library paths ellipsize.
       Switching Unread → All with a paper of the list selected scrolls
       its row to the top of the list without reordering (scrolling up shows
@@ -234,7 +241,9 @@ server failure separately; it must not be confused with source coverage.
 - [ ] The heads of both panes end on one line; the
       toolbar, the results and any footer row share the right pane's left
       edge. The results of the Citation List and the Reference List are built alike: title with
-      the count at its end, details, then states and actions; the places and each action stand
+      the count at its end, authors on a line, date · venue on the next, then DOI: and the DOI,
+      or the OpenAlex ID for an untitled work without a DOI. Omit empty lines. In a narrow window
+      each line wraps independently above the states and actions. The places and each action stand
       below each other in all rows, in both languages.
 - [ ] A citing-work card with a DOI shows its normalized DOI after date and venue.
       Prefer the primary OpenAlex venue; if only a best open-access source is
@@ -274,10 +283,10 @@ server failure separately; it must not be confused with source coverage.
 - [ ] Every monitored paper shows its My Library/group-library and collection
       location without changing Zotero item metadata, tags, or collection names.
 - [ ] The Citation Status column, item context menu, Citations Center sidebar,
-      and native collection-tree dots agree after the same state change.
-- [ ] Status presentation uses green native text for
-      unread, neutral check for current, blue rotating open arrow while checking, dash
-      before the first check, hover-only rising circle slash for unavailable coverage, and orange exclamation
+      and the icons of the collection tree agree after the same state change.
+- [ ] Status presentation uses a green bell with a number for
+      unread, a gray outline bell for current, two blue turning arrows while checking, a gray bell with a z
+      before the first check, a hover-only sign for unavailable coverage, and an orange circle with an exclamation
       only after an actual failed request. Verify selected-row
       contrast in both themes and at every listed display scale.
 - [ ] Patent, missing DOI, invalid DOI, and OpenAlex DOI-miss tooltips explain
@@ -306,8 +315,10 @@ server failure separately; it must not be confused with source coverage.
       Now**. Not Now records supported coverage without fetching citations;
       Check Now opens or focuses Citations Center and runs the selected-paper
       refresh.
-- [ ] A monitored collection path with no unread citations has the quiet dot;
-      unread citations switch it and its valid ancestors to the active color.
+- [ ] A monitored collection and those below it have a folder with a blue eye while nothing is new;
+      unread citations give them and their valid ancestors a green bell, a failed check an orange
+      exclamation mark, and a running one two blue turning arrows. Disabling the plugin, also during a
+      check, brings Zotero's icons back at once.
 - [ ] Context-menu actions for unread citations open the selected paper in the
       center; Official Page and OpenAlex open only validated public URLs.
 
@@ -322,7 +333,7 @@ server failure separately; it must not be confused with source coverage.
 - [ ] Cancel stops the request, hides the footer, and preserves the last valid
       detail/cache/state.
 - [ ] Success updates the header timestamps, filters, unread actions, sidebar
-      read-state emphasis, Citation Status column, context menu, and collection-tree dots.
+      read-state emphasis, Citation Status column, context menu, and the icons of the collection tree.
 - [ ] Authentication, rate-limit, offline, malformed-response, and server
       failures remain inside the detail pane with an actionable retry message.
 - [ ] Switching papers in either window type during load cancels or ignores
@@ -417,12 +428,12 @@ server failure separately; it must not be confused with source coverage.
       In both themes selection fill, hover and keyboard
       focus remain visible without native button gradients covering them.
 
-- [ ] Citation Status unread counts `1`, `8`, `10`, `88`, `99`, and `99+` keep
-      inherited list typography with weight 600 and no surrounding ring. Check
-      centering, no wrapping and narrow-column clearance at enlarged text sizes;
-      other state icons scale with the row font, with a circle only for unavailable.
+- [ ] Citation Status shows a bell on one line with the title, and `1`, `8`, `10`, `88`, `99`, and `99+`
+      raised beside it in the list's font. Check that the bells stand in one column with the other signs, no
+      wrapping, and that nothing is cut in a narrow column at enlarged text sizes;
+      other state icons scale with the row font.
 - [ ] Verify checking-only clockwise rotation, stopping after completion and row
-      reuse, and static checking under reduced motion. Compare 1em artwork at
+      reuse, and static checking under reduced motion. Compare the artwork at
       Windows 100/125/150/200% scale and enlarged text; inspect macOS Retina and
       external displays when available. Record optical weight, clipping and
       multi-row animation smoothness; synthetic geometry is not desktop acceptance.

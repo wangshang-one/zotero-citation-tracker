@@ -106,9 +106,10 @@ describe("Citation Center view contract", function () {
       const card = citationCenterWorkCard(work, "baseline", status, 1, "W456");
       const metadata = viewNodes(card)
         .filter((node) => node.classList?.includes("cc-card-meta"))
-        .map(words);
+        .flatMap((node) => node.children!.map(words));
       assert.deepEqual(metadata, [
-        "2021-10-18 · Source: Thesis repository · 10.1000/example",
+        "2021-10-18 · Source: Thesis repository",
+        "DOI: 10.1000/example",
       ]);
 
       const primary = citationCenterWorkCard(
@@ -159,10 +160,41 @@ describe("Citation Center view contract", function () {
               node.classList?.includes("cc-card-meta"),
             ),
           ),
-          new RegExp(`^${id} · `),
+          new RegExp(`^${id}$`),
         );
       }
       assert.notInclude(metadata.join(""), "W123");
+      for (const [date, venue, expected] of [
+        [null, null, []],
+        ["2021-10-18", null, ["2021-10-18"]],
+        [null, "Optics", ["Optics"]],
+      ] as const) {
+        const row = citationCenterWorkCard(
+          {
+            ...work,
+            publication_date: date,
+            primary_location: venue
+              ? {
+                  landing_page_url: null,
+                  pdf_url: null,
+                  source: { display_name: venue },
+                }
+              : null,
+            best_oa_location: null,
+            doi: null,
+          },
+          "baseline",
+          status,
+          1,
+          "W456",
+        );
+        assert.deepEqual(
+          viewNodes(row)
+            .filter((node) => node.classList?.includes("cc-card-meta"))
+            .flatMap((node) => node.children!.map(words)),
+          [...expected],
+        );
+      }
 
       const unreadCard = citationCenterWorkCard(
         work,

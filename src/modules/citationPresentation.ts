@@ -8,6 +8,24 @@ export const CITATION_UNAVAILABLE_SLASH = {
   svgPath: "M5 15L15 5",
 } as const;
 
+/** The colors of the states, one place for the Status column and the collection
+ * tree. Darker on light, where the raised number and the thin lines need it. */
+export const citationStatusColors = (selector: string): string => `
+${selector} {
+  --citation-status-unread: #208755;
+  --citation-status-checking: #3874d3;
+  --citation-status-failed: #b16a17;
+  --citation-status-unavailable: #6e6e6e;
+}
+@media (prefers-color-scheme: dark) {
+  ${selector} {
+    --citation-status-unread: #2ea66a;
+    --citation-status-checking: #4c8bf5;
+    --citation-status-failed: #d28a34;
+    --citation-status-unavailable: #a0a0a0;
+  }
+}`;
+
 /**
  * Native Zotero title tooltips do not expose a reliable width API. Explicit
  * sentence boundaries keep status, reason, and next action readable without a

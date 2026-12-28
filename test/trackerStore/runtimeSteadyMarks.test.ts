@@ -1,12 +1,23 @@
 import { assert } from "chai";
+import {
+  clearCitationCheckDiagnostic,
+  recordCitationCheckAttempt,
+  recordCitationCheckCompletion,
+} from "../../src/modules/citationCheckDiagnostics";
+import {
+  disposeCollectionTreeCitationBadges,
+  initializeCollectionTreeCitationBadges,
+  registerCollectionTreeCitationBadgesForWindow,
+} from "../../src/modules/collectionTreeCitationBadges";
 import * as access from "../../src/modules/trackerStoreAccess";
-import { deferred, settledValue } from "./fixtures";
+import { getString } from "../../src/utils/locale";
+import { deferred, settledValue, until } from "./fixtures";
 import { steadyLibrary, type Paper, type SteadyLibrary } from "./steadyFixture";
 
 /** Steady marks: a change of one item disturbs no mark that it has nothing to do with,
  * and the index afterwards is the one that a scan makes. The rows are those of Zotero's
  * own collection tree, looked at after each change of what they show. */
-describe("the dots of the collection tree stay", function () {
+describe("the marks of the collection tree stay", function () {
   this.timeout(60000);
   let library: SteadyLibrary;
 
@@ -30,6 +41,190 @@ describe("the dots of the collection tree stay", function () {
     change();
     return item.saveTx();
   };
+
+  it("a start, a tree made anew, a row that fails and a stop during a check: Zotero's own icons come back at once", async function () {
+    const { papers, tree, rows, settled, shown, truth } = library;
+    const main = Zotero.getMainWindow();
+    const box = main.document.getElementById("zotero-collections-tree")!;
+    const drawn = () =>
+      [...box.querySelectorAll('[id^="collection-tree-row-"]')].map((row) => {
+        const icon = row.querySelector(".cell-icon") as HTMLElement;
+        const { backgroundImage, opacity, position, width, height } =
+          main.getComputedStyle(icon)!;
+        return {
+          id: tree.getRow(Number(row.id.split("-").at(-1)))?.id,
+          icon: icon.outerHTML,
+          look: [backgroundImage, opacity, position, width, height],
+          sign: main.getComputedStyle(icon, "::after")!.content,
+        };
+      });
+    const sheet = () =>
+      main.document.getElementById("citation-tracker-collection-tree-style");
+    const marks = () =>
+      box.querySelectorAll("[data-citation-tracker-collection-badge]").length;
+    const target = {
+      libraryID: papers.one.item.libraryID,
+      key: papers.one.item.key,
+    };
+    const start = () => {
+      initializeCollectionTreeCitationBadges();
+      registerCollectionTreeCitationBadgesForWindow(main);
+    };
+    await settled();
+    disposeCollectionTreeCitationBadges();
+    const native = drawn();
+    assert.isAbove(native.length, 5);
+    for (const { icon, sign } of native) {
+      assert.notInclude(icon, "citation-tracker");
+      assert.equal(sign, "none");
+    }
+    const clean = (what: string) => {
+      assert.deepEqual(drawn(), native, what);
+      assert.isNull(sheet(), what);
+      assert.equal(marks(), 0, what);
+    };
+
+    // What an icon had before a mark, it has afterwards.
+    const icon = box.querySelector(
+      `[id="collection-tree-row-${tree.getRowIndexByID("C" + rows.first.id)}"] .cell-icon`,
+    ) as HTMLElement;
+    icon.title = "Zotero's own";
+    icon.style.marginInlineStart = "0px";
+    const kept = icon.outerHTML;
+    try {
+      start();
+      assert.deepEqual(shown(), truth(), "started");
+      assert.notEqual(icon.title, "Zotero's own");
+      recordCitationCheckAttempt(target);
+      assert.isTrue(icon.hasAttribute("data-citation-tracker-checking"));
+      disposeCollectionTreeCitationBadges();
+      assert.equal(icon.outerHTML, kept, "stopped during a check");
+      // The same in the moment that the arrows stay after a check, and an icon
+      // that is not one of the expected is left alone.
+      const odd = box.querySelector(
+        `[id="collection-tree-row-${tree.getRowIndexByID("C" + rows.other.id)}"] .cell-icon`,
+      ) as HTMLElement;
+      odd.classList.replace("icon-collection", "icon-another");
+      start();
+      assert.notInclude(odd.getAttributeNames().join(), "citation-tracker");
+      odd.classList.replace("icon-another", "icon-collection");
+      recordCitationCheckCompletion(target, "success");
+      assert.isTrue(icon.hasAttribute("data-citation-tracker-checking"));
+      disposeCollectionTreeCitationBadges();
+      assert.equal(icon.outerHTML, kept, "stopped just after a check");
+      icon.removeAttribute("title");
+      icon.removeAttribute("style");
+      clean("stopped during a check");
+      await Zotero.Promise.delay(600);
+      clean("after the time of the arrows");
+      clearCitationCheckDiagnostic(target);
+
+      // The tree is made anew: the box stays, the tree in it is another one.
+      start();
+      const old = main.document.getElementById("collection-tree")!;
+      const anew = old.cloneNode(true) as HTMLElement;
+      for (const one of anew.querySelectorAll(".cell-icon"))
+        for (const name of one.getAttributeNames())
+          if (name !== "class") one.removeAttribute(name);
+      old.replaceWith(anew);
+      try {
+        await until(() => marks() > 0, "the new tree has its marks");
+        assert.deepEqual(shown(anew), truth(), "in the new tree");
+      } finally {
+        anew.replaceWith(old);
+      }
+      // Out of the window its list was short; Zotero draws it in full again.
+      await until(() => {
+        (tree as unknown as { tree: { rerender(): void } }).tree.rerender();
+        return drawn().length === native.length;
+      }, "the old tree is back");
+      disposeCollectionTreeCitationBadges();
+      clean("after the tree was made anew");
+
+      // One row fails: it keeps Zotero's icon, the others have theirs.
+      const getRow = tree.getRow;
+      const { logError } = Zotero;
+      const bad = tree.getRowIndexByID("C" + rows.second.id);
+      const errors: string[] = [];
+      Zotero.logError = (error) => {
+        errors.push(String(error));
+      };
+      tree.getRow = function (index: number) {
+        if (index === bad) throw new Error("a row that fails");
+        return getRow.call(this, index);
+      };
+      try {
+        start();
+      } finally {
+        tree.getRow = getRow;
+        Zotero.logError = logError;
+      }
+      assert.include(errors.join(), "a row that fails");
+      const { [rows.second.name]: failed, ...others } = shown();
+      const { [rows.second.name]: expected, ...right } = truth();
+      assert.isNull(failed);
+      assert.isNotNull(expected);
+      assert.deepEqual(others, right);
+      disposeCollectionTreeCitationBadges();
+      clean("after a row failed");
+
+      // A start that fails half-way.
+      const Observer = main.MutationObserver;
+      (main as unknown as { MutationObserver: unknown }).MutationObserver =
+        function () {
+          return {
+            disconnect() {},
+            observe() {
+              throw new Error("no observer");
+            },
+          };
+        };
+      try {
+        assert.throws(start, "no observer");
+      } finally {
+        (main as unknown as { MutationObserver: unknown }).MutationObserver =
+          Observer;
+      }
+      clean("after a start that failed");
+      start();
+      assert.deepEqual(shown(), truth(), "started again");
+
+      // While the index is made anew only the rules are known: what they cover
+      // is a folder with the slash, any other row faint.
+      const { getAll } = Zotero.Items;
+      const scan = deferred();
+      Zotero.Items.getAll = (async (...args: Parameters<typeof getAll>) => {
+        await scan.promise;
+        return getAll.apply(Zotero.Items, args);
+      }) as typeof getAll;
+      const rebuilt = access.rebuildTrackerLibraryIndex();
+      const said = ({ id }: Zotero.Collection) => {
+        const mark = box.querySelector(
+          `[id="collection-tree-row-${tree.getRowIndexByID("C" + id)}"] .cell-icon`,
+        ) as HTMLElement;
+        return [mark.dataset.citationTrackerScope, mark.title];
+      };
+      try {
+        await until(
+          () => Boolean(box.querySelector("[data-unread-marker]")),
+          "the index is being made",
+        );
+        assert.deepEqual([rows.monitored, rows.first, rows.other].map(said), [
+          ["whole", getString("collection-tree-monitored-unavailable")],
+          ["whole", getString("collection-tree-covered-unavailable")],
+          [undefined, getString("collection-tree-unavailable")],
+        ]);
+      } finally {
+        scan.resolve();
+        await rebuilt;
+        Zotero.Items.getAll = getAll;
+      }
+      await settled();
+      assert.deepEqual(shown(), truth(), "read again");
+    } finally {
+      clearCitationCheckDiagnostic(target);
+    }
+  });
 
   it("a new empty item through New Item, in the library and in a monitored collection", async function () {
     const { pane, tree, rows, items, steady, user } = library;

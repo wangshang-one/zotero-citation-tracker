@@ -13,6 +13,6 @@ description: How the interface of Zotero Citation Tracker looks and where its co
    value goes there, with a form for the dark tone, the material and forced colours.
 3. Use the part that exists before you make one: `sharedWindow.css` (controls), `windowMenus.css` (menus), `paneFooter.ts` (what a
    view reports), `workCard.ts` (a work), `resultRow.ts` (a row).
-4. Zotero's own windows, menus and signs are never changed (the user); texts stand in English and in Chinese.
+4. Zotero's own windows, menus and signs are never changed (the user), except the icons of the collections in the left pane, which carry their state (the user, 2026-12-28); texts stand in English and in Chinese.
 5. Check: `npm run check:styles`, the tests of what you touched, and pictures of the real window in both tones and languages,
    taken from the test window alone.

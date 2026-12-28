@@ -46,13 +46,16 @@ export const CODE_EXCEPTIONS = [
   },
   {
     file: "modules/collectionTreeCitationBadges.ts",
-    values: ["#3fb950"],
-    reason: "a dot in Zotero's own window, which has none of our values",
+    values: ["#4072e5", "#59adc4"],
+    reason: "the colors that Zotero gives these icons",
   },
   {
-    file: "modules/trackingColumn.ts",
-    values: ["#2ea66a", "#4c8bf5", "#d28a34"],
-    reason: "a cell in Zotero's own window, which has none of our values",
+    file: "modules/citationPresentation.ts",
+    values: [
+      ...["#208755", "#3874d3", "#b16a17", "#6e6e6e"],
+      ...["#2ea66a", "#4c8bf5", "#d28a34", "#a0a0a0"],
+    ],
+    reason: "signs in Zotero's own window, which has none of our values",
   },
   {
     file: "utils/notification.ts",

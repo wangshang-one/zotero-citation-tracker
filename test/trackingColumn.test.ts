@@ -58,10 +58,11 @@ describe("Citation Status tooltip presentation", function () {
         window.getComputedStyle(unread)!.color,
         window.getComputedStyle(row)!.color,
       );
-      assert.isNull(unread.querySelector("svg"));
+      const bell = unread.querySelector("svg")!;
+      assert.equal(window.getComputedStyle(bell)!.width, "27.6px");
       assert.equal(
-        window.getComputedStyle(unread.firstElementChild!)!.fontSize,
-        "24px",
+        window.getComputedStyle(bell)!.stroke,
+        window.getComputedStyle(row)!.color,
       );
       assert.equal(
         window.getComputedStyle(unavailable.querySelector("svg")!)!.opacity,
@@ -73,7 +74,94 @@ describe("Citation Status tooltip presentation", function () {
     }
   });
 
-  it("uses scalable status artwork with a circle only for unavailable", function () {
+  it("keeps its signs when the column stands first", function () {
+    const window = Zotero.getMainWindow();
+    const doc = window.document;
+    const style = doc.createElementNS("http://www.w3.org/1999/xhtml", "style");
+    style.textContent = TRACKING_COLUMN_STYLE;
+    doc.documentElement!.append(style);
+    const row = doc.createElementNS(
+      "http://www.w3.org/1999/xhtml",
+      "div",
+    ) as HTMLElement;
+    row.className = "row";
+    const table = doc.createElementNS("http://www.w3.org/1999/xhtml", "div");
+    table.className = "virtualized-table";
+    table.append(row);
+    doc.documentElement!.append(table);
+    const first = (
+      kind: "unread" | "checking" | "unavailable",
+      label = kind === "unread" ? "12" : "",
+    ) => {
+      const cell = renderStatusCell(doc, {
+        kind,
+        label,
+        tooltip: "",
+        sortKey: "0",
+      });
+      cell.className = "cell first-column";
+      cell.style.flex = "none";
+      cell.style.minWidth = cell.style.maxWidth = "78px";
+      cell.style.boxSizing = "border-box";
+      // As Zotero does it for the first column (`ItemTree._renderCell`).
+      const text = doc.createElement("span");
+      text.className = "cell-text";
+      text.innerHTML = cell.innerHTML;
+      cell.innerHTML = "";
+      cell.append(text);
+      const icon = doc.createElement("span");
+      icon.className = "icon icon-css cell-icon item-icon";
+      const twisty = doc.createElement("span");
+      twisty.className = "spacer-twisty";
+      cell.prepend(twisty, icon);
+      row.append(cell);
+      return cell;
+    };
+    try {
+      const unavailable = first("unavailable").querySelector("svg")!;
+      assert.equal(window.getComputedStyle(unavailable)!.opacity, "0");
+      const arrows = first("checking").querySelector("svg > g")!;
+      assert.equal(
+        window.getComputedStyle(arrows)!.animationName,
+        window.matchMedia("(prefers-reduced-motion: reduce)")!.matches
+          ? "none"
+          : "citation-tracker-status-spin",
+      );
+      const unread = first("unread");
+      // Zotero's own signs keep their room beside it, and the bell its size.
+      for (const own of [".spacer-twisty", ".cell-icon"])
+        assert.equal(
+          unread.querySelector(own)!.getBoundingClientRect().width,
+          16,
+          own,
+        );
+      const bell = unread.querySelector("svg")!;
+      assert.isAtLeast(bell.getBoundingClientRect().width, 10);
+      const box = bell.getBoundingClientRect();
+      const number = bell.nextElementSibling!.getBoundingClientRect();
+      assert.closeTo(number.left, box.right, 0.1);
+      assert.isBelow(number.top, box.top);
+      assert.isAbove(number.bottom, box.top);
+      // The longest number in twice the text size, beside Zotero's own signs.
+      row.style.fontSize = "26px";
+      const large = first("unread", "99+");
+      const text = large.querySelector(".cell-text")!.getBoundingClientRect();
+      assert.isAtLeast(
+        large.querySelector("svg")!.getBoundingClientRect().width,
+        9.9,
+        "the bell stays",
+      );
+      const count = large.querySelector("svg")!.nextElementSibling!;
+      assert.equal(large.getBoundingClientRect().width, 78);
+      assert.isAtMost(count.getBoundingClientRect().right, text.right + 0.1);
+      assert.isAtLeast(count.getBoundingClientRect().left, text.left - 0.1);
+    } finally {
+      table.remove();
+      style.remove();
+    }
+  });
+
+  it("uses scalable status artwork, with the mark of OpenAlex for a paper it lacks", function () {
     const doc = Zotero.getMainWindow().document;
     for (const kind of [
       "current",
@@ -89,23 +177,57 @@ describe("Citation Status tooltip presentation", function () {
         sortKey: "0",
       });
       const svg = cell.querySelector("svg")! as unknown as SVGSVGElement;
-      assert.equal(svg.style.width, "1em");
-      assert.equal(svg.style.height, "1em");
+      assert.equal(svg.style.width, "1.15em");
+      assert.equal(svg.style.height, "1.15em");
       assert.equal(cell.getAttribute("aria-label"), kind);
       const paths = [...svg.querySelectorAll("path")];
       assert.lengthOf(
         svg.querySelectorAll("circle"),
-        kind === "unavailable" ? 1 : 0,
+        kind === "failed" ? 1 : 0,
       );
-      assert.isTrue(
-        paths.every((path) => !/[zZ]/.test(path.getAttribute("d")!)),
+      // Only the bell is a closed shape, and without news it is not filled.
+      assert.equal(
+        paths.some((path) => /[zZ]/.test(path.getAttribute("d")!)),
+        kind === "current" || kind === "not-checked",
       );
+      assert.isTrue(paths.every((path) => !path.hasAttribute("fill")));
       assert.equal(
         paths.some((path) => /[aA]/.test(path.getAttribute("d")!)),
-        kind === "checking",
+        ["checking", "current", "not-checked", "unavailable"].includes(kind),
       );
       assert.equal(svg.getAttribute("aria-hidden"), "true");
+      // The z of the bell that sleeps before the first check.
+      assert.equal(
+        paths.some((path) => path.getAttribute("d")!.startsWith("M20.5 1.5")),
+        kind === "not-checked",
+      );
+      assert.equal(
+        svg.querySelector("image")?.getAttribute("href"),
+        kind === "unavailable"
+          ? "chrome://citationtracker/content/icons/openalex.svg"
+          : undefined,
+      );
     }
+  });
+
+  it("keeps the circle with the slash for an unread state that cannot be read", function () {
+    const cell = renderStatusCell(Zotero.getMainWindow().document, {
+      kind: "store-unavailable",
+      label: "",
+      tooltip: "",
+      sortKey: "0",
+    });
+    assert.lengthOf(cell.querySelectorAll("circle"), 1);
+    assert.isNull(cell.querySelector("image"));
+    assert.equal(
+      cell.style.color,
+      "var(--citation-status-unavailable)",
+      "the gray that the collection tree has too",
+    );
+    assert.equal(
+      cell.querySelector("path")!.getAttribute("d"),
+      CITATION_UNAVAILABLE_SLASH.svgPath,
+    );
   });
 
   it("lets the arrow of a cell that is drawn again go on turning where it was", async function () {
@@ -170,7 +292,7 @@ describe("Citation Status tooltip presentation", function () {
   it("reveals unavailable icons only while their status cell is hovered", function () {
     assert.include(
       TRACKING_COLUMN_STYLE,
-      '[data-citation-status="unavailable"] > svg',
+      '[data-citation-status="unavailable"] svg',
     );
     assert.include(TRACKING_COLUMN_STYLE, "opacity: 0");
     assert.include(TRACKING_COLUMN_STYLE, "opacity: 0.72");

@@ -14,6 +14,7 @@ function fixture() {
   };
   const exports = {};
   const modules = {
+    "../../package.json": { config: { addonRef: "citation-tracker" } },
     "./citationCheckDiagnostics": {
       getCitationCheckDiagnostic: () => state.diagnostic,
     },
@@ -33,7 +34,7 @@ function fixture() {
       citationCoverageUnavailableMessage: (reason) => reason,
     },
     "./monitoringRefresh": {},
-    "./citationPresentation": {},
+    "./citationPresentation": { citationStatusColors: () => "" },
   };
   const source = readFileSync(
     new URL("../src/modules/trackingColumn.ts", import.meta.url),

@@ -801,7 +801,12 @@ function qualificationChoices(
         ];
   const artwork =
     kind === "updating"
-      ? ["path:M16.1 6.5a7 7 0 1 0 .9 6.5", "path:M16.1 2.5v4.5h-4.5"]
+      ? [
+          "path:M4 8.5a6.3 6.3 0 0 1 11-2.7l1 1.2",
+          "path:M16 3.5v3.5h-3.5",
+          "path:M16 11.5a6.3 6.3 0 0 1-11 2.7l-1-1.2",
+          "path:M4 16.5v-3.5h3.5",
+        ]
       : ["circle:10:10:7", "path:M5 15L15 5"];
   return [
     ...texts.flatMap((text) => [
@@ -811,6 +816,7 @@ function qualificationChoices(
     ]),
     ...(nativeLabel ? [nativeUnreadQualification(kind)] : []),
     artwork,
+    ...(kind === "unavailable" ? [[badgeFaint], badgeUnreadable] : []),
   ];
 }
 function samePaint(
@@ -1065,6 +1071,36 @@ function compareMapArtwork(
     optional.splice(index, 1);
   }
 }
+/** The bell of the status column: alone without news, else with the number. */
+const bellPaths = [
+  "path:M4 13.5h12c-1.4-1.3-1.8-2.8-1.8-5.7a4.2 4.2 0 0 0-8.4 0c0 2.9-.4 4.4-1.8 5.7z",
+  "path:M8.4 16.6a1.7 1.7 0 0 0 3.2 0",
+];
+/** The icon of a collection: a folder when it is monitored as a whole, a
+ * document where only papers inside are, with a bell for unread citations and an
+ * eye without. While its state cannot be read, a folder with a slash, or the
+ * icon of Zotero, faint, where it is not known whether it is monitored. */
+const badgeGraphic = (name: string, part = "element") =>
+  `${part}:graphic:background-image=url("chrome://${name}.svg");radius=0px`;
+const badgeIcons = "citationtracker/content/icons/";
+const badgePaint = (whole: boolean, unread: boolean) =>
+  unread
+    ? [
+        badgeGraphic(`${badgeIcons}${whole ? "folder" : "document"}-sign`),
+        badgeGraphic(`${badgeIcons}unread-bell`, "::after"),
+      ]
+    : [
+        badgeGraphic(
+          whole
+            ? `${badgeIcons}folder-eye`
+            : "zotero/skin/16/universal/preview-show",
+        ),
+      ];
+const badgeUnreadable = [
+  badgeGraphic(`${badgeIcons}folder-sign`),
+  badgeGraphic(`${badgeIcons}state-unreadable`, "::after"),
+];
+const badgeFaint = "element:faint";
 function expectedBadgeGraphic(
   pseudo: "::before" | "::after",
   width: number,
@@ -1135,7 +1171,7 @@ const stateDot = () => centerGraphic(999, undefined, "currentColor");
 const rowSign = (sign: string, folder = "chrome://zotero/skin/16/universal") =>
   `element:graphic:background-image=url("${folder}/${sign}.svg");radius=0px`;
 const chosenEntryMark =
-  '::before:graphic:background-image=url("chrome://global/skin/icons/menu-check.svg");radius=0px';
+  '::before:graphic:background-image=url("chrome://zotero/skin/win/menu-radio.svg");radius=0px';
 const nativeLabelContent = "::before:-moz-label-content";
 
 // The independent fixture specifies the plugin frames below: the values of
@@ -1241,10 +1277,8 @@ function expectedCardPaint(
     ),
   ];
   const details = [
-    facts?.title ? undefined : work,
-    facts?.publicationDate || getString("result-unknown-date"),
-    facts?.sourceName,
-    facts?.doi,
+    [facts?.publicationDate, facts?.sourceName].filter(Boolean).join(" · "),
+    facts?.doi ? `DOI: ${facts.doi}` : facts?.title ? undefined : work,
   ].filter((part): part is string => Boolean(part));
   const paint = [
     // A rule below the row in place of a frame around it.
@@ -1252,9 +1286,7 @@ function expectedCardPaint(
       (centerTheme ??= fixtureCenterTheme()).line +
       "/;radius=0px",
     facts?.title || getString("result-untitled-work"),
-    ...details.map((part, index) =>
-      index < details.length - 1 ? part + " ·" : part,
-    ),
+    ...details,
     ...versions.map((version) => {
       const other = cards.find((card) => card.work === version)?.facts;
       return getString("result-version-label", {
@@ -1413,13 +1445,13 @@ async function expectedCurrent(
         const summary = byPath.get(paths[0]);
         if (summary && effectivelyMonitored(summary.path))
           value = summary.unreadCount
-            ? [String(summary.unreadCount)]
-            : ["path:M3 10l4.5 5L17 5"];
+            ? [...bellPaths, String(summary.unreadCount)]
+            : [...bellPaths];
       } else if (row.id === "collection-badges")
         value = hasCollectionBadge
           ? count
-            ? "unread-dot"
-            : "current-dot"
+            ? "unread-folder"
+            : "current-folder"
           : undefined;
       else if (descriptor.id === "sidebar-unread-filter") {
         value = partPaint(
@@ -1447,15 +1479,12 @@ async function expectedCurrent(
           paths[0] === selected,
         );
       else if (row.id === "collection-badges") {
-        extra = ["Fixture collection"];
-        if (hasCollectionBadge)
-          extra.push(
-            expectedBadgeGraphic(
-              "::before",
-              3,
-              count ? "rgb(63, 185, 80)" : "currentColor",
-            ),
-          );
+        extra = [
+          ...(hasCollectionBadge
+            ? badgePaint(Boolean(directlyMonitored), count > 0)
+            : []),
+          "Fixture collection",
+        ];
       }
     } else if (descriptor.kind === "unread-work-count") {
       value = nativeUnreadLabelPaint(
@@ -1533,7 +1562,6 @@ async function expectedCurrent(
             getString("map-lines-label"),
             // The Years menu, built like Lines.
             getString("map-years-label"),
-            ...nativeUnreadLabelPaint(getString("map-years-heading")),
             getString("map-years-show"),
             getString("map-years-hide"),
             nativeLabelContent,
@@ -1559,11 +1587,9 @@ async function expectedCurrent(
     const independentMarks =
       row.id === "collection-badges"
         ? directlyMonitored
-          ? ["monitoring-ring"]
+          ? ["monitoring-eye"]
           : []
         : undefined;
-    if (row.id === "collection-badges" && independentMarks?.length)
-      extra!.push(expectedBadgeGraphic("::after", 1, "currentColor"));
     fields.push({
       id: descriptor.id,
       ...(independentMarks ? { independentMarks } : {}),
@@ -1658,12 +1684,7 @@ function expectedUnavailable(
       ? {
           extra:
             row.id === "collection-badges"
-              ? [
-                  "Fixture collection",
-                  ...(field.independentMarks?.length
-                    ? [expectedBadgeGraphic("::after", 1, "currentColor")]
-                    : []),
-                ]
+              ? ["Fixture collection"]
               : row.id === "center-sidebar"
                 ? // Without the number, which nobody knows.
                   [field.extra[0]!, field.extra[1]!, field.extra.at(-1)!]
@@ -3106,6 +3127,14 @@ describe("T1-T3 unread generation contract", function () {
         const label = doc.createElement("span");
         label.className = "cell label primary";
         label.textContent = "Fixture collection";
+        const addIcon = (cell: HTMLElement) => {
+          const icon = doc.createElement("span");
+          icon.className = "icon icon-css icon-collection cell-icon";
+          icon.style.cssText =
+            "display: inline-block; width: 16px; height: 16px";
+          cell.prepend(icon);
+        };
+        addIcon(label);
         row.append(label);
         tree.append(row);
         const ancestorRows = additionalRows.map((id, index) => {
@@ -3114,6 +3143,7 @@ describe("T1-T3 unread generation contract", function () {
           const label = doc.createElement("span");
           label.className = "cell label primary";
           label.textContent = `Ancestor ${id}`;
+          addIcon(label);
           ancestor.append(label);
           tree.append(ancestor);
           return ancestor;
@@ -3167,44 +3197,17 @@ describe("T1-T3 unread generation contract", function () {
               "[data-citation-tracker-collection-badge]",
             );
             const paint = observePaint(row, paintWindow);
-            const dot =
-              badge &&
-              paint.graphics.some(
-                (graphic) =>
-                  graphic.element === badge && graphic.pseudo === "::before",
-              ) &&
-              computed(paintWindow, badge, "::before");
-            const badgeStyle = badge && computed(paintWindow, badge);
-            // Verify the CSS box and its painted borders in the offscreen
-            // fixture, where the badge's client rect can be empty.
             const drawn =
-              dot &&
-              badgeStyle &&
-              badgeStyle.display !== "contents" &&
-              Number.parseFloat(badgeStyle.width) > 0 &&
-              Number.parseFloat(badgeStyle.height) > 0 &&
-              dot.content !== "none" &&
-              dot.display !== "contents" &&
-              dot.borderTopStyle !== "none" &&
-              Number.parseFloat(dot.borderTopWidth) > 0 &&
-              dot.borderLeftStyle !== "none" &&
-              Number.parseFloat(dot.borderLeftWidth) > 0 &&
-              visible(badge!, paintWindow);
-            const ring =
               badge &&
-              paint.graphics.some(
-                (graphic) =>
-                  graphic.element === badge && graphic.pseudo === "::after",
-              ) &&
-              computed(paintWindow, badge, "::after");
-            const independentMarks =
-              ring &&
-              ring.content !== "none" &&
-              ring.borderTopStyle !== "none" &&
-              Number.parseFloat(ring.borderTopWidth) > 0 &&
-              visible(badge!, paintWindow)
-                ? ["monitoring-ring"]
-                : [];
+              visible(badge, paintWindow) &&
+              computed(paintWindow, badge);
+            const eye =
+              drawn && drawn.backgroundImage.includes("/icons/folder-");
+            const independentMarks = eye ? ["monitoring-eye"] : [];
+            if (drawn && !eye && badge.hasAttribute("data-unread-marker")) {
+              assert.equal(drawn.opacity, "0.4");
+              paint.qualifications.splice(0, 1, [badgeFaint]);
+            }
             return {
               fields: [
                 {
@@ -3213,16 +3216,23 @@ describe("T1-T3 unread generation contract", function () {
                   paths: [],
                   ...qualificationObservation(paint),
                   actionsEnabled: false,
-                  value: drawn
-                    ? dot.borderTopColor === badgeStyle.color
-                      ? "current-dot"
-                      : "unread-dot"
-                    : undefined,
+                  // While the state cannot be read, the eye says only that
+                  // the collection is monitored.
+                  value:
+                    drawn &&
+                    badge.getAttribute("data-citation-tracker-state") !==
+                      "unavailable"
+                      ? {
+                          "rgb(32, 135, 85)": "unread-folder",
+                          "rgb(46, 166, 106)": "unread-folder",
+                          "rgb(64, 114, 229)": "current-folder",
+                        }[drawn.fill]
+                      : undefined,
                   extra: paint.content,
                 },
               ],
               independent: {
-                collectionTitle: label.firstChild?.textContent ?? "",
+                collectionTitle: label.textContent ?? "",
                 ...(captureBadges
                   ? {
                       collectionBadges: [row, ...ancestorRows].map((entry) => {
@@ -4644,7 +4654,7 @@ describe("T1-T3 unread generation contract", function () {
         badges,
         [true, false, false].map((direct) => ({
           state: "unread",
-          scope: direct ? "direct" : null,
+          scope: direct ? "whole" : null,
           title: getString(
             direct
               ? "collection-tree-monitored-unread"
@@ -4652,7 +4662,7 @@ describe("T1-T3 unread generation contract", function () {
             { args: { unread: 1, papers: 1 } },
           ),
         })),
-        "the leaf keeps its direct ring and all three rows count the same unread paper",
+        "the leaf keeps its eye and all three rows count the same unread paper",
       );
       const columnRow = registryRow("column");
       const column = await columnRow.open({
@@ -4757,7 +4767,7 @@ describe("T1-T3 unread generation contract", function () {
             );
             assert.equal(
               recovered.fields[0].value,
-              monitored ? "unread-dot" : undefined,
+              monitored ? "unread-folder" : undefined,
             );
             assert.deepEqual(
               recovered.independent?.collectionBadges?.[0],
@@ -4903,7 +4913,7 @@ describe("T1-T3 unread generation contract", function () {
             { marker: "unavailable", value: undefined },
             "a new indirect row has a visible unavailable marker and no aggregate while its count is unknown",
           );
-          assert.equal(current.fields[0].value, "unread-dot");
+          assert.equal(current.fields[0].value, "unread-folder");
           assert.isFalse(current.fields[0].marker);
           assert.deepEqual(
             current.independent?.collectionBadges?.[0],
@@ -5610,9 +5620,7 @@ describe("T1-T3 unread generation contract", function () {
     const before = await expectedCurrent(raw, row, view);
     assert.isTrue(
       before.some(
-        (field) =>
-          JSON.stringify(field.value) ===
-          JSON.stringify(["path:M3 10l4.5 5L17 5"]),
+        (field) => JSON.stringify(field.value) === JSON.stringify(bellPaths),
       ),
       "confirmed zero before the new reminder",
     );
@@ -5650,7 +5658,9 @@ describe("T1-T3 unread generation contract", function () {
         view
           .observe()
           .fields.some(
-            (field) => JSON.stringify(field.value) === JSON.stringify(["1"]),
+            (field) =>
+              JSON.stringify(field.value) ===
+              JSON.stringify([...bellPaths, "1"]),
           ),
         "view.observe().fields.some((field) => field.value === 1) must be true",
       );

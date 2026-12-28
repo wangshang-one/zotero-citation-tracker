@@ -139,7 +139,7 @@ describe("F2 production refresh delivery", function () {
       const tree = doc.createElement("div");
       tree.id = "collection-tree";
       tree.innerHTML =
-        '<div id="collection-tree-row-0"><span class="cell label primary">Collection</span></div>';
+        '<div id="collection-tree-row-0"><span class="cell label primary"><span class="icon icon-css icon-collection cell-icon"></span>Collection</span></div>';
       doc.body!.append(tree);
       const ready = deferred();
       let columnRegistered = false;
@@ -430,7 +430,7 @@ describe("F2 production refresh delivery", function () {
           if (scenario === "monitoring rule")
             assert.equal(
               badge?.getAttribute("data-citation-tracker-scope"),
-              "direct",
+              "whole",
             );
           assert.deepEqual(
             requests,

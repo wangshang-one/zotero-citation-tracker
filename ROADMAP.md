@@ -120,9 +120,9 @@ changed on evidence.
   details come in a card on demand. In the lists each state has a dot, told apart by colour; the card
   of a work has none. The plugin is to run on a MacBook later.
 - **`palette`** (2026-11-10). The colours of the indicators stay as they are; the user
-  accepted them in their environment, the green of unselected rows included. The centre
-  of a collection mark is solid in every state, and a selected or forced-colour dot may
-  look the same for unread and current. No colour work starts without new evidence or a
+  accepted them in their environment, the green of unselected rows included. A
+  selected or forced-colour collection mark may look the same for unread and current. Since
+  2026-12-28 the mark is the collection's icon, in the user's choice of signs and colours. No colour work starts without new evidence or a
   request.
 
 **Withdrawn or deferred**
@@ -141,8 +141,8 @@ changed on evidence.
   release, but it must not be called validated or ready for production.
 - Zotero updates the plugin by itself since 0.21.0, the first public release. What is
   published reaches the user's computers without a further step.
-- The test of a digit's place in its status ring is retired: unread numbers are plain
-  native text since 2026-11-10. Its strict criteria were never met, and the user accepted
+- The test of a digit's place in its status ring is retired: unread numbers have
+  no ring since 2026-11-10. Its strict criteria were never met, and the user accepted
   the look. Its centring is not taken up again
   ([evidence](artifacts/status-centering/REPORT.md)).
 - A test on generated data, a passing suite or a build is not an acceptance on the real
@@ -201,6 +201,14 @@ The packages inside stage 2 and the places of all other items are the lead's.
   - **One window:** what is opened from Zotero's own window goes to the window of the plugin used last. A new one comes only when none is open, or through Open in New Window.
   - **The size of the window is a setting:** Auto (the size at the last closing), 80 %, 90 % or 100 %, which opens the window maximized (the user, 2026-12-28: the choices read Auto and 100%, the behaviour stays). It replaces the decision of 2026-09-22, no memory of the size.
   - **Paper Info** is larger and stands in the middle of the content.
+  - **The part of the list follows the paper** that Zotero opens (the user, 2026-12-28): Unread with new citations, All without. For a paper that is not
+    monitored no part is chosen and the list is empty but for its title and Not monitored; no button more, nothing recorded. All and Unread can still be pressed (the lead).
+  - **The details of a result** have a line for each kind: authors; date and journal; DOI (the user, 2026-12-28: sorted and with line breaks).
+  - **Menus** (the user, 2026-12-28): no heading Years on the rings; the headings bold and the choices not, without another colour or an indent; a dot marks the choice, not a tick.
+  - **Signs** (the user, 2026-12-28): the column is called Status; each of its seven states has a sign, a green bell with the number for unread
+    citations; no tick. In the tree of the collections the state stands on the icon itself: a folder with an eye for a collection monitored as a
+    whole, a document with an eye where only papers inside are, blue as Zotero's own; a bell for new citations, turning arrows during a check, an
+    exclamation mark after a failed one, as in the column. Zotero's own icons come back when the plugin is off.
   - **The marks of the collections come back** when Zotero's main window is closed and opened again while a window of the plugin stays open. Until then it helps to close all windows of Zotero.
   - Faults that the tests of the clean-up found on the store (the lead, 2026-12-27; each test says which expectation returns with the repair,
     `old-way-out\step2\register.md`, last section): a paper that comes to be monitored while Zotero cannot be asked gets no first check, no
@@ -208,7 +216,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
     against the user's decision of 2026-09-24; a waiting request to open a paper can replace one that the user chose meanwhile; cards of works
     without facts all say "Untitled work".
   - From the acceptance of 0.25.0 (the lead): the count in the card of a work has no separator, a work without DOI is called "Unresolved" in the Map and "No DOI" in the list, and a login that is written twice at once shows an error.
-- **State.** The current item. All of it is built and in `main`. What remains: the whole suite on Windows and Linux, the pictures for the user, the version.
+- **State.** The current item. All of it is built. What remains: the yes of the user to the pictures, then the version.
 - **Records:** `%LOCALAPPDATA%\agent-records\zotero-citation-tracker\window-details\design.md`, `lost-marks\diagnosis.md`.
 - **Order.** After the clean-up of `storage-sync` (the user, 2026-12-27).
 - **Ends when** it is published and the user has accepted it.
@@ -266,7 +274,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
     point, not a proven best;
   - text size and scaling
     ([checklist](doc/validation/CITATION_CENTER_TEST_CHECKLIST.md#native-typography-and-scaling)),
-    and the status marks and collection dots in forced colours and in each combination of
+    and the status marks and collection icons in forced colours and in each combination of
     scaling and theme (same checklist; untested, not defects);
   - the thin scrollbars in Zotero's colours; the inset of the selected row in the left
     list; the balance of the arrows and the camera symbol in the corner of the Map;

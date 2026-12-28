@@ -60,6 +60,7 @@ import { recordCitationCoverageSuccess } from "../src/modules/citationCoverageSt
 import { setPapersMonitored } from "../src/modules/monitoringState";
 import {
   bindCitationResultList,
+  type CitationResultPlace,
   CitationResultListModel,
 } from "../src/modules/citationResultList";
 
@@ -468,6 +469,125 @@ describe("Citation Center native resize", function () {
     } finally {
       window.close();
       Zotero.Prefs.set("fontSize", previous);
+    }
+  });
+
+  it("decides once when counts arrive unless the user or another request chose meanwhile", async function () {
+    const window = await openCenter();
+    let paper: SidebarPaper = {
+      key: "remote:id:W1",
+      title: "Paper with new citations",
+      monitored: true,
+      unreadCount: 2,
+      remote: { id: "W1", doi: "" },
+    };
+    let availability: "current" | "updating" | "unavailable" = "unavailable";
+    const sidebar = new CenterSidebar<SidebarPaper>(
+      {
+        document: window.document,
+        closed: false,
+        papers: () => [paper],
+        selectedKey: () => paper.key,
+        openWork: () => ({ paper }),
+        monitoredCount: () => 1,
+        select() {},
+        openInNewWindow() {},
+        openDestination() {},
+        nameOpenWork() {},
+        refreshActionsChanged() {},
+        ensureFits() {},
+        unreadAvailability: () => availability,
+      },
+      "unread",
+    );
+    try {
+      for (const state of ["unavailable", "updating"] as const) {
+        for (const next of ["wait", "choose", "open"] as const) {
+          availability = state;
+          sidebar.openPaper(paper, true);
+          sidebar.render();
+          assert.equal(
+            sidebar.filter,
+            "monitored",
+            "All while the count is unknown",
+          );
+          if (next === "choose") sidebar.chooseFilter("monitored");
+          if (next === "open") {
+            sidebar.cancelOpening();
+            sidebar.openPaper(paper, false);
+          }
+          availability = "current";
+          sidebar.render();
+          assert.equal(
+            sidebar.filter,
+            next === "wait" ? "unread" : "monitored",
+            next,
+          );
+          paper = { ...paper, unreadCount: 0 };
+          sidebar.render();
+          assert.equal(
+            sidebar.filter,
+            next === "wait" ? "unread" : "monitored",
+            "only once",
+          );
+          paper = { ...paper, unreadCount: 2 };
+        }
+      }
+    } finally {
+      sidebar.dispose();
+      window.close();
+    }
+  });
+
+  it("clears a partial batch when the same unmonitored work reopens", async function () {
+    const window = await openCenter();
+    const paper: SidebarPaper = {
+      key: "remote:id:W1",
+      title: "Outside the list",
+      monitored: false,
+      unreadCount: 0,
+      remote: { id: "W1", doi: "" },
+    };
+    const papers = Array.from({ length: 51 }, (_, index) => ({
+      ...paper,
+      key: "remote:id:W" + (index + 2),
+      monitored: true,
+    }));
+    const sidebar = new CenterSidebar<SidebarPaper>(
+      {
+        document: window.document,
+        closed: false,
+        papers: () => papers,
+        selectedKey: () => paper.key,
+        openWork: () => ({ paper }),
+        monitoredCount: () => papers.length,
+        select() {},
+        openInNewWindow() {},
+        openDestination() {},
+        nameOpenWork() {},
+        refreshActionsChanged() {},
+        ensureFits() {},
+      },
+      "monitored",
+    );
+    try {
+      const list = window.document.getElementById(
+        "citation-center-paper-list",
+      )!;
+      sidebar.openPaper(paper, true);
+      sidebar.render();
+      sidebar.chooseFilter("monitored");
+      assert.lengthOf(list.querySelectorAll(".cc-paper-row"), 50);
+      sidebar.openPaper(paper, true);
+      sidebar.render();
+      await whenUnreadViewSettled(window, "center-sidebar");
+      assert.isNull(
+        list.querySelector(".cc-paper-row"),
+        "No interrupted batch row remains",
+      );
+      assert.lengthOf(list.querySelectorAll(".cc-open-work"), 1);
+    } finally {
+      sidebar.dispose();
     }
   });
 
@@ -1248,6 +1368,116 @@ describe("Citation Center native resize", function () {
     );
   });
 
+  for (const [what, wanted, act, top] of [
+    ["a place beyond the first rows", 4000, "nothing", 4000],
+    ["it also over a passive render", 4000, "render", 4000],
+    ["the top for a filter that a passive render overtakes", 0, "filter", 0],
+    ["the top under the line that counts more than 50", 0, "more", 0],
+    ["the row that is read under new ones", 0, "new rows", 3200],
+  ] as const)
+    it(`keeps ${what} while a long list is painted in parts`, async function () {
+      const window = await openCenter();
+      const document = window.document;
+      const scroller = document.getElementById(
+        "citation-center-detail",
+      ) as HTMLElement;
+      scroller.replaceChildren();
+      const container = document.createElement("div");
+      container.id = "parts-items";
+      const status = document.createElement("div");
+      status.id = "parts-status";
+      const more = document.createElement("button");
+      more.id = "parts-more";
+      scroller.append(status, container, more);
+      const entries = (name: string, length: number) =>
+        Array.from({ length }, (_, i) => ({
+          id: `${name}${i}`,
+          value: i,
+          temporalStatus: "known" as const,
+          libraryStatus: "not-in-library" as const,
+        }));
+      const model = new CitationResultListModel(entries("W", 50));
+      const waiting: (() => void)[] = [];
+      const works: Promise<void>[] = [];
+      const done = async () => {
+        while (works.length) {
+          const work = works.shift()!;
+          let ended = false;
+          void work.then(() => (ended = true));
+          while (!ended) {
+            waiting.splice(0).forEach((go) => go());
+            await Promise.resolve();
+          }
+        }
+      };
+      const place: CitationResultPlace = {
+        wanted: { scrollTop: wanted, anchors: [] },
+      };
+      const render = bindCitationResultList(
+        document,
+        "parts",
+        model,
+        (entry) => ({
+          tag: "article",
+          namespace: "html",
+          properties: { textContent: entry.id },
+          styles: { height: "100px" },
+        }),
+        undefined,
+        {
+          size: 20,
+          ticket: () => [],
+          yield: () => new Promise((resolve) => waiting.push(resolve)),
+          publishable: () => true,
+          track: (work) => void works.push(work),
+        },
+        undefined,
+        place,
+      );
+      assert.equal(container.children.length, 20, "a first part");
+      if (act === "filter") {
+        await done();
+        scroller.scrollTop = 1600;
+        model.setFilter("not-in-library");
+        render({ resetReadingPosition: true });
+      }
+      if (act === "new rows") {
+        await done();
+        scroller.scrollTop = 2000;
+        model.replaceEntries([...entries("N", 10), ...entries("W", 50)]);
+        render();
+        const read = container.querySelector(
+          '[data-citation-result-entry-id="W20"]',
+        )!;
+        assert.closeTo(
+          read.getBoundingClientRect().top -
+            scroller.getBoundingClientRect().top,
+          0,
+          1,
+          "a first part holds the row that is read",
+        );
+        // The reader goes on between two parts.
+        scroller.scrollTop += 200;
+      }
+      if (act === "more") {
+        await done();
+        model.replaceEntries(entries("W", 60));
+        model.setFilter("all");
+        render({ resetReadingPosition: true });
+        await done();
+        assert.isAbove(status.getBoundingClientRect().height, 0, "the line");
+      } else if (act !== "nothing") render();
+      if (wanted)
+        assert.isDefined(place.wanted, "the place is still to be reached");
+      await done();
+      assert.equal(container.children.length, 50);
+      // The line that counts stands above the rows now.
+      const line =
+        act === "new rows" ? status.getBoundingClientRect().height : 0;
+      assert.closeTo(scroller.scrollTop, top + line, 1);
+      assert.isUndefined(place.wanted);
+    });
+
   it("reuses unchanged sidebar rows with current actions, updates changed rows and follows new ordering", async function () {
     const window = await openCenter();
     type Paper = SidebarPaper & { revision: number };
@@ -1703,7 +1933,11 @@ describe("Citation Center native resize", function () {
       const opened: Window[] = [];
       for (const options of [
         {},
-        { focusedItem: a, newWindow: true },
+        {
+          focusedItem: a,
+          newWindow: true,
+          sidebarFilter: "monitored" as const,
+        },
         { focusedItem: c, unread: true, newWindow: true },
       ]) {
         await showCitationCenter(options);
@@ -1726,6 +1960,13 @@ describe("Citation Center native resize", function () {
           ?.getAttribute("aria-pressed"),
         "true",
         "a paper-specific unread entry opens the left Unread list",
+      );
+      assert.equal(
+        wa.document
+          .getElementById("citation-center-filter-all")
+          ?.getAttribute("aria-pressed"),
+        "true",
+        "Open in New Window keeps All even for a paper with unread citations",
       );
       await resultFilterIs(wc, "new");
       assert.equal(overview.document.title, getString("citation-center-title"));
@@ -1912,9 +2153,9 @@ describe("Citation Center native resize", function () {
         [...cardA()!.querySelectorAll("button")].find(
           (button) => button.dataset.cardAction === "openalex",
         )!;
-      assert.match(
-        cardA()?.querySelector(".cc-card-meta")?.textContent ?? "",
-        /^W789 · /,
+      assert.equal(
+        cardA()?.querySelector(".cc-card-meta > :last-child")?.textContent,
+        "W789",
       );
       assert.include(
         cardA()?.textContent || "",

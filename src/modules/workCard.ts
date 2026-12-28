@@ -34,6 +34,20 @@ export function authorsLine(names: readonly string[]): string {
   );
 }
 
+/** The details below a title, one kind to a line in lists and Paper Info. */
+export function workDetails(
+  authors: readonly string[],
+  published: string,
+  doi: string,
+  untitledId?: string,
+): string[] {
+  return [
+    authorsLine(authors),
+    published,
+    doi ? `DOI: ${doi}` : untitledId || "",
+  ].filter(Boolean);
+}
+
 export interface WorkCardContent {
   /** With Zotero's markup. */
   readonly title: string;
@@ -134,10 +148,8 @@ export function workCardParts(
   heading.append(
     title,
     ...[
-      content.title ? "" : content.openAlexId,
-      authorsLine(content.authors),
-      content.published,
-      content.doi && `DOI: ${content.doi}`,
+      ...(content.title ? [] : [content.openAlexId]),
+      ...workDetails(content.authors, content.published, content.doi),
       content.relation ?? "",
     ]
       .filter(Boolean)

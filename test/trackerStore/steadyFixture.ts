@@ -29,9 +29,9 @@ import { day, supported } from "./records";
 
 const MARK = "data-citation-tracker-collection-badge";
 
-/** What a row of the collection tree shows: the slash, or the words of its dot. */
+/** What a row of the collection tree shows: unreadable, or the words of its mark. */
 type Marks = Record<string, string | null>;
-const SLASH = "slash";
+const UNREADABLE = "unreadable";
 
 export interface Paper {
   item: Zotero.Item;
@@ -201,7 +201,7 @@ export async function steadyLibrary() {
   await registerCollectionTreeCitationBadgesForWindow(main);
   await tree.expandLibrary(user, true);
 
-  const treeRoot = main.document.getElementById("collection-tree")!;
+  const ownRoot = main.document.getElementById("collection-tree")!;
 
   /** What the rows of the fixture must say, from Zotero's own objects alone. */
   function truth(): Marks {
@@ -224,14 +224,16 @@ export async function steadyLibrary() {
           0,
         );
         const own = one === monitored;
+        // Also one moved out of it, or into it, meanwhile.
+        const below = !own && one.parentID === monitored.id;
         const state = sum ? "unread" : "current";
         return [
           one.name,
-          !own && !counted.length
+          !own && !below && !counted.length
             ? null
             : getString(
-                own
-                  ? `collection-tree-monitored-${state}`
+                own || below
+                  ? `collection-tree-${own ? "monitored" : "covered"}-${state}`
                   : sum
                     ? "collection-tree-citation-badge"
                     : "collection-tree-citation-current",
@@ -243,7 +245,7 @@ export async function steadyLibrary() {
   }
 
   /** What they show now. A row that Zotero has not drawn is left out. */
-  function shown(): Marks {
+  function shown(treeRoot: Element = ownRoot): Marks {
     const marks: Marks = {};
     for (const row of treeRoot.querySelectorAll(
       '[id^="collection-tree-row-"]',
@@ -252,7 +254,7 @@ export async function steadyLibrary() {
       const one = Object.values(rows).find((known) => "C" + known.id === id);
       if (!one || !row.querySelector(".cell.label.primary")) continue;
       marks[one.name] = row.querySelector("[data-unread-marker]")
-        ? SLASH
+        ? UNREADABLE
         : (row.querySelector(`[${MARK}]`)?.getAttribute("aria-label") ?? null);
     }
     return marks;
@@ -296,7 +298,7 @@ export async function steadyLibrary() {
 
   /**
    * Makes a change and looks at the tree each time something of it was drawn, until
-   * all is at rest: no row may go, show the slash, lose its dot or say what was never
+   * all is at rest: no row may go, be unreadable, lose its mark or say what was never
    * true, and no library is scanned.
    */
   async function steady(what: string, change: () => unknown) {
@@ -325,7 +327,7 @@ export async function steadyLibrary() {
     };
     look();
     const observer = new main.MutationObserver(look);
-    observer.observe(treeRoot, {
+    observer.observe(ownRoot, {
       attributes: true,
       childList: true,
       subtree: true,

@@ -297,8 +297,8 @@
 #citation-center-host .cc-work-card .map-card-icon[data-sign="openalex"] {
   fill: var(--ct-openalex);
 }
-.cc-sign[data-sign="view"] {
-  background-image: url("chrome://zotero/skin/16/universal/view.svg");
+.cc-sign[data-sign="related"] {
+  background-image: url("chrome://zotero/skin/16/universal/related.svg");
 }
 .cc-sign[data-sign="view-list"] {
   background-image: url("icons/view-list.svg");
@@ -525,6 +525,19 @@
   ),
 .cc-detail-toolbar .cc-plain[aria-expanded="true"] {
   background-color: var(--ct-pressed);
+}
+/* The arrow of the menu Open in, as a selector has it; its column has room for it. */
+.cc-card-actions button[data-card-action="views"]::after {
+  content: url("chrome://global/skin/icons/arrow-down-12.svg");
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-inline-start: -2px;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+.cc-result-column[data-column="views"]::after {
+  padding-inline-end: 25px;
 }
 /* Pane footers overlay the pane's bottom (user review 2026-09-24): a
  * footer that appears covers what is below it and moves nothing; the legend of a
@@ -828,7 +841,14 @@
   line-height: var(--ct-line-detail);
   color: var(--ct-text-secondary);
 }
-/* The open work, named in the footer of the list while it has no row. */
+/* A work opened from Zotero stands at the head until a part is chosen. */
+.cc-paper-rows > .cc-open-work {
+  padding: var(--cc-pane-inset);
+  color: var(--ct-text-secondary);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
+  overflow-wrap: anywhere;
+}
 .cc-open-work {
   display: grid;
 }

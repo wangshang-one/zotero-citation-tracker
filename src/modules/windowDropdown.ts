@@ -124,9 +124,12 @@ export function createWindowRadioMenu(
   const items = new Map<string, Element[]>();
   for (const { name, heading, choices } of options.groups) {
     if (items.size) popup.append(doc.createXULElement("menuseparator"));
-    const caption = doc.createXULElement("menucaption");
-    caption.setAttribute("label", heading);
-    popup.append(caption);
+    // The button names a single group already.
+    if (options.groups.length > 1) {
+      const caption = doc.createXULElement("menucaption");
+      caption.setAttribute("label", heading);
+      popup.append(caption);
+    }
     items.set(
       name,
       choices.map(({ value, label }) => {

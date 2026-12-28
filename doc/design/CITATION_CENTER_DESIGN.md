@@ -22,8 +22,19 @@ former unread-count-then-last-checked order, frozen per window session so
 rows would not jump, gave a long list no readable order; Zotero's
 multipart date head is the key, undated papers sort last, ties by title,
 and unread state and check times no longer move rows, so no per-window
-order snapshot exists). There is no viewing history: an ordinary window opens on
-All, and the five preferences of the former list Recent are cleared once by
+order snapshot exists). In a new or existing window a paper opened from Zotero chooses
+Unread when monitored with unread citations, All for other monitored papers. Until the counts
+are current it chooses All, then decides once unless the user chose a part or another request intervened.
+Opening without a paper keeps the part, initially All. Inside the plugin, rows, results and the Map keep it too.
+The result filter follows the view as before. An unread entry sets both filters to Unread only for a monitored paper.
+
+For an unmonitored paper opened from Zotero, even through an unread command or notification,
+neither part is pressed. The read-only list shows all results if the saved filter was Unread. Both keep their counts.
+The list holds only the title and Not monitored at its head, once, in place of the footer.
+Choosing either part keeps the work open and moves its name to the footer. Until then another
+unmonitored work replaces it there at the head. If the work becomes monitored or a monitored
+work opens, even from a result, its count chooses the part. This state is local to the window.
+There is no viewing history. The five preferences of the former list Recent are cleared once by
 [runtimePreferenceCleanup.ts](../../src/modules/runtimePreferenceCleanup.ts). The
 list shows each paper's Zotero library and one deepest complete collection path.
 Switching between the parts never reorders: the selected
@@ -81,14 +92,16 @@ merge item histories or suppress a relationship first discovered after the
 read. This is the read state of versions up to 0.21.0; with the tracker store
 [it belongs to the citing work](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#read-state-belongs-to-the-citing-work).
 Each result is one row with a rule below it, the same in both lists
-([a result](MAIN_WINDOW_DESIGN.md#9-content)); "card" in this document means that row or the card
+([a result](MAIN_WINDOW_DESIGN.md#9-content)). Below the title come the authors, then date · venue,
+then the labeled DOI or, for an untitled work without a DOI, its OpenAlex ID. Each stands on its own
+line and wraps as needed. Empty lines are omitted. "Card" in this document means that row or the card
 of a work. A row always says the read state of a monitored result: green
 Unread or gray Read, with a dot before the word. Mark as Read and the retained row's Mark as Unread
 are quiet buttons without a colour of a state. A work in a library (including another Zotero library) shows its
 library/collection path in blue; Not in Library is gray. Read-only results
 have no recorded read state. The actions of a row stand in its last line, among them
 Official Page and OpenAlex as buttons of their own (user decision 2026-12-27, in
-place of a menu Open). In the Reference List the last one is **Views**, a menu
+place of a menu Open). In the Reference List the last one is **Open in**, a menu
 with what is about that work alone: Open in Citation List, Open in Citation
 Map, Open in Reference List and Open in Reference Map (the work joins the list
 and opens on the named view; a remote work whose DOI matches a library item —
@@ -270,8 +283,7 @@ discovery for a monitored paper; missing cached details can trigger metadata
 restoration for known IDs. Explicit Check/Refresh
 entry points request a check. The native title bar closes the
 full-window center without a duplicate content footer. Opening the center from a
-paper-specific check selects that exact paper while retaining the monitored
-paper navigator. The sidebar context menu uses only flat native menu items. An
+paper-specific check selects that exact paper and the part it belongs to. The sidebar context menu uses only flat native menu items. An
 unfiled paper offers the library root; a filed paper instead lists every direct
 `Library / Collection / …` destination below a disabled heading, including
 explicit ancestor and descendant memberships. In-library citing-work cards use
@@ -346,7 +358,7 @@ after saving its reading state, while the new cache/library lookup is pending.
 
 For opening size see [the main window](MAIN_WINDOW_DESIGN.md#11-narrow-windows).
 Every window saves the shared split ratio. Reading positions and filters live
-in the window until it closes.
+in the window until it closes, for the 50 papers seen last.
 
 The Center sidebar owns an explicit Check All action for currently
 monitored papers. It checks the papers one after the other, as the automatic check does:

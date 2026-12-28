@@ -39,6 +39,8 @@ import {
 import {
   clearCitationCheckDiagnostic,
   recordCitationCheckAttempt,
+  recordCitationCheckCompletion,
+  recordCitationCheckError,
 } from "../../src/modules/citationCheckDiagnostics";
 import { subscribeToCitationUiChanges } from "../../src/modules/citationUiInvalidation";
 import {
@@ -241,7 +243,8 @@ type Truth = Awaited<ReturnType<typeof recompute>>;
 async function badgeRows(
   ids: readonly string[],
   beside?: (tree: Element) => void,
-  arrival?: "late" | "closed" | "draw",
+  arrival?: "late" | "closed" | "draw" | "no column" | "no icons",
+  mounted?: (tree: Element) => void | Promise<void>,
 ) {
   const host = Zotero.getMainWindow();
   const frame = host.document.createXULElement("iframe") as XULElement & {
@@ -265,6 +268,9 @@ async function badgeRows(
     const label = doc.createElement("span");
     label.className = "cell label primary";
     label.textContent = id;
+    const icon = doc.createElement("span");
+    icon.className = `icon icon-css icon-${id[0] === "L" ? "library" : "collection"} cell-icon`;
+    label.prepend(icon);
     row.append(label);
     tree.append(row);
     return row;
@@ -300,7 +306,16 @@ async function badgeRows(
       } else Object.assign(win, { ZoteroPane: {} });
       // Only the fixture is opening. Leave the running plugin's native column alone.
       Zotero.getMainWindows = () => [win as _ZoteroTypes.MainWindow];
-      manager.registerColumn = () => "late-column-fixture";
+      manager.registerColumn = () => {
+        if (arrival === "no column") throw new Error("no column");
+        return "late-column-fixture";
+      };
+      if (arrival === "no icons")
+        Object.assign(win, {
+          MutationObserver: function () {
+            throw new Error("no icons");
+          },
+        });
       manager.unregisterColumn = () => true;
       Zotero.logError = (error) => {
         errors.push(String(error));
@@ -322,23 +337,32 @@ async function badgeRows(
           doc.getElementById("citation-tracker-collection-tree-style"),
         );
       } else {
-        if (arrival === "late") Object.assign(win, { ZoteroPane: pane });
+        if (arrival !== "draw") Object.assign(win, { ZoteroPane: pane });
         await until(
           () =>
             Boolean(
               style() &&
-              tree.querySelector("[data-citation-tracker-collection-badge]"),
+              (arrival === "no icons"
+                ? errors.length
+                : tree.querySelector(
+                    "[data-citation-tracker-collection-badge]",
+                  )),
             ),
           arrival,
         );
         assert.deepEqual(
           errors,
-          arrival === "draw" ? ["Error: one collection redraw fixture"] : [],
+          arrival === "draw"
+            ? ["Error: one collection redraw fixture"]
+            : arrival.startsWith("no ")
+              ? [`Error: ${arrival}`]
+              : [],
         );
       }
     } else await registerCollectionTreeCitationBadgesForWindow(win);
     // Whatever answers the marks has answered them.
     if (beside) await new Promise((resolve) => setTimeout(resolve, 50));
+    await mounted?.(tree);
     return rows.map((row) => ({
       marked: Boolean(row.querySelector("[data-unread-marker]")),
       name:
@@ -376,6 +400,9 @@ function badgeName(direct: boolean, papers: number, unread: number) {
     { args: { papers, unread } },
   );
 }
+
+const checkingName = (papers: number) =>
+  getString("collection-tree-checking", { args: { papers } });
 
 describe("F1 native monitored-set property", function () {
   this.timeout(30000);
@@ -1268,6 +1295,145 @@ describe("F1 native monitored-set property", function () {
     );
   });
 
+  it("says at once that a monitored paper is being checked and that its last check failed", async function () {
+    const group = await newGroup();
+    runtime = await running(f);
+    subscribe();
+    const quiet = await newScope(group.libraryID, "ABCH2222");
+    const lively = await newScope(group.libraryID, "ABCH3333");
+    const other = await newScope(group.libraryID, "ABCH4444");
+    for (const { collection } of [quiet, lively, other])
+      await collection.saveTx();
+    const paper = async (
+      key: string,
+      scopes: (typeof quiet)[],
+      unread: number,
+    ) => {
+      const made = await newPaper(group.libraryID, key, "10.1000/" + key);
+      for (const { collection } of scopes)
+        made.item.addToCollection(collection.id);
+      await made.item.saveTx();
+      await seed(made.path, unread);
+      return made;
+    };
+    const failing = await paper("ABCJ2222", [quiet, lively], 0);
+    const unread = await paper("ABCJ3333", [lively], 4);
+    const calm = await paper("ABCJ4444", [other], 0);
+    const loose = await paper("ABCJ5555", [other], 0);
+    await runtime.write({
+      papers: [failing, unread, calm].map(({ path }) => ({
+        path,
+        monitored: true,
+      })),
+    });
+    await whenUnreadViewSettled(undefined, "collection-badges");
+    const targets = [failing, loose].map(({ item }) => ({
+      libraryID: item.libraryID,
+      key: item.key,
+    }));
+    const shown = (tree: Element) =>
+      [
+        ...tree.querySelectorAll("[data-citation-tracker-collection-badge]"),
+      ].map((icon) => [
+        icon.getAttribute("data-citation-tracker-state"),
+        icon.getAttribute("title"),
+        icon.hasAttribute("data-citation-tracker-checking"),
+      ]);
+    const names = [
+      badgeName(false, 1, 0),
+      badgeName(false, 2, 4),
+      badgeName(false, 1, 0),
+      badgeName(false, 3, 4),
+    ];
+    const before = names.map((name, index) => [
+      index % 2 ? "unread" : "current",
+      name,
+      false,
+    ]);
+    const failed = getString("collection-tree-checks-failed", {
+      args: { failed: 1 },
+    });
+    const after = [
+      ["failed", `${names[0]} · ${failed}`, false],
+      ["unread", `${names[1]} · ${failed}`, false],
+      before[2],
+      ["unread", `${names[3]} · ${failed}`, false],
+    ];
+    // Its two collections and the library turn, the third collection does not.
+    const turning = (rows: typeof before) =>
+      rows.map(([state, name], index) =>
+        index !== 2
+          ? [state, `${name} · ${checkingName(1)}`, true]
+          : rows[index],
+      );
+    // The arrows stay a moment after the check, the words do not.
+    const ending = (rows: typeof before) =>
+      rows.map(([state, name], index) => [state, name, index !== 2]);
+    try {
+      await badgeRows(
+        [
+          ...[quiet, lively, other].map(({ collection }) =>
+            collectionRow(collection),
+          ),
+          libraryRow(group.libraryID),
+        ],
+        undefined,
+        undefined,
+        async (tree) => {
+          assert.deepEqual(shown(tree), before);
+          // The other one is not monitored.
+          recordCitationCheckAttempt(targets[1]);
+          assert.deepEqual(shown(tree), before);
+          recordCitationCheckAttempt(targets[0]);
+          assert.deepEqual(shown(tree), turning(before), "the first attempt");
+          for (const target of targets)
+            recordCitationCheckError(target, new Error("offline"));
+          assert.deepEqual(shown(tree), ending(after), "failed, for a moment");
+          recordCitationCheckAttempt(targets[0]);
+          await until(() => true, "a turn");
+          assert.deepEqual(shown(tree), turning(after), "the next attempt");
+          recordCitationCheckCompletion(targets[0], "success");
+          assert.deepEqual(shown(tree), ending(before), "checked");
+          // The end of an earlier check does not cut short that of a later one.
+          await Zotero.Promise.delay(250);
+          recordCitationCheckAttempt(targets[0]);
+          recordCitationCheckCompletion(targets[0], "success");
+          const ended = Date.now();
+          await until(
+            () => !tree.querySelector("[data-citation-tracker-checking]"),
+            "the arrows end",
+          );
+          assert.isAtLeast(Date.now() - ended, 450);
+          assert.deepEqual(shown(tree), before);
+          // A check that goes on elsewhere holds its own row alone.
+          const elsewhere = {
+            libraryID: calm.item.libraryID,
+            key: calm.item.key,
+          };
+          targets.push(elsewhere);
+          recordCitationCheckAttempt(elsewhere);
+          recordCitationCheckAttempt(targets[0]);
+          assert.include(String(shown(tree)[3][1]), checkingName(2));
+          recordCitationCheckCompletion(targets[0], "success");
+          // The arrows stay a moment, the words name what is checked now.
+          const [ended0, , , all] = shown(tree);
+          assert.deepEqual(ended0, ["current", names[0], true]);
+          assert.include(String(all[1]), checkingName(1));
+          await until(
+            () => shown(tree)[0][2] === false,
+            "the arrows of the paper that ended",
+          );
+          assert.deepEqual(
+            shown(tree).map(([, , turns]) => turns),
+            [false, false, true, true],
+          );
+        },
+      );
+    } finally {
+      for (const target of targets) clearCitationCheckDiagnostic(target);
+    }
+  });
+
   it("a library keeps its number while the index of the collections waits for a group that nothing monitored needs", async function () {
     const group = await newGroup();
     const other = await newPaper(
@@ -1290,6 +1456,9 @@ describe("F1 native monitored-set property", function () {
     const shown = { marked: false, name: badgeName(false, 1, 1) };
     await whenUnreadViewSettled(undefined, "collection-badges");
     assert.deepEqual(await badgeRows(rows), [shown, shown]);
+    // A failed check of that group's paper is still known.
+    const failed = { libraryID: group.libraryID, key: other.item.key };
+    recordCitationCheckError(failed, new Error("offline"));
     const held = await unloadGroup(group, other.item);
     const rebuilt = rebuildTrackerLibraryIndex();
     try {
@@ -1299,12 +1468,19 @@ describe("F1 native monitored-set property", function () {
       assert.isTrue(collection.marked, "a collection needs the index");
       assert.deepEqual(library, shown, "the library does not");
     } finally {
+      clearCitationCheckDiagnostic(failed);
       held.load.release();
       await rebuilt;
     }
   });
 
-  for (const arrival of ["late", "closed", "draw"] as const) {
+  for (const arrival of [
+    "late",
+    "closed",
+    "draw",
+    "no column",
+    "no icons",
+  ] as const) {
     it(`attaches the column style and collection marks only on a ready live window: ${arrival}`, async function () {
       runtime = await running(f);
       await newAnchor();
@@ -1317,7 +1493,9 @@ describe("F1 native monitored-set property", function () {
       );
       assert.equal(
         row.name,
-        arrival === "closed" ? null : badgeName(false, 1, 1),
+        ["closed", "no icons"].includes(arrival)
+          ? null
+          : badgeName(false, 1, 1),
       );
     });
   }
@@ -1337,8 +1515,8 @@ describe("F1 native monitored-set property", function () {
         );
         if (!mark || taken === 100) return;
         taken++;
-        mark.remove();
-      }).observe(tree, { childList: true, subtree: true }),
+        mark.removeAttribute("data-citation-tracker-collection-badge");
+      }).observe(tree, { attributes: true, childList: true, subtree: true }),
     );
     assert.equal(taken, 1);
     assert.isNull(library.name);
@@ -2331,7 +2509,7 @@ describe("F1 native monitored-set property", function () {
     }
   });
 
-  it("S1 names an open paper that is not monitored in the footer, and gives no reason while the set is unknown", async function () {
+  it("S1 names an open paper that is not monitored in the list, and gives no reason while the set is unknown", async function () {
     runtime = await running(f);
     await newAnchor();
     await runtime.write({
@@ -2340,27 +2518,28 @@ describe("F1 native monitored-set property", function () {
     subscribe();
     await openNativeCenter(String(anchor!.getField("DOI")), {
       view: "citations",
+      sidebarFilter: undefined,
     });
     const doc = center!.document;
-    const footer = () =>
+    const openName = () =>
       doc.querySelector(
-        '#citation-center-sidebar-footer [data-pane-status="open-work"]',
+        '#citation-center-paper-list .cc-open-work, #citation-center-sidebar-footer [data-pane-status="open-work"]',
       )?.textContent ?? "";
     const reason = getString("citation-center-open-not-monitored");
     const title = anchor!.getDisplayTitle();
-    await until(() => footer().includes(reason), "the reason is said");
-    assert.include(footer(), title);
+    await until(() => openName().includes(reason), "the reason is said");
+    assert.include(openName(), title);
     const held = await pendingRule();
     try {
       await whenUnreadViewSettled(center, "center-sidebar");
       assert.exists(
         doc.querySelector("#citation-center-paper-list [data-unread-marker]"),
       );
-      assert.notInclude(footer(), reason, "nobody knows it now");
+      assert.notInclude(openName(), reason, "nobody knows it now");
       held.load.release();
       await held.completion();
       await whenUnreadViewSettled(center, "center-sidebar");
-      await until(() => footer().includes(reason), "it is known again");
+      await until(() => openName().includes(reason), "it is known again");
     } finally {
       held.load.release();
     }

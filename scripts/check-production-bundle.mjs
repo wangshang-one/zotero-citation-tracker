@@ -24,7 +24,16 @@ const store = [
   "trackerSyncDeclined",
 ];
 /** The signs drawn for this plugin; every other one needs a line in the notices. */
-const ownSigns = ["map-free.svg", "map-rings.svg"];
+const ownSigns = [
+  "check-failed.svg",
+  "checking-arrows.svg",
+  "document-sign.svg",
+  "folder-sign.svg",
+  "map-free.svg",
+  "map-rings.svg",
+  "state-unreadable.svg",
+  "unread-bell.svg",
+];
 const notices = "THIRD_PARTY_LICENSES.txt";
 const main = "content/scripts/citationtracker.js";
 const setup = "content/citation_tracker_sync.sql";

@@ -508,7 +508,7 @@ describe("tracker store view reuse", function () {
     );
   });
 
-  it("updates the title of an unmonitored open paper in the footer of the list", async function () {
+  it("updates the title of an unmonitored open paper at the head of the list", async function () {
     const focused = await paper("Original unmonitored title");
     await running(await emptyFixture());
     initializeCollectionMonitoringObserver();
@@ -517,26 +517,26 @@ describe("tracker store view reuse", function () {
     assert.isFalse(isPaperEffectivelyMonitored(focused));
     const win = await openCenter(focused, (options) =>
       showCitationCenter({
-        ...options,
+        focusedItem: options?.focusedItem,
         view: "citations-map",
       }),
     );
     const showsTitle = (title: string) =>
       !paperRow(win, focused) &&
       win.document
-        .querySelector('[data-pane-status="open-work"]')
+        .querySelector("#citation-center-paper-list .cc-open-work")
         ?.textContent?.includes(title) === true;
     await whenUnreadViewSettled(win, "center-sidebar");
     await until(
       () => showsTitle("Original unmonitored title"),
-      "the footer names the open paper",
+      "the list names the open paper",
     );
     focused.setField("title", "Updated unmonitored title");
     await focused.saveTx();
     await whenUnreadViewSettled(win, "center-sidebar");
     await until(
       () => showsTitle("Updated unmonitored title"),
-      "the footer shows the saved title in the same window",
+      "the list shows the saved title in the same window",
     );
     assert.isFalse(win.closed);
     assert.isFalse(isPaperEffectivelyMonitored(focused));
@@ -1275,7 +1275,7 @@ describe("tracker store view reuse", function () {
             [
               cell.dataset.citationStatus,
               cell.textContent,
-              cell.childElementCount > 1 ? "and a mark" : "",
+              cell.querySelectorAll("svg").length > 1 ? "and a mark" : "",
             ]
               .filter(Boolean)
               .join(" ")

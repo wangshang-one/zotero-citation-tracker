@@ -187,6 +187,32 @@ export function clearCitationCheckDiagnostic(
   notifyCitationUiChanged({ kind: "check-status", targets: [target] });
 }
 
+let failures:
+  | {
+      of: LocalCitationCheckDiagnosticsV1;
+      entries: readonly CitationCheckDiagnosticEntry[];
+    }
+  | undefined;
+
+/** The papers being checked now. */
+export function runningCitationChecks(): readonly CitationCheckDiagnosticTarget[] {
+  return [...runningChecks.values()];
+}
+
+/** The papers whose last finished check failed, also while a new one runs: the
+ * same list until one is added or goes. */
+export function failedCitationChecks(): readonly CitationCheckDiagnosticEntry[] {
+  const of = readDiagnostics();
+  if (failures?.of !== of)
+    failures = {
+      of,
+      entries: Object.values(of.entries).filter(
+        ({ lastStatus }) => lastStatus === "failed",
+      ),
+    };
+  return failures.entries;
+}
+
 export function getCitationCheckDiagnostics(
   targets?: readonly CitationCheckDiagnosticTarget[],
 ): Map<string, CitationCheckDiagnosticEntry> {

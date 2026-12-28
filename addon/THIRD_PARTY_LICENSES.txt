@@ -121,13 +121,24 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------
+Zotero (AGPL-3.0-or-later), icons of version 10.0.11
+https://github.com/zotero/zotero
+
+  folder-eye.svg  the eye of preview-show.svg on a folder drawn anew
+  library-eye.svg  the same eye on library.svg without its left columns
+  library-sign.svg  library.svg without its left columns
+
+Copyright (c) Corporation for Digital Scholarship. Its licence text is the one
+in LICENSE.txt.
+
+------------------------------------------------------------------------
 The mark of OpenAlex, from openalex-gui (MIT), taken 2026-12-27
 https://github.com/ourresearch/openalex-gui
 
   openalex.svg  public/favicon.svg, its shape unaltered, shown in black or white
 
-It stands on the buttons that open the page of a work at OpenAlex and says
-nothing else. OpenAlex and its mark belong to OurResearch; this plugin is not
+It stands on the buttons that open the page of a work at OpenAlex and, with a
+question mark beside it, for a paper that OpenAlex does not have. OpenAlex and its mark belong to OurResearch; this plugin is not
 made, endorsed or supported by them.
 
 MIT License

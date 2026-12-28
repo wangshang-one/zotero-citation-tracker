@@ -158,10 +158,10 @@ describe("Citations & References Center native window integration", function () 
       "#citation-center-references-footer .cc-pane-footer",
     );
 
-  /** The open work as the footer of the list names it, else null. */
+  /** The open work at the head or in the footer of the list, else null. */
   const openWork = (window: Window) =>
     window.document.querySelector(
-      '#citation-center-sidebar-footer [data-pane-status="open-work"]',
+      '#citation-center-paper-list .cc-open-work, #citation-center-sidebar-footer [data-pane-status="open-work"]',
     )?.textContent ?? null;
 
   // Each fixture starts with the shared split ratio untouched; it is restored
@@ -550,8 +550,12 @@ describe("Citations & References Center native window integration", function () 
       getString("result-untitled-work"),
     );
     assert.match(
-      untitled.querySelector(".cc-card-meta")?.textContent ?? "",
-      /^W3 · An author/,
+      untitled.querySelector(".cc-card-meta > :last-child")?.textContent ?? "",
+      /^W3$/,
+    );
+    assert.match(
+      untitled.querySelector(".cc-card-meta > :first-child")!.textContent!,
+      /^An author/,
     );
     // The filter still counts works without a DOI.
     assert.equal(

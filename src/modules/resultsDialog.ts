@@ -82,6 +82,7 @@ import {
   currentReferenceItem,
   localReferenceSource,
   remoteReferenceSource,
+  type ReferenceRemoteSource,
   type ReferenceSource,
 } from "./referenceCenterModel";
 import { type ZoteroNavigationDestination } from "./citationNavigation";
@@ -97,6 +98,7 @@ import {
   CitationResultListModel,
   type CitationResultFilter,
   type CitationResultListEntry,
+  type CitationResultPlace,
 } from "./citationResultList";
 import {
   createCenterLibraryIndex,
@@ -178,6 +180,8 @@ import {
 } from "./citationUiInvalidation";
 
 interface CitationCenterOpenRequest {
+  /** A paper entry in Zotero chooses a part, even in a reused window. */
+  followPaper?: boolean;
   paper?: CitationCenterPaper;
   focusedItem?: Zotero.Item;
   intent: "activate" | "unread" | "refresh";
@@ -569,6 +573,7 @@ async function storePaperResults(
  * ready yet" is a state that can be seen instead of a silent success.
  */
 interface CenterBridge {
+  cancelOpening(): void;
   resume(): void;
   chooseSidebarFilter(filter: CitationCenterSidebarFilter): void;
   refreshAll(): void;
@@ -839,6 +844,7 @@ async function openCitationCenterDialog(
   };
   rememberCheck(openRequest);
   const cancelNavigation = () => {
+    bridge?.cancelOpening();
     pending = undefined;
   };
   let bridge: CenterBridge | undefined;
@@ -904,6 +910,7 @@ async function openCitationCenterDialog(
     },
     covers: () => false,
     dispatch: (request) => {
+      bridge?.cancelOpening();
       // A view-only entry keeps the last work requested in this turn.
       if (
         pending &&
@@ -913,6 +920,7 @@ async function openCitationCenterDialog(
         !request.focusedRemote &&
         request.intent === "activate"
       ) {
+        request.followPaper = pending.followPaper;
         request.paper = pending.paper;
         request.focusedItem = pending.focusedItem;
         request.focusedRemote = pending.focusedRemote;
@@ -1021,12 +1029,14 @@ async function openCitationCenterDialog(
           openInNewWindow: (paper, filter) => {
             const failed = (error: unknown) =>
               reportCitationWindowError(sidebarFeedback(), error);
-            void showCitationCenter({
-              focusedItem: paper.item,
-              sidebarFilter: filter,
-              newWindow: true,
-              view: currentView,
-            }).catch(failed);
+            void openCitationCenterDialog(
+              {
+                focusedItem: paper.item,
+                intent: "activate",
+                view: currentView,
+              },
+              { sidebarFilter: filter, newWindow: true },
+            ).catch(failed);
           },
           openDestination: (destination) => openDestination(destination),
           nameOpenWork: (content) =>
@@ -1111,6 +1121,7 @@ async function openCitationCenterDialog(
             signature: string;
             model: CitationResultListModel<DetailValue>;
             render: (options?: { resetReadingPosition?: boolean }) => void;
+            place: CitationResultPlace;
             /** A long list of the store is painted in batches. */
             batched: boolean;
             /** The model its entries were last built for (`detailModel`). */
@@ -1473,7 +1484,10 @@ async function openCitationCenterDialog(
           imports: cardImports.imports,
           selectedKey: () => selectedKey,
           openSource: (source) => {
-            const paper = paperFromSource(source);
+            const paper =
+              source.kind === "remote"
+                ? paperForRemoteSource(source)
+                : paperFromSource(source);
             if (paper)
               session.dispatch({
                 paper,
@@ -1778,6 +1792,7 @@ async function openCitationCenterDialog(
           requested !== "citations" && !referenceView.available
             ? "citations"
             : requested;
+        if (next !== "citations") saveReading();
         currentView = next;
         if (!isMapView(next)) mapView.setFullscreen(false);
         const citationsMain = document.getElementById(
@@ -1841,14 +1856,9 @@ async function openCitationCenterDialog(
         unreadCount: 0,
         lastCheckedAt: "",
       });
-      /** The paper a References request names: an entry of the hosted model
-       * when the work matches one (a local paper reached through its
-       * OpenAlex identity, or the originating pane's own source), else the
-       * remote work itself. */
       /** The sidebar paper for a work named by id or DOI: the hosted
-       * model's entry when the work matches one (the originating pane's own
-       * source first), else a library copy by DOI (the first when several
-       * exist), else the remote work itself. */
+       * model's local match first, then a library copy by DOI (the first
+       * when several exist), then the retained or incoming remote work. */
       const paperForWork = (work: {
         id?: string;
         doi?: string | null;
@@ -1859,11 +1869,20 @@ async function openCitationCenterDialog(
           doi: work.doi || undefined,
           title: work.title,
         });
-        if (!source) return undefined;
+        return source && paperForRemoteSource(source);
+      };
+      const paperForRemoteSource = (
+        source: ReferenceRemoteSource,
+      ): CitationCenterPaper => {
         const matched = referenceView.matchingSource(source);
+        if (matched && matched.kind !== "remote") {
+          const paper = paperFromSource(matched);
+          if (paper) return paper;
+        }
         const localCopy = (): CitationCenterPaper | undefined => {
-          if (!source.doi) return undefined;
-          for (const match of libraryIndex.current?.get(source.doi) ?? []) {
+          const doi = source.doi || matched?.doi;
+          if (!doi) return undefined;
+          for (const match of libraryIndex.current?.get(doi) ?? []) {
             const item = Zotero.Items.get(match.itemID);
             if (
               item &&
@@ -1876,8 +1895,8 @@ async function openCitationCenterDialog(
           return undefined;
         };
         return (
-          (matched && paperFromSource(matched)) ??
           localCopy() ??
+          (matched?.kind === "remote" ? paperFromSource(matched) : undefined) ??
           paperFromRemote({
             key: source.key,
             id: source.identity.kind === "id" ? source.identity.value : "",
@@ -1944,14 +1963,19 @@ async function openCitationCenterDialog(
         const container = document.getElementById(
           "citation-center-detail",
         ) as HTMLElement | null;
+        // Behind the References or a Map the pane has no place to read; it was
+        // saved when the view changed.
         if (
           detailView &&
+          !container?.hidden &&
           container?.querySelector("#citation-center-paper-detail")
         ) {
           reading.delete(detailView.key);
           reading.set(detailView.key, {
             view: detailView.model.viewState(),
-            position: captureCitationReadingPosition(container),
+            position:
+              detailView.place.wanted ??
+              captureCitationReadingPosition(container),
           });
           while (reading.size > 50)
             reading.delete(reading.keys().next().value!);
@@ -3068,7 +3092,8 @@ async function openCitationCenterDialog(
         }
         // The result filter may have changed during any slice of this list.
         const filterOverride =
-          requestedResultFilter?.selection === expectedSelectionVersion
+          requestedResultFilter?.selection === expectedSelectionVersion &&
+          !(data.readOnly && requestedResultFilter.filter === "new")
             ? requestedResultFilter.filter
             : undefined;
         // Items may have changed while the slices above yielded.
@@ -3106,12 +3131,28 @@ async function openCitationCenterDialog(
             returnReader(saved.reader);
             delete saved.reader;
           }
-          if (filterOverride) resultList.setFilter(filterOverride);
-          else resultList.restoreReadRetention(retainedReadIds);
+          if (data.readOnly && resultList.viewState().filter === "new")
+            resultList.setFilter("all");
+          else if (filterOverride) {
+            resultList.setFilter(filterOverride);
+            // The same filter goes on with the rows that were loaded.
+            if (saved?.view.filter === filterOverride)
+              resultList.restoreView(saved.view);
+          } else resultList.restoreReadRetention(retainedReadIds);
+          container.scrollTop = 0;
           const view = {
             key,
             signature,
             model: resultList,
+            // Another filter than the one that was read starts at the top, and so
+            // does a list that was left there.
+            place: {
+              wanted:
+                saved?.view.filter === resultList.viewState().filter &&
+                saved.position.scrollTop
+                  ? saved.position
+                  : undefined,
+            } as CitationResultPlace,
             batched: Boolean(data.storeCards),
             render: (() => {}) as NonNullable<typeof detailView>["render"],
             built,
@@ -3195,10 +3236,9 @@ async function openCitationCenterDialog(
                       ),
                     ),
                 },
+            view.place,
           );
           detailView = view;
-          if (saved) restoreCitationReadingPosition(container, saved.position);
-          else container.scrollTop = 0;
         }
         heldReadIds = [];
         requestedResultFilter = undefined;
@@ -3705,9 +3745,8 @@ async function openCitationCenterDialog(
         citationState = getCitationStateItemIndex();
 
         const item = request.focusedItem;
-        const unreadEntry = request.intent === "unread";
-        const changeSidebar = unreadEntry && sidebar.filter !== "unread";
-        if (changeSidebar) sidebar.useFilter("unread");
+        const wantsUnread = request.intent === "unread";
+        const previousPart = sidebar.filter;
         const papers = currentCenterPapers();
         const requestedPaper =
           request.paper ??
@@ -3716,9 +3755,26 @@ async function openCitationCenterDialog(
             ? paperForItem(item)
             : selectedKey
               ? selectedPaperEntry()
-              : unreadEntry
+              : wantsUnread
                 ? papers.find((paper) => paper.unreadCount > 0)
                 : papers[0]);
+        // A menu count or notification can outlive monitoring of its target.
+        const unreadEntry =
+          wantsUnread && (!item || requestedPaper?.monitored !== false);
+        if (wantsUnread && !item) sidebar.useFilter("unread");
+        else if (
+          requestedPaper &&
+          (request.followPaper ||
+            wantsUnread ||
+            request.paper ||
+            request.focusedRemote)
+        )
+          sidebar.openPaper(
+            requestedPaper,
+            Boolean(request.followPaper || wantsUnread),
+            wantsUnread,
+          );
+        const changeSidebar = previousPart !== sidebar.filter;
         const changed = Boolean(
           requestedPaper && requestedPaper.key !== selectedKey,
         );
@@ -3762,6 +3818,7 @@ async function openCitationCenterDialog(
           showView(request.view ?? currentView);
           return renderDetail(null, selectionVersion);
         }
+        if (changeSidebar) sidebar.render();
         const nextView = request.view ?? currentView;
         if (
           nextView === "citations" &&
@@ -3787,7 +3844,6 @@ async function openCitationCenterDialog(
           void rereadStoreDetail();
         if (nextView !== currentView) switchView(nextView);
         if (unreadEntry) {
-          if (changeSidebar) sidebar.render();
           if (
             detailView?.key === selectedKey &&
             document.getElementById("citation-center-paper-detail")
@@ -3837,6 +3893,7 @@ async function openCitationCenterDialog(
         window.removeEventListener("citation-destination-closed", resume),
       );
       bridge = {
+        cancelOpening: () => sidebar.cancelOpening(),
         chooseSidebarFilter: (filter) => sidebar.chooseFilter(filter),
         refreshAll: () =>
           void refreshAllPapers().catch((error) =>
@@ -3900,6 +3957,7 @@ export async function showCitationCenter(
 ): Promise<void> {
   return openCitationCenterDialog(
     {
+      followPaper: Boolean(options.focusedItem && !options.sidebarFilter),
       focusedItem: options.focusedItem,
       view: options.view ?? (options.unread ? "citations" : undefined),
       intent: options.refreshFocused
@@ -3948,6 +4006,7 @@ export async function openCitationCenterReferences(
   if (!target.item && !focusedRemote) return;
   return openCitationCenterDialog(
     {
+      followPaper: Boolean(target.item),
       focusedItem: target.item,
       focusedRemote,
       view: target.view ?? "references",

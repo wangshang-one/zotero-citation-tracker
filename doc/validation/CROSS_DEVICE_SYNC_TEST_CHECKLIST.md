@@ -150,7 +150,7 @@ canonical-v2 schema.
    path under `coverageRecords`.
 2. Run hosted synchronization on Device A and then Device B.
 3. Confirm Device B enters the unavailable state directly: the status cell is
-   empty by default and reveals the slash and explanation on hover. It must not
+   empty by default and reveals the OpenAlex mark with a question mark and the explanation on hover. It must not
    show the unverified ellipsis or require another OpenAlex request.
 4. Repeat with a newer coverage conclusion already present in any hosted
    snapshot and confirm the local initialization candidate does not replace it.
@@ -220,8 +220,8 @@ events are ignored, and interval polling still recovers missed events.
    recovery status persists.
 5. Reconnect A and wait for its scheduled retry, then allow B another pass.
 6. Confirm that both offline and online edits survive and both devices converge.
-7. After each restart, confirm that the Citation Status column, direct
-   collection monitoring ring, inherited collection citation dot, item and
+7. After each restart, confirm that the Citation Status column, the signs
+   on the icons of the collections, item and
    collection context menus, and Citations Center are available without opening
    Settings first.
 8. Open and close a second Zotero main window where supported; confirm each
