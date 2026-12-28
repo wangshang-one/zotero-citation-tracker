@@ -1617,6 +1617,12 @@ describe("The toolbar and the content of the main window", function () {
             }
           }
           // Narrower than any pane: only here a button is wider than its row.
+          // The widest must have more than one word, whatever the letters: without
+          // Chinese ones the single word OpenAlex can be wider than all others.
+          for (const word of doc.querySelectorAll(
+            `${list()} [data-card-action="official"] [data-row-label]`,
+          ))
+            word.textContent = Array(3).fill(word.textContent).join(" ");
           const whole = new Map(
             [...doc.querySelectorAll(`${list()} .cc-result-column`)].map(
               (column) => [column, box(column).width],
@@ -1628,7 +1634,7 @@ describe("The toolbar and the content of the main window", function () {
           );
           doc.documentElement!.append(style);
           let torn = 0;
-          // The last one is a little too narrow for the widest, whatever the letters.
+          // The last one is a little too narrow for the widest.
           const buttons = [...whole.keys()].flatMap((column) => [
             ...column.querySelectorAll("button"),
           ]);
