@@ -180,9 +180,6 @@ function itemsLoaded({ libraryID }: { libraryID: number }): boolean {
   return !library || Boolean(library.getDataLoaded("item"));
 }
 
-export function monitoringProjectionActive(): boolean {
-  return Boolean(task);
-}
 export function getMonitoringProjectionHealth() {
   return task?.health;
 }

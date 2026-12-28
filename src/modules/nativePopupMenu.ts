@@ -13,7 +13,7 @@ export interface NativePopupMenuEntry {
   command?: () => void;
 }
 
-const LOCATION_POPUP_ID = "citation-tracker-location-popup";
+const LOCATION_POPUP_ID = "zotero-craft-location-popup";
 
 function locationPopup(document: Document): XULMenuPopupElement | undefined {
   const existing = document.getElementById(

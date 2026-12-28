@@ -136,7 +136,7 @@ describe("Probe", function () {
   const holdAccount = () =>
     new Promise<() => Promise<void>>((held) => {
       const locked = whileLocked(
-        `select 1 from public.citation_tracker_sync_accounts where user_id = '${project.account.id}' for update`,
+        `select 1 from public.zotero_craft_sync_accounts where user_id = '${project.account.id}' for update`,
         () =>
           new Promise((release) =>
             held(() => {
@@ -174,10 +174,10 @@ describe("Probe", function () {
   // As in a project of its own. With what the last case has left, PostgreSQL's
   // statistics know other accounts only, and the pushes to a new one get slow.
   beforeEach(async function () {
-    await sql("truncate public.citation_tracker_sync_accounts cascade");
+    await sql("truncate public.zotero_craft_sync_accounts cascade");
     await sql(
       `delete from pg_statistic where starelid in (
-         select oid from pg_class where relname like 'citation_tracker_sync_%')`,
+         select oid from pg_class where relname like 'zotero_craft_sync_%')`,
     );
     reports = [];
     project = await LocalProject.create();
@@ -345,7 +345,7 @@ describe("Probe", function () {
         }
         await new Promise<void>((held) => {
           locked = whileLocked(
-            "lock table public.citation_tracker_sync_works in access exclusive mode",
+            "lock table public.zotero_craft_sync_works in access exclusive mode",
             () => {
               held();
               return new Promise<void>((resolve) => (release = resolve));
@@ -355,7 +355,7 @@ describe("Probe", function () {
         began = performance.now();
         page = Zotero.HTTP.request(
           "POST",
-          `${hostAddress("sync")}/rpc/citation_tracker_sync_pull`,
+          `${hostAddress("sync")}/rpc/zotero_craft_sync_pull`,
           {
             body: JSON.stringify({
               ...{ p_document: project.account.document },
@@ -431,7 +431,7 @@ describe("Probe", function () {
       assert.isAtLeast(report.fetching.ms as number, 300);
       assert.isBelow(report.fetching.ms as number, 5000);
       const document = await sql<string>(
-        `select to_json(document_id) from public.citation_tracker_sync_accounts where user_id = '${account.id}'`,
+        `select to_json(document_id) from public.zotero_craft_sync_accounts where user_id = '${account.id}'`,
       );
       const text = [...reports, ...told.slice(from)].join("\n").toLowerCase();
       for (const secret of [...Object.values(fields), account.id, document])
@@ -946,7 +946,7 @@ describe("Probe", function () {
   });
 
   it("tells rows that anybody can read", async function () {
-    const accounts = "public.citation_tracker_sync_accounts";
+    const accounts = "public.zotero_craft_sync_accounts";
     await sql(`grant select on ${accounts} to anon`);
     try {
       const report = await measure(["setup", "without sign-in"]);

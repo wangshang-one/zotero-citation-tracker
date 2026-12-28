@@ -10,7 +10,7 @@
  * - it reads, writes, copies, moves and removes its files with `IOUtils`;
  * - it checks a new copy through a connection to that file;
  * - it registers its blockers at `Sqlite.shutdown`, and their names begin with
- *   "Citation Tracker";
+ *   "Zotero Craft";
  * - it stores a paper's count in the column `unread` of the table `papers`;
  * - it stores a mark as JSON with its stamp in the column `mark` of `works`.
  */
@@ -371,8 +371,7 @@ async function observing<T>(
     wrap(Sqlite.shutdown, "addBlocker", (call) => (...values) => {
       const result = call(...values);
       // Modules of Zotero register theirs here too, at their first use.
-      if (String(values[0]).startsWith("Citation Tracker"))
-        blockers.add(values[1]);
+      if (String(values[0]).startsWith("Zotero Craft")) blockers.add(values[1]);
       return result;
     });
     wrap(Sqlite.shutdown, "removeBlocker", (call) => (blocker) => {

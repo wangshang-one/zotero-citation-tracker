@@ -1,8 +1,8 @@
-# Zotero Citation Tracker
+# Zotero Craft
 
 Development: [workflow](doc/guides/DEVELOPMENT.md) | [repository layout](doc/guides/REPOSITORY_LAYOUT.md) | [document index](doc/README.md).
 
-Citation Tracker watches selected papers and recursive collections for new works
+Zotero Craft (until version 0.25.0 Zotero Citation Tracker) watches selected papers and recursive collections for new works
 that cite them. Citation data comes from OpenAlex.
 
 This README follows the current repository revision and may include unreleased
@@ -15,7 +15,10 @@ issues and pull requests are not taken. Synchronization has no shared service: w
 wants it registers with Supabase and sets up a project of their own
 ([setup guide](doc/guides/SUPABASE_SYNC_SETUP.md)). Everything else works without it.
 
-Citation Tracker is a preview release. Back up your Zotero data and review the
+Zotero Craft is an independent plugin. It does not come from the makers of Zotero, a registered
+trademark of the Corporation for Digital Scholarship, and is not affiliated with them.
+
+Zotero Craft is a preview release. Back up your Zotero data and review the
 known limitations before relying on it for long-term monitoring.
 
 ## Current features
@@ -25,7 +28,7 @@ known limitations before relying on it for long-term monitoring.
 - Track baseline, new and unread citations, with reminders in Zotero's item and
   collection trees. Background checks stay in the background and notify you
   when new citations arrive.
-- Review results in Zotero Citation Tracker. Its right pane switches between a paper's
+- Review results in Zotero Craft. Its right pane switches between a paper's
   citations and direct references, with unread and local-library filters and a reading position for each paper.
   The four views share the same native window; release validation is recorded in
   the [changelog](CHANGELOG.md), remaining acceptance in the [roadmap](ROADMAP.md).
@@ -36,7 +39,7 @@ known limitations before relying on it for long-term monitoring.
   change on one reaches the others within seconds.
 
 The interface follows Zotero's English or Simplified Chinese language setting.
-Citation Tracker windows use the native system interface font and follow Zotero's
+Zotero Craft windows use the native system interface font and follow Zotero's
 interface text-size setting, including already-open windows. The bell of unread citations and its number scale with the list font; Map text size is separate from graph zoom.
 The plugin does not edit metadata, tags, notes or collection names of original
 Zotero items.
@@ -45,14 +48,14 @@ Zotero items.
 
 It runs on Zotero 10. Zotero 11 refuses it for now.
 
-The permanent add-on ID is
-`zotero-citation-tracker@wangshang-one`. Development builds installed with the
-older `zotero-citation-tracker@local` ID must be removed once before installing
-the first public build. Existing Citation Tracker preferences and protected
-credentials remain available.
+Until version 0.25.0 the plugin was called Zotero Citation Tracker. To Zotero the two are different plugins, so it does not
+update the former one by itself: remove **Zotero Citation Tracker** under **Tools → Plugins**, install Zotero Craft and restart
+Zotero. It takes over your data, your settings, the OpenAlex key and the Supabase sign-in, and it stays off while the former
+plugin is still there. If you synchronize with Supabase, also
+[run the setup SQL once more](doc/guides/SUPABASE_SYNC_SETUP.md#run-the-setup-sql).
 
-1. Download `citation-tracker.xpi` from the
-   [latest release](https://github.com/wangshang-one/zotero-citation-tracker/releases/latest).
+1. Download `zotero-craft.xpi` from the
+   [latest release](https://github.com/wangshang-one/zotero-craft/releases/latest).
 2. In Zotero, choose **Tools → Plugins**.
 3. Open the gear menu and choose **Install Plugin From File…**.
 4. Select the XPI and restart Zotero if requested.
@@ -68,8 +71,8 @@ Maintainers should follow the complete
 
 ### Browse references
 
-Select one regular item, then choose **Zotero Citation Tracker > Open in
-Reference List** from the item context menu. Citation Tracker shows that paper's
+Select one regular item, then choose **Zotero Craft > Open in
+Reference List** from the item context menu. Zotero Craft shows that paper's
 **Reference List** in the window you used last. With several items
 selected the entries that open a paper are disabled and say **Select one paper**. Only the shown
 paper starts an OpenAlex read. Ordinary clicks switch papers within the
@@ -139,7 +142,7 @@ the second switch says of what, **Citations**, **References** or **Both**, which
 [in one Map](#one-map-with-references-and-citing-works). The view is
 global — switching it keeps the selected paper, selecting a paper keeps the
 view — and the left list is the same in all of them.
-Right-click one regular paper and choose **Zotero Citation Tracker > Open in
+Right-click one regular paper and choose **Zotero Craft > Open in
 Citation Map** or **Open in Reference Map** to open the Center on that
 graph directly; either entry needs a valid DOI (a missing or invalid DOI
 disables it with an explanation) and enrolls nothing.
@@ -341,7 +344,11 @@ both.
 
 ### Configure and monitor
 
-Open **Zotero Settings > Citation Tracker** to configure the OpenAlex API key,
+**Theme** in the settings gives the plugin's windows a theme: **Auto** has that of Zotero, which
+follows the system unless you chose otherwise in Zotero's General settings; **Light** and **Dark**
+hold for the plugin alone.
+
+Open **Zotero Settings > Zotero Craft** to configure the OpenAlex API key,
 manual or automatic checks, and optional hosted synchronization. Settings show
 OpenAlex connection health, recovery, last-check and available daily-credit
 information. The API key is stored in Zotero's protected login store.
@@ -363,19 +370,19 @@ left. A right click only closes it, and it goes by itself after a few seconds.
 
 ### Read citations
 
-**Open Zotero Citation Tracker** shows the Citation List for the current paper.
+**Open Zotero Craft** shows the Citation List for the current paper.
 **Open in Citation List** opens the selected paper's Citation List without
 refreshing it (recorded results for a monitored paper, a read-only list
 otherwise). Since 2026-12-27, opening a paper from Zotero or a notification brings
-the last active Tracker window forward. If you have none open, Tracker opens one.
+the last active window of the plugin forward. If you have none open, a new one opens.
 In every view, opening a paper from Zotero selects **Unread** if you monitor it and it has
 unread citations. Otherwise a monitored paper opens on **All**. While the count is unknown
-you see All. When it arrives, Tracker follows the count once if you haven’t chosen a part or opened another work.
+you see All. When it arrives, the list follows the count once if you haven’t chosen a part or opened another work.
 Your filter on the right stays as you left it.
 
-For a paper you don’t monitor, the list shows just its title and **Not monitored** at the top.
+For a paper you don’t monitor, the list shows just its title and **Unmonitored** at the top.
 Neither part is selected. Click **All** or **Unread** to see that list and keep the paper open.
-Its name moves to the footer. If you start monitoring it while the list is empty, Tracker selects
+Its name moves to the footer. If you start monitoring it while the list is empty, the window selects
 the part for that paper. Opening another work from a result or the Map keeps the part you chose.
 If neither is selected, another unmonitored work takes the first one’s place and a monitored one selects its part.
 Choose **Open in New Window** on a sidebar row to compare papers. Links in a result
@@ -385,10 +392,10 @@ In **Settings > Window**, choose **Auto**, **80%**, **90%** or **100%** (maximiz
 new windows on this computer. Auto starts at 90% of the usable width and 88% of
 the height, then remembers the last window you closed, including whether it was maximized.
 
-The rail at the left edge shows the open part of the program, **Citations**; **Data** is
+The rail at the left edge shows the open part of the program, **Papers**, with their citations and references; **Data** is
 greyed until a later version brings it. At its foot stand the state of the
 synchronization, whose button opens the sync settings, and **Settings**.
-Opening Tracker without a paper keeps the current part of the list. A new window without a paper opens on **All**.
+Opening Zotero Craft without a paper keeps the current part of the list. A new window without a paper opens on **All**.
 **View n Unread Citations** from a Zotero item
 opens both the left Unread list and the right Unread Citations filter; for a paper you don’t monitor the left list stays empty. The toolbar of the right pane holds the
 two switches for the view, the **Filter** dropdown
@@ -451,9 +458,9 @@ available in Zotero. A missing PDF does not remove imported metadata. If filing
 into the chosen collection fails, the item is retained and the failure is
 reported; file it manually in Zotero.
 
-## Citation Status
+## The citation column
 
-The column **Status** in Zotero's list shows:
+The column with an eye at its head in Zotero's list, **Monitor** in Zotero's menu of columns, shows:
 
 | Indicator           | Meaning                  |
 | ------------------- | ------------------------ |
@@ -473,10 +480,9 @@ In Zotero's left pane a collection that you monitor, itself or through one above
 as its icon, and one where only papers inside are monitored a document. The sign in its corner is
 that of the column: two turning arrows during a check, a green bell for unread citations, an orange
 exclamation mark when the last check of a monitored paper inside failed, so that new citations may
-be missing, and an eye otherwise. If several hold, the first of these is shown. My Library and each
-group have the same signs for all their monitored papers, also those in no collection. A gray
+be missing, and an eye otherwise. If several hold, the first of these is shown. A gray
 circle with a slash means that the state cannot be read at the moment, a faint icon that it is not
-known whether the row is monitored. Every other icon is Zotero's own. In the selected row of the
+known whether the row is monitored. Every other icon is Zotero's own, also that of My Library and of a group. In the selected row of the
 focused pane the icon has the color of the text, as Zotero's own; pointing at an icon says the state in words, with the numbers.
 Selected item status icons and numbers also follow
 the native text color. The Map draws the same facts in its own language (see
@@ -491,15 +497,15 @@ schedule. Unavailable papers stay outside Citations Center.
 
 ## Privacy and synchronization
 
-Citation Tracker sends a paper's DOI to OpenAlex when checking citations and
+Zotero Craft sends a paper's DOI to OpenAlex when checking citations and
 uses your configured API key for authentication. Zotero WebDAV synchronizes
-attachments, not Citation Tracker state.
+attachments, not Zotero Craft state.
 
-The plugin keeps its data in a database of its own, in the folder `citation-tracker` of
+The plugin keeps its data in a database of its own, in the folder `zotero-craft` of
 the Zotero data directory, and never changes Zotero's database. Known citations are never
 removed by age or number.
 
-If this computer still has data from version 0.21.0 or earlier, install [0.25.0](https://github.com/wangshang-one/zotero-citation-tracker/releases/tag/v0.25.0) first.
+If this computer still has data from version 0.21.0 or earlier, install [0.25.0](https://github.com/wangshang-one/zotero-craft/releases/tag/v0.25.0) first.
 It is the last version that can take over that data. Check your lists there before updating.
 If only old data is found, the plugin stays off and leaves your data untouched.
 
@@ -543,16 +549,16 @@ npm run lint:check
 The development XPI is generated at:
 
 ```text
-.scaffold/build/citation-tracker.xpi
+.scaffold/build/zotero-craft.xpi
 ```
 
 Install it with **Tools → Plugins → gear menu → Install Plugin From File…**.
 For local installation delivery, run `npm run export:local`. The export directory
-is always `.scaffold/build/`, and the filename is `zotero-citation-tracker_MMDDHHmm.xpi`
+is always `.scaffold/build/`, and the filename is `zotero-craft_MMDDHHmm.xpi`
 (local month/day/hour/minute, zero-padded, 24-hour time), for example
-`zotero-citation-tracker_09152035.xpi`. Filenames contain no beta/version text;
+`zotero-craft_09152035.xpi`. Filenames contain no beta/version text;
 same-minute exports replace the same filename. Standard build and GitHub release
-assets retain `citation-tracker.xpi`; internal manifest versions are unchanged.
+assets retain `zotero-craft.xpi`; internal manifest versions are unchanged.
 Do not create separate candidate/export folders. Necessary rollback archives are
 kept separately in `.scaffold/baselines/`.
 Machine-specific Zotero paths belong in `.env` and must not be committed.
@@ -574,7 +580,7 @@ It offers records, details and citation links from the open store. Publishing th
 does not grant access. The **MCP Access** settings
 group shows interface status and opens a compatible Zotero MCP Server settings
 pane, where service consent, pairing and revocation remain centralized. The jump
-stays disabled when that companion is absent or incompatible. Tracker releases
+stays disabled when that companion is absent or incompatible. Releases
 before 0.22.0 and the older synthetic MCP package do not provide this
 integration.
 

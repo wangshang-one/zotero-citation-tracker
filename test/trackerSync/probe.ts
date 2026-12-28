@@ -73,7 +73,7 @@ export interface ProbeOptions {
   save(report: string): Promise<void>;
 }
 
-const REST = "/rest/v1/rpc/citation_tracker_";
+const REST = "/rest/v1/rpc/zotero_craft_";
 /** That of the client (sync.ts). */
 const TIMEOUT_MS = 120_000;
 /** A server takes a token for a while after its end; PostgREST 30 s. */
@@ -424,7 +424,7 @@ export class Probe {
     return options.save(
       JSON.stringify(
         {
-          format: "citation-tracker-hosted-measurement",
+          format: "zotero-craft-hosted-measurement",
           plugin: version,
           started,
           finished,
@@ -744,9 +744,9 @@ export class Probe {
     const { computer, session } = this.b;
     // As the schedule and syncProduction.ts put them together.
     this.channel ??= createRealtimeChannel({
-      table: "citation_tracker_sync_accounts",
+      table: "zotero_craft_sync_accounts",
       event: "UPDATE",
-      name: () => "citation-tracker-sync-accounts",
+      name: () => "zotero-craft-sync-accounts",
       connection: (renew) => this.connection(session, renew),
       message: (payload) => {
         const revision = noticedRevision(payload);
@@ -846,7 +846,7 @@ export class Probe {
           await this.ask((transport) =>
             transport.requestJson(
               "GET",
-              "/rest/v1/citation_tracker_sync_accounts?select=document_id",
+              "/rest/v1/zotero_craft_sync_accounts?select=document_id",
               undefined,
               false,
             ),

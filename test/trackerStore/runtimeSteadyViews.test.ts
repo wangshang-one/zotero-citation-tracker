@@ -11,7 +11,7 @@ import { pluginInstance } from "../pluginInstance";
 import { deferred, until, visible } from "./fixtures";
 import { steadyLibrary, type Paper, type SteadyLibrary } from "./steadyFixture";
 
-/** An open Citation Tracker window, its list and its Map, while single items
+/** An open Zotero Craft window, its list and its Map, while single items
  * of the library change: what has nothing to do with them stays, looked at
  * after each change of the page. */
 describe("the list and the Map stay while single items change", function () {

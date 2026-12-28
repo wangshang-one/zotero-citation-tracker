@@ -27,7 +27,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture(store, overrides = {}) {
+function fixture(store, overrides = {}, globals = {}) {
   const events = [];
   const fallback = new Proxy(
     {},
@@ -57,13 +57,14 @@ function fixture(store, overrides = {}) {
   if (store) modules["./modules/trackerStore/runtime"] = store;
   const data = {
     alive: true,
-    config: { addonInstance: "CitationTracker" },
+    config: { addonInstance: "ZoteroCraft" },
     ztoolkit: { unregisterAll: () => events.push("unregister") },
   };
   const hooks = load("../src/hooks.ts", (id) => modules[id] || fallback, {
     __env__: "production",
     addon: { data },
     rootURI: "test/",
+    ...globals,
     Zotero: {
       debug() {},
       PreferencePanes: {
@@ -81,6 +82,7 @@ function fixture(store, overrides = {}) {
       getMainWindow: () => {
         throw new Error("Unexpected recovery prompt after shutdown");
       },
+      ...globals.Zotero,
     },
   }).default;
   return { hooks, data, events };
@@ -130,14 +132,27 @@ test("production starts the store with its own environment", async () => {
   await f.hooks.onShutdown();
 });
 
-const preparation = ["initLocale", "cleanupObsoleteRuntimePreferences"];
+// What a start does before the store. The texts may be there at any time before it.
+const preparation = [
+  "formerPluginStands",
+  "takeFormerSettings",
+  "cleanupObsoleteRuntimePreferences",
+];
+function assertPrepared(events, expected = preparation, label = "events") {
+  assert.equal(events.filter((event) => event === "initLocale").length, 1);
+  assert.deepEqual(
+    events.filter((event) => event !== "initLocale"),
+    expected,
+    label,
+  );
+}
 
 test("an inert production start releases the environment and starts nothing else", async () => {
   const f = storeFixture();
   f.started.resolve({ kind: "inert", reason: "already-started" });
   f.released.resolve();
   await f.hooks.onStartup();
-  assert.deepEqual(f.events, preparation);
+  assertPrepared(f.events);
   assert.ok(!f.data.initialized);
   assert.deepEqual(f.calls, [
     "environment",
@@ -146,6 +161,20 @@ test("an inert production start releases the environment and starts nothing else
     "closed",
     "dispose",
   ]);
+});
+
+// A key that is just being saved goes on after it by itself, and would start again what
+// the stop has ended already. So the settings end first, before anything can wait.
+test("a shutdown ends the settings before it stops or waits for anything", async () => {
+  const f = storeFixture();
+  f.started.resolve({ kind: "running" });
+  f.released.resolve();
+  await f.hooks.onStartup();
+  f.events.length = 0;
+  const shutdown = f.hooks.onShutdown();
+  assert.equal(f.events[0], "endOpenSettings");
+  await shutdown;
+  assert.ok(f.events.includes("stopOpenAlexHealthMonitoring"));
 });
 
 test("shutdown joins pending production store startup and release", async () => {
@@ -174,17 +203,151 @@ test("shutdown joins pending production store startup and release", async () => 
   ]);
   // Both shutdown and the interrupted startup stop the sync services.
   const cleanup = [
+    "endOpenSettings",
     "releaseAllWindowMaterial",
     "stopSyncOperationRuntime",
     "stopHostedSyncSessionRuntime",
     "unregister",
   ];
-  assert.deepEqual(
-    f.events.filter((event) => !cleanup.includes(event)),
-    preparation,
-  );
+  assertPrepared(f.events.filter((event) => !cleanup.includes(event)));
   assert.equal(f.events.at(-1), "unregister");
 });
+
+/** A start whose former plugin is asked for with `ask`: every message, every window that
+ * gets something of the plugin, and the store beside the other events. */
+function besideFormer(ask) {
+  const messages = [];
+  const { MainWindowUiLifecycle } = load(
+    "../src/modules/mainWindowUiLifecycle.ts",
+  );
+  let f;
+  const push = (event) => f.events.push(event);
+  const windows = new MainWindowUiLifecycle(
+    {
+      async attach(win) {
+        push(`window ${win.name}`);
+      },
+      detach() {},
+      reportError: push,
+    },
+    () => new globalThis.AbortController(),
+  );
+  const open = { name: "first" };
+  f = fixture(
+    {
+      productionRuntimeEnvironment() {
+        push("environment");
+        return { environment: {}, dispose() {} };
+      },
+      async startTrackerRuntime() {
+        push("store");
+        await setImmediate();
+        push("store runs");
+        return { kind: "running" };
+      },
+      stopTrackerRuntime: async () => {},
+      trackerRuntime: () => undefined,
+    },
+    {
+      "./modules/formerNames": {
+        formerPluginStands: async () => {
+          push("formerPluginStands");
+          return ask();
+        },
+        takeFormerSettings: () => push("takeFormerSettings"),
+        takeFormerLogins: async () => push("takeFormerLogins"),
+      },
+      "./modules/mainWindowUi": {
+        registerMainWindowUi: (win) => windows.register(win),
+        startMainWindowUi: () => windows.start([open]),
+        stopMainWindowUi: () => windows.stop(),
+        unregisterMainWindowUi: (win) => windows.unregister(win),
+      },
+      "./utils/locale": {
+        initLocale: () => push("initLocale"),
+        getString: (id) => `text of ${id}`,
+      },
+    },
+    {
+      Services: {
+        prompt: { alert: (_window, _title, text) => messages.push(text) },
+      },
+      Zotero: { getMainWindow: () => open, getMainWindows: () => [open] },
+    },
+  );
+  return { ...f, messages, open };
+}
+const besidesTexts = (events) =>
+  events.filter((event) => event !== "initLocale");
+
+test("beside the former plugin nothing starts, also in a window that opens later, and the message stands", async () => {
+  const f = besideFormer(async () => true);
+  f.hooks.onMainWindowLoad(f.open);
+  await f.hooks.onStartup();
+  assert.deepEqual(f.messages, ["text of former-plugin-stands"]);
+  f.hooks.onMainWindowLoad({ name: "later" });
+  await setImmediate();
+  assert.deepEqual(besidesTexts(f.events), ["formerPluginStands"]);
+  assert.ok(!f.data.initialized);
+  await f.hooks.onShutdown();
+  for (const never of [
+    ...["takeFormerSettings", "takeFormerLogins", "environment", "store"],
+    ...["preferences", "menu", "window first", "window later"],
+  ])
+    assert.ok(!f.events.includes(never), `${never}, also at the end`);
+});
+
+test("nothing starts before the add-on manager has answered", async () => {
+  const answer = deferred();
+  const f = besideFormer(() => answer.promise);
+  const startup = f.hooks.onStartup();
+  f.hooks.onMainWindowLoad(f.open);
+  await setImmediate();
+  await setImmediate();
+  assert.deepEqual(besidesTexts(f.events), ["formerPluginStands"]);
+  answer.resolve(false);
+  await startup;
+  assert.deepEqual(f.messages, []);
+  assert.equal(f.data.initialized, true);
+  assert.ok(f.events.includes("window first"));
+  await f.hooks.onShutdown();
+});
+
+// The folders are settled inside `startTrackerRuntime`, and the logins come between them
+// and the store. So the hook takes them neither before that call, where folders that stop
+// the start could not hold them back, nor after it, where the store runs already;
+// test/trackerStore/formerLogins.test.ts shows them in between.
+test("a start asks for the former plugin, takes its settings, and only then reads one or starts the store", async () => {
+  const f = besideFormer(async () => false);
+  await f.hooks.onStartup();
+  const events = besidesTexts(f.events);
+  assert.deepEqual(events.slice(0, 7), [
+    ...preparation,
+    ...["environment", "store", "store runs"],
+    ...["initializeOpenAlexCredential"],
+  ]);
+  for (const once of preparation)
+    assert.equal(events.filter((event) => event === once).length, 1, once);
+  assert.ok(!events.includes("takeFormerLogins"));
+  await f.hooks.onShutdown();
+});
+
+// It names the plugin that is to be removed, and what is to be done after that.
+for (const [language, again] of [
+  ["en-US", /restart/i],
+  ["zh-CN", /\u91cd\u542f|\u91cd\u65b0\u542f\u52a8/],
+])
+  test(`the message about the former plugin is there in ${language}`, () => {
+    const texts = readFileSync(
+      new URL(`../addon/locale/${language}/addon.ftl`, import.meta.url),
+      "utf8",
+    )
+      .split(/\r?\n(?=[A-Za-z#])/)
+      .filter((entry) => /^former-plugin-stands\s*=/.test(entry));
+    assert.equal(texts.length, 1);
+    assert.match(texts[0], /Zotero Citation Tracker/);
+    assert.match(texts[0], again);
+  });
 
 // The start looks for old data after the clean-up of preferences, which must leave each of
 // the seven there, whatever version ran before. That the start then says "old data" is
@@ -248,7 +411,11 @@ for (const key of [
       assert.equal(seen[key], "old", `${label}: at the look`);
       assert.equal(prefs[key], "old", `${label}: afterwards`);
       assert.deepEqual(calls, ["stop", "dispose"], label);
-      assert.deepEqual(f.events, ["initLocale"], `${label}: nothing started`);
+      assertPrepared(
+        f.events,
+        preparation.slice(0, 2),
+        `${label}: nothing started`,
+      );
       assert.ok(!f.data.initialized, label);
       await f.hooks.onShutdown();
     }

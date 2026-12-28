@@ -468,7 +468,7 @@ export async function openCenter(
       const loaded = () => {
         if (
           window.document.documentURI ===
-          "chrome://citationtracker/content/citationCenter.xhtml"
+          "chrome://zoterocraft/content/citationCenter.xhtml"
         ) {
           opened = window;
           window.removeEventListener("load", loaded);
@@ -833,7 +833,7 @@ export async function fakeCitingService(
   const oldRequest = Zotero.HTTP.request;
   const oldJoin = PathUtils.join;
   PathUtils.join = ((...parts: string[]) =>
-    parts[1] === "citation-tracker" && parts[2] === "openalex-results-v1"
+    parts.at(-1) === "openalex-results-v1"
       ? oldJoin(f.files.root, "display-cache")
       : oldJoin(...parts)) as typeof oldJoin;
   await initializeOpenAlexCredential(

@@ -109,8 +109,3 @@ export function sharedWindowGeometry(): { width: number; height: number } {
   );
   return { width, height };
 }
-
-export function sharedWindowFeatures(): string {
-  const geometry = sharedWindowGeometry();
-  return `chrome,dialog=no,resizable,centerscreen,width=${geometry.width},height=${geometry.height}`;
-}

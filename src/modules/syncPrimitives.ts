@@ -1,5 +1,3 @@
-export const MAX_SYNC_DOCUMENT_BYTES = 25 * 1024 * 1024;
-export const MAX_SYNC_TARGETS = 100_000;
 export const MAX_SYNC_PAPERS = 100_000;
 
 export type SyncTargetKind = "paper" | "collection";
@@ -10,17 +8,6 @@ function invalid(path: string, detail: string): never {
 
 function expectedPathSegment(kind: SyncTargetKind): "items" | "collections" {
   return kind === "paper" ? "items" : "collections";
-}
-
-export function createZoteroObjectPath(
-  libraryPath: string,
-  kind: SyncTargetKind,
-  objectKey: string,
-): string {
-  return normalizeZoteroObjectPath(
-    `${libraryPath}/${expectedPathSegment(kind)}/${objectKey}`,
-    kind,
-  );
 }
 
 export function normalizeZoteroObjectPath(
@@ -56,17 +43,6 @@ export function normalizeZoteroObjectPath(
   }
 
   return `${libraryType}/${libraryTypeId}/${objectType}/${objectKey}`;
-}
-
-export function normalizeSyncOpenAlexWorkId(value: string): string {
-  const workId = value.trim().toUpperCase();
-  if (!/^W\d+$/.test(workId)) {
-    return invalid(
-      "OpenAlex work ID",
-      "expected a short ID such as W123456789.",
-    );
-  }
-  return workId;
 }
 
 /**

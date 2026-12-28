@@ -25,6 +25,8 @@ import type {
   TrackerStore,
 } from "./contract";
 import { StoreStoppedError } from "./contract";
+import { claimKey } from "./claimKey";
+import { formerFolders, settleNames } from "./folderNames";
 import { look } from "./look";
 import { localChanges } from "./localTrackerStore";
 import { openTrackerStore } from "./openTrackerStore";
@@ -32,6 +34,7 @@ import { readDeviceId } from "./deviceMarker";
 import { askUser } from "./question";
 import { watchRailSyncState } from "./railSyncState";
 import type { TrackerSync } from "./scheduleContract";
+import { storeClaimed } from "./startupGate";
 import { defaultStoreEnvironment } from "./storeEnvironment";
 import { synchronizeTracker } from "./syncProduction";
 import type {
@@ -56,6 +59,7 @@ import {
   unreadAvailability,
 } from "../trackerStoreAccess";
 import { stopAutomaticCitationChecks } from "../automaticCheck";
+import { takeFormerLogins } from "../formerNames";
 
 type Listener = (paths: readonly ObjectPath[] | "all") => void;
 
@@ -665,7 +669,11 @@ const oldKeys = [
   "syncLogicalClockState",
 ];
 
-async function previousState({ firstStart, store }: RuntimeEnvironment) {
+async function previousState({
+  firstStart,
+  store,
+  former,
+}: RuntimeEnvironment) {
   if (await look(firstStart.receipt)) return "receipt";
   if (await look(store.directory)) return "store";
   if (await look(firstStart.oldFolder)) {
@@ -676,7 +684,8 @@ async function previousState({ firstStart, store }: RuntimeEnvironment) {
     oldKeys.some((key) =>
       Services.prefs.prefHasUserValue(config.prefsPrefix + "." + key),
     ) ||
-    (await look(store.directory + ".importing"))
+    (await look(store.directory + ".importing")) ||
+    (former && (await look(former.store + ".importing")))
   )
     return "old-data";
   return "new";
@@ -686,7 +695,7 @@ async function previousState({ firstStart, store }: RuntimeEnvironment) {
  * temporary file, beside a store which already proves it was opened. */
 async function writeReceipt({ firstStart, store }: RuntimeEnvironment) {
   const record = {
-    format: "citation-tracker-import",
+    format: "zotero-craft-import",
     version: 2,
     generationId: null,
     revision: 0,
@@ -708,6 +717,13 @@ async function start(
   current: Session,
   environment: RuntimeEnvironment,
 ): Promise<RuntimeStart> {
+  // Settling the names changes the paths of this start, not those of the caller.
+  if (environment.former)
+    environment = {
+      ...environment,
+      store: { ...environment.store },
+      firstStart: { ...environment.firstStart },
+    };
   const notify = (notice: RuntimeNotice) => {
     try {
       environment.notify(notice);
@@ -717,11 +733,20 @@ async function start(
   };
 
   const tell = (reason: StoppedReason) => {
-    if (!current.stopping) notify({ kind: "store-stopped", reason });
+    if (!current.stopping)
+      notify({
+        kind: "store-stopped",
+        reason,
+        folder: environment.store.directory,
+      });
   };
   const { firstStart } = environment;
   let previous: Awaited<ReturnType<typeof previousState>>;
   try {
+    await settleNames(environment, () => current.stopping);
+    if (current.stopping) return inertStart("stopping");
+    if (storeClaimed(claimKey(environment.store.directory)))
+      return inertStart("already-open");
     await firstStart.step?.("before-look");
     if (current.stopping) return inertStart("stopping");
     previous = await previousState(environment);
@@ -737,6 +762,7 @@ async function start(
   }
   let opening: StoreOpening;
   try {
+    if (environment.former) await takeFormerLogins();
     await firstStart.step?.("before-open");
     if (current.stopping) return inertStart("stopping");
     opening =
@@ -820,7 +846,7 @@ async function start(
     } catch (closeError) {
       Zotero.logError(closeError as Error);
     }
-    notify({ kind: "store-stopped", reason: "failed" });
+    tell("failed");
     return inertStart("projection-failed");
   }
   const synchronize = environment.synchronize?.bind(environment);
@@ -994,14 +1020,16 @@ export function productionRuntimeEnvironment(): {
   environment: RuntimeEnvironment;
   dispose(): void;
 } {
+  const store = defaultStoreEnvironment();
   const root = PathUtils.join(
     PathUtils.profileDir,
-    "citation-tracker",
+    "zotero-craft",
     "local-state-v1",
   );
   return {
     environment: {
-      store: defaultStoreEnvironment(),
+      store,
+      former: formerFolders(store.directory, store.deviceMarker),
       firstStart: {
         oldFolder: root,
         receipt: PathUtils.join(root, "imported.json"),
@@ -1104,7 +1132,7 @@ function showNotice(notice: RuntimeNotice): void {
       ? getString("tracker-store-old-data")
       : notice.kind === "store-stopped"
         ? getString(STOPPED_TEXTS[notice.reason], {
-            args: { folder: defaultStoreEnvironment().directory },
+            args: { folder: notice.folder },
           })
         : notice.kind === "recovered"
           ? getString("tracker-store-recovered")

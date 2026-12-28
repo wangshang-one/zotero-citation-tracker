@@ -172,10 +172,10 @@ const history = (server, user) =>
   server.admin.json(
     `select coalesce(json_agg(json_build_object('kind', h.kind, 'old', h.old, 'path', h.path,
        'paper', p.path, 'work', 'W' || h.work, 'device', b.device) order by h.kind), '[]')
-     from public.citation_tracker_sync_history h
-     join public.citation_tracker_sync_batches b on b.id = h.batch and b.account = h.account
-     join public.citation_tracker_sync_accounts a on a.id = h.account
-     left join public.citation_tracker_sync_papers p on p.id = h.paper
+     from public.zotero_craft_sync_history h
+     join public.zotero_craft_sync_batches b on b.id = h.batch and b.account = h.account
+     join public.zotero_craft_sync_accounts a on a.id = h.account
+     left join public.zotero_craft_sync_papers p on p.id = h.paper
      where a.user_id = '${user.id}'`,
   );
 
@@ -281,9 +281,9 @@ export default [
       assert.deepEqual(
         await server.admin.json(
           `select json_object_agg('W' || r.work, b.device)
-           from public.citation_tracker_sync_relationships r
-           join public.citation_tracker_sync_batches b on b.id = r.batch and b.account = r.account
-           join public.citation_tracker_sync_accounts a on a.id = r.account
+           from public.zotero_craft_sync_relationships r
+           join public.zotero_craft_sync_batches b on b.id = r.batch and b.account = r.account
+           join public.zotero_craft_sync_accounts a on a.id = r.account
            where a.user_id = '${user.id}'`,
         ),
         { W1: DEVICES[0], W2: DEVICES[1] },

@@ -1,21 +1,21 @@
 {
-  "name": "citation-tracker",
+  "name": "zotero-craft",
   "type": "module",
   "version": "0.25.0",
   "description": "Track new works that cite selected Zotero papers using OpenAlex.",
   "config": {
-    "addonName": "Zotero Citation Tracker",
-    "addonID": "zotero-citation-tracker@wangshang-one",
-    "addonRef": "citationtracker",
-    "addonInstance": "CitationTracker",
-    "prefsPrefix": "extensions.zotero.citationtracker"
+    "addonName": "Zotero Craft",
+    "addonID": "zotero-craft@wangshang-one",
+    "addonRef": "zoterocraft",
+    "addonInstance": "ZoteroCraft",
+    "prefsPrefix": "extensions.zotero.zoterocraft"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wangshang-one/zotero-citation-tracker.git"
+    "url": "git+https://github.com/wangshang-one/zotero-craft.git"
   },
   "author": "Shang Wang",
-  "homepage": "https://github.com/wangshang-one/zotero-citation-tracker",
+  "homepage": "https://github.com/wangshang-one/zotero-craft",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "start": "zotero-plugin serve",
@@ -32,7 +32,6 @@
     "test:status-centering": "zotero-plugin test",
     "test:tracker-store": "zotero-plugin test",
     "test:server": "node scripts/test-sync-server.mjs",
-    "test:old-tables": "node scripts/test-old-tables.mjs",
     "test:sync": "node scripts/test-sync.mjs",
     "measure:server": "node scripts/sync-server/measure.mjs",
     "measure:hosted": "node scripts/measure-hosted.mjs",

@@ -58,7 +58,7 @@ every snapshot.
 
 ### Local storage
 
-- One plugin-owned SQLite file in a `citation-tracker/` subfolder of the Zotero
+- One plugin-owned SQLite file in a `zotero-craft/` subfolder (`citation-tracker/` until 0.25.0) of the Zotero
   data directory, at an automatic path from `Zotero.DataDirectory`. It survives
   a profile deletion (the 2026-11-25 case) and travels with a copied data
   directory.
@@ -332,7 +332,7 @@ objections.
   spelled out in every row they double the citation table. A stamp stands in its
   row with the writer ID itself: there is no table of writers, and the batch, not
   the writer, names the device. The schema is
-  [one additive file](../../supabase/sync/citation_tracker_sync.sql).
+  [one additive file](../../supabase/sync/zotero_craft_sync.sql).
 - The merge skips rows it does not change, and the migration loads each row once in
   its final form, because rewriting every row doubles the space.
 - Reads and writes go only through security-definer RPCs, which take the user from
@@ -810,7 +810,7 @@ that the import takes. The first start of the new version is the trial of the im
 builds the store beside its place, compares it with the old state, and asks when the old
 state cannot be taken. The user does this, on every computer that can be reached:
 
-1. Run the setup SQL (`supabase/sync/citation_tracker_sync.sql`) in the project
+1. Run the setup SQL (`citation_tracker_sync.sql` then, `supabase/sync/zotero_craft_sync.sql` since 0.26.0) in the project
    (PostgreSQL 16 or newer); it leaves the v2 tables as they are. Set synchronization and
    checks to manual, and sign in. **Clean Retired Device Data** is not used any more,
    because it deletes the snapshots of retired devices.
@@ -841,9 +841,9 @@ was away can have changed its snapshot after the last round, and neither the num
 snapshots nor their list shows that. So the script that removes the tables first compares every
 record in them with the new tables, under a lock and in the same transaction, and removes
 nothing when something is missing
-([design](../design/OLD_TABLES_REMOVAL_DESIGN.md), 2026-12-26). Then what is missing is
+([design](https://github.com/wangshang-one/zotero-craft/blob/v0.25.0/doc/design/OLD_TABLES_REMOVAL_DESIGN.md), 2026-12-26). Then what is missing is
 decided again or taken in through an empty Zotero profile, as the
-[guide](../guides/SUPABASE_SYNC_SETUP.md#take-in-what-only-the-old-tables-hold) says, and
+[guide](https://github.com/wangshang-one/zotero-craft/blob/v0.25.0/doc/guides/SUPABASE_SYNC_SETUP.md#take-in-what-only-the-old-tables-hold) says, and
 the script is run again.
 
 ## Stages and completion criteria

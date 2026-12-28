@@ -302,7 +302,7 @@ const zoteroNotifierAdapter: LocalCitationLibraryNotifierAdapter = {
         },
       },
       ["item", "collection", "collection-item", "group"],
-      "citation-tracker-local-library-index",
+      "zotero-craft-local-library-index",
     ),
   unregister: (observerID) => Zotero.Notifier.unregisterObserver(observerID),
 };

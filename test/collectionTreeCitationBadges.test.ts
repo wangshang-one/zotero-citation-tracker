@@ -57,11 +57,11 @@ describe("collection reminder presentation", function () {
     own.parentElement!.append(row);
     const shown = () => window.getComputedStyle(icon)!;
     const sign = () => window.getComputedStyle(icon, "::after")!;
-    const plugin = "chrome://citationtracker/content/icons/";
+    const plugin = "chrome://zoterocraft/content/icons/";
     const set = (name: string, value?: string) =>
       value === undefined
-        ? icon.removeAttribute(`data-citation-tracker-${name}`)
-        : icon.setAttribute(`data-citation-tracker-${name}`, value);
+        ? icon.removeAttribute(`data-zotero-craft-${name}`)
+        : icon.setAttribute(`data-zotero-craft-${name}`, value);
     const dark = window.matchMedia("(prefers-color-scheme: dark)")!.matches;
     const still = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
@@ -72,7 +72,6 @@ describe("collection reminder presentation", function () {
     };
     const colors = {
       current: color("#4072e5", "#4072e5"),
-      group: color("#59adc4", "#59adc4"),
       unread: color("#208755", "#2ea66a"),
       failed: color("#b16a17", "#d28a34"),
       checking: color("#3874d3", "#4c8bf5"),
@@ -87,8 +86,6 @@ describe("collection reminder presentation", function () {
       for (const [kind, scope] of [
         ["collection", undefined],
         ["collection", "whole"],
-        ["library", undefined],
-        ["library-group", undefined],
       ] as const) {
         icon.className = `icon icon-css icon-${kind} cell-icon`;
         for (const name of ["collection-badge", "state", "scope", "checking"])
@@ -96,8 +93,7 @@ describe("collection reminder presentation", function () {
         const native = shown().backgroundImage;
         assert.include(native, `/${kind}.svg`);
         assert.equal(sign().content, "none");
-        const base =
-          kind === "collection" ? (scope ? "folder" : "document") : "library";
+        const base = scope ? "folder" : "document";
         const url = (name: string) => `url("${plugin}${name}.svg")`;
         set("collection-badge", "true");
         set("scope", scope);
@@ -112,11 +108,7 @@ describe("collection reminder presentation", function () {
           look,
         );
         assert.equal(sign().content, "none");
-        assert.equal(
-          shown().fill,
-          kind === "library-group" ? colors.group : colors.current,
-          "the color of Zotero",
-        );
+        assert.equal(shown().fill, colors.current, "the color of Zotero");
 
         for (const state of ["unread", "failed", "unavailable"] as const) {
           set("state", state);
@@ -145,7 +137,7 @@ describe("collection reminder presentation", function () {
           assert.equal(sign().fill, colors.checking, `${look} ${state}`);
           assert.equal(
             sign().animationName,
-            still ? "none" : "citation-tracker-collection-turn",
+            still ? "none" : "zotero-craft-collection-turn",
           );
           if (!still) assert.equal(sign().animationDuration, "1.4s");
           set("checking");

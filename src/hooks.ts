@@ -1,3 +1,4 @@
+import { formerPluginStands, takeFormerSettings } from "./modules/formerNames";
 import { startTrackerReadRuntime } from "./modules/trackerReadRuntime";
 import type { RuntimeEnvironment } from "./modules/trackerStore/runtimeContract";
 import {
@@ -20,6 +21,7 @@ import {
   startAutomaticCitationChecks,
   stopAutomaticCitationChecks,
 } from "./modules/automaticCheck";
+import { endOpenSettings } from "./modules/preferencePaneLife";
 import { registerPrefsScripts } from "./modules/preferenceScript";
 import { cleanupObsoleteRuntimePreferences } from "./modules/runtimePreferenceCleanup";
 import { getString, initLocale } from "./utils/locale";
@@ -104,9 +106,9 @@ import {
   type CenterViewChoice,
 } from "./modules/citationCenterView";
 
-const ITEM_MENU_ID = "zotero-citation-tracker-item-menu";
-const COLLECTION_MENU_ID = "zotero-citation-tracker-collection-menu";
-const MENU_ICON = "chrome://citationtracker/content/icons/favicon.png";
+const ITEM_MENU_ID = "zotero-craft-item-menu";
+const COLLECTION_MENU_ID = "zotero-craft-collection-menu";
+const MENU_ICON = "chrome://zoterocraft/content/icons/favicon.png";
 let unsubscribeCitationUiChanges: (() => void) | undefined;
 let registeredMenuIDs: string[] = [];
 const runtimeLifecycle = new RuntimeLifecycle(createZoteroAbortController);
@@ -380,7 +382,7 @@ function runUnreadMenuCommand(
     entry.command?.();
 }
 
-/** The Open Citation Tracker entry, the same in the item and the collection
+/** The Open Zotero Craft entry, the same in the item and the collection
  * menu: one label, and the window opens on its Citations View. */
 function openCenterMenuItem() {
   return {
@@ -974,7 +976,7 @@ async function startTrackerStore(
   };
   const result = await runtime.startTrackerRuntime(environment);
   if (result.kind === "inert")
-    Zotero.debug(`Citation Tracker store is inert: ${result.reason}`);
+    Zotero.debug(`Zotero Craft store is inert: ${result.reason}`);
   runtimeLifecycle.checkpoint(generation);
   return result.kind === "running";
 }
@@ -1018,6 +1020,19 @@ export async function startRuntime(
     runtimeLifecycle.checkpoint(generation);
 
     initLocale();
+    const blocked = await formerPluginStands();
+    runtimeLifecycle.checkpoint(generation);
+    if (blocked) {
+      Services.prompt.alert(
+        Zotero.getMainWindow() as unknown as mozIDOMWindowProxy,
+        addon.data.config?.addonName ?? "Zotero Craft",
+        getString("former-plugin-stands"),
+      );
+      return await runtimeLifecycle.stop((error) =>
+        Zotero.logError(error as Error),
+      );
+    }
+    takeFormerSettings();
     cleanupObsoleteRuntimePreferences();
     // An inert store start leaves the plugin inert: what was started stops
     // again, and a later start may try once more.
@@ -1050,16 +1065,17 @@ export async function startRuntime(
           pluginID: addon.data.config.addonID,
           label: addon.data.config.addonName,
           src: `${rootURI}content/preferences.xhtml`,
-          image: `${rootURI}content/icons/citation-tracker.png`,
+          image: `${rootURI}content/icons/zotero-craft.png`,
         });
         if (!runtimeLifecycle.isCurrent(generation)) {
           Zotero.PreferencePanes.unregister(paneID);
           return;
         }
         preferencePaneID = paneID;
-        runtimeLifecycle.addCleanup(() =>
-          Zotero.PreferencePanes.unregister(paneID),
-        );
+        runtimeLifecycle.addCleanup(() => {
+          endOpenSettings();
+          Zotero.PreferencePanes.unregister(paneID);
+        });
       },
       (error) => Zotero.logError(error as Error),
     );
@@ -1171,6 +1187,8 @@ function onMainWindowUnload(win: Window): Promise<void> {
 }
 
 async function onShutdown(): Promise<void> {
+  // First: a key that is just being saved must not start again what stops here.
+  endOpenSettings();
   releaseAllWindowMaterial();
   stopTrackerReadRuntime?.();
   stopTrackerReadRuntime = undefined;

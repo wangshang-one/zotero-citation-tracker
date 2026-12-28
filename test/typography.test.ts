@@ -20,7 +20,7 @@ import {
 
 async function openDocument(name: string): Promise<Window> {
   const window = Zotero.getMainWindow().openDialog(
-    `chrome://citationtracker/content/${name}.xhtml`,
+    `chrome://zoterocraft/content/${name}.xhtml`,
     "",
     "chrome,dialog=no,width=800,height=600",
   ) as Window;
@@ -152,9 +152,9 @@ describe("Native typography", function () {
       sortKey: "3",
     });
     const badge = doc.createElementNS("http://www.w3.org/1999/xhtml", "span");
-    badge.setAttribute("data-citation-tracker-collection-badge", "true");
-    badge.setAttribute("data-citation-tracker-state", "unread");
-    badge.setAttribute("data-citation-tracker-scope", "whole");
+    badge.setAttribute("data-zotero-craft-collection-badge", "true");
+    badge.setAttribute("data-zotero-craft-state", "unread");
+    badge.setAttribute("data-zotero-craft-scope", "whole");
     host.append(checking, unavailable, badge);
     const inspector = (
       window as unknown as { InspectorUtils: typeof InspectorUtils }
@@ -177,7 +177,7 @@ describe("Native typography", function () {
       const group = checking.querySelector("g")!;
       assert.equal(
         window.getComputedStyle(group)!.animationName,
-        "citation-tracker-status-spin",
+        "zotero-craft-status-spin",
       );
       for (const rule of motion) rule.media.mediaText = "all";
       assert.equal(window.getComputedStyle(group)!.animationName, "none");
@@ -248,9 +248,7 @@ describe("Native typography", function () {
         )!.matches;
         assert.equal(
           window.getComputedStyle(group)!.animationName,
-          kind === "checking" && !reduced
-            ? "citation-tracker-status-spin"
-            : "none",
+          kind === "checking" && !reduced ? "zotero-craft-status-spin" : "none",
         );
         if (kind === "checking") {
           cell.dataset.citationStatus = "current";

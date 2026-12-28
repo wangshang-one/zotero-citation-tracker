@@ -80,7 +80,7 @@ const FAILURES = Object.entries<Failure>({
     during: async (computer, account, use) => {
       computer.limit = 1500;
       await whileLocked(
-        `update public.citation_tracker_sync_accounts set revision = revision where user_id = '${account.id}'`,
+        `update public.zotero_craft_sync_accounts set revision = revision where user_id = '${account.id}'`,
         use,
       );
       computer.limit = undefined;
@@ -274,7 +274,7 @@ describe("C7 refusals", function () {
     // server's push.
     const date = (time: string) =>
       sql(
-        `update public.citation_tracker_sync_relationships set first_seen = '${time}' where account = ${account.row} and work = 700002`,
+        `update public.zotero_craft_sync_relationships set first_seen = '${time}' where account = ${account.row} and work = 700002`,
       );
     await date("12026-12-20T12:00:00Z");
     for (let n = 0; n < 2; n++) {

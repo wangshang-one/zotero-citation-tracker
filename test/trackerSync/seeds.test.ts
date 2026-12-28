@@ -527,7 +527,7 @@ describe("C8 two seeds for one paper", function () {
     assert.deepEqual([...a.sync.status.conflicts], []);
     assert.equal(
       await sql(
-        `select count(*) from public.citation_tracker_sync_relationships where account = ${other.row}`,
+        `select count(*) from public.zotero_craft_sync_relationships where account = ${other.row}`,
       ),
       1,
     );

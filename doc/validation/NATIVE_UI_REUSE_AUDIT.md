@@ -1,6 +1,6 @@
 # Native UI reuse audit
 
-Review date: 2026-11-10. Scope: Zotero Citation Tracker's main-window controls,
+Review date: 2026-11-10. Scope: Zotero Craft's main-window controls,
 shared helpers, destination chooser and notification boundaries at 4cb37b0 plus
 current local changes. This is a source/design review, not desktop accessibility
 or cross-platform acceptance. Follow-up implementations are recorded below.

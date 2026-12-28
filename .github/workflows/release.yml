@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   verify-and-release:
-    if: github.repository == 'wangshang-one/zotero-citation-tracker'
+    if: github.repository == 'wangshang-one/zotero-craft'
     runs-on: ubuntu-latest
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

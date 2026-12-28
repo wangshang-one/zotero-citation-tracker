@@ -62,12 +62,12 @@ export const startOn = (
   },
 });
 
-/** The receipt of a store that began empty, in the form that 0.25.0 reads too. */
+/** The receipt of a store that began empty, as this version writes it. */
 const writeReceipt = ({ receipt, now }: Installation) =>
   IOUtils.writeUTF8(
     receipt,
     JSON.stringify({
-      format: "citation-tracker-import",
+      format: "zotero-craft-import",
       version: 2,
       generationId: null,
       revision: 0,

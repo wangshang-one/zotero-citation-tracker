@@ -36,7 +36,7 @@ async function measure() {
       "C:\\Program Files\\Zotero\\zotero.exe";
   const folder = join(
     process.env.LOCALAPPDATA ?? join(homedir(), ".local", "share"),
-    "zotero-citation-tracker",
+    "zotero-craft",
   );
   mkdirSync(folder, { recursive: true });
   const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");

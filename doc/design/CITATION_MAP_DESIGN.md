@@ -189,7 +189,7 @@ operation indicator names the active branch. Center-return eligibility continues
 to use direct base membership. Collection scopes reuse the same branch operations
 with their independently captured base described above.
 
-Since 2026-09-23 the graph is drawn by the Citation Tracker's
+Since 2026-09-23 the graph is drawn by the Zotero Craft's
 two Map views ([merge record](../archive/MAP_MERGE_PLAN.md)). The
 [Map pane](../../src/modules/mapPane.ts) renders one session — the selected
 paper in the view's direction — into the right pane below the

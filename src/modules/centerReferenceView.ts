@@ -41,7 +41,7 @@ export interface CenterReferenceViewHost {
 }
 
 /**
- * The References view of one Citation Tracker window: its section, its
+ * The References view of one Zotero Craft window: its section, its
  * footer, the model behind it and the imports it can start.
  *
  * Extracted from `openCitationCenterDialog` as step 2b of

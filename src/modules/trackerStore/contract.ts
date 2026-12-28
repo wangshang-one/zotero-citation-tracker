@@ -32,7 +32,8 @@ export const STORE_FILES = {
  * feed is an incomplete entry, which nobody was told about.
  */
 export interface LogHeader {
-  format: "citation-tracker-changes";
+  format:
+    "zotero-craft-changes" | typeof import("../formerNames").FORMER.logFormat;
   version: 1;
   /** The store this log belongs to; database and copy carry the same ID. */
   store: string;
@@ -90,7 +91,7 @@ export type StoreStep =
 
 /** What the store needs from outside. Tests replace all of it. */
 export interface StoreEnvironment {
-  /** `<Zotero data directory>/citation-tracker`. Created when missing. */
+  /** `<Zotero data directory>/zotero-craft`. Created when missing. */
   directory: string;
   /** File of the machine-local device marker, outside `directory`. */
   deviceMarker: string;

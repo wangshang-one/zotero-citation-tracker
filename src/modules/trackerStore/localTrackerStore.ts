@@ -56,7 +56,7 @@ export class LocalTrackerStore implements TrackerStore {
     private readonly env: StoreEnvironment,
     private readonly release: () => void,
   ) {
-    Sqlite.shutdown.addBlocker("Citation Tracker store", this.shutdown);
+    Sqlite.shutdown.addBlocker("Zotero Craft store", this.shutdown);
   }
 
   get stopped(): boolean {

@@ -1,4 +1,4 @@
-# Citation Tracker roadmap
+# Zotero Craft roadmap
 
 What remains to be done, in order, and the user's decisions that bind it. The
 position is in [the handoff](CODEX_HANDOFF.md). An item that ends leaves both files;
@@ -40,11 +40,18 @@ changed on evidence.
   zotero-mcp-server, which is paused. Development of the two new parts begins after the
   switch of `storage-sync`. Both are off by default, and the parts are independent, so
   that an error in one leaves the others working.
-- **`name`** (2026-12-26, for now). The plugin is to be called Zotero Craft once it is more than the
-  citations. Until then it stays Zotero Citation Tracker, also in the title bar of the new window. The
-  lead has told the user that Zotero is a registered trademark whose
-  [terms](https://www.zotero.org/support/terms/trademark) forbid a use that confuses users; it is looked at again before the
-  name changes. Only the name shown changes, not the ID, the preferences or the place of the data.
+- **`name`** (2026-12-26, changed 2026-12-28). The plugin is called Zotero Craft from 0.26.0 on, also in the
+  title bar of the window. On 2026-12-26 the user had wanted to wait until it is more than the citations; on
+  2026-12-28 the user proposed to change it now. Zotero is a registered trademark; its
+  [terms](https://www.zotero.org/support/terms/trademark), read again on 2026-12-28, neither name plugins nor clearly
+  allow the word in their names, and README says that the plugin is independent. The same day the user had the
+  GitHub repository and the local folder renamed too, to `zotero-craft`; the installation file is `zotero-craft.xpi`.
+  GitHub leads the old addresses to the new ones: never make another repository under the old name.
+  Later the same day the user had every other name changed too, for 0.26.0: the folders of the data, the ID, the
+  prefix of the settings and the names on the Supabase server. They have two computers, change both by hand and need nothing for older
+  versions ([design](doc/design/NEW_NAMES_DESIGN.md), [folders](doc/design/ONE_STATE_DESIGN.md#the-names-of-the-folders)).
+  **After the release, step by step, each after a look at both computers:** the code that knows a former name goes, as the two
+  designs say; the reader of the former log header last. ZOTERO MCP Server has to know the new names before it is used again.
 - **`paper-data`** (2026-12-25, agreed for now). One record is one result, not one paper.
   The library has one list of fields, which can be extended at any time; datasets choose
   from it. New data are found by the rule of a dataset and count only when the user has
@@ -61,7 +68,7 @@ changed on evidence.
 
 **Storage and synchronization**
 
-- **`supabase-place`** (2026-12-20, last changed on 2026-12-25). Citation Tracker has an
+- **`supabase-place`** (2026-12-20, last changed on 2026-12-25). Zotero Craft has an
   organization of its own at Supabase with one project; Lingo Craft was moved to another
   one by the user. The connection details are stored locally and never read by a model,
   and the user types the password into the isolated test window.
@@ -172,7 +179,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
   "最新插件测试了，流畅太多了").
   The order from here is the user's (2026-12-27): the clean-up, then `window-details`; `doi-corrected`, `zotero-11` and the data of papers follow.
 - **Stage 3, the clean-up, is done** (2026-12-28): the hosted v2 tables went on 2026-12-26 by the user, with the
-  [script](doc/design/OLD_TABLES_REMOVAL_DESIGN.md) (the old decisions stay in one small table), then the old way from the code, by its
+  [script](https://github.com/wangshang-one/zotero-craft/blob/v0.25.0/doc/design/OLD_TABLES_REMOVAL_DESIGN.md) (the old decisions stay in one small table), then the old way from the code, by its
   [design](doc/design/ONE_STATE_DESIGN.md), and with it the taking over of data of 0.21.0 and older. The old local files stay on
   the disk. It reaches the user with the version of `window-details`. What remains is the next point and the open ones below.
 - **Before it is called validated,** go through the scenarios of the
@@ -202,10 +209,10 @@ The packages inside stage 2 and the places of all other items are the lead's.
   - **The size of the window is a setting:** Auto (the size at the last closing), 80 %, 90 % or 100 %, which opens the window maximized (the user, 2026-12-28: the choices read Auto and 100%, the behaviour stays). It replaces the decision of 2026-09-22, no memory of the size.
   - **Paper Info** is larger and stands in the middle of the content.
   - **The part of the list follows the paper** that Zotero opens (the user, 2026-12-28): Unread with new citations, All without. For a paper that is not
-    monitored no part is chosen and the list is empty but for its title and Not monitored; no button more, nothing recorded. All and Unread can still be pressed (the lead).
+    monitored no part is chosen and the list is empty but for its title and Unmonitored; no button more, nothing recorded. All and Unread can still be pressed (the lead).
   - **The details of a result** have a line for each kind: authors; date and journal; DOI (the user, 2026-12-28: sorted and with line breaks).
   - **Menus** (the user, 2026-12-28): no heading Years on the rings; the headings bold and the choices not, without another colour or an indent; a dot marks the choice, not a tick.
-  - **Signs** (the user, 2026-12-28): the column is called Status; each of its seven states has a sign, a green bell with the number for unread
+  - **Signs** (the user, 2026-12-28): the column is called Monitor and has an eye at its head; each of its seven states has a sign, a green bell with the number for unread
     citations; no tick. In the tree of the collections the state stands on the icon itself: a folder with an eye for a collection monitored as a
     whole, a document with an eye where only papers inside are, blue as Zotero's own; a bell for new citations, turning arrows during a check, an
     exclamation mark after a failed one, as in the column. Zotero's own icons come back when the plugin is off.
@@ -216,8 +223,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
     against the user's decision of 2026-09-24; a waiting request to open a paper can replace one that the user chose meanwhile; cards of works
     without facts all say "Untitled work".
   - From the acceptance of 0.25.0 (the lead): the count in the card of a work has no separator, a work without DOI is called "Unresolved" in the Map and "No DOI" in the list, and a login that is written twice at once shows an error.
-- **State.** The current item. All of it is built. What remains: the yes of the user to the pictures, then the version.
-- **Records:** `%LOCALAPPDATA%\agent-records\zotero-citation-tracker\window-details\design.md`, `lost-marks\diagnosis.md`.
+- **State.** The current item. All of it is built. The user saw the pictures, finished the changes on 2026-12-28 and asked for the version
+  ("推送并发布新版本把"). What remains: the version, and a look at both computers.
+- **Records:** `%LOCALAPPDATA%\agent-records\zotero-craft\window-details\design.md`, `lost-marks\diagnosis.md`.
 - **Order.** After the clean-up of `storage-sync` (the user, 2026-12-27).
 - **Ends when** it is published and the user has accepted it.
 - **Function:** support.
@@ -249,7 +257,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
   is late while the canvas is moved, since the light goes on (before one in sixteen; the user knows).
   If that disturbs, the finished drawing could be shifted as one layer.
 - **Not covered by a test:** a real library, a screen reader, forced colours by eye.
-- **Records:** `%LOCALAPPDATA%\agent-records\zotero-citation-tracker\map-flow\`
+- **Records:** `%LOCALAPPDATA%\agent-records\zotero-craft\map-flow\`
   (`design4-flow.md` to `design9-layout-menu.md`, `user-decisions.md`; pictures `controls-*.png`).
 - **Waits for** the user.
 - **Ends when** the user has accepted each part, or a correction has its item.

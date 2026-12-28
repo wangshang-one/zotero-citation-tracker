@@ -43,7 +43,7 @@ export function initializeCollectionMonitoringObserver(): void {
       },
     },
     ["item", "collection", "collection-item", "group"],
-    "citation-tracker-collection-monitoring",
+    "zotero-craft-collection-monitoring",
   );
 }
 

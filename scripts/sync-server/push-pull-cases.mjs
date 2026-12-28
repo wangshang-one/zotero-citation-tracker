@@ -55,7 +55,7 @@ async function rowsRead({ first }, call) {
   const after = await counts();
   await first.run("rollback");
   return KINDS.map((kind) => {
-    const table = `citation_tracker_sync_${kind}`;
+    const table = `zotero_craft_sync_${kind}`;
     return [kind, after[table] - before[table]];
   });
 }
@@ -72,13 +72,13 @@ const keysOf = (batch) =>
 const keysByRevision = (server, user) =>
   server.admin.json(
     `select coalesce(json_agg(json_build_array(t.revision, key) order by t.revision), '[]') from (
-       select account, revision, path as key from public.citation_tracker_sync_collections
-       union all select account, revision, path from public.citation_tracker_sync_papers
-       union all select account, revision, 'W' || work from public.citation_tracker_sync_works
+       select account, revision, path as key from public.zotero_craft_sync_collections
+       union all select account, revision, path from public.zotero_craft_sync_papers
+       union all select account, revision, 'W' || work from public.zotero_craft_sync_works
        union all select r.account, r.revision, p.path || ' W' || r.work
-         from public.citation_tracker_sync_relationships r
-         join public.citation_tracker_sync_papers p on p.id = r.paper
-     ) t join public.citation_tracker_sync_accounts a on a.id = t.account
+         from public.zotero_craft_sync_relationships r
+         join public.zotero_craft_sync_papers p on p.id = r.paper
+     ) t join public.zotero_craft_sync_accounts a on a.id = t.account
      where a.user_id = '${user.id}'`,
   );
 
@@ -118,7 +118,7 @@ export default [
       );
       // Whichever kind is the last: each of them fails once.
       for (const kind of KINDS) {
-        const table = `public.citation_tracker_sync_${kind}`;
+        const table = `public.zotero_craft_sync_${kind}`;
         await admin.run(
           `create trigger forced before insert or update on ${table}
            for each row execute function probe.fail()`,
@@ -176,7 +176,7 @@ export default [
         acting: server.second,
         hold: () =>
           server.holder.run(
-            `select from public.citation_tracker_sync_accounts
+            `select from public.zotero_craft_sync_accounts
              where user_id = '${user.id}' for update`,
           ),
         act: () => user.on(server.second).push(began),
@@ -250,7 +250,7 @@ export default [
       const { admin } = server;
       for (const kind of KINDS)
         await admin.run(
-          `alter table public.citation_tracker_sync_${kind} set (autovacuum_enabled = false)`,
+          `alter table public.zotero_craft_sync_${kind} set (autovacuum_enabled = false)`,
         );
       const [stored, asked] = [1250, 10];
       const tooMany = [];
@@ -287,7 +287,7 @@ export default [
 
       await admin.run("analyze");
       await admin.run(
-        `delete from public.citation_tracker_sync_accounts where user_id = '${user.id}'`,
+        `delete from public.zotero_craft_sync_accounts where user_id = '${user.id}'`,
       );
       await user.join();
       await user.push(samples(1, stored));
@@ -470,7 +470,7 @@ export default [
         await user.push(both(sample(1), sample(2)));
         const before = await read(user, server.first);
         const during = await server.readDuring(
-          `public.citation_tracker_sync_${kind}`,
+          `public.zotero_craft_sync_${kind}`,
           (holder) => user.on(holder).push(both(newer(1), sample(3))),
           (session) => read(user, session),
         );

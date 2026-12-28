@@ -4,6 +4,7 @@ import { getPref, setPref } from "../utils/prefs";
 import { closingSize, centerWindowGeometry } from "./featureWindowGeometry";
 import { registerNativeTypography } from "./nativeTypography";
 import { setWindowIdentity } from "./windowIdentity";
+import { followChosenTheme } from "./windowTheme";
 import { holdWindowMaterial, releaseWindowMaterial } from "./windowMaterial";
 
 export interface CitationCenterHostCallbacks {
@@ -42,6 +43,7 @@ export class CitationCenterHost {
       `chrome,dialog=no,resizable,centerscreen,outerWidth=${size.width},outerHeight=${size.height}`,
     ) as Window;
     this.window = window;
+    followChosenTheme(window, url);
     const material = holdWindowMaterial(window);
     let built = false;
     const onLoad = () => {

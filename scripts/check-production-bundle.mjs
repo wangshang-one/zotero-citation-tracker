@@ -16,9 +16,9 @@ const store = [
   "state.sqlite",
   "previous.sqlite",
   "changes.log",
-  "citation-tracker-changes",
+  "zotero-craft-changes",
   ".importing",
-  "citation_tracker_sync_",
+  "zotero_craft_sync_",
   "store-sync-",
   "trackerSyncAccount",
   "trackerSyncDeclined",
@@ -35,11 +35,11 @@ const ownSigns = [
   "unread-bell.svg",
 ];
 const notices = "THIRD_PARTY_LICENSES.txt";
-const main = "content/scripts/citationtracker.js";
-const setup = "content/citation_tracker_sync.sql";
+const main = "content/scripts/zoterocraft.js";
+const setup = "content/zotero_craft_sync.sql";
 const setupSource = join(
   import.meta.dirname,
-  "../supabase/sync/citation_tracker_sync.sql",
+  "../supabase/sync/zotero_craft_sync.sql",
 );
 
 function problems(file) {
@@ -52,7 +52,7 @@ function problems(file) {
   const packed = xpi.readFile(setup);
   if (!packed) found.push(`${setup} is missing`);
   else if (!packed.equals(readFileSync(setupSource)))
-    found.push(`${setup} differs from supabase/sync/citation_tracker_sync.sql`);
+    found.push(`${setup} differs from supabase/sync/zotero_craft_sync.sql`);
   const notice = xpi.readAsText(notices);
   for (const { entryName } of xpi.getEntries()) {
     const sign = /^content\/icons\/(.+\.svg)$/.exec(entryName)?.[1];

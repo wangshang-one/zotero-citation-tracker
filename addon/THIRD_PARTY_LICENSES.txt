@@ -1,5 +1,5 @@
-Citation Tracker is licensed under AGPL-3.0-or-later. Its source code is at
-https://github.com/wangshang-one/zotero-citation-tracker
+Zotero Craft is licensed under AGPL-3.0-or-later. Its source code is at
+https://github.com/wangshang-one/zotero-craft
 
 Its licence text is in LICENSE.txt beside this file.
 
@@ -85,7 +85,8 @@ https://github.com/microsoft/fluentui-system-icons
 Signs in content/icons, of size 20 or, where it is said, 16, with their colour
 changed to that of the text beside them:
 
-  data.svg            table, regular
+  data.svg            data trending, regular
+  papers.svg          document multiple, regular
   sync-synced.svg     cloud checkmark, regular
   sync-syncing.svg    cloud sync, regular
   sync-attention.svg  cloud error, regular
@@ -125,8 +126,6 @@ Zotero (AGPL-3.0-or-later), icons of version 10.0.11
 https://github.com/zotero/zotero
 
   folder-eye.svg  the eye of preview-show.svg on a folder drawn anew
-  library-eye.svg  the same eye on library.svg without its left columns
-  library-sign.svg  library.svg without its left columns
 
 Copyright (c) Corporation for Digital Scholarship. Its licence text is the one
 in LICENSE.txt.

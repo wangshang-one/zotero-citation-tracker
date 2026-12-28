@@ -101,26 +101,26 @@
   background: var(--cc-rail-sign) center / 20px no-repeat;
 }
 #citation-center-rail-citations > .cc-rail-sign {
-  --cc-rail-sign: url("chrome://zotero/skin/20/universal/cite.svg");
+  --cc-rail-sign: url("chrome://zoterocraft/content/icons/papers.svg");
 }
 #citation-center-rail-data > .cc-rail-sign {
-  --cc-rail-sign: url("chrome://citationtracker/content/icons/data.svg");
+  --cc-rail-sign: url("chrome://zoterocraft/content/icons/data.svg");
 }
 #citation-center-rail-settings > .cc-rail-sign {
   --cc-rail-sign: url("chrome://zotero/skin/20/universal/cog.svg");
 }
 [data-sync="synced"] > .cc-rail-sign {
-  --cc-rail-sign: url("chrome://citationtracker/content/icons/sync-synced.svg");
+  --cc-rail-sign: url("chrome://zoterocraft/content/icons/sync-synced.svg");
 }
 [data-sync="syncing"] > .cc-rail-sign {
-  --cc-rail-sign: url("chrome://citationtracker/content/icons/sync-syncing.svg");
+  --cc-rail-sign: url("chrome://zoterocraft/content/icons/sync-syncing.svg");
 }
 [data-sync="attention"] > .cc-rail-sign {
-  --cc-rail-sign: url("chrome://citationtracker/content/icons/sync-attention.svg");
+  --cc-rail-sign: url("chrome://zoterocraft/content/icons/sync-attention.svg");
 }
 :is([data-sync="unsynced"], [data-sync="manual"], [data-sync="off"])
   > .cc-rail-sign {
-  --cc-rail-sign: url("chrome://citationtracker/content/icons/sync-off.svg");
+  --cc-rail-sign: url("chrome://zoterocraft/content/icons/sync-off.svg");
 }
 .cc-rail-entry[data-sync="attention"]:not(:active) {
   color: var(--ct-amber);

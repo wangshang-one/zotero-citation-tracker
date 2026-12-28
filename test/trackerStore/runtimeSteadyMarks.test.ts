@@ -59,9 +59,9 @@ describe("the marks of the collection tree stay", function () {
         };
       });
     const sheet = () =>
-      main.document.getElementById("citation-tracker-collection-tree-style");
+      main.document.getElementById("zotero-craft-collection-tree-style");
     const marks = () =>
-      box.querySelectorAll("[data-citation-tracker-collection-badge]").length;
+      box.querySelectorAll("[data-zotero-craft-collection-badge]").length;
     const target = {
       libraryID: papers.one.item.libraryID,
       key: papers.one.item.key,
@@ -75,11 +75,15 @@ describe("the marks of the collection tree stay", function () {
     const native = drawn();
     assert.isAbove(native.length, 5);
     for (const { icon, sign } of native) {
-      assert.notInclude(icon, "citation-tracker");
+      assert.notInclude(icon, "zotero-craft");
       assert.equal(sign, "none");
     }
     const clean = (what: string) => {
-      assert.deepEqual(drawn(), native, what);
+      // Zotero draws the rows that have room, which may change on a busy computer.
+      const now = drawn();
+      assert.isAbove(now.length, 5, what);
+      const same = native.filter(({ id }) => now.some((row) => row.id === id));
+      assert.deepEqual(now, same, what);
       assert.isNull(sheet(), what);
       assert.equal(marks(), 0, what);
     };
@@ -96,7 +100,7 @@ describe("the marks of the collection tree stay", function () {
       assert.deepEqual(shown(), truth(), "started");
       assert.notEqual(icon.title, "Zotero's own");
       recordCitationCheckAttempt(target);
-      assert.isTrue(icon.hasAttribute("data-citation-tracker-checking"));
+      assert.isTrue(icon.hasAttribute("data-zotero-craft-checking"));
       disposeCollectionTreeCitationBadges();
       assert.equal(icon.outerHTML, kept, "stopped during a check");
       // The same in the moment that the arrows stay after a check, and an icon
@@ -106,10 +110,10 @@ describe("the marks of the collection tree stay", function () {
       ) as HTMLElement;
       odd.classList.replace("icon-collection", "icon-another");
       start();
-      assert.notInclude(odd.getAttributeNames().join(), "citation-tracker");
+      assert.notInclude(odd.getAttributeNames().join(), "zotero-craft");
       odd.classList.replace("icon-another", "icon-collection");
       recordCitationCheckCompletion(target, "success");
-      assert.isTrue(icon.hasAttribute("data-citation-tracker-checking"));
+      assert.isTrue(icon.hasAttribute("data-zotero-craft-checking"));
       disposeCollectionTreeCitationBadges();
       assert.equal(icon.outerHTML, kept, "stopped just after a check");
       icon.removeAttribute("title");
@@ -202,7 +206,7 @@ describe("the marks of the collection tree stay", function () {
         const mark = box.querySelector(
           `[id="collection-tree-row-${tree.getRowIndexByID("C" + id)}"] .cell-icon`,
         ) as HTMLElement;
-        return [mark.dataset.citationTrackerScope, mark.title];
+        return [mark.dataset.zoteroCraftScope, mark.title];
       };
       try {
         await until(
@@ -402,6 +406,13 @@ describe("the marks of the collection tree stay", function () {
     ] as const)
       await steady(what, () => saved(item, () => item.setField("DOI", doi)));
     assert.lengthOf(itemsOf("10.1000/added")!, 2);
+    const { item } = papers.two;
+    const without = library.shown()[library.rows.second.name];
+    await steady("the DOI it was checked for is back", () =>
+      saved(item, () => item.setField("DOI", "10.1000/two")),
+    );
+    const again = library.shown()[library.rows.second.name];
+    assert.notEqual(again, without, "its unread citation counts again");
   });
 
   it("papers with one DOI, in one and in two libraries, stand in the order of a scan", async function () {

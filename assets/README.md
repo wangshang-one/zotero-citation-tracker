@@ -1,9 +1,10 @@
-# Citation Tracker source artwork
+# Zotero Craft source artwork
 
-`citation-tracker-final-master-v2.png` is the canonical raster master for the
-current infinity-and-green-dot product icon. The generated runtime icons live
-under `addon/content/icons/`; source artwork is never copied into the XPI.
+`zotero-craft.svg` is the source of the product icon since 0.26.0: a white network of five
+points on a black tile, one version for the light and the dark tone. `zotero-craft-small.svg` is
+the same icon for 16 pixels, with wider points and lines. The icons that the plugin uses are PNG
+files under `addon/content/icons/`, drawn from these: `favicon@0.5x.png` (16 pixels) from the
+small one, `favicon.png` (32), `zotero-craft@0.5x.png` (48) and `zotero-craft.png` (96) from the
+other. Source artwork is never copied into the XPI.
 
-`citation-tracker-production-mask.svg` is the retained vector production mask.
-The four historical PNG explorations are retained under archive/ and must not
-be used to regenerate release icons. They are source history, not runtime assets.
+`archive/` keeps the artwork of the former name. It is history and makes no icon any more.

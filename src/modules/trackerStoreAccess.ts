@@ -46,6 +46,18 @@ import {
   type PublicationTicket,
 } from "../utils/publication";
 
+let profileFolder: string | undefined;
+
+/** The plugin's folder in the profile, under the name that the start of the store has
+ * found: a refused renaming leaves the former one in use. */
+export function profileFolderInUse(): string {
+  return profileFolder ?? PathUtils.join(PathUtils.profileDir, "zotero-craft");
+}
+
+export function useProfileFolder(path: string): void {
+  profileFolder = path;
+}
+
 type Listener = (paths: readonly ObjectPath[] | "all") => void;
 
 let active: TrackerRuntime | undefined;
@@ -86,7 +98,7 @@ function unavailableMessage(): string {
     return getString("tracker-store-unavailable");
   } catch {
     // A test bundle without the plugin's locale.
-    return "The citation tracker store is not open, so nothing was changed.";
+    return "The paper data is not open, so nothing was changed.";
   }
 }
 
@@ -246,7 +258,7 @@ function observeZotero(): () => void {
       },
     },
     ["item", "collection", "collection-item", "group"],
-    "citation-tracker-store",
+    "zotero-craft-store",
   );
   return () => Zotero.Notifier.unregisterObserver(id);
 }

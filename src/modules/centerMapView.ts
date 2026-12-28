@@ -84,7 +84,7 @@ export interface CenterMapViewHost {
 }
 
 /**
- * The Map views of one Citation Tracker window: the region they draw in,
+ * The Map views of one Zotero Craft window: the region they draw in,
  * the session behind each paper and kind of Map, and the fullscreen the
  * region can take.
  *

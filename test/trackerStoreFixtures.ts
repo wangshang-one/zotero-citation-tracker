@@ -564,7 +564,7 @@ export async function cleanUp(): Promise<void> {
 export async function temporaryFolder(): Promise<string> {
   const folder = await IOUtils.createUniqueDirectory(
     PathUtils.tempDir,
-    "citation-tracker-store-test-",
+    "zotero-craft-store-test-",
   );
   folders.add(folder);
   return folder;
@@ -576,7 +576,7 @@ export async function environment(
 ): Promise<TestEnvironment> {
   const folder = await temporaryFolder();
   const env: TestEnvironment = {
-    directory: directory ?? PathUtils.join(folder, "citation-tracker"),
+    directory: directory ?? PathUtils.join(folder, "zotero-craft"),
     deviceMarker: PathUtils.join(folder, "device-marker"),
     time: START,
     steps: [],
@@ -1336,6 +1336,17 @@ export async function editLog(
       .join(""),
   );
 }
+
+/**
+ * The header gets another name of the format, with its checksum. Between 0.25.0, whose name
+ * was `citation-tracker-changes`, and now nothing else in a log differs.
+ */
+export const nameLog = (env: StoreEnvironment, format: string): Promise<void> =>
+  editLog(env, ([first, ...lines]) => {
+    const header = JSON.parse(first.slice(65)) as { format: string };
+    const json = JSON.stringify({ ...header, format });
+    return [`${sha256Hex(json)} ${json}`, ...lines];
+  });
 
 /** Changes one byte in the JSON text of one line. Line 0 is the header. */
 export function damageLine(

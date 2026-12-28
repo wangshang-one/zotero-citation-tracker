@@ -39,7 +39,7 @@ const WEEK = 7 * 24 * HOUR;
 /** Another document in place of the account's: everything in the old is gone. */
 const replaceDocument = (account: Account) =>
   sql(
-    `update public.citation_tracker_sync_accounts set document_id = gen_random_uuid() where user_id = '${account.id}'`,
+    `update public.zotero_craft_sync_accounts set document_id = gen_random_uuid() where user_id = '${account.id}'`,
   );
 
 /** The server's data as they were at an earlier revision. */
@@ -48,10 +48,10 @@ const setBack = (account: Account, revision: number) =>
     `${["collections", "papers", "relationships", "works"]
       .map(
         (name) =>
-          `delete from public.citation_tracker_sync_${name} where account = ${account.row} and revision > ${revision};`,
+          `delete from public.zotero_craft_sync_${name} where account = ${account.row} and revision > ${revision};`,
       )
       .join(" ")}
-     update public.citation_tracker_sync_accounts set revision = ${revision} where user_id = '${account.id}'`,
+     update public.zotero_craft_sync_accounts set revision = ${revision} where user_id = '${account.id}'`,
   );
 
 /**
@@ -60,8 +60,8 @@ const setBack = (account: Account, revision: number) =>
  */
 const lastingDifference = (account: Account) =>
   sql(
-    `insert into public.citation_tracker_sync_relationships(work, revision, first_seen, paper, account, batch, alert)
-     select 123, 0, now(), id, account, 1, false from public.citation_tracker_sync_papers where account = ${account.row} limit 1`,
+    `insert into public.zotero_craft_sync_relationships(work, revision, first_seen, paper, account, batch, alert)
+     select 123, 0, now(), id, account, 1, false from public.zotero_craft_sync_papers where account = ${account.row} limit 1`,
   );
 
 /** Every summary that this computer asks for from now on ends like this, from the `nth`
@@ -155,14 +155,14 @@ describe("C5 joining again", function () {
     await a.mark(PAPER_A, "W2");
     const waiting = await a.waiting();
     await sql(
-      `delete from public.citation_tracker_sync_accounts where user_id = '${account.id}'`,
+      `delete from public.zotero_craft_sync_accounts where user_id = '${account.id}'`,
     );
     await a.sync.syncNow();
     assert.equal(a.sync.status.problem, "other-document");
     assert.deepEqual(await a.waiting(), waiting);
     assert.equal(
       await sql(
-        `select count(*) from public.citation_tracker_sync_accounts where user_id = '${account.id}'`,
+        `select count(*) from public.zotero_craft_sync_accounts where user_id = '${account.id}'`,
       ),
       0,
       "the client makes no account by itself",
@@ -270,7 +270,7 @@ describe("C5 joining again", function () {
 
     // The user's link permits a comparison again, and this time it is well.
     await sql(
-      `delete from public.citation_tracker_sync_relationships where account = ${account.row} and revision = 0`,
+      `delete from public.zotero_craft_sync_relationships where account = ${account.row} and revision = 0`,
     );
     await a.link();
     assert.isFalse(a.sync.status.differs);
@@ -506,7 +506,7 @@ describe("C5 joining again", function () {
       assert.equal(rejoins(a), 0);
       recover();
       await sql(
-        `update public.citation_tracker_sync_accounts set document_id = '${document}' where user_id = '${account.id}'`,
+        `update public.zotero_craft_sync_accounts set document_id = '${document}' where user_id = '${account.id}'`,
       );
       assert.include(await a.cycle(), "summary");
       assert.equal(a.sync.status.lastSuccess, a.files.time);

@@ -167,7 +167,7 @@ describe("Citations & References Center native window integration", function () 
   // Each fixture starts with the shared split ratio untouched; it is restored
   // after the suite.
   let savedPrefs = { ratio: "" };
-  const mapScopePreference = "extensions.zotero.citationtracker.mapScope";
+  const mapScopePreference = "extensions.zotero.zoterocraft.mapScope";
   let savedMapScope: string | undefined;
 
   before(async function () {
@@ -214,8 +214,8 @@ describe("Citations & References Center native window integration", function () 
       });
     previousAddon = globals.addon;
     previousToolkit = globals.ztoolkit;
-    const runtime = (Zotero as unknown as { CitationTracker: typeof addon })
-      .CitationTracker;
+    const runtime = (Zotero as unknown as { ZoteroCraft: typeof addon })
+      .ZoteroCraft;
     read = async (query) =>
       query.kind === "work"
         ? work(query.target.value, ["W2"])
@@ -1263,7 +1263,7 @@ describe("Citations & References Center native window integration", function () 
   });
 
   describe("Map Lines and motion", function () {
-    const preference = "extensions.zotero.citationtracker.mapLines";
+    const preference = "extensions.zotero.zoterocraft.mapLines";
     let savedChoice: string | undefined;
     type FrameCounter = {
       requested: number;
@@ -1694,7 +1694,7 @@ describe("Citations & References Center native window integration", function () 
         "result-filter-new": ["Unread", "未读"],
         "citation-center-refresh-all": ["Check All", "全部检查"],
         "citation-center-checking": ["Checking", "检查中"],
-        "citation-center-open-not-monitored": ["Not monitored", "未监控"],
+        "citation-center-open-not-monitored": ["Unmonitored", "未监控"],
         "citation-center-open-not-unread": [
           "Not among the unread",
           "不在未读中",
@@ -3159,7 +3159,7 @@ describe("Citations & References Center native window integration", function () 
       }
       const popup = (win: Window) =>
         win.document.getElementById(
-          "citation-tracker-location-popup",
+          "zotero-craft-location-popup",
         ) as XULMenuPopupElement | null;
 
       it("shows the one place of a saved work as text and goes there directly", async function () {
@@ -4587,9 +4587,7 @@ describe("Citations & References Center native window integration", function () 
     describe("Citation & Reference Map", function () {
       const defaults = () => {
         for (const name of ["mapLayout", "mapYears"])
-          Services.prefs.clearUserPref(
-            `extensions.zotero.citationtracker.${name}`,
-          );
+          Services.prefs.clearUserPref(`extensions.zotero.zoterocraft.${name}`);
         Services.prefs.clearUserPref("extensions.zotero.fontSize");
       };
 
@@ -5650,7 +5648,7 @@ describe("Citations & References Center native window integration", function () 
     });
 
     describe("Map layout", function () {
-      const preference = "extensions.zotero.citationtracker.mapLayout";
+      const preference = "extensions.zotero.zoterocraft.mapLayout";
       let savedLayout: string | undefined;
 
       beforeEach(function () {
@@ -6252,7 +6250,7 @@ describe("Citations & References Center native window integration", function () 
     // group "years" and its entries "show" (default) and "hide", and the
     // preference `mapYears`.
     describe("Map years", function () {
-      const prefix = "extensions.zotero.citationtracker.";
+      const prefix = "extensions.zotero.zoterocraft.";
       const preference = `${prefix}mapYears`;
       const changed = [preference, `${prefix}mapLayout`];
       let saved: (string | undefined)[];

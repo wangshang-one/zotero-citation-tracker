@@ -1027,7 +1027,7 @@ function expectedMapArtwork(
     // The mark of each chosen entry: the layout, the years, the three groups.
     ...Array.from({ length: Zotero.isWin ? 5 : 0 }, () => chosenEntryMark),
     ...["fit", "maximize"].map(
-      (sign) => `img:chrome://citationtracker/content/icons/map-${sign}.svg`,
+      (sign) => `img:chrome://zoterocraft/content/icons/map-${sign}.svg`,
     ),
   ];
   const optional = [
@@ -1082,7 +1082,7 @@ const bellPaths = [
  * icon of Zotero, faint, where it is not known whether it is monitored. */
 const badgeGraphic = (name: string, part = "element") =>
   `${part}:graphic:background-image=url("chrome://${name}.svg");radius=0px`;
-const badgeIcons = "citationtracker/content/icons/";
+const badgeIcons = "zoterocraft/content/icons/";
 const badgePaint = (whole: boolean, unread: boolean) =>
   unread
     ? [
@@ -2079,8 +2079,8 @@ describe("T1-T3 unread generation contract", function () {
     if (this.currentTest?.title === collectorFixtureTitle) return;
     library = fakeLibrary();
     // Observe the same static graph presentation across generations.
-    library.prefs.set("extensions.zotero.citationtracker.mapLines", "arrows");
-    library.prefs.set("extensions.zotero.citationtracker.mapScope", "all");
+    library.prefs.set("extensions.zotero.zoterocraft.mapLines", "arrows");
+    library.prefs.set("extensions.zotero.zoterocraft.mapScope", "all");
     oldGetAll = Zotero.Items.getAll;
     oldGet = Zotero.Items.get;
     oldGetAsync = Zotero.Items.getAsync;
@@ -2581,7 +2581,7 @@ describe("T1-T3 unread generation contract", function () {
             const loaded = () => {
               if (
                 candidate.document.documentURI ===
-                "chrome://citationtracker/content/citationCenter.xhtml"
+                "chrome://zoterocraft/content/citationCenter.xhtml"
               )
                 win = candidate;
             };
@@ -3194,7 +3194,7 @@ describe("T1-T3 unread generation contract", function () {
               "collection fixture row stays mounted",
             );
             const badge = row.querySelector(
-              "[data-citation-tracker-collection-badge]",
+              "[data-zotero-craft-collection-badge]",
             );
             const paint = observePaint(row, paintWindow);
             const drawn =
@@ -3220,7 +3220,7 @@ describe("T1-T3 unread generation contract", function () {
                   // the collection is monitored.
                   value:
                     drawn &&
-                    badge.getAttribute("data-citation-tracker-state") !==
+                    badge.getAttribute("data-zotero-craft-state") !==
                       "unavailable"
                       ? {
                           "rgb(32, 135, 85)": "unread-folder",
@@ -3237,15 +3237,11 @@ describe("T1-T3 unread generation contract", function () {
                   ? {
                       collectionBadges: [row, ...ancestorRows].map((entry) => {
                         const badge = entry.querySelector(
-                          "[data-citation-tracker-collection-badge]",
+                          "[data-zotero-craft-collection-badge]",
                         );
                         return {
-                          state: badge?.getAttribute(
-                            "data-citation-tracker-state",
-                          ),
-                          scope: badge?.getAttribute(
-                            "data-citation-tracker-scope",
-                          ),
+                          state: badge?.getAttribute("data-zotero-craft-state"),
+                          scope: badge?.getAttribute("data-zotero-craft-scope"),
                           title: badge?.getAttribute("aria-label"),
                         };
                       }),

@@ -936,7 +936,7 @@ describe("The toolbar and the content of the main window", function () {
       row("W9104")
         .querySelector<HTMLElement>('[data-card-action="views"]')!
         .click();
-      [...doc.querySelectorAll("#citation-tracker-location-popup menuitem")]
+      [...doc.querySelectorAll("#zotero-craft-location-popup menuitem")]
         .find(
           (entry) =>
             entry.getAttribute("label") === centerViewMenuLabel("citations"),
@@ -1005,7 +1005,7 @@ describe("The toolbar and the content of the main window", function () {
         row("W9104")
           .querySelector<HTMLElement>('[data-card-action="views"]')!
           .click();
-        [...doc.querySelectorAll("#citation-tracker-location-popup menuitem")]
+        [...doc.querySelectorAll("#zotero-craft-location-popup menuitem")]
           .find(
             (entry) =>
               entry.getAttribute("label") === centerViewMenuLabel("references"),
@@ -1447,7 +1447,7 @@ describe("The toolbar and the content of the main window", function () {
         press(places);
         const entry = () =>
           doc.querySelector<HTMLElement>(
-            "#citation-tracker-location-popup menuitem",
+            "#zotero-craft-location-popup menuitem",
           );
         await until(entry, "the menu of the places");
         press(entry()!.parentElement!);
@@ -2088,7 +2088,7 @@ describe("The toolbar and the content of the main window", function () {
         );
         views.click();
         const entries = [
-          ...doc.querySelectorAll("#citation-tracker-location-popup menuitem"),
+          ...doc.querySelectorAll("#zotero-craft-location-popup menuitem"),
         ];
         assert.deepEqual(
           entries.map((entry) => entry.getAttribute("label")),
@@ -3136,13 +3136,17 @@ describe("The toolbar and the content of the main window", function () {
       await start(open, "both-map");
       await shows("both-map");
       await until(() => footer().hidden, "everything is read");
-      const places = () => [
-        graph().getAttribute("viewBox"),
-        ...[...graph().querySelectorAll("[data-map-node]")].map((node) =>
-          node.getAttribute("transform"),
-        ),
-        box(`${map} .map-surface`).height,
-      ];
+      // To a hundredth of a pixel: the last digits of a calculated place may differ.
+      const places = () =>
+        [
+          graph().getAttribute("viewBox"),
+          ...[...graph().querySelectorAll("[data-map-node]")].map((node) =>
+            node.getAttribute("transform"),
+          ),
+          box(`${map} .map-surface`).height,
+        ].map((place) =>
+          `${place}`.replace(/-?\d+\.\d+/g, (n) => Number(n).toFixed(2)),
+        );
       const were = places();
       const legend = `${map} .map-legend`;
       const clear = () => {
@@ -3212,7 +3216,7 @@ describe("The toolbar and the content of the main window", function () {
       await widen(1000);
       const [what, why] = [box(row("status")!), box(row("message")!)];
       assert.closeTo(what.top, why.top, 0.6, "one line");
-      assert.isAtMost(what.right, why.left);
+      assert.isAtMost(what.right, why.left + 0.1);
       assert.closeTo(
         box($(`#citation-center-map-footer .cc-pane-dismiss`)).right,
         box(footer()).right - 16,

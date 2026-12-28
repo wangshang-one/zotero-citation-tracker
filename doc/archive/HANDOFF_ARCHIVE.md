@@ -1117,7 +1117,7 @@ modules.
   the measurements are in [artifacts/local-state-stage-a/REPORT.md](../../artifacts/local-state-stage-a/REPORT.md) and
   [artifacts/local-state-worker/REPORT.md](../../artifacts/local-state-worker/REPORT.md).
 - The overview and one window per paper coexist. Current behaviour belongs to
-  the [product design](../design/CITATION_CENTER_DESIGN.md#citation-tracker). The
+  the [product design](../design/CITATION_CENTER_DESIGN.md#zotero-craft). The
   [window plan](CITATION_WINDOW_IMPLEMENTATION_PLAN.md) is historical;
   its filing-retry and import-notification requirements remain withdrawn.
 - Completed discovery, Sync Data and readiness rounds are preserved in the

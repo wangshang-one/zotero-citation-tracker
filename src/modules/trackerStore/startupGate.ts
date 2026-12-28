@@ -268,15 +268,22 @@ function chooseSource(
 }
 
 const claims = ((
-  Zotero as unknown as { citationTrackerStoreClaims?: Set<string> }
-).citationTrackerStoreClaims ??= new Set<string>());
+  Zotero as unknown as { zoteroCraftStoreClaims?: Set<string> }
+).zoteroCraftStoreClaims ??= new Set<string>());
+
+export function storeClaimed(key: string): boolean {
+  const former = (
+    Zotero as unknown as { citationTrackerStoreClaims?: Set<string> }
+  ).citationTrackerStoreClaims;
+  return claims.has(key) || !!former?.has(key);
+}
 
 export async function gate(
   env: StoreEnvironment,
   options: OpenOptions = {},
 ): Promise<StoreOpening> {
   const key = claimKey(env.directory);
-  if (claims.has(key)) return { kind: "stopped", reason: "already-open" };
+  if (storeClaimed(key)) return { kind: "stopped", reason: "already-open" };
   claims.add(key);
   let released = false;
   const release = () => {
@@ -435,7 +442,7 @@ export async function gate(
       decide();
       await finish();
     };
-    Sqlite.shutdown.addBlocker("Citation Tracker pending recovery", cancel);
+    Sqlite.shutdown.addBlocker("Zotero Craft pending recovery", cancel);
     return {
       kind: "choice",
       problem,

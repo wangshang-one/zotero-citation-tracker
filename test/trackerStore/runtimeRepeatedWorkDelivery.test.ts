@@ -78,7 +78,7 @@ describe("F2 production refresh delivery", function () {
         },
       };
       globals.ztoolkit = toolkit;
-      globals.rootURI ??= "chrome://citationtracker/";
+      globals.rootURI ??= "chrome://zoterocraft/";
       library.prefs.set(config.prefsPrefix + ".checkMode", "manual");
       const [aItem, bItem] = library.items;
       const missing = fakeItem({ ...a, key: "LATE1234", doi: "10.1000/retry" });
@@ -416,7 +416,7 @@ describe("F2 production refresh delivery", function () {
           else assert.property(outcome, "value");
           assert.equal(runtime.projection.summaries().kind, expected);
           const badge = tree.querySelector(
-            "[data-citation-tracker-collection-badge]",
+            "[data-zotero-craft-collection-badge]",
           );
           assert.exists(
             badge,
@@ -424,12 +424,12 @@ describe("F2 production refresh delivery", function () {
           );
           if (scenario === "suspension")
             assert.equal(
-              badge?.getAttribute("data-citation-tracker-state"),
+              badge?.getAttribute("data-zotero-craft-state"),
               "unavailable",
             );
           if (scenario === "monitoring rule")
             assert.equal(
-              badge?.getAttribute("data-citation-tracker-scope"),
+              badge?.getAttribute("data-zotero-craft-scope"),
               "whole",
             );
           assert.deepEqual(

@@ -17,6 +17,7 @@ import {
 import type { OpenAlexCitingWork } from "../src/modules/openalex";
 import { getString } from "../src/utils/locale";
 import { createNotification } from "../src/utils/notification";
+import { recordCitationCoverageSuccess } from "../src/modules/citationCoverageState";
 import { markCitationRead } from "../src/modules/citationState";
 import { day } from "./trackerStore/records";
 import { realDelay } from "./testClock";
@@ -97,7 +98,11 @@ describe("citation notifications", function () {
   });
 
   it("updates context-menu unread counts without resolving every cache", async function () {
-    const paper = { libraryID: 1, key: "AAAA1234" } as Zotero.Item;
+    const paper = {
+      libraryID: 1,
+      key: "AAAA1234",
+      getField: () => "10.1000/counted",
+    } as unknown as Zotero.Item;
     const history = { seed: "W100", read: ["W200"], start: day(1) };
     const count = (unreadCount: number) => ({
       unreadCount,
@@ -112,6 +117,12 @@ describe("citation notifications", function () {
       await recordHistory(runtime, paper, {
         ...{ ...history, unread: ["W201"], at: day(2) },
       });
+      assert.deepEqual(
+        getPaperUnreadCitationAction(paper),
+        count(0),
+        "not of a DOI that was not looked up",
+      );
+      await recordCitationCoverageSuccess(paper, "W100");
       assert.deepEqual(getPaperUnreadCitationAction(paper), count(1));
       assert.isTrue(await markCitationRead("W100", "W201", paper));
       assert.deepEqual(getPaperUnreadCitationAction(paper), count(0));

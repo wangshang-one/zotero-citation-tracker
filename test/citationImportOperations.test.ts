@@ -60,9 +60,7 @@ describe("citation import operation ownership", function () {
       writable: true,
     });
     previousAddon = globals.addon;
-    globals.addon = (
-      Zotero as unknown as { CitationTracker: unknown }
-    ).CitationTracker;
+    globals.addon = (Zotero as unknown as { ZoteroCraft: unknown }).ZoteroCraft;
   });
 
   after(function () {

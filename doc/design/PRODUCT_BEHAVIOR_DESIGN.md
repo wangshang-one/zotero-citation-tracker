@@ -105,7 +105,7 @@ only if no newer cooldown observation arrived while that probe was in flight.
 API-key fingerprints isolate cooldowns, and runtime cleanup clears them. Existing
 complete-result monitoring transactions and unread writes remain unchanged.
 
-The reference list is the **Reference List** of the Citation Tracker
+The reference list is the **Reference List** of the Zotero Craft
 window since the 2026-09-23 merge (the plan and its stages are recorded in
 [the merge record](../archive/CENTER_MERGE_PLAN.md)). The
 [paper entry points](../../src/modules/referenceCenter.ts) — the item context
@@ -301,14 +301,11 @@ an incremental resolution failure use the safe full-rebuild path. Zotero item
 observer to prevent a duplicate rebuild.
 
 With the tracker store there is no such cache: at each redraw a row is counted from
-the store's summaries, a collection over the papers that the library index puts in it,
-a library over the set of monitored papers, each once and also those in no collection.
-The row of a library does not wait for the library index, so a group whose data does
-not load takes no number from My Library.
+the store's summaries, a collection over the papers that the library index puts in it, each once.
 A change of single items (new, edited, filed, in the bin or deleted) is taken into the
 library index at once, with the result that a scan of the libraries would give, so no
 mark is withdrawn for it: the rows are drawn once with the new numbers. An open
-Citation Tracker list changes only at the works whose local copies changed, and the Map
+Zotero Craft list changes only at the works whose local copies changed, and the Map
 keeps its highlights. When the unread works of a paper that has just come into the Map
 cannot be read, only that work is named as unavailable, in the footer and in its hover
 text, and the total of unread works has no number. A scan, with faint icons in the collection tree
@@ -316,9 +313,9 @@ while it runs, is left for collections that are moved, renamed or deleted, for g
 that come or go, and for an item that cannot be read.
 Changes of the marks themselves cause no redraw.
 
-## Citation Tracker
+## Zotero Craft
 
-See [Citation Center design](CITATION_CENTER_DESIGN.md#citation-tracker).
+See [Citation Center design](CITATION_CENTER_DESIGN.md#zotero-craft).
 
 ### Titles and their markup
 
@@ -360,8 +357,8 @@ selected paper, when the menu shows and when the command runs, and say Select on
 with several);
 unread (**View n Unread Citations** and the most recent unread citation's links,
 only while unread citations exist); the immediate check/refresh and
-source-aware monitoring actions; and the global **Open Citation
-Tracker**. The collection menu offers the global entry and the monitoring
+source-aware monitoring actions; and the global **Open Zotero
+Craft**. The collection menu offers the global entry and the monitoring
 actions (its Map entry was withdrawn 2026-09-23). Menu visibility is derived only from
 synchronous runtime caches.
 
@@ -395,7 +392,9 @@ checks remain in `doc/validation/CITATION_CENTER_TEST_CHECKLIST.md`.
 
 ## Citation Status rendering
 
-The header of the column says **Status** (the user, 2026-12-28).
+The head of the column is an eye without a word (the user, 2026-12-28), Zotero's `view.svg` in the color of the paper
+clip beside it. Zotero needs a name too, **Monitor** (the user, 2026-12-28), which it shows only under the pointer and in its menu of
+columns, and draws no arrow of the sort order beside a sign. These documents call it the Status column.
 Unread citations have a filled bell with their number raised beside it (the user, 2026-12-28).
 The bell stands in the middle of the column like every other status icon, on one line with the
 title. The number is native HTML text in the row's family, 0.8em, weight 600, no wrapping, left-to-right.
@@ -404,7 +403,8 @@ font caches or per-window font observers. Labels above 99 remain 99+; accessible
 hover descriptions retain the full count. The status icons use a 1.15em square SVG viewport on a
 20-unit grid with rounded strokes. Bells stand for a result: current is the same bell as an
 outline, not filled. Checking is two arrows that turn clockwise. Before the first
-check the outline bell sleeps, with a z where the number stands. Failed is a circle with an
+check the outline bell sleeps, with a z where the number stands. It sleeps too for a paper whose stored citations belong to the work of a former DOI, and says so on
+pointing. The window does not list such a paper, so its unread citations count nowhere: not in the column, the collection tree or the menu. Failed is a circle with an
 exclamation, unavailable the mark of OpenAlex, its shape unaltered and in the color of the row's text, with a question mark where the number of a bell stands, hover-only as before (the user, 2026-12-28). Checking rotates its inner group about the canvas
 center every 1.4 seconds using CSS; reduced motion makes it static. Only checking
 state matches the animation selector, so replacement or state changes stop it.
@@ -430,23 +430,24 @@ The mark of a row is the icon at its left, in the place of Zotero's own (the use
 questions at a glance: the **base** says what is monitored, the **sign** at its lower left what is happening there,
 with the same signs and colors as the Status column. Discussed by Claude Opus,
 Codex Sol and Codex Astra, 2026-12-28; all agree but on one order: Sol would put the bell before the arrows, so that a
-long run does not hide the one of My Library.
+long run does not hide it.
 
 **Base.** A folder: the collection is monitored as a whole, by its own rule or by that of a collection above it, also
 while it is empty; this follows from the rules and the parents, never from the papers present. A document: only papers
-inside are monitored. A library or group with monitored papers keeps its building. Every other row, and every
+inside are monitored. My Library and the groups have no mark (the user, 2026-12-28): there is
+only one My Library, a group is hardly ever monitored as a whole, and a building with a sign did not look good. Every other row, and every
 collection that is neither covered by a rule nor has monitored papers, keeps the icon of Zotero untouched: a set of our own for the whole tree would
 have to follow each change of Zotero and says nothing more.
 
 **Sign.** One at a time, the first that holds:
 
-| Order | Sign                         | When                                                                                    | Color, light / dark                    |
-| ----- | ---------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------- |
-| 1     | Slashed circle               | The unread state cannot be read, and the collection is known to be monitored as a whole | gray #6e6e6e / #a0a0a0                 |
-| 2     | Two turning arrows           | A monitored paper inside is being checked                                               | blue #3874d3 / #4c8bf5                 |
-| 3     | Filled bell                  | Unread citations                                                                        | green #208755 / #2ea66a                |
-| 4     | Exclamation mark in a circle | The last check of a monitored paper inside failed: new citations may be missing         | orange #b16a17 / #d28a34               |
-| 5     | Eye                          | None of these                                                                           | Zotero's own: #4072e5, a group #59adc4 |
+| Order | Sign                         | When                                                                                    | Color, light / dark      |
+| ----- | ---------------------------- | --------------------------------------------------------------------------------------- | ------------------------ |
+| 1     | Slashed circle               | The unread state cannot be read, and the collection is known to be monitored as a whole | gray #6e6e6e / #a0a0a0   |
+| 2     | Two turning arrows           | A monitored paper inside is being checked                                               | blue #3874d3 / #4c8bf5   |
+| 3     | Filled bell                  | Unread citations                                                                        | green #208755 / #2ea66a  |
+| 4     | Exclamation mark in a circle | The last check of a monitored paper inside failed: new citations may be missing         | orange #b16a17 / #d28a34 |
+| 5     | Eye                          | None of these                                                                           | Zotero's own: #4072e5    |
 
 - The arrows take the place of the bell only while a paper of that row is checked, and half a second longer. The bell goes before the exclamation
   mark: one paper that fails each day would otherwise hide the news of all others. The description on pointing names
@@ -466,24 +467,24 @@ have to follow each change of Zotero and says nothing more.
   are darker than on dark, for the raised number and thin lines.
 
 **Drawing.** 16 px like Zotero's icons, lines of 1 px. A sign has a square of 10 px at the lower left (0, 5.5) and a
-gap of about 1 px round it, a circle of radius 5.8 at (5, 10.5) in all three bases; the eye keeps the place and gap
-of Zotero's `preview-show.svg`, which is the document with the eye. The building loses its left columns to the sign.
+gap of about 1 px round it, a circle of radius 5.8 at (5, 10.5) in both bases; the eye keeps the place and gap
+of Zotero's `preview-show.svg`, which is the document with the eye.
 
 **Loading and leaving.** Per window a style sheet of ours and attributes on the icon elements Zotero has made; no
 function, file or cache of Zotero is changed.
 
 - The marks come after the trees of a window have loaded, in every open and later window, and again whenever Zotero
   draws rows or puts a new tree in the place of the old.
-- Only an icon of the expected kind (collection, library, group) is marked. A row that cannot be read keeps Zotero's
-  icon and does not hold up the others. If the inputs cannot be read, every row says so. The Status column and these
+- Only the icon of a collection is marked. A row that cannot be read keeps Zotero's
+  icon and does not hold up the others. If the inputs cannot be read, every collection says so. The Status column and these
   icons do not depend on each other.
 - Leaving (disabling, removing, updating the plugin, closing a window, or a start that failed half-way) takes away the
   style sheet, the observer and the timer and puts back what the elements had before, at once and without a redraw, also
   during a check. One window that fails does not keep the others.
 
-## Citation Tracker layout
+## Zotero Craft layout
 
-See [Citation Center design](CITATION_CENTER_DESIGN.md#citation-tracker-layout).
+See [Citation Center design](CITATION_CENTER_DESIGN.md#zotero-craft-layout).
 
 ### Native typography
 
@@ -512,7 +513,7 @@ The investigation that found this is in
 
 ## Display terminology
 
-The formal displayed product name is **Zotero Citation Tracker** in both locales.
+The formal displayed product name is **Zotero Craft** in both locales.
 English view names are **Citation List**, **Citation Map**, **Reference List**
 and **Reference Map**; standalone result sets retain plural Citations/References.
 Chinese uses 引用 consistently for citations and 参考文献 for references, including

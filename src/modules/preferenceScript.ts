@@ -1,3 +1,4 @@
+import { untilSettingsClose, watchPluginStop } from "./preferencePaneLife";
 import { registerPreferenceMCPController } from "./preferenceMCPController";
 import {
   getAutomaticCheckRecoverySummary,
@@ -30,7 +31,7 @@ function element<T extends Element>(doc: Document, id: string): T | null {
 }
 
 function updateLastCheck(doc: Document): void {
-  const value = element<HTMLElement>(doc, "citationtracker-last-check-value");
+  const value = element<HTMLElement>(doc, "zoterocraft-last-check-value");
   if (!value) return;
   const lastCheckAt = getPref("autoCheckLastRun");
   value.removeAttribute("data-l10n-id");
@@ -39,7 +40,7 @@ function updateLastCheck(doc: Document): void {
     : getString("pref-not-checked");
   const recoveryStatus = element<HTMLElement>(
     doc,
-    "citationtracker-check-recovery-status",
+    "zoterocraft-check-recovery-status",
   );
   if (!recoveryStatus) return;
   const recovery = getAutomaticCheckRecoverySummary();
@@ -52,7 +53,12 @@ function updateLastCheck(doc: Document): void {
       getString(messageId, { args: { count: recovery.actionRequired } }),
     );
   }
-  if (recovery.retryPending && recovery.nextRetryAt) {
+  // By hand nothing is retried by itself.
+  if (
+    getPref("checkMode") === "automatic" &&
+    recovery.retryPending &&
+    recovery.nextRetryAt
+  ) {
     messages.push(
       getString("pref-check-recovery-retry", {
         args: {
@@ -70,19 +76,19 @@ function updateEnabledState(doc: Document): void {
   const automaticEnabled = getPref("checkMode") === "automatic";
   const checkMode = element<XULRadioGroupElement>(
     doc,
-    "citationtracker-check-mode",
+    "zoterocraft-check-mode",
   );
   const interval = element<XULMenuListElement>(
     doc,
-    "citationtracker-check-interval",
+    "zoterocraft-check-interval",
   );
   const manualOptions = element<XULElement>(
     doc,
-    "citationtracker-manual-check-options",
+    "zoterocraft-manual-check-options",
   );
   const automaticOptions = element<XULElement>(
     doc,
-    "citationtracker-automatic-check-options",
+    "zoterocraft-automatic-check-options",
   );
   if (checkMode) checkMode.value = automaticEnabled ? "automatic" : "manual";
   if (manualOptions) manualOptions.hidden = automaticEnabled;
@@ -97,27 +103,29 @@ export function registerPrefsScripts(window: Window): void {
   const reportPreferenceError = windowUiActionErrorReporter(window);
   const checkMode = element<XULRadioGroupElement>(
     doc,
-    "citationtracker-check-mode",
+    "zoterocraft-check-mode",
   );
   const interval = element<XULMenuListElement>(
     doc,
-    "citationtracker-check-interval",
+    "zoterocraft-check-interval",
   );
-  const runNow = element<XULButtonElement>(doc, "citationtracker-run-now");
-  const apiKey = element<HTMLInputElement>(doc, "citationtracker-api-key");
+  const runNow = element<XULButtonElement>(doc, "zoterocraft-run-now");
+  const apiKey = element<HTMLInputElement>(doc, "zoterocraft-api-key");
   const checkOpenAlex = element<XULButtonElement>(
     doc,
-    "citationtracker-check-openalex-connection",
+    "zoterocraft-check-openalex-connection",
   );
   let openAlexChecksInFlight = 0;
+  let ended = false;
+  const stopped = watchPluginStop();
 
   void import("./preferenceTrackerSyncController")
     .then(({ registerTrackerSyncSettings }) => {
-      if (!window.closed) registerTrackerSyncSettings(window);
+      if (!window.closed && !ended) registerTrackerSyncSettings(window);
     })
     .catch(reportPreferenceError);
 
-  const size = element<XULMenuListElement>(doc, "citationtracker-window-size");
+  const size = element<XULMenuListElement>(doc, "zoterocraft-window-size");
   if (size) {
     const choice = getPref("centerWindowSize");
     size.value = ["80", "90", "maximized"].includes(choice)
@@ -125,6 +133,14 @@ export function registerPrefsScripts(window: Window): void {
       : "automatic";
     size.addEventListener("command", () =>
       setPref("centerWindowSize", size.value),
+    );
+  }
+  const theme = element<XULMenuListElement>(doc, "zoterocraft-window-theme");
+  if (theme) {
+    const choice = getPref("centerTheme");
+    theme.value = ["light", "dark"].includes(choice) ? choice : "automatic";
+    theme.addEventListener("command", () =>
+      setPref("centerTheme", theme.value),
     );
   }
   updateEnabledState(doc);
@@ -182,6 +198,8 @@ export function registerPrefsScripts(window: Window): void {
     if (previous !== apiKey.value) {
       await setOpenAlexApiKey(apiKey.value);
       clearOpenAlexConnectionState();
+      // The key counts from the next start; a stopped plugin begins nothing.
+      if (stopped()) return "";
       scheduleAutomaticCheckAfterConfigurationChange();
       restartOpenAlexHealthMonitoring();
       updateLastCheck(doc);
@@ -224,7 +242,10 @@ export function registerPrefsScripts(window: Window): void {
     if (state) showOpenAlexConnectionState(state);
     else updateOpenAlexUnverifiedState("not-configured");
   });
-  window.addEventListener("unload", unsubscribeOpenAlexHealth, { once: true });
+  untilSettingsClose(window, () => {
+    ended = true;
+    unsubscribeOpenAlexHealth();
+  });
 
   checkMode?.addEventListener("command", () => {
     setPref(
@@ -233,6 +254,7 @@ export function registerPrefsScripts(window: Window): void {
     );
     updateEnabledState(doc);
     restartAutomaticCitationChecks();
+    updateLastCheck(doc);
   });
   interval?.addEventListener("command", () => {
     setPref("autoCheckIntervalHours", Number(interval.value));

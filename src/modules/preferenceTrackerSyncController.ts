@@ -7,6 +7,7 @@ import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString, joinSentences } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
+import { untilSettingsClose } from "./preferencePaneLife";
 import * as supabaseRuntime from "./supabaseRuntime";
 import { SupabaseSyncError } from "./supabaseSyncTypes";
 import type { ObjectPath, StoreAccount } from "./trackerStore/contract";
@@ -358,15 +359,11 @@ export function registerPreferenceTrackerSyncController(
     render,
     true,
   );
-  window.addEventListener(
-    "unload",
-    () => {
-      closed = true;
-      for (const end of endings) end?.();
-      Zotero.Prefs.unregisterObserver(observer);
-    },
-    { once: true },
-  );
+  untilSettingsClose(window, () => {
+    closed = true;
+    for (const end of endings) end?.();
+    Zotero.Prefs.unregisterObserver(observer);
+  });
 
   async function restore(): Promise<void> {
     try {
@@ -407,7 +404,7 @@ export function registerTrackerSyncSettings(window: Window): void {
       ) === 0,
     setupSql: async () => {
       const file = await fetch(
-        `chrome://${config.addonRef}/content/citation_tracker_sync.sql`,
+        `chrome://${config.addonRef}/content/zotero_craft_sync.sql`,
       );
       return file.text();
     },

@@ -1,7 +1,7 @@
--- The parts of a Supabase project that supabase/sync/citation_tracker_sync.sql
+-- The parts of a Supabase project that supabase/sync/zotero_craft_sync.sql
 -- needs, for a throwaway local cluster. Not product code. Written on 2026-12-23
 -- without a network, from Supabase's published initial schema and `auth` functions
--- as known and from supabase/baselines/citation_tracker_sync_v2.sql; the hosted
+-- as known and from the schema before 0.21.0 (in Git); the hosted
 -- run repeats the product file on the real ones.
 -- Run by `supabase_admin`, the superuser. `postgres`, which applies the file, is
 -- none on Supabase.

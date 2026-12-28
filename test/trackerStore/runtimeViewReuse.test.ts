@@ -40,6 +40,7 @@ import {
   citationUiRefreshPlan,
   subscribeToReliableCitationUiChanges,
 } from "../../src/modules/citationUiInvalidation";
+import { getPaperUnreadCitationAction } from "../../src/modules/citationUnreadActions";
 import { fetchItemCitationCheck } from "../../src/modules/doi";
 import { isPaperEffectivelyMonitored } from "../../src/modules/effectiveMonitoring";
 import {
@@ -63,6 +64,7 @@ import {
   whenUnreadViewSettled,
 } from "../../src/modules/trackerStoreAccess";
 import {
+  citationStatusData,
   refreshTrackingColumn,
   refreshTrackingColumnTargets,
   registerTrackingColumn,
@@ -636,7 +638,25 @@ describe("tracker store view reuse", function () {
           assert.deepEqual(lines(), expected, `the content: ${message}`),
         );
       };
+      /** What the column and the menu of Zotero announce for the paper. */
+      const announces = (
+        kind: string,
+        text: string,
+        unread: number,
+        latest: boolean,
+      ) => {
+        const cell = citationStatusData(open);
+        const action = getPaperUnreadCitationAction(open)!;
+        assert.deepEqual(
+          [cell.kind, cell.tooltip, action.unreadCount, !!action.latest],
+          [kind, text, unread, latest],
+        );
+      };
       await shows("both have a row", 2, 1, ["", ""]);
+      await new Promise<void>((arrived) =>
+        getPaperUnreadCitationAction(open, arrived),
+      );
+      announces("unread", "1 unread citation", 1, true);
       paperInfoButton(win).click();
       const confirmed = {
         cited: "12",
@@ -656,6 +676,12 @@ describe("tracker store view reuse", function () {
       const changed = getString("citation-center-open-doi-changed");
       await shows("another DOI", 1, 0, said(changed));
       await explains("citation-coverage-doi-changed");
+      announces(
+        "not-checked",
+        getString("citation-coverage-doi-changed"),
+        0,
+        false,
+      );
       // The parts of the list were pressed since: that closes no open card.
       const unconfirmed = {
         cited: undefined,
@@ -847,6 +873,8 @@ describe("tracker store view reuse", function () {
       ),
     });
     await recordCitationCoverageUnavailable(unavailable, "openalex-not-found");
+    await recordCitationCoverageSuccess(unread, "W9001");
+    await recordCitationCoverageSuccess(current, "W9002");
     await runtime.recordCheck(
       check(f.files, path(unread), [], { seed: "W9001", at: day(2) }),
     );
@@ -1069,7 +1097,7 @@ describe("tracker store view reuse", function () {
           view.tree
             .getRowElement(index)
             ?.querySelector(
-              `[data-citation-tracker-column="true"].${win.CSS.escape(key)}`,
+              `[data-zotero-craft-column="true"].${win.CSS.escape(key)}`,
             ) ?? null
         );
       },

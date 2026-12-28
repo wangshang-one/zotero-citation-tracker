@@ -222,7 +222,7 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
     const answer = await ask(
       memory.account.id,
       "POST",
-      `rpc/citation_tracker_sync_${name}`,
+      `rpc/zotero_craft_sync_${name}`,
       { p_document: memory.account.documentId, ...values },
     );
     return answer as Record<string, unknown>;
@@ -456,7 +456,7 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
     const answer = await ask(
       id,
       "GET",
-      "citation_tracker_sync_accounts?select=document_id",
+      "zotero_craft_sync_accounts?select=document_id",
     );
     const rows = answer as { document_id?: unknown }[];
     if (rows[0]?.document_id !== documentId)
@@ -512,7 +512,7 @@ export function createStoreSync(environment: StoreSyncEnvironment): StoreSync {
         const answer = await ask(
           user,
           "POST",
-          "rpc/citation_tracker_sync_join",
+          "rpc/zotero_craft_sync_join",
           {},
         );
         const { document } = answer as { document?: unknown };

@@ -35,7 +35,7 @@ export function objectPath(path: string, kind: "paper" | "collection"): void {
 }
 
 // Work IDs and times: the store takes exactly the values that the server takes
-// (supabase/sync/citation_tracker_sync.sql), or an outbox entry could be refused for
+// (supabase/sync/zotero_craft_sync.sql), or an outbox entry could be refused for
 // ever and hold up every later one.
 
 export function workId(value: string): void {

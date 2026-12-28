@@ -12,8 +12,8 @@ export function defaultStoreEnvironment(): StoreEnvironment {
       ? PathUtils.join(appData, "Application Support")
       : PathUtils.join(appData, ".local", "share");
   return {
-    directory: PathUtils.join(Zotero.DataDirectory.dir, "citation-tracker"),
-    deviceMarker: PathUtils.join(directory, "Citation Tracker", "device-id"),
+    directory: PathUtils.join(Zotero.DataDirectory.dir, "zotero-craft"),
+    deviceMarker: PathUtils.join(directory, "Zotero Craft", "device-id"),
     now: Date.now,
     randomId: createSyncUuid,
   };

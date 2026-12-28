@@ -4,9 +4,9 @@ import type { StoreEnvironment } from "./contract";
 
 const pending = ((
   Zotero as unknown as {
-    citationTrackerDeviceMarkers?: Map<string, Promise<string>>;
+    zoteroCraftDeviceMarkers?: Map<string, Promise<string>>;
   }
-).citationTrackerDeviceMarkers ??= new Map<string, Promise<string>>());
+).zoteroCraftDeviceMarkers ??= new Map<string, Promise<string>>());
 
 export function readDeviceId(environment: StoreEnvironment): Promise<string> {
   const key = claimKey(environment.deviceMarker);

@@ -59,8 +59,8 @@ const rights = (admin) =>
       where a.grantee = 0 or r.rolname in ('anon', 'authenticated')) s`);
 
 const EXPECTED_RIGHTS = [
-  ...FUNCTIONS.map((short) => `EXECUTE citation_tracker_sync_${short}()`),
-  "SELECT citation_tracker_sync_accounts",
+  ...FUNCTIONS.map((short) => `EXECUTE zotero_craft_sync_${short}()`),
+  "SELECT zotero_craft_sync_accounts",
 ]
   .map((right) => `authenticated ${right}`)
   .sort();
@@ -70,18 +70,18 @@ const existing = (admin) =>
   admin.json(`select json_build_object(
     'functions', (select json_agg(p order by p.oid) from pg_proc p
       where p.pronamespace::regnamespace::text in ('public', 'auth', 'extensions')
-        and p.proname not like 'citation\\_tracker\\_sync\\_%'),
+        and p.proname not like 'zotero\\_craft\\_sync\\_%'),
     'tables', (select json_agg(json_build_array(c.relname, c.relacl::text, c.relrowsecurity,
         c.relreplident, (select json_agg(json_build_array(a.attname, a.atttypid, a.attnotnull,
           a.attacl::text) order by a.attnum) from pg_attribute a where a.attrelid = c.oid))
         order by c.oid) from pg_class c
       where c.relnamespace::regnamespace::text in ('public', 'auth')
-        and c.relname not like 'citation\\_tracker\\_sync\\_%'),
+        and c.relname not like 'zotero\\_craft\\_sync\\_%'),
     'policies', (select json_agg(p order by p.policyname) from pg_policies p
-      where p.tablename not like 'citation\\_tracker\\_sync\\_%'),
+      where p.tablename not like 'zotero\\_craft\\_sync\\_%'),
     'defaults', (select json_agg(d order by d.oid) from pg_default_acl d),
     'notices', (select json_agg(t order by t.tablename) from pg_publication_tables t
-      where t.tablename not like 'citation\\_tracker\\_sync\\_%'))`);
+      where t.tablename not like 'zotero\\_craft\\_sync\\_%'))`);
 
 export default [
   [
@@ -98,21 +98,21 @@ export default [
         "row level security is on everywhere",
       );
       assert.deepEqual(await of("select distinct tablename from pg_policies"), [
-        "citation_tracker_sync_accounts",
+        "zotero_craft_sync_accounts",
       ]);
       assert.deepEqual(
         await of(
           "select tablename from pg_publication_tables where pubname = 'supabase_realtime'",
         ),
-        ["citation_tracker_sync_accounts"],
+        ["zotero_craft_sync_accounts"],
       );
       assert.deepEqual(
         await of(
           `select proname from pg_proc where proowner = 'postgres'::regrole
            and prosecdef and proconfig @> array['search_path=""']
-           and proname in (${FUNCTIONS.map((short) => `'citation_tracker_sync_${short}'`).join(", ")})`,
+           and proname in (${FUNCTIONS.map((short) => `'zotero_craft_sync_${short}'`).join(", ")})`,
         ),
-        FUNCTIONS.map((short) => `citation_tracker_sync_${short}`).sort(),
+        FUNCTIONS.map((short) => `zotero_craft_sync_${short}`).sort(),
         "security definer, with an empty search path",
       );
       // A volatile `pull` that waits before its first statement can still give a
@@ -120,13 +120,13 @@ export default [
       assert.deepEqual(
         await admin.json(
           `select json_object_agg(proname, provolatile) from pg_proc
-           where proname in (${FUNCTIONS.map((short) => `'citation_tracker_sync_${short}'`).join(", ")})`,
+           where proname in (${FUNCTIONS.map((short) => `'zotero_craft_sync_${short}'`).join(", ")})`,
         ),
         {
-          citation_tracker_sync_join: "v",
-          citation_tracker_sync_push: "v",
-          citation_tracker_sync_pull: "s",
-          citation_tracker_sync_summary: "s",
+          zotero_craft_sync_join: "v",
+          zotero_craft_sync_push: "v",
+          zotero_craft_sync_pull: "s",
+          zotero_craft_sync_summary: "s",
         },
         "the reading functions are stable, the writing ones volatile",
       );
@@ -137,22 +137,32 @@ export default [
           `select proname || ': ' || setting
            from pg_proc, unnest(proconfig) as setting
            where setting like 'statement\\_timeout=%'
-           and proname like 'citation\\_tracker\\_sync\\_%'`,
+           and proname like 'zotero\\_craft\\_sync\\_%'`,
         ),
-        ["citation_tracker_sync_summary: statement_timeout=60s"],
+        ["zotero_craft_sync_summary: statement_timeout=60s"],
         "a limit of its own",
       );
     },
   ],
   [
-    "S4: the same rights in a project with v2 and without default rights, and v2 as it was",
+    "S4: the same rights in a project with tables of its own and without default rights, and these as they were",
     async ({ cluster, file }) => {
-      const name = "beside_v2";
+      const name = "beside_others";
       await cluster.createDatabase(name);
-      await cluster.applyFile(
-        name,
-        join(root, "supabase/baselines/citation_tracker_sync_v2.sql"),
-      );
+      const owner = await cluster.connect(name, "postgres");
+      await owner.run(`
+        create table public.notes (
+          id integer generated always as identity primary key,
+          user_id uuid not null references auth.users(id) on delete cascade,
+          note text
+        );
+        alter table public.notes enable row level security;
+        create policy notes_select_own on public.notes
+          for select to authenticated using ((select auth.uid()) = user_id);
+        alter publication supabase_realtime add table public.notes;
+        create function public.notes_count() returns bigint
+          language sql stable as 'select count(*) from public.notes'`);
+      await owner.close();
       const admin = await cluster.connect(name);
       for (const kind of ["tables", "functions", "sequences"])
         await admin.run(
@@ -191,7 +201,7 @@ export default [
         await user.become();
         assert.deepEqual(
           await user.session.json(
-            "select json_agg(json_build_array(user_id, document_id, revision)) from public.citation_tracker_sync_accounts",
+            "select json_agg(json_build_array(user_id, document_id, revision)) from public.zotero_craft_sync_accounts",
           ),
           [[user.id, user.document, revision]],
         );
@@ -209,7 +219,7 @@ export default [
       await server.admin.run(`delete from auth.users where id = '${two.id}'`);
       assert.equal(
         await server.admin.json(
-          `select count(*) from public.citation_tracker_sync_accounts where user_id = '${two.id}'`,
+          `select count(*) from public.zotero_craft_sync_accounts where user_id = '${two.id}'`,
         ),
         0,
       );
@@ -227,7 +237,7 @@ export default [
         await caller.become();
         for (const table of await server.tables()) {
           const readable =
-            caller === user && table === "citation_tracker_sync_accounts";
+            caller === user && table === "zotero_craft_sync_accounts";
           for (const statement of [
             ...(readable ? [] : [`select 1 from public.${table}`]),
             `insert into public.${table} default values`,

@@ -156,12 +156,12 @@ async function cancelledPush(): Promise<unknown> {
   const holder = uuid();
   let failure: unknown;
   await whileLocked(
-    `set local application_name = '${holder}'; select 1 from public.citation_tracker_sync_accounts where user_id = '${account.id}' for update`,
+    `set local application_name = '${holder}'; select 1 from public.zotero_craft_sync_accounts where user_id = '${account.id}' for update`,
     async () => {
       let over = false;
       const push = Zotero.HTTP.request(
         "POST",
-        `${hostAddress("sync")}/rpc/citation_tracker_sync_push`,
+        `${hostAddress("sync")}/rpc/zotero_craft_sync_push`,
         {
           body: JSON.stringify({
             p_device: uuid(),
@@ -199,7 +199,7 @@ async function cancelledPush(): Promise<unknown> {
 }
 
 const TABLES = ["collections", "papers", "relationships", "works"];
-const prefixed = (name: string) => `public.citation_tracker_sync_${name}`;
+const prefixed = (name: string) => `public.zotero_craft_sync_${name}`;
 
 /** A user with an account, and any other computer that is signed in to it. */
 export class Account {
@@ -227,7 +227,7 @@ export class Account {
   private async call<T>(name: string, body: object): Promise<T> {
     const { response } = (await Zotero.HTTP.request(
       "POST",
-      `${hostAddress("sync")}/rpc/citation_tracker_sync_${name}`,
+      `${hostAddress("sync")}/rpc/zotero_craft_sync_${name}`,
       {
         body: JSON.stringify(body),
         headers: {
@@ -669,7 +669,7 @@ export class Computer {
     assert.equal(origin, "https://project.test");
     const path = pathname.replace(/^\/rest\/v1\//, "");
     const name = [...FUNCTIONS, "accounts" as const].find((each) =>
-      path.endsWith(`citation_tracker_sync_${each}`),
+      path.endsWith(`zotero_craft_sync_${each}`),
     );
     if (!name) throw new Error(`No request of the client: ${method} ${url}`);
     const bearer = options.headers.Authorization?.split(" ")[1];

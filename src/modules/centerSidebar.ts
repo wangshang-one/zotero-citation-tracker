@@ -88,7 +88,7 @@ export interface CenterSidebarHost<P extends SidebarPaper> {
 }
 
 /**
- * The Citation Tracker window's left pane: its two parts, the papers with their
+ * The Zotero Craft window's left pane: its two parts, the papers with their
  * number of unread citations, the menu a row opens, and the footer that names
  * an open work without a row.
  *

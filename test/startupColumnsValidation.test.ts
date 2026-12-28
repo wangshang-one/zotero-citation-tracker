@@ -1,5 +1,6 @@
 import { assert } from "chai";
 import { config } from "../package.json";
+import { COLUMN_SIGN } from "../src/modules/trackingColumn";
 import { pluginInstance } from "./pluginInstance";
 
 /**
@@ -42,6 +43,26 @@ describe("Native startup column regression audit", function () {
       `Before any test (Zotero ${Zotero.version}): ${JSON.stringify(beforeAnyTest)}`,
     );
     assert.deepEqual(targetErrors(), []);
+  });
+
+  it("shows an eye without a word at the head of its column, like the clip of the attachments", async function () {
+    const doc = Zotero.getMainWindow().document;
+    const head = doc.querySelector(
+      `#zotero-items-tree .virtualized-table-header .icon-bg[style*="${COLUMN_SIGN}"]`,
+    ) as HTMLElement;
+    assert.exists(head, "the column is shown with its sign");
+    const label = head.closest(".label") as HTMLElement;
+    assert.equal(label.textContent, "");
+    assert.equal(label.title, "Monitor");
+    const look = doc.defaultView!.getComputedStyle(head)!;
+    const clip = doc.querySelector(
+      "#zotero-items-tree .virtualized-table-header .hasAttachment .icon-css",
+    );
+    assert.exists(clip);
+    assert.equal(look.fill, doc.defaultView!.getComputedStyle(clip!)!.fill);
+    assert.equal(look.getPropertyValue("-moz-context-properties"), "fill");
+    const source = await (await fetch(COLUMN_SIGN)).text();
+    assert.include(source, "context-fill", "Zotero has the sign");
   });
 
   it("keeps one registered status column across repeated window hooks and a second main window", async function () {
@@ -119,7 +140,7 @@ describe("Native startup column regression audit", function () {
     for (let index = 0; index < 3; index++) {
       const key = Zotero.ItemTreeManager.registerColumn({
         dataKey: `startup-regression-audit-${index}`,
-        pluginID: "citation-tracker-startup-audit@test",
+        pluginID: "zotero-craft-startup-audit@test",
         label: "Startup audit",
         enabledTreeIDs: ["main"],
         dataProvider: () => "",

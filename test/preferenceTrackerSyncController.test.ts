@@ -9,6 +9,16 @@ import {
   SupabaseSyncError,
   type SupabaseSyncErrorKind,
 } from "../src/modules/supabaseSyncTypes";
+import {
+  automaticCheckTargetId,
+  recordAutomaticCheckFailure,
+  serializeAutomaticCheckRecoveryState,
+} from "../src/modules/automaticCheckRecovery";
+import {
+  getOpenAlexApiKey,
+  setOpenAlexApiKey,
+} from "../src/modules/openAlexCredentialStore";
+import { endOpenSettings } from "../src/modules/preferencePaneLife";
 import { registerPreferenceTrackerSyncController } from "../src/modules/preferenceTrackerSyncController";
 import { registerPrefsScripts } from "../src/modules/preferenceScript";
 import type { StoreAccount } from "../src/modules/trackerStore/contract";
@@ -1080,5 +1090,86 @@ describe("the page of the synchronization", function () {
     assert.isTrue(page.has("sync-mode"));
     assert.isFalse(page.has("supabase-sign-in"));
     assert.isFalse(page.has("sync-now"));
+  });
+
+  // Fault: a page that goes on listening after the plugin has stopped, because Zotero
+  // leaves the page of a stopped plugin where it is.
+  it("ends with the plugin while the settings stay open", async function () {
+    await open(new Plugin({ linked: linkedTo(X), user: X }));
+    assert.isAbove(plugin.listeners, 0);
+    endOpenSettings();
+    assert.equal(plugin.listeners, 0, "nothing listens any more");
+    endOpenSettings();
+    page.close();
+    assert.equal(plugin.listeners, 0);
+  });
+
+  // Fault: a stopped plugin whose page still writes settings, or whose page goes on after
+  // the key is saved: it asks OpenAlex and starts what the stop has ended.
+  for (const closedFirst of [false, true])
+    it(
+      closedFirst
+        ? "begins nothing with a key being saved when the settings close and the plugin stops"
+        : "leaves nothing to press when the plugin stops, and a key being saved begins nothing",
+      async function () {
+        const { request } = Zotero.HTTP;
+        const asked: string[] = [];
+        Zotero.HTTP.request = (async (_method: string, url: string) => {
+          asked.push(url);
+          throw new Error("no network in this test");
+        }) as unknown as typeof request;
+        try {
+          page = await SettingsPage.open(registerPrefsScripts);
+          await settle();
+          const field = page.element<HTMLInputElement>("api-key");
+          const check = page.element("check-openalex-connection");
+          field.value = "a-key-of-this-test";
+          check.dispatchEvent(new (check.ownerGlobal as any).Event("command"));
+          if (closedFirst) page.close();
+          assert.notEqual(getOpenAlexApiKey(), "a-key-of-this-test", "saving");
+          endOpenSettings();
+          for (
+            let i = 0;
+            i < 200 && getOpenAlexApiKey() !== "a-key-of-this-test";
+            i++
+          )
+            await realDelay(10);
+          assert.equal(
+            getOpenAlexApiKey(),
+            "a-key-of-this-test",
+            "it is saved",
+          );
+          await realDelay(300);
+          assert.deepEqual(asked, []);
+          if (!closedFirst)
+            for (const name of ["window-theme", "check-mode", "sync-mode"])
+              assert.isFalse(page.has(name), name);
+        } finally {
+          Zotero.HTTP.request = request;
+          await setOpenAlexApiKey("");
+        }
+      },
+    );
+
+  // Fault: the announcement of a retry that nothing makes, since checks are by hand.
+  it("announces a retry only while checks are automatic", async function () {
+    const failed = recordAutomaticCheckFailure(
+      { version: 1, pending: {} },
+      automaticCheckTargetId(1, "ABCD2345"),
+      "server",
+      Date.now(),
+    );
+    prefs.set(
+      "autoCheckRecoveryState",
+      serializeAutomaticCheckRecoveryState(failed),
+    );
+    prefs.set("checkMode", "automatic");
+    page = await SettingsPage.open(registerPrefsScripts);
+    await settle();
+    assert.isTrue(page.visible("check-recovery-status"));
+    const mode = page.element<HTMLElement & { value: string }>("check-mode");
+    mode.value = "manual";
+    mode.dispatchEvent(new (mode.ownerGlobal as any).Event("command"));
+    assert.isFalse(page.visible("check-recovery-status"));
   });
 });

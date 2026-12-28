@@ -98,7 +98,7 @@ describe("OpenAlex credential store", function () {
     assert.deepEqual(initializeOpenAlexLoginInfo(" key "), [
       "https://api.openalex.org",
       null,
-      "Citation Tracker OpenAlex API key",
+      "Zotero Craft OpenAlex API key",
       "OpenAlex",
       "key",
       "",

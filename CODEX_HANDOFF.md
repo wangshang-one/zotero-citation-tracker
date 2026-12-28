@@ -1,4 +1,4 @@
-# Citation Tracker handoff
+# Zotero Craft handoff
 
 Updated 2026-12-28. Only the current item and its next step. What comes later, the
 decisions of the user and the open acceptances are in [the roadmap](ROADMAP.md). Commit ids
@@ -7,15 +7,19 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-[`window-details`](ROADMAP.md#window-details), normal risk, as the version 0.26.0. Packages A to C (marks and small faults; rows, actions,
-Paper Info; one window and its size) are in `main` since 2026-12-28 (`design.md`, `design-2.md`, `interface-C.md`, `check-B*.md`, `check-C*.md`,
-`check-linux*.md` of the records `window-details\`). Package D (which part of the list opens, lines of a result, menus, the signs of the column
-Status) was written by Codex Sol and checked by Codex Astra (`check-D*.md`). The icons in the tree of the collections were discussed blind by Codex Sol
-and Codex Astra and confirmed by both (`icon-system\integrated.md`, `design-1.md`, `answer-*.md`; the design is
-[Icons in the collection tree](doc/design/PRODUCT_BEHAVIOR_DESIGN.md#icons-in-the-collection-tree)). The pictures are in `window-details\pictures\`
-(`folders-real-3.png`, `main-real-3.png`); the user has them since 2026-12-28 and has not answered yet. **No version without the user's yes to them.**
-The whole suite passed on Windows and Linux on 2026-12-28.
-Next: that yes, then 0.26.0 by the [release checklist](doc/RELEASE_CHECKLIST.md).
+[`window-details`](ROADMAP.md#window-details), as the version 0.26.0. **The user finished the changes on 2026-12-28 and asked for the version**: test
+everything together after the renaming, push and publish. No further question stands before it.
+Two parts, records in `%LOCALAPPDATA%\agent-records\zotero-craft\`:
+
+- **The window, the signs, the settings, the names shown and the new icon** (normal risk): written by Claude Opus 5.6 and Codex Sol, checked by Codex
+  Astra and Codex Sol (`window-details\`, `icon-system\`, `audit\`).
+- **The former names of the data, the settings, the sign-in and the server's tables** (critical risk): designs
+  [folders](doc/design/ONE_STATE_DESIGN.md#the-names-of-the-folders) and [new names](doc/design/NEW_NAMES_DESIGN.md); tests by Claude Opus (high), code by Codex Sol (high),
+  review by Codex Astra (high), "Work fit" (`data-folder\`, `identity\`: `review-work-1.md`, `confirm-work-2.md`, `closures-tests.md`).
+
+Next: the version by the [release checklist](doc/RELEASE_CHECKLIST.md), then both computers of the user, one after the other: remove the former plugin, install
+`zotero-craft.xpi`, restart; run the setup SQL once. Until the script has run, synchronization waits. After a look at both,
+the code that knows the former names goes (roadmap, `name`).
 
 - **Before it** the clean-up of [`storage-sync`](ROADMAP.md#storage-sync) ended (2026-12-28): the switch, the JSON state and its import are gone, by the
   [design](doc/design/ONE_STATE_DESIGN.md). Reviews and findings: `old-way-out\step3\review-record.md`, all closed.
@@ -63,7 +67,7 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
   the notification says that it was not measured ("1 pending"). Before a delivery run the
   group once with no other program in front. `measure-scale.ps1` is still in
   `stage1-local-store\package3\rule6\`.
-- PostgreSQL 17 on this computer, for `CITATION_TRACKER_PG_BIN`:
+- PostgreSQL 17 on this computer, for `ZOTERO_CRAFT_PG_BIN`:
   `%LOCALAPPDATA%\agent-tools\postgresql-17.12\pgsql\bin` (the version of the project; 17.10 is
   beside it in `postgresql-17\`). PostgREST 16.8 for 2b:
   `%LOCALAPPDATA%\agent-tools\postgrest-16.8\bin\postgrest.exe`. It starts only with the
@@ -71,7 +75,7 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 
 ## Records
 
-`%LOCALAPPDATA%\agent-records\zotero-citation-tracker\`:
+`%LOCALAPPDATA%\agent-records\zotero-craft\`:
 
 - `stage2-sync\`: `server.md` (section 1 holds the packages, section 9 what the client must
   know), `client.md`, and the confirmations, reviews, faults and reports beside them.
@@ -79,8 +83,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-28, after the change to another Claude account): Claude usable (week 58 %, Fable 85 %, reset 2027-01-02 09:00; paid usage off);
-Codex usable (7d 1 %, reset 2027-01-04 09:29; no credits).
+Families (2026-12-28, 22:35): Claude usable (week 71 %, Fable 93 %, reset 2027-01-02 09:00; paid usage off);
+Codex usable (7d 17 %, reset 2027-01-04 09:29; no credits).
 
 ## Waits for the user
 

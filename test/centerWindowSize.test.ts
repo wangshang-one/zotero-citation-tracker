@@ -609,17 +609,24 @@ describe("The size of the main window", function () {
       assert.equal(branch.getStringPref("centerWindowLast", "none"), "");
     });
 
-    it("stands in a group of its own after that of the checks, in both languages", async function () {
+    it("stands in the last group, after what the plugin works with, in both languages", async function () {
       await open();
       const title = page!.element("window-title");
       const group = title.closest("groupbox")!;
       assert.equal(group.getAttribute("aria-labelledby"), `${ID}-title`);
-      assert.strictEqual(
-        group.previousElementSibling,
-        page!.element("check-title").closest("groupbox"),
+      assert.deepEqual(
+        [...group.parentElement!.querySelectorAll("groupbox")].map((each) =>
+          each.getAttribute("aria-labelledby"),
+        ),
+        ["openalex", "sync", "mcp", "window"].map(
+          (name) => `${config.addonRef}-${name}-title`,
+        ),
       );
       assert.equal(title.localName, "h2");
-      assert.lengthOf(group.querySelectorAll("menulist"), 1);
+      assert.deepEqual(
+        [...group.querySelectorAll("menulist")].map(({ id }) => id),
+        [`${ID}-size`, `${ID}-theme`],
+      );
       assert.isTrue(group.contains(menu()));
       // The build of the others: a label beside the control, which names it.
       const named = group.querySelector(`label[for="${ID}-size"]`)!;

@@ -1,4 +1,5 @@
 import { normalizeOpenAlexWorkId } from "./citationIdentifiers";
+import { isCitationCoverageAvailable } from "./citationCoverageState";
 import { normalizePublicHttpUrl } from "./externalUrl";
 import type { OpenAlexCitingWork } from "./openalex";
 import type { CitationView } from "./trackerStore/contract";
@@ -121,7 +122,11 @@ function readStoreLatest(item: Zotero.Item, arrived: () => void): void {
   // without an unread citation needs none.
   if (!path || trackerProjectionAvailability() !== "current") return;
   const { availability, summary } = trackerSummaryState(item);
-  if (availability === "current" && !summary?.unreadCount) return;
+  if (
+    availability === "current" &&
+    (!summary?.unreadCount || !isCitationCoverageAvailable(item))
+  )
+    return;
   if (unreadAvailability(storeLatest.get(path)?.stamp) === "current") return;
   const running = storeReads.get(path);
   if (running && unreadReadPublishable(running.stamp)) {
@@ -201,12 +206,16 @@ function storeUnreadCitationAction(
   // A first read under way is pending, with nothing to retain.
   const reading =
     readable && running !== undefined && unreadReadPublishable(running.stamp);
+  // Without a summary nobody knows whether the window lists the paper.
+  const unlisted = summary !== undefined && !isCitationCoverageAvailable(item);
   return {
-    // The count follows the summary alone; the cards say only which citation
-    // is the most recent one (design F2).
-    unreadCount: summary?.unreadCount ?? 0,
+    // The count follows the summary, for a paper that the window lists; the
+    // cards say only which citation is the most recent one (design F2).
+    unreadCount: unlisted ? 0 : (summary?.unreadCount ?? 0),
     latest:
-      entryAvailability === "unavailable" ? null : (entry?.latest ?? null),
+      unlisted || entryAvailability === "unavailable"
+        ? null
+        : (entry?.latest ?? null),
     countAvailability: availability,
     // A retained zero says that there was no citation to name.
     latestAvailability:

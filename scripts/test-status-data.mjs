@@ -14,7 +14,7 @@ function fixture() {
   };
   const exports = {};
   const modules = {
-    "../../package.json": { config: { addonRef: "citation-tracker" } },
+    "../../package.json": { config: { addonRef: "zotero-craft" } },
     "./citationCheckDiagnostics": {
       getCitationCheckDiagnostic: () => state.diagnostic,
     },

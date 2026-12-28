@@ -5,7 +5,7 @@ import {
   type TrackerReadRevision,
 } from "./trackerReadFacade";
 export const TRACKER_READ_CONTRACT = "tracker.read.api.v1";
-export const TRACKER_READ_TOPIC = "zotero-citation-tracker-read-lifecycle";
+export const TRACKER_READ_TOPIC = "zotero-craft-read-lifecycle";
 export const TRACKER_READ_CAPABILITIES = Object.freeze([
   "tracker.records.read",
   "tracker.details.read",

@@ -211,6 +211,9 @@ async function recompute(
       return [];
     const memberOf = ancestors(item);
     const summary = summaries.get(paper.path);
+    // Citations found for another DOI are kept, and no view announces them.
+    const confirmed =
+      summary?.coverage?.identifier === String(item.getField("DOI"));
     const direct = summary?.monitored === true;
     const inherited = collections.some(
       ({ scope, collection }) =>
@@ -231,6 +234,7 @@ async function recompute(
         summary,
         source,
         unread: summary?.unreadCount ?? 0,
+        announced: confirmed ? (summary?.unreadCount ?? 0) : 0,
       },
     ];
   });
@@ -269,7 +273,13 @@ async function badgeRows(
     label.className = "cell label primary";
     label.textContent = id;
     const icon = doc.createElement("span");
-    icon.className = `icon icon-css icon-${id[0] === "L" ? "library" : "collection"} cell-icon`;
+    const kind =
+      id[0] !== "L"
+        ? "collection"
+        : isUserLibrary(Number(id.slice(1)))
+          ? "library"
+          : "library-group";
+    icon.className = `icon icon-css icon-${kind} cell-icon`;
     label.prepend(icon);
     row.append(label);
     tree.append(row);
@@ -325,7 +335,7 @@ async function badgeRows(
       if (arrival !== "draw")
         await new Promise((resolve) => setTimeout(resolve, 20));
       const style = () =>
-        doc.getElementById("citation-tracker-status-column-style");
+        doc.getElementById("zotero-craft-status-column-style");
       if (arrival !== "draw")
         assert.isNull(style(), "no style before the trees");
       if (arrival === "closed") {
@@ -333,9 +343,7 @@ async function badgeRows(
         await new Promise((resolve) => setTimeout(resolve, 100));
         assert.isNull(style());
         assert.isEmpty(errors);
-        assert.isNull(
-          doc.getElementById("citation-tracker-collection-tree-style"),
-        );
+        assert.isNull(doc.getElementById("zotero-craft-collection-tree-style"));
       } else {
         if (arrival !== "draw") Object.assign(win, { ZoteroPane: pane });
         await until(
@@ -344,9 +352,7 @@ async function badgeRows(
               style() &&
               (arrival === "no icons"
                 ? errors.length
-                : tree.querySelector(
-                    "[data-citation-tracker-collection-badge]",
-                  )),
+                : tree.querySelector("[data-zotero-craft-collection-badge]")),
             ),
           arrival,
         );
@@ -367,7 +373,7 @@ async function badgeRows(
       marked: Boolean(row.querySelector("[data-unread-marker]")),
       name:
         row
-          .querySelector("[data-citation-tracker-collection-badge]")
+          .querySelector("[data-zotero-craft-collection-badge]")
           ?.getAttribute("aria-label") ?? null,
     }));
   } finally {
@@ -385,6 +391,9 @@ async function badgeRows(
 
 const collectionRow = ({ id }: Zotero.Collection) => "C" + id;
 const libraryRow = (libraryID: number) => "L" + libraryID;
+
+const isUserLibrary = (libraryID: number) =>
+  libraryID === Zotero.Libraries.userLibraryID;
 
 /** What a row says of so many papers; null when it has no mark. */
 function badgeName(direct: boolean, papers: number, unread: number) {
@@ -676,7 +685,7 @@ describe("F1 native monitored-set property", function () {
         const ready = () => {
           if (
             candidate.document.documentURI ===
-            "chrome://citationtracker/content/citationCenter.xhtml"
+            "chrome://zoterocraft/content/citationCenter.xhtml"
           ) {
             center = candidate;
             loaded.resolve();
@@ -860,7 +869,7 @@ describe("F1 native monitored-set property", function () {
       if (truth.waiting)
         assert.isTrue(qualified, label("column qualifies an unloaded set"));
       if (!qualified && !retained) {
-        if (row.source === "none" || !row.unread)
+        if (row.source === "none" || !row.announced)
           assert.notEqual(
             cell.kind,
             "unread",
@@ -869,7 +878,7 @@ describe("F1 native monitored-set property", function () {
         else
           assert.equal(
             paint.textContent?.trim(),
-            String(row.unread),
+            String(row.announced),
             label("column count"),
           );
       }
@@ -886,23 +895,11 @@ describe("F1 native monitored-set property", function () {
       ...truth.collections.map(({ collection }) => collectionRow(collection)),
       ...libraryIDs.map(libraryRow),
     ]);
-    for (const [index, libraryID] of libraryIDs.entries()) {
-      const badge = badges[truth.collections.length + index];
-      if (current) assert.isFalse(badge.marked, label("current library badge"));
-      if (truth.waiting)
-        assert.isTrue(badge.marked, label("library beside an unloaded group"));
-      if (badge.marked || retained) continue;
-      const members = expected.filter(
-        ({ item }) => item.libraryID === libraryID,
-      );
-      assert.equal(
-        badge.name,
-        badgeName(
-          false,
-          members.length,
-          members.reduce((sum, row) => sum + row.unread, 0),
-        ),
-        label("library badge count"),
+    for (const badge of badges.slice(truth.collections.length)) {
+      assert.deepEqual(
+        badge,
+        { marked: false, name: null },
+        label("a library has no mark"),
       );
     }
     for (const [index, { collection, direct }] of truth.collections.entries()) {
@@ -918,7 +915,7 @@ describe("F1 native monitored-set property", function () {
         const members = expected.filter((row) =>
           row.memberOf.has(collection.id),
         );
-        const unread = members.reduce((sum, row) => sum + row.unread, 0);
+        const unread = members.reduce((sum, row) => sum + row.announced, 0);
         assert.equal(
           badges[index].name,
           badgeName(direct, members.length, unread),
@@ -1162,10 +1159,13 @@ describe("F1 native monitored-set property", function () {
     assert.isEmpty(failures, stage + ": " + failures.join("\n"));
   }
 
-  it("marks the row of a library with each of its monitored papers once, also those in no collection", async function () {
+  it("counts a paper that is monitored in two ways once in the row of a collection, and marks neither My Library nor a group", async function () {
     const group = await newGroup();
     const user = Zotero.Libraries.userLibraryID;
     runtime = await running(f);
+    // My Library has a monitored paper with an unread citation throughout, the
+    // group two from the first write on.
+    await newAnchor();
     subscribe();
     const first = await newScope(group.libraryID, "ABCL2222");
     const second = await newScope(group.libraryID, "ABCL3333");
@@ -1208,7 +1208,7 @@ describe("F1 native monitored-set property", function () {
     assert.deepEqual(
       await settled(),
       shown(nothing, nothing, nothing, nothing),
-      "no paper is monitored",
+      "no paper of the group is monitored",
     );
 
     await runtime.write({
@@ -1216,8 +1216,8 @@ describe("F1 native monitored-set property", function () {
     });
     assert.deepEqual(
       await settled(),
-      shown(nothing, [false, 2, 3], [false, 1, 2], [false, 1, 2]),
-      "the group has both papers, the user's library none",
+      shown(nothing, nothing, [false, 1, 2], [false, 1, 2]),
+      "each collection has its paper",
     );
 
     // Monitored directly and through both of its collections it stays one paper.
@@ -1229,7 +1229,7 @@ describe("F1 native monitored-set property", function () {
     });
     assert.deepEqual(
       await settled(),
-      shown(nothing, [false, 2, 3], [true, 1, 2], [true, 1, 2]),
+      shown(nothing, nothing, [true, 1, 2], [true, 1, 2]),
       "each paper counts once",
     );
 
@@ -1241,7 +1241,7 @@ describe("F1 native monitored-set property", function () {
         await runtime.mark({ paper: path, work, read: true });
     assert.deepEqual(
       await settled(),
-      shown(nothing, [false, 2, 0], [true, 1, 0], [true, 1, 0]),
+      shown(nothing, nothing, [true, 1, 0], [true, 1, 0]),
       "monitored papers without an unread citation",
     );
   });
@@ -1302,14 +1302,22 @@ describe("F1 native monitored-set property", function () {
     const quiet = await newScope(group.libraryID, "ABCH2222");
     const lively = await newScope(group.libraryID, "ABCH3333");
     const other = await newScope(group.libraryID, "ABCH4444");
-    for (const { collection } of [quiet, lively, other])
+    const above = await newScope(group.libraryID, "ABCH5555");
+    await above.collection.saveTx();
+    for (const { collection } of [quiet, lively, other]) {
+      collection.parentID = above.collection.id;
       await collection.saveTx();
+    }
     const paper = async (
       key: string,
       scopes: (typeof quiet)[],
       unread: number,
     ) => {
-      const made = await newPaper(group.libraryID, key, "10.1000/" + key);
+      const made = await newPaper(
+        group.libraryID,
+        key,
+        "10.1000/" + key.toLowerCase(),
+      );
       for (const { collection } of scopes)
         made.item.addToCollection(collection.id);
       await made.item.saveTx();
@@ -1332,13 +1340,13 @@ describe("F1 native monitored-set property", function () {
       key: item.key,
     }));
     const shown = (tree: Element) =>
-      [
-        ...tree.querySelectorAll("[data-citation-tracker-collection-badge]"),
-      ].map((icon) => [
-        icon.getAttribute("data-citation-tracker-state"),
-        icon.getAttribute("title"),
-        icon.hasAttribute("data-citation-tracker-checking"),
-      ]);
+      [...tree.querySelectorAll("[data-zotero-craft-collection-badge]")].map(
+        (icon) => [
+          icon.getAttribute("data-zotero-craft-state"),
+          icon.getAttribute("title"),
+          icon.hasAttribute("data-zotero-craft-checking"),
+        ],
+      );
     const names = [
       badgeName(false, 1, 0),
       badgeName(false, 2, 4),
@@ -1359,7 +1367,7 @@ describe("F1 native monitored-set property", function () {
       before[2],
       ["unread", `${names[3]} · ${failed}`, false],
     ];
-    // Its two collections and the library turn, the third collection does not.
+    // Its two collections and the one above turn, the third collection does not.
     const turning = (rows: typeof before) =>
       rows.map(([state, name], index) =>
         index !== 2
@@ -1372,10 +1380,9 @@ describe("F1 native monitored-set property", function () {
     try {
       await badgeRows(
         [
-          ...[quiet, lively, other].map(({ collection }) =>
+          ...[quiet, lively, other, above].map(({ collection }) =>
             collectionRow(collection),
           ),
-          libraryRow(group.libraryID),
         ],
         undefined,
         undefined,
@@ -1400,7 +1407,7 @@ describe("F1 native monitored-set property", function () {
           recordCitationCheckCompletion(targets[0], "success");
           const ended = Date.now();
           await until(
-            () => !tree.querySelector("[data-citation-tracker-checking]"),
+            () => !tree.querySelector("[data-zotero-craft-checking]"),
             "the arrows end",
           );
           assert.isAtLeast(Date.now() - ended, 450);
@@ -1434,45 +1441,15 @@ describe("F1 native monitored-set property", function () {
     }
   });
 
-  it("a library keeps its number while the index of the collections waits for a group that nothing monitored needs", async function () {
-    const group = await newGroup();
-    const other = await newPaper(
-      group.libraryID,
-      "ABCG2222",
-      "10.1000/unneeded-group",
-    );
-    await other.item.saveTx();
-    runtime = await running(f);
+  /** The row of a collection that holds the monitored anchor. */
+  async function anchorRow() {
     await newAnchor();
-    subscribe();
-    const scope = await newScope(anchor!.libraryID, "ABCG3333");
-    await scope.collection.saveTx();
-    anchor!.addToCollection(scope.collection.id);
+    const { collection } = await newScope(anchor!.libraryID, "ABCK2222");
+    await collection.saveTx();
+    anchor!.addToCollection(collection.id);
     await anchor!.saveTx();
-    const rows = [
-      libraryRow(anchor!.libraryID),
-      collectionRow(scope.collection),
-    ];
-    const shown = { marked: false, name: badgeName(false, 1, 1) };
-    await whenUnreadViewSettled(undefined, "collection-badges");
-    assert.deepEqual(await badgeRows(rows), [shown, shown]);
-    // A failed check of that group's paper is still known.
-    const failed = { libraryID: group.libraryID, key: other.item.key };
-    recordCitationCheckError(failed, new Error("offline"));
-    const held = await unloadGroup(group, other.item);
-    const rebuilt = rebuildTrackerLibraryIndex();
-    try {
-      await turn();
-      assert.isUndefined(trackerMonitoringSnapshot().pending);
-      const [library, collection] = await badgeRows(rows);
-      assert.isTrue(collection.marked, "a collection needs the index");
-      assert.deepEqual(library, shown, "the library does not");
-    } finally {
-      clearCitationCheckDiagnostic(failed);
-      held.load.release();
-      await rebuilt;
-    }
-  });
+    return collectionRow(collection);
+  }
 
   for (const arrival of [
     "late",
@@ -1483,14 +1460,10 @@ describe("F1 native monitored-set property", function () {
   ] as const) {
     it(`attaches the column style and collection marks only on a ready live window: ${arrival}`, async function () {
       runtime = await running(f);
-      await newAnchor();
+      const id = await anchorRow();
       subscribe();
       await whenUnreadViewSettled(undefined, "collection-badges");
-      const [row] = await badgeRows(
-        [libraryRow(anchor!.libraryID)],
-        undefined,
-        arrival,
-      );
+      const [row] = await badgeRows([id], undefined, arrival);
       assert.equal(
         row.name,
         ["closed", "no icons"].includes(arrival)
@@ -1502,24 +1475,22 @@ describe("F1 native monitored-set property", function () {
 
   it("does not draw a mark again because another plugin instance took it away", async function () {
     runtime = await running(f);
-    await newAnchor();
+    const id = await anchorRow();
     subscribe();
     await whenUnreadViewSettled(undefined, "collection-badges");
     let taken = 0;
     const { MutationObserver } = Zotero.getMainWindow();
-    const [library] = await badgeRows([libraryRow(anchor!.libraryID)], (tree) =>
+    const [row] = await badgeRows([id], (tree) =>
       // Without an end the two would keep Zotero busy for ever.
       new MutationObserver(() => {
-        const mark = tree.querySelector(
-          "[data-citation-tracker-collection-badge]",
-        );
+        const mark = tree.querySelector("[data-zotero-craft-collection-badge]");
         if (!mark || taken === 100) return;
         taken++;
-        mark.removeAttribute("data-citation-tracker-collection-badge");
+        mark.removeAttribute("data-zotero-craft-collection-badge");
       }).observe(tree, { attributes: true, childList: true, subtree: true }),
     );
     assert.equal(taken, 1);
-    assert.isNull(library.name);
+    assert.isNull(row.name);
   });
 
   async function runSteps(
@@ -2147,18 +2118,15 @@ describe("F1 native monitored-set property", function () {
   const UNKNOWN = {
     list: true,
     column: "store-unavailable",
-    marks: [true, true],
+    mark: true,
   };
-  const KNOWN = { list: false, column: "unread", marks: [false, false] };
+  const KNOWN = { list: false, column: "unread", mark: false };
 
-  /** Whether the list of the open window, the column of the anchor, and the marks of its
-   * library and of a monitored collection say that the set is not known. */
+  /** Whether the list of the open window, the column of the anchor, and the mark of a
+   * monitored collection say that the set is not known. */
   async function shownWith(collection: Zotero.Collection) {
     await whenUnreadViewSettled(center, "center-sidebar");
-    const rows = await badgeRows([
-      libraryRow(anchor!.libraryID),
-      collectionRow(collection),
-    ]);
+    const [row] = await badgeRows([collectionRow(collection)]);
     return {
       list: Boolean(
         center!.document.querySelector(
@@ -2166,7 +2134,7 @@ describe("F1 native monitored-set property", function () {
         ),
       ),
       column: citationStatusData(anchor!).kind,
-      marks: rows.map(({ marked }) => marked),
+      mark: row.marked,
     };
   }
 
@@ -2425,7 +2393,9 @@ describe("F1 native monitored-set property", function () {
         libraryRow(anchor!.libraryID),
       ]);
       sample("collection badge", () => assert.isTrue(badge.marked));
-      sample("library badge", () => assert.isTrue(library.marked));
+      sample("My Library", () =>
+        assert.deepEqual(library, { marked: false, name: null }),
+      );
 
       const show = (view: "citations" | "citations-map" | "references-map") =>
         chooseView(doc, view);
@@ -3288,7 +3258,7 @@ describe("F1 native monitored-set property", function () {
         "http://www.w3.org/1999/xhtml",
         "button",
       ) as HTMLButtonElement;
-      button.id = "citationtracker-run-now";
+      button.id = "zoterocraft-run-now";
       win.document.getElementById("citation-center-host")!.append(button);
       registerPrefsScripts(win);
       button.dispatchEvent(new win.Event("command"));
@@ -3360,7 +3330,7 @@ describe("F1 native monitored-set property", function () {
         "http://www.w3.org/1999/xhtml",
         "button",
       ) as HTMLButtonElement;
-      button.id = "citationtracker-run-now";
+      button.id = "zoterocraft-run-now";
       win.document.getElementById("citation-center-host")!.append(button);
       registerPrefsScripts(win);
       button.dispatchEvent(new win.Event("command"));
@@ -3780,7 +3750,7 @@ describe("F1 native monitored-set property", function () {
         "http://www.w3.org/1999/xhtml",
         "button",
       ) as HTMLButtonElement;
-      button.id = "citationtracker-run-now";
+      button.id = "zoterocraft-run-now";
       win.document.getElementById("citation-center-host")!.append(button);
       registerPrefsScripts(win);
       button.dispatchEvent(new win.Event("command"));

@@ -28,8 +28,8 @@ describe("citation library location presentation", function () {
   beforeEach(function () {
     previousAddon = globals.addon;
     globals.addon = (
-      Zotero as unknown as { CitationTracker: typeof addon }
-    ).CitationTracker;
+      Zotero as unknown as { ZoteroCraft: typeof addon }
+    ).ZoteroCraft;
   });
 
   afterEach(function () {

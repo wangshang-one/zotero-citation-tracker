@@ -6,7 +6,7 @@ export type AbortControllerFactory = () => AbortController;
 
 export class RuntimeLifecycleInactiveError extends Error {
   constructor() {
-    super("The Citation Tracker runtime is no longer active.");
+    super("The Zotero Craft runtime is no longer active.");
     this.name = "RuntimeLifecycleInactiveError";
   }
 }
@@ -35,7 +35,7 @@ export class RuntimeLifecycle {
       return this.generation;
     }
     if (this.currentPhase === "stopping") {
-      throw new Error("Cannot restart Citation Tracker while it is stopping.");
+      throw new Error("Cannot restart Zotero Craft while it is stopping.");
     }
     this.generation += 1;
     this.controller = this.createAbortController();

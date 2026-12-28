@@ -12,7 +12,7 @@ import process from "node:process";
 import test from "node:test";
 import { Services } from "./services.mjs";
 
-const { CITATION_TRACKER_PG_BIN, CITATION_TRACKER_POSTGREST } = process.env;
+const { ZOTERO_CRAFT_PG_BIN, ZOTERO_CRAFT_POSTGREST } = process.env;
 
 /** Sends the text, and without `whole` leaves the request open behind it. */
 const send = (port, key, text, { whole = true } = {}) =>
@@ -50,8 +50,8 @@ test(
   "the control service runs nothing without its key and does not name it",
   {
     skip:
-      !(CITATION_TRACKER_PG_BIN && CITATION_TRACKER_POSTGREST) &&
-      "CITATION_TRACKER_PG_BIN and CITATION_TRACKER_POSTGREST are not set",
+      !(ZOTERO_CRAFT_PG_BIN && ZOTERO_CRAFT_POSTGREST) &&
+      "ZOTERO_CRAFT_PG_BIN and ZOTERO_CRAFT_POSTGREST are not set",
   },
   async () => {
     const folder = mkdtempSync(join(tmpdir(), "ct-sync-services-"));

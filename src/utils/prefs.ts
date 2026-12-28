@@ -3,6 +3,7 @@ import { config } from "../../package.json";
 type PluginPrefsMap = _ZoteroTypes.Prefs["PluginPrefsMap"] & {
   centerWindowSize: string;
   centerWindowLast: string;
+  centerTheme: string;
 };
 
 const PREFS_PREFIX = config.prefsPrefix;

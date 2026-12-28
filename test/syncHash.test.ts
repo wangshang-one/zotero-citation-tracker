@@ -12,8 +12,8 @@ describe("syncHash", function () {
       "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     );
     assert.equal(
-      sha256Hex("Citation Tracker 同步"),
-      "485a444ab01ea3b07dc5c2e677d6dcb3c906170ae3673439ba6aa47fc2ba8263",
+      sha256Hex("Zotero Craft 同步"),
+      "8c2143dddb8f683257f498e90324b8a543d035848316ec740fbbb63f0f429f4f",
     );
   });
 });

@@ -24,7 +24,7 @@
  * somebody is signed in, while the session is restored and while an act runs. Address,
  * key and e-mail are filled from the preferences when the page opens and whenever
  * somebody becomes signed in, so that they name the account that the button uses.
- * The rest is named `citationtracker-store-sync-<name>`. The box `citationtracker-store-sync`
+ * The rest is named `zoterocraft-store-sync-<name>`. The box `zoterocraft-store-sync`
  * holds `status`, `conflicts` with its heading, `again` and `no-account`; the others stand
  * outside it, `merge`, `action`, `copy-sql` and `copy-sql-note` below the fields and `now`
  * in the row of the choice:
@@ -210,7 +210,7 @@ export interface TrackerSyncControllerOptions {
    * `link-other` asks it, with the e-mail of the signed-in user and that of the linked
    * one, or "another account" where the line says so. */
   confirm(text: string): boolean;
-  /** The text of `content/citation_tracker_sync.sql` in this build. */
+  /** The text of `content/zotero_craft_sync.sql` in this build. */
   setupSql(): Promise<string>;
   /** Puts a text on the clipboard. */
   copy(text: string): void;

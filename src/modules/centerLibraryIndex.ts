@@ -17,7 +17,7 @@ export interface CenterLibraryIndexHost {
 }
 
 /**
- * Which local items hold a work, for every view of one Citation Tracker
+ * Which local items hold a work, for every view of one Zotero Craft
  * window.
  *
  * It was a field of the References host, and the Map read it through a getter

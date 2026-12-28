@@ -383,7 +383,10 @@ describe("tracker runtime startup and ownership", function () {
     } finally {
       log.end();
     }
-    assert.deepEqual(f.notices, [{ kind: "store-stopped", reason: "failed" }]);
+    const folder = f.files.directory;
+    assert.deepEqual(f.notices, [
+      { kind: "store-stopped", reason: "failed", folder },
+    ]);
     f.files.onStep = undefined;
     await assertInitial(await running(f));
   });
@@ -403,7 +406,11 @@ describe("tracker runtime startup and ownership", function () {
       log.end();
     }
     assert.deepEqual(f.notices, [
-      { kind: "store-stopped", reason: "newer-schema" },
+      {
+        kind: "store-stopped",
+        reason: "newer-schema",
+        folder: f.files.directory,
+      },
     ]);
   });
 
@@ -427,9 +434,13 @@ describe("tracker runtime startup and ownership", function () {
     const { environment, dispose } = productionRuntimeEnvironment();
     try {
       for (const [reason, { unchanged }] of Object.entries(reasons)) {
-        environment.notify({ kind: "store-stopped", reason: reason as Reason });
+        environment.notify({
+          kind: "store-stopped",
+          reason: reason as Reason,
+          folder: environment.store.directory,
+        });
         const text = prompts.alerts.pop() ?? "";
-        assert.include(text, "Zotero Citation Tracker", reason);
+        assert.include(text, "Zotero Craft", reason);
         assert.notInclude(text, "tracker-store", reason);
         if (reason.includes("-")) assert.notInclude(text, reason);
         assert.equal(/not changed/.test(text), unchanged, reason);

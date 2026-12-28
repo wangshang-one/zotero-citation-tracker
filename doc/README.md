@@ -69,18 +69,18 @@ and release gates remain in their owning rule documents, linked from guides.
 
 ## Designs the code implements today
 
-| Document                                                                                  | Scope                                                                                                                    |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| [CITATION_DISCOVERY_AND_IMPORT_DESIGN.md](design/CITATION_DISCOVERY_AND_IMPORT_DESIGN.md) | Discovery, local matching, import and the action button.                                                                 |
-| [CITATION_MAP_DESIGN.md](design/CITATION_MAP_DESIGN.md)                                   | Current graph model, rendering and interaction.                                                                          |
-| [CITATION_CENTER_DESIGN.md](design/CITATION_CENTER_DESIGN.md)                             | Center views, UI ownership and native typography.                                                                        |
-| [MAIN_WINDOW_DESIGN.md](design/MAIN_WINDOW_DESIGN.md)                                     | How the main window looks: scale, ground, colours, states, menus, title bar; what is built and what comes by package.    |
-| [LOCAL_STATE_DESIGN.md](design/LOCAL_STATE_DESIGN.md)                                     | Store identity, startup and the read API.                                                                                |
-| [ONE_STATE_DESIGN.md](design/ONE_STATE_DESIGN.md)                                         | Store startup and recovery after the retirement of JSON storage.                                                         |
-| [PRODUCT_BEHAVIOR_DESIGN.md](design/PRODUCT_BEHAVIOR_DESIGN.md)                           | Current repository behavior: lifecycle, status and coverage, checks, monitoring, the Citation Tracker, the result cache. |
-| [CITATION_WINDOW_FOCUS_DESIGN.md](design/CITATION_WINDOW_FOCUS_DESIGN.md)                 | Window focus contract and its acceptance evidence.                                                                       |
-| [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The v2 schema contract, up to 0.21.0; 0.25.0 was the last importer.                                                      |
-| [OLD_TABLES_REMOVAL_DESIGN.md](design/OLD_TABLES_REMOVAL_DESIGN.md)                       | How the script compares the old server tables with the new ones before it removes them.                                  |
+| Document                                                                                  | Scope                                                                                                                 |
+| ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| [CITATION_DISCOVERY_AND_IMPORT_DESIGN.md](design/CITATION_DISCOVERY_AND_IMPORT_DESIGN.md) | Discovery, local matching, import and the action button.                                                              |
+| [CITATION_MAP_DESIGN.md](design/CITATION_MAP_DESIGN.md)                                   | Current graph model, rendering and interaction.                                                                       |
+| [CITATION_CENTER_DESIGN.md](design/CITATION_CENTER_DESIGN.md)                             | Center views, UI ownership and native typography.                                                                     |
+| [MAIN_WINDOW_DESIGN.md](design/MAIN_WINDOW_DESIGN.md)                                     | How the main window looks: scale, ground, colours, states, menus, title bar; what is built and what comes by package. |
+| [LOCAL_STATE_DESIGN.md](design/LOCAL_STATE_DESIGN.md)                                     | Store identity, startup and the read API.                                                                             |
+| [ONE_STATE_DESIGN.md](design/ONE_STATE_DESIGN.md)                                         | Store startup and recovery after the retirement of JSON storage.                                                      |
+| [PRODUCT_BEHAVIOR_DESIGN.md](design/PRODUCT_BEHAVIOR_DESIGN.md)                           | Current repository behavior: lifecycle, status and coverage, checks, monitoring, the Zotero Craft, the result cache.  |
+| [CITATION_WINDOW_FOCUS_DESIGN.md](design/CITATION_WINDOW_FOCUS_DESIGN.md)                 | Window focus contract and its acceptance evidence.                                                                    |
+| [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The v2 schema contract, up to 0.21.0; 0.25.0 was the last importer.                                                   |
+| [NEW_NAMES_DESIGN.md](design/NEW_NAMES_DESIGN.md)                                         | The names of Zotero Craft in Zotero, on the disk and on the server, and how the former ones are taken over.           |
 
 ## Test checklists and audits
 
@@ -88,7 +88,7 @@ and release gates remain in their owning rule documents, linked from guides.
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | [NATIVE_UI_REUSE_AUDIT.md](validation/NATIVE_UI_REUSE_AUDIT.md)                   | Native/custom control inventory, dropdown findings and scoped reuse recommendations. |
 | [CITATION_MAP_TEST_CHECKLIST.md](validation/CITATION_MAP_TEST_CHECKLIST.md)       | Multi-hop Map and theme acceptance.                                                  |
-| [CITATION_CENTER_TEST_CHECKLIST.md](validation/CITATION_CENTER_TEST_CHECKLIST.md) | Manual checks for the Citation Tracker, indicators and entry points.                 |
+| [CITATION_CENTER_TEST_CHECKLIST.md](validation/CITATION_CENTER_TEST_CHECKLIST.md) | Manual checks for the Zotero Craft, indicators and entry points.                     |
 | [ZOTERO_10_COMPATIBILITY_AUDIT.md](validation/ZOTERO_10_COMPATIBILITY_AUDIT.md)   | Maintained API compatibility audit and remaining manual checks.                      |
 
 ## Plans and deferred proposals
@@ -107,7 +107,7 @@ check its acceptance criteria against implementation and evidence.
 | [CITATION_MAP_UI_PLAN.md](plans/CITATION_MAP_UI_PLAN.md)                             | The graph's visual encoding, input details and state table; its window composition and handoffs are historical since 2026-09-23.             |
 | [REFERENCE_CENTER_PLAN.md](plans/REFERENCE_CENTER_PLAN.md)                           | The reference list's semantics, shared-service reuse and import boundaries; its standalone window merged into the Center on 2026-09-23.      |
 | [RELATIONSHIP_IMPLEMENTATION_PLAN.md](plans/RELATIONSHIP_IMPLEMENTATION_PLAN.md)     | Dependency order, priorities, implementation steps and completion criteria across References Center and Map.                                 |
-| [CENTER_DECOMPOSITION_PLAN.md](plans/CENTER_DECOMPOSITION_PLAN.md)                   | The order, contract and acceptance for taking the Citation Tracker window's 3,100-line closure apart.                                        |
+| [CENTER_DECOMPOSITION_PLAN.md](plans/CENTER_DECOMPOSITION_PLAN.md)                   | The order, contract and acceptance for taking the Zotero Craft window's 3,100-line closure apart.                                            |
 | [STATUS_SYMBOL_DESIGN_PLAN.md](plans/STATUS_SYMBOL_DESIGN_PLAN.md)                   | Native numbers plus a unified SVG status family, confirmed symbol mapping, optical sizing and cross-platform validation.                     |
 | [MAP_THEME_PLAN.md](plans/MAP_THEME_PLAN.md)                                         | Map theme trial rationale, scoped repairs and remaining native visual acceptance.                                                            |
 

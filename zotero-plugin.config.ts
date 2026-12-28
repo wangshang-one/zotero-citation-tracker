@@ -6,6 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { join, resolve } from "node:path";
 import { defineConfig } from "zotero-plugin-scaffold";
 import pkg from "./package.json";
 
@@ -20,6 +21,21 @@ const defines = {
 // kill the user's other Zotero windows during a test run.
 if (process.env.npm_lifecycle_event?.startsWith("test"))
   process.env.ZOTERO_PLUGIN_KILL_COMMAND = `"${process.execPath}" -e "process.exit(0)"`;
+
+// The id of the computer lies outside the profile and the data folder. A Zotero that is
+// started from here gets a home of its own on Windows: it would otherwise use, and at its
+// start rename, the folder of the plugin that the user works with.
+if (process.platform === "win32" && !process.argv.includes("build")) {
+  const home = resolve(".scaffold/home");
+  const local = join(home, "AppData", "Local");
+  const roaming = join(home, "AppData", "Roaming");
+  for (const folder of [local, roaming]) mkdirSync(folder, { recursive: true });
+  Object.assign(process.env, {
+    USERPROFILE: home,
+    LOCALAPPDATA: local,
+    APPDATA: roaming,
+  });
+}
 
 const exportTime = new Date();
 const exportTimestamp = [
@@ -146,8 +162,8 @@ export default defineConfig({
   namespace: pkg.config.addonRef,
   xpiName:
     process.env.npm_lifecycle_event === "export:local"
-      ? `zotero-citation-tracker_${exportTimestamp}`
-      : "citation-tracker",
+      ? `zotero-craft_${exportTimestamp}`
+      : "zotero-craft",
   // One manifest, because there is one line of versions. The split feeds kept
   // the beta line apart from the stable one, and the beta line ended at
   // 0.17.0-beta.14. Zotero's updater reads it on every computer with the plugin.
@@ -173,8 +189,8 @@ export default defineConfig({
       // The settings of the tracker store give the user the setup of the server.
       "build:copyAssets": () => {
         copyFileSync(
-          "supabase/sync/citation_tracker_sync.sql",
-          ".scaffold/build/addon/content/citation_tracker_sync.sql",
+          "supabase/sync/zotero_craft_sync.sql",
+          ".scaffold/build/addon/content/zotero_craft_sync.sql",
         );
       },
     },

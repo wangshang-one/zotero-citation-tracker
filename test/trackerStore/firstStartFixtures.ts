@@ -57,7 +57,23 @@ export interface Place {
   receipt: string;
   /** The clock of the receipt, not that of the store. */
   time: number;
+  layout: Layout;
+  /** The folders under the names that they had before, where the start is told of them. */
+  former?: Folders;
 }
+
+/**
+ * Where a computer has its folders, and what the start is told of their names:
+ * - `plain`: every folder has its one name, and no former one is given;
+ * - `renamed`: the names of 0.26.0, with the former ones;
+ * - `together`: these too, and the data folder of Zotero is its profile.
+ */
+export type Layout = "plain" | "renamed" | "together";
+
+/** The three folders that have a former name (ONE_STATE_DESIGN.md). */
+export type Folders = NonNullable<FirstStartEnvironment["former"]>;
+export type Folder = "store" | "profile" | "device";
+export const FOLDERS: Folder[] = ["store", "profile", "device"];
 
 /** A file with its bytes and the time of its last change, or a folder. */
 type Entry = { bytes: Uint8Array; modified: number } | "folder";
@@ -66,23 +82,34 @@ export type Tree = Map<string, Entry>;
 let places = 0;
 
 /** A new computer without any file of the plugin, or with the files of `tree`. */
-export async function place(tree?: Tree): Promise<Place> {
+export async function place(
+  tree?: Tree,
+  layout: Layout = "plain",
+): Promise<Place> {
   // The system may give a name again. A store that a case left open would then stand in the
   // way of the next cases too.
   const root = join(await temporaryFolder(), String(++places));
-  const data = join(root, "data");
-  const profile = join(root, "profile");
-  for (const folder of [data, profile]) await IOUtils.makeDirectory(folder);
-  const store = await environment(join(data, "citation-tracker"));
-  store.deviceMarker = join(root, "device", "device-id");
-  const oldFolder = join(profile, "citation-tracker", "local-state-v1");
+  const data = join(root, layout === "together" ? "zotero" : "data");
+  const profile = join(root, layout === "together" ? "zotero" : "profile");
+  const device = join(root, "device");
+  const plain = layout === "plain";
+  for (const folder of new Set([data, profile, ...(plain ? [] : [device])]))
+    await IOUtils.makeDirectory(folder);
+  const name = plain ? "citation-tracker" : "zotero-craft";
+  const store = await environment(join(data, name));
+  store.deviceMarker = plain
+    ? join(device, "device-id")
+    : join(device, "Zotero Craft", "device-id");
+  const oldFolder = join(profile, name, "local-state-v1");
   for (const [name, entry] of tree ?? []) {
     const path = join(root, ...name.split("/"));
     await IOUtils.makeDirectory(
       entry === "folder" ? path : PathUtils.parent(path)!,
       { createAncestors: true, ignoreExisting: true },
     );
-    if (entry !== "folder") await IOUtils.write(path, entry.bytes);
+    if (entry === "folder") continue;
+    await IOUtils.write(path, entry.bytes);
+    await IOUtils.setModificationTime(path, entry.modified);
   }
   return {
     root,
@@ -90,6 +117,46 @@ export async function place(tree?: Tree): Promise<Place> {
     oldFolder,
     receipt: join(oldFolder, "imported.json"),
     time: Date.parse("2026-12-28T09:00:00.000Z"),
+    layout,
+    ...(!plain && {
+      former: {
+        store: join(data, "citation-tracker"),
+        profile: join(profile, "citation-tracker"),
+        device: join(device, "Citation Tracker"),
+      },
+    }),
+  };
+}
+
+/** The folders under the names that they have now. */
+export const foldersNow = (at: Place): Folders => ({
+  store: at.store.directory,
+  profile: PathUtils.parent(at.oldFolder)!,
+  device: PathUtils.parent(at.store.deviceMarker)!,
+});
+
+/** The same computer as one sees it when these folders have their former names. */
+export function underFormer(at: Place, folders: readonly Folder[]): Place {
+  const now = foldersNow(at);
+  const of = (folder: Folder) =>
+    folders.includes(folder) ? at.former![folder] : now[folder];
+  const oldFolder = join(of("profile"), "local-state-v1");
+  const store = {
+    ...at.store,
+    directory: of("store"),
+    deviceMarker: join(of("device"), "device-id"),
+  };
+  // One clock, whichever of the two a test moves.
+  Object.defineProperty(store, "time", {
+    enumerable: true,
+    get: () => at.store.time,
+    set: (time: number) => (at.store.time = time),
+  });
+  return {
+    ...at,
+    store,
+    oldFolder,
+    receipt: join(oldFolder, "imported.json"),
   };
 }
 
@@ -116,7 +183,7 @@ export async function treeOf(folder: string): Promise<Tree> {
 
 /** Exactly what a process that is killed now leaves, as a computer of its own. */
 export async function killedNow(at: Place): Promise<Place> {
-  const copy = await place(await treeOf(at.root));
+  const copy = await place(await treeOf(at.root), at.layout);
   copy.time = at.time;
   copy.store.time = at.store.time;
   return copy;
@@ -193,9 +260,10 @@ export async function addOldFiles(at: Place): Promise<void> {
 }
 
 /**
- * A computer with the folders of production: what `hooks.ts` does before the start knows
- * no others. Zotero runs in a profile and a data folder of the test run; nothing of the
- * plugin may be there yet, and `endAll` removes what the test leaves.
+ * A computer with the folders of production, by the names that they had until 0.25.0 and
+ * that data of 0.21.0 have: what `hooks.ts` does before the start knows no others. Zotero
+ * runs in a profile and a data folder of the test run; nothing of the plugin may be there
+ * yet, and `endAll` removes what the test leaves.
  */
 export async function productionPlace(): Promise<Place> {
   const at = await place();
@@ -206,14 +274,41 @@ export async function productionPlace(): Promise<Place> {
   );
   at.receipt = join(at.oldFolder, "imported.json");
   at.store.directory = join(Zotero.DataDirectory.dir, "citation-tracker");
-  for (const path of ownFolders(at)) {
-    assert.equal(await lookAt(path), "NotFoundError", `${path} is free`);
-    production.add(path);
-  }
+  await reserve(ownFolders(at));
+  return at;
+}
+
+/**
+ * A computer with the real places of production in the data folder and the profile of the
+ * test run, by both names. The id of the computer stays in the folder of the test: its real
+ * place is the user's own.
+ */
+export async function renamedProductionPlace(): Promise<Place> {
+  const at = await place(undefined, "renamed");
+  const now = join(PathUtils.profileDir, "zotero-craft");
+  at.oldFolder = join(now, "local-state-v1");
+  at.receipt = join(at.oldFolder, "imported.json");
+  at.store.directory = join(Zotero.DataDirectory.dir, "zotero-craft");
+  at.former!.store = join(Zotero.DataDirectory.dir, "citation-tracker");
+  at.former!.profile = join(PathUtils.profileDir, "citation-tracker");
+  await reserve([
+    at.store.directory,
+    now,
+    at.former!.store,
+    at.former!.profile,
+  ]);
   return at;
 }
 
 const production = new Set<string>();
+
+/** Folders of production that this test makes, and `endAll` removes. */
+async function reserve(paths: string[]): Promise<void> {
+  for (const path of paths) {
+    assert.equal(await lookAt(path), "NotFoundError", `${path} is free`);
+    production.add(path);
+  }
+}
 
 /** Where the start looks, and what it may touch. */
 export const ownFolders = (at: Place): string[] => [
@@ -263,12 +358,12 @@ export async function change(
 
 /* ----------------------------------------------------------- the receipt --- */
 
-/** The receipt of a new start, in the exact form that 0.25.0 takes for whole (its
- * `readRecord`): these names and no other. */
+/** The receipt of a new start: these names and no other, and the format as it is called
+ * since 0.26.0 (NEW_NAMES_DESIGN.md). */
 export async function assertNewReceipt(at: Place, time = at.time) {
   assert.isTrue(await IOUtils.exists(at.receipt), "a receipt was written");
   assert.deepEqual(JSON.parse(await IOUtils.readUTF8(at.receipt)) as unknown, {
-    format: "citation-tracker-import",
+    format: "zotero-craft-import",
     version: 2,
     generationId: null,
     revision: 0,
@@ -277,12 +372,17 @@ export async function assertNewReceipt(at: Place, time = at.time) {
   });
 }
 
-/** For the moments in which a test cannot wait. */
-function receiptThere(at: Place): boolean {
+/** The file or folder for the moments in which a test cannot wait. */
+export function fileAt(path: string): nsIFile {
   const file = Cc["@mozilla.org/file/local;1"].createInstance(Ci.nsIFile);
-  file.initWithPath(at.receipt);
-  return file.exists();
+  file.initWithPath(path);
+  return file;
 }
+
+/** Under either name of its folder. */
+const receiptThere = (at: Place): boolean =>
+  fileAt(at.receipt).exists() ||
+  (!!at.former && fileAt(underFormer(at, ["profile"]).receipt).exists());
 
 /* ------------------------------------------------------------- the start --- */
 
@@ -296,12 +396,19 @@ export interface Options {
   onStep?(step: Step): Promise<void>;
 }
 
+/** A notice without the folder that it names, which `Start.folders` keeps. */
+type Told = FirstStartNotice extends infer Notice
+  ? Notice extends unknown
+    ? Omit<Notice, "folder">
+    : never
+  : never;
+
 /** Everything of a start that a user or a caller sees, for one comparison. */
 export interface Outcome {
   kind: RuntimeStart["kind"];
   /** Of a start that opened nothing. */
   reason?: string;
-  notices: FirstStartNotice[];
+  notices: Told[];
   /** The messages that the user saw beside the notices. */
   messages: string[];
   questions: string[];
@@ -317,7 +424,11 @@ export function answerPrompts(): Prompts {
 }
 
 export class Start {
-  readonly notices: FirstStartNotice[] = [];
+  readonly notices: Told[] = [];
+  /** The folder of the store that each message about it names. */
+  readonly folders: string[] = [];
+  /** The id of the computer, each time the synchronization began. */
+  readonly deviceIds: string[] = [];
   /** The problem that each question named. */
   readonly questions: string[] = [];
   readonly steps: Step[] = [];
@@ -327,7 +438,10 @@ export class Start {
   result!: Promise<RuntimeStart>;
   private readonly alertsBefore = prompts!.alerts.length;
 
-  constructor(at: Place, { answers = [], onStep }: Options = {}) {
+  constructor(
+    private readonly at: Place,
+    { answers = [], onStep }: Options = {},
+  ) {
     const left = [...answers];
     const step = async (name: Step) => {
       this.steps.push(name);
@@ -335,7 +449,9 @@ export class Start {
     };
     at.store.onStep = step;
     this.environment = {
-      store: at.store,
+      // Copies: the test goes on with the paths that it knows, whatever the start does.
+      store: { ...at.store },
+      ...(at.former && { former: { ...at.former } }),
       firstStart: {
         oldFolder: at.oldFolder,
         receipt: at.receipt,
@@ -348,10 +464,15 @@ export class Start {
         return typeof answer === "function" ? answer(opening) : answer;
       },
       notify: (notice) => {
-        this.notices.push(notice);
+        if (notice.kind === "store-stopped") {
+          const { kind, reason, folder } = notice;
+          this.folders.push(folder);
+          this.notices.push({ kind, reason });
+        } else this.notices.push(notice);
       },
-      synchronize: () => {
+      synchronize: (_, deviceId) => {
         this.synchronized.push(receiptThere(at));
+        this.deviceIds.push(deviceId);
         return { stop() {} };
       },
     };
@@ -359,6 +480,14 @@ export class Start {
 
   async outcome(): Promise<Outcome> {
     const result = await this.result;
+    // Which of two names it is, folderNames.test.ts says.
+    const { store, former } = this.at;
+    for (const folder of this.folders)
+      assert.include(
+        [store.directory, ...(former ? [former.store] : [])],
+        folder,
+        "the message names the store's folder",
+      );
     return {
       ...(result.kind === "inert" ? result : { kind: result.kind }),
       notices: this.notices,
@@ -391,10 +520,7 @@ export const RUNNING: Outcome = {
   questions: [],
   synchronized: [true],
 };
-export const inert = (
-  reason: string,
-  ...notices: FirstStartNotice[]
-): Outcome => ({
+export const inert = (reason: string, ...notices: Told[]): Outcome => ({
   kind: "inert",
   reason,
   notices,
@@ -403,7 +529,7 @@ export const inert = (
   synchronized: [],
 });
 export const OLD_DATA = inert("old-data", { kind: "old-data" });
-const FAILED: FirstStartNotice = { kind: "store-stopped", reason: "failed" };
+export const FAILED: Told = { kind: "store-stopped", reason: "failed" };
 export const LOOK_FAILED = inert("look-failed", FAILED);
 export const RECEIPT_FAILED = inert("receipt-failed", FAILED);
 
@@ -461,29 +587,95 @@ export function onceAt(step: Step, action: () => Promise<unknown>) {
 
 const refusals = new Set<() => Promise<void>>();
 
+interface Program {
+  stdin: { close(): Promise<void> };
+  stdout: { readString(): Promise<string> };
+  wait(): Promise<{ exitCode: number }>;
+  /** At once on Windows; elsewhere it asks first, and waits so long for the end. */
+  kill(milliseconds: number): Promise<{ exitCode: number }>;
+}
 interface Subprocess {
-  call(options: { command: string; arguments: string[] }): Promise<{
-    stdout: { readString(): Promise<string> };
-    wait(): Promise<{ exitCode: number }>;
-  }>;
+  call(options: { command: string; arguments: string[] }): Promise<Program>;
 }
 
-/** Runs a program of the system. Mozilla's `Subprocess` starts it without a window:
+/** Starts a program of the system. Mozilla's `Subprocess` does it without a window:
  * `nsIProcess`, and so Zotero's own `exec`, opens a terminal on the user's desktop for each
  * console program, also when Zotero is headless. */
-async function run(command: string, ...args: string[]): Promise<void> {
+function program(command: string, ...args: string[]): Promise<Program> {
   const { Subprocess } = ChromeUtils.importESModule(
     "resource://gre/modules/Subprocess.sys.mjs",
   ) as unknown as { Subprocess: Subprocess };
-  const process = await Subprocess.call({ command, arguments: args });
+  return Subprocess.call({ command, arguments: args });
+}
+
+async function exitCodeOf(command: string, ...args: string[]): Promise<number> {
+  const process = await program(command, ...args);
   // A pipe that nobody reads could hold the program.
   while (await process.stdout.readString());
-  const { exitCode } = await process.wait();
-  assert.equal(exitCode, 0, `${command} ${args.join(" ")}`);
+  return (await process.wait()).exitCode;
+}
+
+async function run(command: string, ...args: string[]): Promise<void> {
+  assert.equal(
+    await exitCodeOf(command, ...args),
+    0,
+    `${command} ${args.join(" ")}`,
+  );
+}
+
+const system32 = (...names: string[]): string =>
+  join(Services.env.get("SystemRoot"), "System32", ...names);
+
+/** A program with a PowerShell script that ends at its first error. */
+const powerShell = (script: string): Promise<Program> =>
+  program(
+    system32("WindowsPowerShell", "v1.0", "powershell.exe"),
+    ...["-NoProfile", "-NonInteractive", "-Command"],
+    `$ErrorActionPreference = 'Stop'\n${script}`,
+  );
+const inPowerShell = (path: string) => `'${path.replaceAll("'", "''")}'`;
+
+/** Waits until the program says that it `did` what it was started for. */
+async function says(other: Program, did: string, what: string): Promise<void> {
+  let said = "";
+  while (!said.includes(did)) {
+    const more = await other.stdout.readString();
+    assert.isNotEmpty(more, `the other program ${what}: ${said}`);
+    said += more;
+  }
+}
+
+/**
+ * Another process gives each of these folders its other name, by one call of the system for
+ * each, and is killed when it has done the last: the files are what a Zotero leaves that is
+ * killed there.
+ */
+export async function renameAndDie(
+  names: ReadonlyMap<string, string>,
+): Promise<void> {
+  const other = Zotero.isWin
+    ? await powerShell(
+        `${[...names].map((pair) => `[IO.Directory]::Move(${pair.map(inPowerShell).join(", ")})`).join("\n")}
+         [Console]::Out.WriteLine('renamed')
+         [void][Console]::In.ReadLine()`,
+      )
+    : await program(
+        "/bin/sh",
+        "-c",
+        'set -e; while [ $# -gt 0 ]; do mv "$1" "$2"; shift 2; done; echo renamed; read -r line',
+        "sh",
+        ...[...names].flat(),
+      );
+  try {
+    await says(other, "renamed", `renames ${[...names.keys()].join(", ")}`);
+  } finally {
+    const { exitCode } = await other.kill(0);
+    assert.notEqual(exitCode, 0, "the other program was killed");
+  }
 }
 
 const accessRule = (...args: string[]): Promise<void> =>
-  run(join(Services.env.get("SystemRoot"), "System32", "icacls.exe"), ...args);
+  run(system32("icacls.exe"), ...args);
 
 const EVERYONE = "*S-1-1-0";
 
@@ -635,6 +827,101 @@ export async function refuseCreating(
   );
   await IOUtils.getChildren(folder);
   return allow;
+}
+
+/** Whether the system gives this folder another name beside its old one. */
+function canRename(folder: string): boolean {
+  const name = `${PathUtils.filename(folder)} tried`;
+  try {
+    fileAt(folder).renameTo(null as never, name);
+  } catch {
+    return false;
+  }
+  fileAt(join(PathUtils.parent(folder)!, name)).renameTo(
+    null as never,
+    PathUtils.filename(folder),
+  );
+  return true;
+}
+
+/** Another program has this file open, and lets others read and write it but not remove
+ * or rename it, as a virus scanner or a backup does. Windows only. */
+async function heldByAnother(path: string): Promise<() => Promise<void>> {
+  const other = await powerShell(
+    `$file = [IO.File]::Open(${inPowerShell(path)}, 'Open', 'Read', 'ReadWrite')
+     [Console]::Out.WriteLine('held')
+     [void][Console]::In.ReadLine()
+     $file.Dispose()`,
+  );
+  // The end of its input ends it, also when this Zotero is killed.
+  const allow = refusal(async () => {
+    await other.stdin.close();
+    assert.equal((await other.wait()).exitCode, 0, "the other program ended");
+  });
+  await says(other, "held", `holds ${path}`);
+  return allow;
+}
+
+/**
+ * The system refuses another name for each of these folders, while all in them can be read
+ * and written: on Windows another program holds a file of it, elsewhere the folder around
+ * it takes no change.
+ */
+export async function refuseRenaming(
+  folders: { folder: string; file: string }[],
+): Promise<() => Promise<void>> {
+  const allows: (() => Promise<void>)[] = [];
+  if (Zotero.isWin)
+    for (const { file } of folders) allows.push(await heldByAnother(file));
+  else
+    for (const around of new Set(
+      folders.map(({ folder }) => PathUtils.parent(folder)!),
+    ))
+      allows.push(await refuse(around, "", 0o555));
+  for (const { folder } of folders)
+    assert.isFalse(canRename(folder), `the system refuses to rename ${folder}`);
+  return async () => {
+    for (const allow of allows) await allow();
+    for (const { folder } of folders)
+      if (await IOUtils.exists(folder))
+        assert.isTrue(canRename(folder), `${folder} can be renamed again`);
+  };
+}
+
+/** A link to a folder: a junction on Windows, which needs no right of its own, and a
+ * symbolic link elsewhere. `endAll` removes the link by either name, not what it leads to. */
+export async function makeLink(
+  link: string,
+  target: string,
+  otherName: string,
+): Promise<void> {
+  if (Zotero.isWin)
+    await run(system32("cmd.exe"), "/d", "/c", "mklink", "/J", link, target);
+  else await run("/bin/ln", "-s", target, link);
+  refusal(async () => {
+    for (const path of [link, otherName])
+      if (await isLink(path))
+        if (Zotero.isWin)
+          await run(system32("cmd.exe"), "/d", "/c", "rmdir", path);
+        else await run("/bin/rm", path);
+  });
+}
+
+/** Whether a link has this name, also one that leads nowhere. `nsIFile` does not take a
+ * junction for a link. */
+export async function isLink(path: string): Promise<boolean> {
+  if (Zotero.isWin)
+    return !(await exitCodeOf(
+      system32("fsutil.exe"),
+      "reparsepoint",
+      "query",
+      path,
+    ));
+  try {
+    return fileAt(path).isSymlink();
+  } catch {
+    return false;
+  }
 }
 
 /* --------------------------------------------- connections that do not close --- */

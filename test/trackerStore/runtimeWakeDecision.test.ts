@@ -1304,12 +1304,12 @@ describe("T4 scheduler", function () {
               "http://www.w3.org/1999/xhtml",
               "input",
             ) as HTMLInputElement;
-            input.id = "citationtracker-api-key";
+            input.id = "zoterocraft-api-key";
             const button = doc.createElementNS(
               "http://www.w3.org/1999/xhtml",
               "button",
             ) as HTMLButtonElement;
-            button.id = "citationtracker-check-openalex-connection";
+            button.id = "zoterocraft-check-openalex-connection";
             doc.getElementById("citation-center-host")!.append(input, button);
             registerPrefsScripts(prefsWindow);
             input.value = "test-only";
@@ -1508,14 +1508,14 @@ describe("T4 scheduler", function () {
         "http://www.w3.org/1999/xhtml",
         "button",
       ) as HTMLButtonElement;
-      button.id = "citationtracker-run-now";
+      button.id = "zoterocraft-run-now";
       win.document.getElementById("citation-center-host")!.append(button);
       const interval = win.document.createElementNS(
         "http://www.w3.org/1999/xhtml",
         "input",
       ) as HTMLInputElement;
       if (withInterval) {
-        interval.id = "citationtracker-check-interval";
+        interval.id = "zoterocraft-check-interval";
         win.document.getElementById("citation-center-host")!.append(interval);
       }
       registerPrefsScripts(win);
@@ -2346,7 +2346,7 @@ describe("T4 scheduler", function () {
           "http://www.w3.org/1999/xhtml",
           "button",
         ) as HTMLButtonElement;
-        button.id = "citationtracker-run-now";
+        button.id = "zoterocraft-run-now";
         doc.getElementById("citation-center-host")!.append(button);
         const alerts: string[] = [];
         // windowUiActionErrorReporter opens a native commonDialog. Observe

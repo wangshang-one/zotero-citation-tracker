@@ -300,7 +300,7 @@ describe("what a start of the plugin offers", function () {
           await IOUtils.readUTF8(
             PathUtils.join(
               profile.parent!.parent!.parent!.path,
-              ...["supabase", "sync", "citation_tracker_sync.sql"],
+              ...["supabase", "sync", "zotero_craft_sync.sql"],
             ),
           ),
         ]);
@@ -376,7 +376,7 @@ describe("what a start of the plugin offers", function () {
         answer = 0;
         page.click("action");
         await until(() => asked.length > 0, "the link begins");
-        assert.equal(asked[0], "citation_tracker_sync_join");
+        assert.equal(asked[0], "zotero_craft_sync_join");
         await until(() => page!.action === "link-other", "the act has ended");
         page.assertRefused("no-answer", "link");
         assert.deepEqual(await runtime.account(), link);

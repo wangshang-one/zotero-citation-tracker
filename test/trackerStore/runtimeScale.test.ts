@@ -480,7 +480,7 @@ function observeStore(store: TrackerStore) {
 const ROW = "[data-citation-result-entry-id]";
 const PAPER_ROW = "[data-citation-center-paper-key]";
 const DETAIL = "#citation-center-paper-detail";
-const BADGE = "[data-citation-tracker-collection-badge]";
+const BADGE = "[data-zotero-craft-collection-badge]";
 
 function cards(win: Window) {
   return [...win.document.querySelectorAll<HTMLElement>(DETAIL + " " + ROW)];
@@ -599,8 +599,7 @@ async function measureViews(
           () =>
             Boolean(
               column() &&
-              mainBadge()?.getAttribute("data-citation-tracker-state") ===
-                "unread",
+              mainBadge()?.getAttribute("data-zotero-craft-state") === "unread",
             ),
           "column and collection badge published",
         );
@@ -966,7 +965,7 @@ async function measureViews(
                 () =>
                   Boolean(
                     mainDocument.querySelector(
-                      "[data-citation-tracker-column][data-citation-status]",
+                      "[data-zotero-craft-column][data-citation-status]",
                     ),
                   ),
                 "native Citation Status cells painted",
@@ -1185,7 +1184,7 @@ describeScale("tracker store full runtime scale", function () {
       await installed!.hooks.onShutdown();
       globals.addon = installed;
       globals.ztoolkit = safeToolkit;
-      globals.rootURI ??= "chrome://citationtracker/";
+      globals.rootURI ??= "chrome://zoterocraft/";
       globals.__env__ ??= "test";
       installed!.data.alive = true;
       installedSlot[config.addonInstance] = installed;

@@ -4,13 +4,13 @@ import { showOpenAlexPreferenceStatus } from "../src/modules/preferenceOpenAlexP
 function preferenceDocument(): Document {
   return new DOMParser().parseFromString(
     `
-      <span id="citationtracker-openalex-status-value"></span>
-      <span id="citationtracker-openalex-credits-label" hidden></span>
-      <span id="citationtracker-openalex-credits-value" hidden></span>
-      <span id="citationtracker-openalex-last-checked-label" hidden></span>
-      <span id="citationtracker-openalex-last-checked-value" hidden></span>
-      <span id="citationtracker-openalex-next-retry-label" hidden></span>
-      <span id="citationtracker-openalex-next-retry-value" hidden></span>
+      <span id="zoterocraft-openalex-status-value"></span>
+      <span id="zoterocraft-openalex-credits-label" hidden></span>
+      <span id="zoterocraft-openalex-credits-value" hidden></span>
+      <span id="zoterocraft-openalex-last-checked-label" hidden></span>
+      <span id="zoterocraft-openalex-last-checked-value" hidden></span>
+      <span id="zoterocraft-openalex-next-retry-label" hidden></span>
+      <span id="zoterocraft-openalex-next-retry-value" hidden></span>
     `,
     "text/html",
   );
@@ -31,20 +31,16 @@ describe("OpenAlex preference presentation", function () {
     });
 
     assert.equal(
-      node(doc, "citationtracker-openalex-status-value").textContent,
+      node(doc, "zoterocraft-openalex-status-value").textContent,
       "Connected",
     );
-    assert.isFalse(node(doc, "citationtracker-openalex-credits-label").hidden);
+    assert.isFalse(node(doc, "zoterocraft-openalex-credits-label").hidden);
     assert.equal(
-      node(doc, "citationtracker-openalex-credits-value").textContent,
+      node(doc, "zoterocraft-openalex-credits-value").textContent,
       "25 of 100 remaining",
     );
-    assert.isFalse(
-      node(doc, "citationtracker-openalex-last-checked-value").hidden,
-    );
-    assert.isTrue(
-      node(doc, "citationtracker-openalex-next-retry-value").hidden,
-    );
+    assert.isFalse(node(doc, "zoterocraft-openalex-last-checked-value").hidden);
+    assert.isTrue(node(doc, "zoterocraft-openalex-next-retry-value").hidden);
   });
 
   it("removes stale optional details when the state changes", function () {
@@ -59,10 +55,10 @@ describe("OpenAlex preference presentation", function () {
     showOpenAlexPreferenceStatus(doc, { connection: "Checking" });
 
     for (const name of ["credits", "last-checked", "next-retry"]) {
-      assert.isTrue(node(doc, `citationtracker-openalex-${name}-label`).hidden);
-      assert.isTrue(node(doc, `citationtracker-openalex-${name}-value`).hidden);
+      assert.isTrue(node(doc, `zoterocraft-openalex-${name}-label`).hidden);
+      assert.isTrue(node(doc, `zoterocraft-openalex-${name}-value`).hidden);
       assert.equal(
-        node(doc, `citationtracker-openalex-${name}-value`).textContent,
+        node(doc, `zoterocraft-openalex-${name}-value`).textContent,
         "",
       );
     }

@@ -1,9 +1,9 @@
 ---
-name: citation-tracker-ui
-description: How the interface of Zotero Citation Tracker looks and where its colours, sizes, signs and shared parts stand. Read before you add or change anything visible in the plugin - the main window, a card, a menu, the Map, the settings pane.
+name: zotero-craft-ui
+description: How the interface of Zotero Craft looks and where its colours, sizes, signs and shared parts stand. Read before you add or change anything visible in the plugin - the main window, a card, a menu, the Map, the settings pane.
 ---
 
-# Interface of Zotero Citation Tracker
+# Interface of Zotero Craft
 
 1. Read [the main window design](../../../doc/design/MAIN_WINDOW_DESIGN.md) for what the window follows and why, with the user's
    decisions. What the views do: [the Center](../../../doc/design/CITATION_CENTER_DESIGN.md) and

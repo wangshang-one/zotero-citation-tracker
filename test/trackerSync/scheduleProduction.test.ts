@@ -272,7 +272,7 @@ describe("C11 the synchronization as the plugin runs it", function () {
           {
             event: "UPDATE",
             schema: "public",
-            table: "citation_tracker_sync_accounts",
+            table: "zotero_craft_sync_accounts",
           },
         ],
       ],

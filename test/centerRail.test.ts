@@ -81,14 +81,14 @@ describe("The rail of the main window", function () {
   async function openCenter(): Promise<Window> {
     // One that was closed a moment ago may still be told of.
     const known = new Set([
-      ...Services.wm.getEnumerator("citationtracker:citation-center"),
+      ...Services.wm.getEnumerator("zoterocraft:citation-center"),
     ]);
     await showCitationCenter();
     let center: Window | undefined;
     await until(() => {
       center = (
         [
-          ...Services.wm.getEnumerator("citationtracker:citation-center"),
+          ...Services.wm.getEnumerator("zoterocraft:citation-center"),
         ] as Window[]
       ).find(
         (window) =>
@@ -429,7 +429,7 @@ describe("The rail of the main window", function () {
     } finally {
       globals.addon!.data.locale = locale;
     }
-    assert.deepEqual([...words], ["Citations", "引用"]);
+    assert.deepEqual([...words], ["Papers", "文献"]);
   });
 
   it("paints its states with the named values, the signs in the colour of the text, also in forced colours", async function () {

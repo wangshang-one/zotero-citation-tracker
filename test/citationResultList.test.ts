@@ -62,7 +62,7 @@ describe("citation result list", function () {
     const { document } = Zotero.getMainWindow();
     const globals = globalThis as unknown as Record<string, unknown>;
     const previous = [globals.addon, globals.ztoolkit];
-    const instance = (Zotero as unknown as Record<string, any>).CitationTracker;
+    const instance = (Zotero as unknown as Record<string, any>).ZoteroCraft;
     [globals.addon, globals.ztoolkit] = [instance, instance.data.ztoolkit];
     const host = document.createElementNS(
       "http://www.w3.org/1999/xhtml",

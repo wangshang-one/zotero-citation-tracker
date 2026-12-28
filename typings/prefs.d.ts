@@ -9,6 +9,7 @@ declare namespace _ZoteroTypes {
     PluginPrefsMap: {
       "centerWindowSize": string;
       "centerWindowLast": string;
+      "centerTheme": string;
       "citationCheckDiagnostics": string;
       "citationCenterSidebarWidth": number;
       "citationCenterSidebarRatio": string;

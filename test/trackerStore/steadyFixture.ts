@@ -27,7 +27,7 @@ import {
 } from "./fixtures";
 import { day, supported } from "./records";
 
-const MARK = "data-citation-tracker-collection-badge";
+const MARK = "data-zotero-craft-collection-badge";
 
 /** What a row of the collection tree shows: unreadable, or the words of its mark. */
 type Marks = Record<string, string | null>;
@@ -79,6 +79,8 @@ export async function steadyLibrary() {
   const roots: Zotero.Collection[] = [];
   const groups: InstanceType<typeof Zotero.Group>[] = [];
   const unread = new Map<string, number>();
+  /** The DOI for which each paper was checked. */
+  const checkedDOI = new Map<string, string>();
   const direct = new Set<string>();
   const nativeGetAll = Zotero.Items.getAll;
   let scans = 0;
@@ -178,6 +180,7 @@ export async function steadyLibrary() {
     await check(day(1), [read]);
     await check(day(2), [read, ...works]);
     unread.set(path, works.length);
+    checkedDOI.set(path, doi);
   }
 
   await runtime.write({
@@ -214,15 +217,17 @@ export async function steadyLibrary() {
         ),
       );
     const covered = papersOf(monitored);
+    // With another DOI the window does not list the paper, so no row counts it.
+    const unreadOf = (item: Zotero.Item) =>
+      checkedDOI.get(pathOf(item)) === item.getField("DOI")
+        ? (unread.get(pathOf(item)) ?? 0)
+        : 0;
     return Object.fromEntries(
       Object.values(rows).map((one) => {
         const counted = [...papersOf(one)].filter(
           (item) => covered.has(item) || direct.has(pathOf(item)),
         );
-        const sum = counted.reduce(
-          (total, item) => total + (unread.get(pathOf(item)) ?? 0),
-          0,
-        );
+        const sum = counted.reduce((total, item) => total + unreadOf(item), 0);
         const own = one === monitored;
         // Also one moved out of it, or into it, meanwhile.
         const below = !own && one.parentID === monitored.id;

@@ -130,7 +130,7 @@ describe("C6 accounts", function () {
     await a.mark(PAPER_A, "W2");
     const waiting = await a.waiting();
     await sql(
-      `update public.citation_tracker_sync_accounts set document_id = gen_random_uuid() where user_id = '${account.id}'`,
+      `update public.zotero_craft_sync_accounts set document_id = gen_random_uuid() where user_id = '${account.id}'`,
     );
     const digest = await other.digest();
     const held = hold(a, "request.push", "after");

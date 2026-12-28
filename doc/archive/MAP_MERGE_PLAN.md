@@ -3,7 +3,7 @@
 > **Record, not instruction.** This plan was carried out in full on
 > 2026-09-23 (stages 1–5 and the closing review; validation is in
 > [the changelog](../../CHANGELOG.md#unreleased)). For current behaviour read
-> [the product design](../design/CITATION_CENTER_DESIGN.md#citation-tracker)
+> [the product design](../design/CITATION_CENTER_DESIGN.md#zotero-craft)
 > and [the README](../../README.md#browse-a-papers-map). The open questions
 > below were resolved as proposed: the Map filters offer no Unread choice,
 > and a paper's expansions survive Set as Current Paper under the shared
@@ -25,7 +25,7 @@ its mode and Graph/List controls, its Back history and every cross-window
 handoff go away. This plan owns the decided design, the stage order and the
 completion criteria. Engineering status belongs in
 [the handoff](../../CODEX_HANDOFF.md); implemented behaviour belongs in
-[the product design](../design/CITATION_CENTER_DESIGN.md#citation-tracker);
+[the product design](../design/CITATION_CENTER_DESIGN.md#zotero-craft);
 the graph's data contracts stay in [the Map plan](../plans/CITATION_MAP_PLAN.md).
 
 ## Decided design

@@ -4,8 +4,8 @@ import { config } from "../../package.json";
 export const WINDOW_ICONS: readonly (readonly [number, string])[] = [
   [16, "favicon@0.5x.png"],
   [32, "favicon.png"],
-  [48, "citation-tracker@0.5x.png"],
-  [96, "citation-tracker.png"],
+  [48, "zotero-craft@0.5x.png"],
+  [96, "zotero-craft.png"],
 ];
 
 /** The image of the size that Windows asks for, else the next larger one. */

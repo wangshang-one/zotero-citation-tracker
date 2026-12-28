@@ -13,6 +13,7 @@ import {
   refreshMonitoringItemIDs,
 } from "./monitoringRefresh";
 import {
+  citationCoverageDoiChanged,
   citationCoverageUnavailableMessage,
   getCitationAvailability,
 } from "./citationCoverageState";
@@ -24,55 +25,64 @@ import {
 
 const DATA_KEY = "citation-status-v2";
 const VALUE_SEPARATOR = "\u001f";
-const TRACKING_COLUMN_STYLE_ID = "citation-tracker-status-column-style";
+const TRACKING_COLUMN_STYLE_ID = "zotero-craft-status-column-style";
 /** One turn of the arrows of a paper that is being checked. */
 export const CHECKING_TURN_MS = 1400;
 
+/** The head of the column: the eye of Zotero, for what is monitored. */
+export const COLUMN_SIGN = "chrome://zotero/skin/16/universal/view.svg";
+
 /** In the first column Zotero puts what a cell holds into an element of its own. */
 export const TRACKING_COLUMN_STYLE = `
-${citationStatusColors('[data-citation-tracker-column="true"]')}
+${citationStatusColors('[data-zotero-craft-column="true"]')}
 
-.row.selected [data-citation-tracker-column="true"],
-.row[aria-selected="true"] [data-citation-tracker-column="true"] {
+/* As the paper clip at the head of the attachments. */
+.virtualized-table-header .icon-bg[style*="${COLUMN_SIGN}"] {
+  -moz-context-properties: fill;
+  fill: var(--fill-secondary);
+}
+
+.row.selected [data-zotero-craft-column="true"],
+.row[aria-selected="true"] [data-zotero-craft-column="true"] {
   color: inherit !important;
   opacity: 1 !important;
 }
 
 @media (forced-colors: active) {
-  [data-citation-tracker-column="true"] {
+  [data-zotero-craft-column="true"] {
     color: CanvasText !important;
     opacity: 1 !important;
   }
-  .row.selected [data-citation-tracker-column="true"],
-  .row[aria-selected="true"] [data-citation-tracker-column="true"] {
+  .row.selected [data-zotero-craft-column="true"],
+  .row[aria-selected="true"] [data-zotero-craft-column="true"] {
     color: inherit !important;
   }
 }
 
-[data-citation-tracker-column="true"][data-citation-status="unavailable"] svg {
+[data-zotero-craft-column="true"][data-citation-status="unavailable"] svg {
   opacity: 0;
   transition: opacity 100ms ease-out;
 }
 
-[data-citation-tracker-column="true"][data-citation-status="unavailable"]:hover svg {
+[data-zotero-craft-column="true"][data-citation-status="unavailable"]:hover svg {
   opacity: 0.72;
 }
 
-@keyframes citation-tracker-status-spin {
+@keyframes zotero-craft-status-spin {
   to { transform: rotate(360deg); }
 }
 
 [data-citation-status="checking"] svg > g {
   transform-box: view-box;
   transform-origin: 50% 50%;
-  animation: citation-tracker-status-spin ${CHECKING_TURN_MS}ms linear infinite;
+  animation: zotero-craft-status-spin ${CHECKING_TURN_MS}ms linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   [data-citation-status="checking"] svg > g {
     animation: none;
   }
-  [data-citation-tracker-column="true"][data-citation-status="unavailable"] svg {
+  [data-zotero-craft-column="true"][data-citation-status="unavailable"] svg {
     transition: none;
   }
 }
@@ -113,6 +123,7 @@ interface RawCitationStatus {
   kind: CitationStatusCellData["kind"];
   sortKey: string;
   /** Unread: the count. Unavailable: the reason. Failed: the kind of error.
+   * Not checked: why the stored citations do not count, if there are any.
    * Current: the time of the last check. */
   detail?: string;
 }
@@ -176,6 +187,15 @@ function projectedStatus(
   if (diagnostic?.lastStatus === "failed")
     return { kind: "failed", sortKey: "2", detail: diagnostic.lastErrorKind };
   if (!status) return { kind: "not-checked", sortKey: "4" };
+  // As in the window: what is stored belongs to the work of the former DOI.
+  if (availability.kind !== "available")
+    return {
+      kind: "not-checked",
+      sortKey: "4",
+      detail: citationCoverageDoiChanged(item)
+        ? "doi-changed"
+        : "not-confirmed",
+    };
   if (status.unreadCount > 0) {
     return {
       kind: "unread",
@@ -220,7 +240,11 @@ function statusTooltip(
               : "tracking-status-failed-action",
       );
     case "not-checked":
-      return getString("tracking-status-not-checked-action");
+      return getString(
+        detail === "doi-changed" || detail === "not-confirmed"
+          ? `citation-coverage-${detail}`
+          : "tracking-status-not-checked-action",
+      );
     case "unread":
       return getString("tracking-tooltip-unread", {
         args: { unread: Number(detail) },
@@ -355,7 +379,7 @@ export function renderStatusCell(
   cell.style.width = "100%";
   cell.style.height = "100%";
   cell.style.overflow = "hidden";
-  cell.dataset.citationTrackerColumn = "true";
+  cell.dataset.zoteroCraftColumn = "true";
   cell.title = formatCitationStatusTooltip(data.tooltip);
   cell.setAttribute("aria-label", data.tooltip);
 
@@ -426,10 +450,18 @@ function unavailableMarker(doc: Document): HTMLElement {
 function registerNativeTrackingColumn(): string | false {
   return Zotero.ItemTreeManager.registerColumn({
     dataKey: DATA_KEY,
+    // Seen only under the pointer and in Zotero's menu of columns.
     label: getString("tracking-column-label"),
+    iconPath: COLUMN_SIGN,
     pluginID: addon.data.config.addonID,
     enabledTreeIDs: ["main"],
-    width: "78",
+    // Without it Zotero hides a column that it does not know yet when the list is
+    // there before the column. What the user chose in its menu goes before this.
+    defaultIn: ["default"],
+    // Where columns shrink with the list, Zotero gives the cell of a sign in the
+    // head another width than the cells below, and the sign stands beside theirs.
+    staticWidth: true,
+    width: "60",
     minWidth: 58,
     showInColumnPicker: true,
     dataProvider: (item) => serializeCell(rawStatus(item)),

@@ -35,7 +35,7 @@ const GROWN = MINUTE / 2;
 /** Zotero can hang before it takes the add-ons (it is started once more), or when
  * it quits after the last test. */
 const EDGE_LIMIT = 2 * MINUTE;
-const PREFIX = "citation-tracker-tests-";
+const PREFIX = "zotero-craft-tests-";
 /** The npm script whose test entries and build a suite of plan.mjs has. */
 const SCRIPTS = {
   default: "test:selected",

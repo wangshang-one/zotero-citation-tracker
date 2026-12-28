@@ -169,8 +169,8 @@ describe("Center owner lifecycle", function () {
     previousAddon = globals.addon;
     previousToolkit = globals.ztoolkit;
     globals.addon = (
-      Zotero as unknown as { CitationTracker: typeof addon }
-    ).CitationTracker;
+      Zotero as unknown as { ZoteroCraft: typeof addon }
+    ).ZoteroCraft;
     globals.ztoolkit = globals.addon!.data.ztoolkit;
   });
 

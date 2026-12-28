@@ -43,7 +43,14 @@ import type {
   TrackerStore,
 } from "./contract";
 export type FirstStartStep =
-  "before-look" | "before-open" | "before-receipt" | "after-receipt";
+  | "before-names"
+  | "store-named"
+  | "profile-named"
+  | "names-settled"
+  | "before-look"
+  | "before-open"
+  | "before-receipt"
+  | "after-receipt";
 
 export interface FirstStart {
   oldFolder: string;
@@ -54,6 +61,7 @@ export interface FirstStart {
 
 /** What the runtime needs from outside. Tests replace all of it. */
 export interface RuntimeEnvironment {
+  former?: { store: string; profile: string; device: string };
   store: StoreEnvironment;
   firstStart: FirstStart;
   /**
@@ -85,7 +93,7 @@ export type RuntimeNotice =
   | { kind: "old-data" }
   /** `failed`: the opening, or the first read after it, was rejected. The error itself, or
    * the reason of a `stopped`, is in Zotero's log; the message names neither. */
-  | { kind: "store-stopped"; reason: StopReason | "failed" }
+  | { kind: "store-stopped"; folder: string; reason: StopReason | "failed" }
   | { kind: "recovered" }
   | { kind: "writes-stopped" }
   /** A projection refresh failed while the store still takes writes: the

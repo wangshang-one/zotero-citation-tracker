@@ -20,7 +20,7 @@ describe("Supabase credential storage", function () {
     assert.deepEqual(parameters, [
       "https://example.supabase.co",
       null,
-      "Citation Tracker Supabase refresh token",
+      "Zotero Craft Supabase refresh token",
       "person@example.com",
       "refresh-token",
       "",

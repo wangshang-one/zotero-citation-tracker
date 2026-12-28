@@ -30,7 +30,7 @@ interface SidebarDrag {
 }
 
 /**
- * The Citation Tracker window's two-pane geometry: the split between the
+ * The Zotero Craft window's two-pane geometry: the split between the
  * sidebar and the pane beside it, the divider that moves it, and what keeps
  * both readable when the window changes size.
  *

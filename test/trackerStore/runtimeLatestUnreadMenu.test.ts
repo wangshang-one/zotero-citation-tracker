@@ -246,6 +246,9 @@ describe("S-9 latest-unread item menu reads on demand", function () {
         return path === PAPER_A ? cards.filter((card) => !card.unread) : cards;
       };
     });
+    await runtime.write({
+      papers: [{ path: PAPER_A, coverage: supported(a.doi, "W9001", day(2)) }],
+    });
     assert.equal(
       settledValue(runtime.projection.summary(PAPER_A))?.unreadCount,
       1,
@@ -334,7 +337,7 @@ describe("S-9 latest-unread item menu reads on demand", function () {
     );
     clearOpenAlexRequestAdmission();
     PathUtils.join = ((...parts: string[]) =>
-      parts[1] === "citation-tracker" && parts[2] === "openalex-results-v1"
+      parts.at(-1) === "openalex-results-v1"
         ? join(f.files.root, "display-cache")
         : join(...parts)) as typeof join;
     library.prefs.set(config.prefsPrefix + ".checkMode", "manual");

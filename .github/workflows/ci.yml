@@ -43,7 +43,7 @@ jobs:
       - name: Run Build
         run: npm run build
       - name: Test the check of the packed XPI
-        run: node test/trackerStore/productionBundle.mjs .scaffold/build/citation-tracker.xpi
+        run: node test/trackerStore/productionBundle.mjs .scaffold/build/zotero-craft.xpi
       - name: Upload build result
         uses: actions/upload-artifact@v4
         with:

@@ -2,97 +2,151 @@
   <html:link rel="localization" href="__addonRef__-preferences.ftl" />
 </linkset>
 <vbox
-  class="main-section citationtracker-preferences"
+  class="main-section zoterocraft-preferences"
   onload="Zotero.__addonInstance__.hooks.onPrefsEvent('load', { window })"
 >
   <html:style>
-    .citationtracker-preferences { max-width: 800px; }
-    .citationtracker-field-row { display: grid; grid-template-columns:
-    max-content max-content; align-items: center; gap: 6px; justify-content:
-    start; } .citationtracker-field-row input { width: 300px; max-width: 100%;
-    box-sizing: border-box; } .citationtracker-connection-fields { width: 590px;
-    max-width: 100%; align-items: center; column-gap: 6px;
-    grid-template-columns: minmax(11em, max-content) minmax(0, 1fr); }
-    .form-grid.citationtracker-connection-fields > label { justify-self: start;
-    margin-inline-end: 0; } .citationtracker-connection-fields input { width:
-    100%; min-width: 0; box-sizing: border-box; }
-    .citationtracker-sync-state[data-sync] { display: grid;
-    grid-template-columns: max-content minmax(0, 1fr); column-gap: 6px; }
-    .citationtracker-sync-state[data-sync]::before { content: ""; width: 20px;
-    height: 20px; background: var(--citationtracker-sign) center / 20px
-    no-repeat; -moz-context-properties: fill; fill: currentColor; }
-    .citationtracker-sync-state[data-sync="synced"] { --citationtracker-sign:
-    url("chrome://citationtracker/content/icons/sync-synced.svg"); }
-    .citationtracker-sync-state[data-sync="syncing"] { --citationtracker-sign:
-    url("chrome://citationtracker/content/icons/sync-syncing.svg"); }
-    .citationtracker-sync-state[data-sync="attention"] { --citationtracker-sign:
-    url("chrome://citationtracker/content/icons/sync-attention.svg"); }
-    .citationtracker-sync-state[data-sync="attention"]::before { color:
+    .zoterocraft-preferences { max-width: 800px; } .zoterocraft-field-row {
+    display: grid; grid-template-columns: max-content max-content; align-items:
+    center; gap: 6px; justify-content: start; } .zoterocraft-field-row input {
+    width: 300px; max-width: 100%; box-sizing: border-box; }
+    .zoterocraft-aligned-rows { display: grid; grid-template-columns:
+    max-content max-content; column-gap: 6px; } .zoterocraft-aligned-rows >
+    .zoterocraft-field-row { grid-column: 1 / -1; grid-template-columns:
+    subgrid; } .zoterocraft-connection-fields { width: 590px; max-width: 100%;
+    align-items: center; column-gap: 6px; grid-template-columns: minmax(11em,
+    max-content) minmax(0, 1fr); } .form-grid.zoterocraft-connection-fields >
+    label { justify-self: start; margin-inline-end: 0; }
+    .zoterocraft-connection-fields input { width: 100%; min-width: 0;
+    box-sizing: border-box; } .zoterocraft-sync-state[data-sync] { display:
+    grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 6px; }
+    .zoterocraft-sync-state[data-sync]::before { content: ""; width: 20px;
+    height: 20px; background: var(--zoterocraft-sign) center / 20px no-repeat;
+    -moz-context-properties: fill; fill: currentColor; }
+    .zoterocraft-sync-state[data-sync="synced"] { --zoterocraft-sign:
+    url("chrome://zoterocraft/content/icons/sync-synced.svg"); }
+    .zoterocraft-sync-state[data-sync="syncing"] { --zoterocraft-sign:
+    url("chrome://zoterocraft/content/icons/sync-syncing.svg"); }
+    .zoterocraft-sync-state[data-sync="attention"] { --zoterocraft-sign:
+    url("chrome://zoterocraft/content/icons/sync-attention.svg"); }
+    .zoterocraft-sync-state[data-sync="attention"]::before { color:
     light-dark(#854d00, #eeb04e); }
-    .citationtracker-sync-state:is([data-sync="unsynced"], [data-sync="off"]) {
-    --citationtracker-sign:
-    url("chrome://citationtracker/content/icons/sync-off.svg"); } @media
-    (forced-colors) { .citationtracker-sync-state[data-sync="attention"]::before
-    { color: CanvasText; } } .citationtracker-openalex-connection-row { gap:
-    8px; width: 590px; max-width: 100%; }
-    .citationtracker-openalex-connection-row > .citationtracker-field-row {
-    flex: 1; min-width: 0; grid-template-columns: minmax(11em, max-content)
-    minmax(0, 1fr); } .citationtracker-openalex-connection-row input { width:
-    100%; min-width: 0; } .citationtracker-openalex-status-grid { display: grid;
-    grid-template-columns: max-content minmax(0, 1fr); column-gap: 5px; row-gap:
-    8px; margin-top: 12px; color: var(--fill-secondary, #666); }
-    #citationtracker-supabase-publishable-key::-moz-reveal { margin-inline: 10px
-    6px; } .citationtracker-note { margin: 4px 0 0; color: var(--fill-secondary,
-    #666); line-height: 1.45; } .citationtracker-warning { color: inherit; }
-    .citationtracker-button-row { gap: 8px; } .citationtracker-button-row >
+    .zoterocraft-sync-state:is([data-sync="unsynced"], [data-sync="off"]) {
+    --zoterocraft-sign: url("chrome://zoterocraft/content/icons/sync-off.svg");
+    } @media (forced-colors) {
+    .zoterocraft-sync-state[data-sync="attention"]::before { color: CanvasText;
+    } } .zoterocraft-openalex-connection-row { gap: 8px; width: 590px;
+    max-width: 100%; } .zoterocraft-openalex-connection-row >
+    .zoterocraft-field-row { flex: 1; min-width: 0; grid-template-columns:
+    minmax(11em, max-content) minmax(0, 1fr); }
+    .zoterocraft-openalex-connection-row input { width: 100%; min-width: 0; }
+    .zoterocraft-openalex-status-grid { display: grid; grid-template-columns:
+    max-content minmax(0, 1fr); column-gap: 5px; row-gap: 8px; margin-top: 12px;
+    color: var(--fill-secondary, #666); }
+    #zoterocraft-supabase-publishable-key::-moz-reveal { margin-inline: 10px
+    6px; } .zoterocraft-note { margin: 4px 0 0; color: var(--fill-secondary,
+    #666); line-height: 1.45; } .zoterocraft-warning { color: inherit; }
+    .zoterocraft-button-row { gap: 8px; } .zoterocraft-button-row >
     button:nth-child(1 of :not([hidden])) { margin-inline-start: 0; }
-    .citationtracker-status-row { display: grid; grid-template-columns:
-    max-content minmax(0, 1fr); gap: 5px; margin-top: 8px; color:
-    var(--fill-secondary, #666); } .citationtracker-status-value {
-    overflow-wrap: anywhere; } .citationtracker-actions { margin-top: 12px; }
-    .citationtracker-mode-row { margin-top: 16px; gap: 6px; }
-    .citationtracker-mode-row button { margin-block: 0; }
-    .citationtracker-mode-options { gap: 4px; margin-top: 4px; }
-    .citationtracker-sync-result-list { margin: 5px 0 0; padding-left: 22px;
+    .zoterocraft-status-row { display: grid; grid-template-columns: max-content
+    minmax(0, 1fr); gap: 5px; margin-top: 8px; color: var(--fill-secondary,
+    #666); } .zoterocraft-status-value { overflow-wrap: anywhere; }
+    .zoterocraft-actions { margin-top: 12px; } .zoterocraft-mode-row {
+    margin-top: 16px; gap: 6px; } .zoterocraft-mode-row button { margin-block:
+    0; } .zoterocraft-mode-options { gap: 4px; margin-top: 4px; }
+    .zoterocraft-sync-result-list { margin: 5px 0 0; padding-left: 22px;
     line-height: 1.5; }
   </html:style>
 
-  <groupbox aria-labelledby="citationtracker-check-title">
+  <groupbox aria-labelledby="zoterocraft-openalex-title">
     <label>
       <html:h2
-        id="citationtracker-check-title"
-        data-l10n-id="pref-title"
+        id="zoterocraft-openalex-title"
+        data-l10n-id="pref-openalex-heading"
       ></html:h2>
     </label>
     <vbox class="indented-pref">
-      <hbox class="citationtracker-mode-row" align="center">
+      <hbox class="zoterocraft-openalex-connection-row" align="center">
+        <html:label class="zoterocraft-field-row" for="zoterocraft-api-key">
+          <html:span data-l10n-id="pref-openalex-api-key"></html:span>
+          <html:input
+            id="zoterocraft-api-key"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </html:label>
+        <button
+          id="zoterocraft-check-openalex-connection"
+          data-l10n-id="pref-openalex-check-connection"
+        />
+      </hbox>
+      <html:div class="zoterocraft-openalex-status-grid">
+        <html:span data-l10n-id="pref-openalex-status"></html:span>
         <html:span
-          id="citationtracker-check-mode-label"
+          id="zoterocraft-openalex-status-value"
+          class="zoterocraft-status-value"
+          aria-live="polite"
+        ></html:span>
+        <html:span
+          id="zoterocraft-openalex-credits-label"
+          data-l10n-id="pref-openalex-credits"
+          hidden="hidden"
+        ></html:span>
+        <html:span
+          id="zoterocraft-openalex-credits-value"
+          class="zoterocraft-status-value"
+          hidden="hidden"
+        ></html:span>
+        <html:span
+          id="zoterocraft-openalex-last-checked-label"
+          data-l10n-id="pref-openalex-last-checked"
+          hidden="hidden"
+        ></html:span>
+        <html:span
+          id="zoterocraft-openalex-last-checked-value"
+          class="zoterocraft-status-value"
+          hidden="hidden"
+        ></html:span>
+        <html:span
+          id="zoterocraft-openalex-next-retry-label"
+          data-l10n-id="pref-openalex-next-retry"
+          hidden="hidden"
+        ></html:span>
+        <html:span
+          id="zoterocraft-openalex-next-retry-value"
+          class="zoterocraft-status-value"
+          hidden="hidden"
+        ></html:span>
+      </html:div>
+      <hbox class="zoterocraft-mode-row" align="center">
+        <html:span
+          id="zoterocraft-check-mode-label"
           data-l10n-id="pref-check-mode-heading"
         ></html:span>
         <radiogroup
-          id="citationtracker-check-mode"
+          id="zoterocraft-check-mode"
           orient="horizontal"
-          aria-labelledby="citationtracker-check-mode-label"
+          aria-labelledby="zoterocraft-check-mode-label"
         >
           <radio value="manual" data-l10n-id="pref-manual-check" />
           <radio value="automatic" data-l10n-id="pref-automatic-check" />
         </radiogroup>
-        <hbox id="citationtracker-manual-check-options">
-          <button id="citationtracker-run-now" data-l10n-id="pref-run-now" />
+        <hbox id="zoterocraft-manual-check-options">
+          <button id="zoterocraft-run-now" data-l10n-id="pref-run-now" />
         </hbox>
       </hbox>
       <vbox
-        id="citationtracker-automatic-check-options"
-        class="citationtracker-mode-options"
+        id="zoterocraft-automatic-check-options"
+        class="zoterocraft-mode-options"
         hidden="true"
       >
         <html:label
-          class="citationtracker-field-row"
-          for="citationtracker-check-interval"
+          class="zoterocraft-field-row"
+          for="zoterocraft-check-interval"
         >
           <html:span data-l10n-id="pref-check-frequency"></html:span>
-          <menulist id="citationtracker-check-interval" native="true">
+          <menulist id="zoterocraft-check-interval" native="true">
             <menupopup>
               <menuitem value="6" data-l10n-id="pref-frequency-6-hours" />
               <menuitem value="12" data-l10n-id="pref-frequency-12-hours" />
@@ -104,17 +158,17 @@
         </html:label>
       </vbox>
       <vbox>
-        <html:div class="citationtracker-status-row">
+        <html:div class="zoterocraft-status-row">
           <html:span data-l10n-id="pref-last-check"></html:span>
           <html:span
-            id="citationtracker-last-check-value"
-            class="citationtracker-status-value"
+            id="zoterocraft-last-check-value"
+            class="zoterocraft-status-value"
             data-l10n-id="pref-not-checked"
           ></html:span>
         </html:div>
         <html:p
-          id="citationtracker-check-recovery-status"
-          class="citationtracker-note"
+          id="zoterocraft-check-recovery-status"
+          class="zoterocraft-note"
           aria-live="polite"
           hidden="hidden"
         ></html:p>
@@ -122,20 +176,170 @@
     </vbox>
   </groupbox>
 
-  <groupbox aria-labelledby="citationtracker-window-title">
+  <groupbox aria-labelledby="zoterocraft-sync-title">
     <label>
       <html:h2
-        id="citationtracker-window-title"
-        data-l10n-id="pref-window-title"
+        id="zoterocraft-sync-title"
+        data-l10n-id="pref-sync-heading"
       ></html:h2>
     </label>
     <vbox class="indented-pref">
-      <html:label
-        class="citationtracker-field-row"
-        for="citationtracker-window-size"
-      >
+      <html:div class="form-grid zoterocraft-connection-fields">
+        <html:label
+          for="zoterocraft-supabase-project-url"
+          data-l10n-id="pref-supabase-project-url"
+        ></html:label>
+        <html:input
+          id="zoterocraft-supabase-project-url"
+          type="text"
+          spellcheck="false"
+        />
+        <html:label
+          for="zoterocraft-supabase-publishable-key"
+          data-l10n-id="pref-supabase-publishable-key"
+        ></html:label>
+        <html:input
+          id="zoterocraft-supabase-publishable-key"
+          type="password"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <html:label
+          for="zoterocraft-supabase-email"
+          data-l10n-id="pref-supabase-email"
+        ></html:label>
+        <html:input
+          id="zoterocraft-supabase-email"
+          type="email"
+          autocomplete="username"
+          spellcheck="false"
+        />
+        <html:label
+          for="zoterocraft-supabase-password"
+          data-l10n-id="pref-supabase-password"
+        ></html:label>
+        <html:input
+          id="zoterocraft-supabase-password"
+          type="password"
+          autocomplete="current-password"
+          spellcheck="false"
+        />
+      </html:div>
+      <html:p
+        id="zoterocraft-store-sync-merge"
+        class="zoterocraft-note zoterocraft-warning"
+        hidden="hidden"
+      ></html:p>
+      <hbox class="zoterocraft-button-row zoterocraft-actions">
+        <button
+          id="zoterocraft-store-sync-action"
+          aria-describedby="zoterocraft-store-sync-merge"
+          hidden="true"
+        />
+        <button
+          id="zoterocraft-supabase-sign-out"
+          data-l10n-id="pref-supabase-sign-out"
+          disabled="true"
+        />
+        <button
+          id="zoterocraft-store-sync-copy-sql"
+          data-l10n-id="store-sync-copy-sql"
+          aria-describedby="zoterocraft-store-sync-copy-sql-note"
+          hidden="true"
+        />
+      </hbox>
+      <html:p
+        id="zoterocraft-store-sync-copy-sql-note"
+        class="zoterocraft-note"
+        aria-live="polite"
+        hidden="hidden"
+      ></html:p>
+      <hbox class="zoterocraft-mode-row" align="center">
+        <html:span
+          id="zoterocraft-sync-mode-label"
+          data-l10n-id="pref-sync-mode-heading"
+        ></html:span>
+        <radiogroup
+          id="zoterocraft-sync-mode"
+          orient="horizontal"
+          aria-labelledby="zoterocraft-sync-mode-label"
+        >
+          <radio value="manual" data-l10n-id="pref-manual-sync-enabled" />
+          <radio value="automatic" data-l10n-id="pref-automatic-sync-enabled" />
+        </radiogroup>
+        <button
+          id="zoterocraft-store-sync-now"
+          data-l10n-id="store-sync-now"
+          hidden="true"
+        />
+      </hbox>
+      <vbox id="zoterocraft-store-sync" hidden="true">
+        <html:p
+          id="zoterocraft-store-sync-status"
+          class="zoterocraft-note zoterocraft-sync-state"
+          aria-live="polite"
+        ></html:p>
+        <html:p
+          id="zoterocraft-store-sync-conflicts-note"
+          class="zoterocraft-note"
+          data-l10n-id="store-sync-conflicts-note"
+        ></html:p>
+        <html:ul
+          id="zoterocraft-store-sync-conflicts"
+          class="zoterocraft-sync-result-list"
+        ></html:ul>
+        <hbox class="zoterocraft-button-row zoterocraft-actions">
+          <button
+            id="zoterocraft-store-sync-again"
+            data-l10n-id="store-sync-again"
+          />
+        </hbox>
+        <html:p
+          id="zoterocraft-store-sync-no-account"
+          class="zoterocraft-note"
+          data-l10n-id="store-sync-note-no-account"
+        ></html:p>
+      </vbox>
+    </vbox>
+  </groupbox>
+  <groupbox aria-labelledby="zoterocraft-mcp-title">
+    <label
+      ><html:h2 id="zoterocraft-mcp-title" data-l10n-id="pref-mcp-title"
+    /></label>
+    <vbox class="indented-pref">
+      <html:p
+        id="zoterocraft-mcp-source"
+        class="zoterocraft-note"
+        data-l10n-id="pref-mcp-source-unavailable"
+        aria-live="polite"
+      />
+      <html:p
+        id="zoterocraft-mcp-status"
+        class="zoterocraft-note"
+        data-l10n-id="pref-mcp-checking"
+        aria-live="polite"
+      />
+      <hbox class="zoterocraft-actions"
+        ><button
+          id="zoterocraft-mcp-open"
+          disabled="true"
+          data-l10n-id="pref-mcp-open"
+          aria-describedby="zoterocraft-mcp-status"
+      /></hbox>
+    </vbox>
+  </groupbox>
+
+  <groupbox aria-labelledby="zoterocraft-window-title">
+    <label>
+      <html:h2
+        id="zoterocraft-window-title"
+        data-l10n-id="pref-window-title"
+      ></html:h2>
+    </label>
+    <vbox class="indented-pref zoterocraft-aligned-rows">
+      <html:label class="zoterocraft-field-row" for="zoterocraft-window-size">
         <html:span data-l10n-id="pref-window-size"></html:span>
-        <menulist id="citationtracker-window-size" native="true">
+        <menulist id="zoterocraft-window-size" native="true">
           <menupopup>
             <menuitem value="automatic" data-l10n-id="pref-window-automatic" />
             <menuitem value="80" data-l10n-id="pref-window-80" />
@@ -144,226 +348,16 @@
           </menupopup>
         </menulist>
       </html:label>
-    </vbox>
-  </groupbox>
-
-  <groupbox aria-labelledby="citationtracker-openalex-title">
-    <label>
-      <html:h2
-        id="citationtracker-openalex-title"
-        data-l10n-id="pref-openalex-heading"
-      ></html:h2>
-    </label>
-    <vbox class="indented-pref">
-      <hbox class="citationtracker-openalex-connection-row" align="center">
-        <html:label
-          class="citationtracker-field-row"
-          for="citationtracker-api-key"
-        >
-          <html:span data-l10n-id="pref-openalex-api-key"></html:span>
-          <html:input
-            id="citationtracker-api-key"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </html:label>
-        <button
-          id="citationtracker-check-openalex-connection"
-          data-l10n-id="pref-openalex-check-connection"
-        />
-      </hbox>
-      <html:div class="citationtracker-openalex-status-grid">
-        <html:span data-l10n-id="pref-openalex-status"></html:span>
-        <html:span
-          id="citationtracker-openalex-status-value"
-          class="citationtracker-status-value"
-          aria-live="polite"
-        ></html:span>
-        <html:span
-          id="citationtracker-openalex-credits-label"
-          data-l10n-id="pref-openalex-credits"
-          hidden="hidden"
-        ></html:span>
-        <html:span
-          id="citationtracker-openalex-credits-value"
-          class="citationtracker-status-value"
-          hidden="hidden"
-        ></html:span>
-        <html:span
-          id="citationtracker-openalex-last-checked-label"
-          data-l10n-id="pref-openalex-last-checked"
-          hidden="hidden"
-        ></html:span>
-        <html:span
-          id="citationtracker-openalex-last-checked-value"
-          class="citationtracker-status-value"
-          hidden="hidden"
-        ></html:span>
-        <html:span
-          id="citationtracker-openalex-next-retry-label"
-          data-l10n-id="pref-openalex-next-retry"
-          hidden="hidden"
-        ></html:span>
-        <html:span
-          id="citationtracker-openalex-next-retry-value"
-          class="citationtracker-status-value"
-          hidden="hidden"
-        ></html:span>
-      </html:div>
-    </vbox>
-  </groupbox>
-
-  <groupbox aria-labelledby="citationtracker-sync-title">
-    <label>
-      <html:h2
-        id="citationtracker-sync-title"
-        data-l10n-id="pref-sync-heading"
-      ></html:h2>
-    </label>
-    <vbox class="indented-pref">
-      <html:div class="form-grid citationtracker-connection-fields">
-        <html:label
-          for="citationtracker-supabase-project-url"
-          data-l10n-id="pref-supabase-project-url"
-        ></html:label>
-        <html:input
-          id="citationtracker-supabase-project-url"
-          type="text"
-          spellcheck="false"
-        />
-        <html:label
-          for="citationtracker-supabase-publishable-key"
-          data-l10n-id="pref-supabase-publishable-key"
-        ></html:label>
-        <html:input
-          id="citationtracker-supabase-publishable-key"
-          type="password"
-          autocomplete="off"
-          spellcheck="false"
-        />
-        <html:label
-          for="citationtracker-supabase-email"
-          data-l10n-id="pref-supabase-email"
-        ></html:label>
-        <html:input
-          id="citationtracker-supabase-email"
-          type="email"
-          autocomplete="username"
-          spellcheck="false"
-        />
-        <html:label
-          for="citationtracker-supabase-password"
-          data-l10n-id="pref-supabase-password"
-        ></html:label>
-        <html:input
-          id="citationtracker-supabase-password"
-          type="password"
-          autocomplete="current-password"
-          spellcheck="false"
-        />
-      </html:div>
-      <html:p
-        id="citationtracker-store-sync-merge"
-        class="citationtracker-note citationtracker-warning"
-        hidden="hidden"
-      ></html:p>
-      <hbox class="citationtracker-button-row citationtracker-actions">
-        <button
-          id="citationtracker-store-sync-action"
-          aria-describedby="citationtracker-store-sync-merge"
-          hidden="true"
-        />
-        <button
-          id="citationtracker-supabase-sign-out"
-          data-l10n-id="pref-supabase-sign-out"
-          disabled="true"
-        />
-        <button
-          id="citationtracker-store-sync-copy-sql"
-          data-l10n-id="store-sync-copy-sql"
-          aria-describedby="citationtracker-store-sync-copy-sql-note"
-          hidden="true"
-        />
-      </hbox>
-      <html:p
-        id="citationtracker-store-sync-copy-sql-note"
-        class="citationtracker-note"
-        aria-live="polite"
-        hidden="hidden"
-      ></html:p>
-      <hbox class="citationtracker-mode-row" align="center">
-        <html:span
-          id="citationtracker-sync-mode-label"
-          data-l10n-id="pref-sync-mode-heading"
-        ></html:span>
-        <radiogroup
-          id="citationtracker-sync-mode"
-          orient="horizontal"
-          aria-labelledby="citationtracker-sync-mode-label"
-        >
-          <radio value="manual" data-l10n-id="pref-manual-sync-enabled" />
-          <radio value="automatic" data-l10n-id="pref-automatic-sync-enabled" />
-        </radiogroup>
-        <button
-          id="citationtracker-store-sync-now"
-          data-l10n-id="store-sync-now"
-          hidden="true"
-        />
-      </hbox>
-      <vbox id="citationtracker-store-sync" hidden="true">
-        <html:p
-          id="citationtracker-store-sync-status"
-          class="citationtracker-note citationtracker-sync-state"
-          aria-live="polite"
-        ></html:p>
-        <html:p
-          id="citationtracker-store-sync-conflicts-note"
-          class="citationtracker-note"
-          data-l10n-id="store-sync-conflicts-note"
-        ></html:p>
-        <html:ul
-          id="citationtracker-store-sync-conflicts"
-          class="citationtracker-sync-result-list"
-        ></html:ul>
-        <hbox class="citationtracker-button-row citationtracker-actions">
-          <button
-            id="citationtracker-store-sync-again"
-            data-l10n-id="store-sync-again"
-          />
-        </hbox>
-        <html:p
-          id="citationtracker-store-sync-no-account"
-          class="citationtracker-note"
-          data-l10n-id="store-sync-note-no-account"
-        ></html:p>
-      </vbox>
-    </vbox>
-  </groupbox>
-  <groupbox aria-labelledby="citationtracker-mcp-title">
-    <label
-      ><html:h2 id="citationtracker-mcp-title" data-l10n-id="pref-mcp-title"
-    /></label>
-    <vbox class="indented-pref">
-      <html:p
-        id="citationtracker-mcp-source"
-        class="citationtracker-note"
-        data-l10n-id="pref-mcp-source-unavailable"
-        aria-live="polite"
-      />
-      <html:p
-        id="citationtracker-mcp-status"
-        class="citationtracker-note"
-        data-l10n-id="pref-mcp-checking"
-        aria-live="polite"
-      />
-      <hbox class="citationtracker-actions"
-        ><button
-          id="citationtracker-mcp-open"
-          disabled="true"
-          data-l10n-id="pref-mcp-open"
-          aria-describedby="citationtracker-mcp-status"
-      /></hbox>
+      <html:label class="zoterocraft-field-row" for="zoterocraft-window-theme">
+        <html:span data-l10n-id="pref-window-theme"></html:span>
+        <menulist id="zoterocraft-window-theme" native="true">
+          <menupopup>
+            <menuitem value="automatic" data-l10n-id="pref-theme-automatic" />
+            <menuitem value="light" data-l10n-id="pref-theme-light" />
+            <menuitem value="dark" data-l10n-id="pref-theme-dark" />
+          </menupopup>
+        </menulist>
+      </html:label>
     </vbox>
   </groupbox>
 </vbox>

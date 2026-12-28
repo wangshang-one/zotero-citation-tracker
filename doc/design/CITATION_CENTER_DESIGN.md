@@ -6,9 +6,9 @@ extraction changes no implementation or recorded validation outcome.
 How the window looks (scale, ground, colours, states, menus, title bar) is owned by
 [MAIN_WINDOW_DESIGN.md](MAIN_WINDOW_DESIGN.md).
 
-## Citation Tracker
+## Zotero Craft
 
-Citation review uses one window, **Zotero Citation Tracker** (the 2026-09-23
+Citation review uses one window, **Zotero Craft** (the 2026-09-23
 merge of the former Citations Center and References Center, recorded in
 [the merge record](../archive/CENTER_MERGE_PLAN.md)). Its independently scrolling left
 pane lists papers in two parts, All and Unread (user decision 2026-12-26; the
@@ -30,7 +30,7 @@ The result filter follows the view as before. An unread entry sets both filters 
 
 For an unmonitored paper opened from Zotero, even through an unread command or notification,
 neither part is pressed. The read-only list shows all results if the saved filter was Unread. Both keep their counts.
-The list holds only the title and Not monitored at its head, once, in place of the footer.
+The list holds only the title and Unmonitored at its head, once, in place of the footer.
 Choosing either part keeps the work open and moves its name to the footer. Until then another
 unmonitored work replaces it there at the head. If the work becomes monitored or a monitored
 work opens, even from a result, its count chooses the part. This state is local to the window.
@@ -307,7 +307,7 @@ targets its own window. **Open in New Window** creates a comparison window.
 Check All runs the monitoring pass for all monitored papers in every view.
 Each window keeps its own filters and reading position. Ordinary sidebar clicks select another paper in the same
 window and retain the sidebar filter. The native title bar always
-shows the fixed localized product name (**Zotero Citation Tracker**);
+shows the fixed localized product name (**Zotero Craft**);
 paper identity appears only in the window content.
 Switching invalidates the previous detail read. The sidebar context
 menu's **Open in New Window** opens an independent session with the current
@@ -411,7 +411,7 @@ matching manual run is recorded in that version's Validation record in
 the current product surface and no longer asks testers to exercise removed
 collection-check commands.
 
-## Citation Tracker layout
+## Zotero Craft layout
 
 ### Native typography
 

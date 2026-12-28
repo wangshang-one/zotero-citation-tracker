@@ -3,7 +3,7 @@
 > **Record, not instruction.** This plan was carried out in full on
 > 2026-09-23 (stages 1–5 and the closing review; validation is in
 > [the changelog](../../CHANGELOG.md#unreleased)). For current behaviour read
-> [the product design](../design/CITATION_CENTER_DESIGN.md#citation-tracker).
+> [the product design](../design/CITATION_CENTER_DESIGN.md#zotero-craft).
 > The open questions below were resolved as proposed: one history for every
 > window, and no Opened chip.
 

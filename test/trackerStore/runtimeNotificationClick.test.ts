@@ -97,7 +97,7 @@ describe("a click on the notice of new citations", function () {
         Boolean(
           centers()[at]?.document.getElementById("citation-center-layout"),
         ),
-      "the Citation Tracker window opens",
+      "the Zotero Craft window opens",
     );
     const window = centers()[at];
     await whenUnreadViewSettled(window, "center-detail");

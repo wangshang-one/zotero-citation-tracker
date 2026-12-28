@@ -1,6 +1,7 @@
 import { registerNativeTypography } from "./nativeTypography";
 import { getString } from "../utils/locale";
 import { uiActionErrorMessage } from "./asyncUiAction";
+import { followChosenTheme } from "./windowTheme";
 
 export interface CitationDestination {
   libraryID: number;
@@ -330,6 +331,7 @@ export async function chooseCitationDestination(
       "",
       "chrome,dialog,centerscreen,resizable,dependent=yes",
     ) as Window;
+    followChosenTheme(window, url);
     const ownerClosed = () => {
       if (!accepted) finish();
       if (!window.closed) window.close();

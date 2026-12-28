@@ -224,8 +224,8 @@ describe("Citation Center native resize", function () {
     previousAddon = globals.addon;
     previousToolkit = globals.ztoolkit;
     const addon = (
-      Zotero as unknown as { CitationTracker: { data: { ztoolkit: unknown } } }
-    ).CitationTracker;
+      Zotero as unknown as { ZoteroCraft: { data: { ztoolkit: unknown } } }
+    ).ZoteroCraft;
     globals.addon = addon;
     globals.ztoolkit = addon.data.ztoolkit;
     saved = keys.map((key) => getPref(key));
@@ -382,7 +382,7 @@ describe("Citation Center native resize", function () {
         }
       ).openContextMenu(event, paper);
       const commands = [
-        ...window.document.getElementById("citation-tracker-location-popup")!
+        ...window.document.getElementById("zotero-craft-location-popup")!
           .children,
       ].filter((node) => node.getAttribute("disabled") !== "true");
       retained.push(...commands);
@@ -417,7 +417,7 @@ describe("Citation Center native resize", function () {
       closed = false;
       sidebar.dispose();
       assert.notExists(
-        window.document.getElementById("citation-tracker-location-popup"),
+        window.document.getElementById("zotero-craft-location-popup"),
       );
       invoke(retained);
       assert.deepEqual(
@@ -1844,7 +1844,7 @@ describe("Citation Center native resize", function () {
       if (
         !window.closed &&
         window.document.documentURI ===
-          "chrome://citationtracker/content/citationCenter.xhtml"
+          "chrome://zoterocraft/content/citationCenter.xhtml"
       ) {
         ownedWindows.add(window);
         const listener = classifiers.get(window);
@@ -2057,7 +2057,7 @@ describe("Citation Center native resize", function () {
       assert.equal(
         centerWindows().length,
         countBeforeSidebarClick,
-        "progress windows do not count as Citation Tracker windows",
+        "progress windows do not count as Zotero Craft windows",
       );
       // The right pane's button row stays fixed above the scrolling detail
       // (doc/archive/CENTER_MERGE_PLAN.md, "Right pane"); Mark All as Read is gone.
@@ -2343,7 +2343,7 @@ describe("Citation Center native resize", function () {
       )!;
       row.dispatchEvent(new wa.MouseEvent("contextmenu", { bubbles: true }));
       const openNew = wa.document.getElementById(
-        "citation-tracker-location-popup",
+        "zotero-craft-location-popup",
       )?.firstElementChild;
       assert.exists(openNew);
       openNew!.dispatchEvent(new wa.Event("command"));

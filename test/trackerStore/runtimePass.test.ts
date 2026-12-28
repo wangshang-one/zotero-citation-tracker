@@ -79,7 +79,7 @@ describe("store-backed automatic pass", function () {
     let reads = 0;
     const requested: string[] = [];
     PathUtils.join = ((...parts: string[]) =>
-      parts[1] === "citation-tracker" && parts[2] === "openalex-results-v1"
+      parts.at(-1) === "openalex-results-v1"
         ? originalJoin(f.files.root, "display-cache")
         : originalJoin(...parts)) as typeof originalJoin;
     try {
@@ -199,7 +199,7 @@ describe("store-backed automatic pass", function () {
         f.files.time = Date.now();
         // Optional rendering cache is confined to the same disposable root.
         PathUtils.join = ((...parts: string[]) =>
-          parts[1] === "citation-tracker" && parts[2] === "openalex-results-v1"
+          parts.at(-1) === "openalex-results-v1"
             ? originalJoin(f.files.root, "display-cache")
             : originalJoin(...parts)) as typeof originalJoin;
         const pref = (name: string, value: string | number) =>

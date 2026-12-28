@@ -140,7 +140,7 @@ const TAKEN_OVER: RecordBatch = {
 
 const words = (papers: number, ...titles: string[]): string =>
   [
-    `Zotero is now signed in to your account. For ${papers} of your papers there were two citation lists, of different works at OpenAlex: one of this computer and one of your account. Zotero Citation Tracker now uses that of your account.`,
+    `Zotero is now signed in to your account. For ${papers} of your papers there were two citation lists, of different works at OpenAlex: one of this computer and one of your account. Zotero Craft now uses that of your account.`,
     "The list that was stored on this computer before Zotero was signed in, with its reminders, is kept in the plugin's data but not shown.",
     ...(titles.length ? [`These are: ${titles.join("; ")}`] : []),
   ].join("\n\n");
@@ -564,7 +564,7 @@ describe("the start after a sign-in with two lists of one paper", function () {
     await running(f);
     assert.deepEqual(read(), [
       [
-        "Zotero 现在已登录你的账户。有 1 篇文献存在两份引用列表，对应 OpenAlex 中不同的文献：一份来自这台电脑，一份来自你的账户。Zotero Citation Tracker 现在使用账户中的那份。",
+        "Zotero 现在已登录你的账户。有 1 篇文献存在两份引用列表，对应 OpenAlex 中不同的文献：一份来自这台电脑，一份来自你的账户。Zotero Craft 现在使用账户中的那份。",
         "Zotero 登录之前存储在这台电脑上的那份列表及其提醒仍保留在插件的数据中，但不显示。",
         `这些文献是：${a.title}`,
       ].join("\n\n"),

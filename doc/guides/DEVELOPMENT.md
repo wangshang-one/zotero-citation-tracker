@@ -31,7 +31,6 @@ A local Zotero executable is needed for native tests, not for documentation chec
 | npm run test:relationships -- --exit-on-finish         | Opt-in relationship native suite                                      |
 | npm run test:status-centering -- --exit-on-finish      | Retained routing; historical numeric-ring suite intentionally skipped |
 | npm run test:server                                    | Synchronization server on a throwaway PostgreSQL 17, without Zotero   |
-| npm run test:old-tables                                | SQL that removes the old tables, on the same kind of cluster          |
 | npm run test:sync                                      | Synchronization client in Zotero against the server on PostgreSQL 17  |
 | npm run measure:hosted                                 | Synchronization on a real Supabase scratch project, by the user       |
 | node scripts/test-startup-shutdown.mjs                 | Isolated production-hook lifecycle regression                         |
@@ -39,13 +38,13 @@ A local Zotero executable is needed for native tests, not for documentation chec
 
 Every build and every test suite uses the tracker store. To guard automatic updates, scripts/check-production-bundle.mjs refuses a packed XPI that
 lacks the store or the setup SQL, has another SQL than
-supabase/sync/citation_tracker_sync.sql or has a copied sign that the notices do not name. It runs in `build` and
+supabase/sync/zotero_craft_sync.sql or has a copied sign that the notices do not name. It runs in `build` and
 `export:local`, and the release publishes what its own `npm run build` has packed; with a
 file name it checks that XPI. After a change of it run
-node test/trackerStore/productionBundle.mjs .scaffold/build/citation-tracker.xpi.
+node test/trackerStore/productionBundle.mjs .scaffold/build/zotero-craft.xpi.
 
 `npm start` keeps its state in the data directory of the development profile, in the folder
-`citation-tracker`. Use 0.25.0 first to take over data saved by 0.21.0 or earlier.
+`zotero-craft`. Use 0.25.0 first to take over data saved by 0.21.0 or earlier.
 
 Use npm.cmd on Windows if PowerShell execution policy blocks npm.ps1. Do not
 rename test scripts without changing the scaffold's npm_lifecycle_event routing.
@@ -105,31 +104,25 @@ for about 8 minutes and is needed only when the store changes. CI runs the defau
 npm test in the job test, and test/trackerStore/ with npm run test:parallel -- store in
 the job store, which keeps the logs of a failed run as the artifact store-test-logs. The
 release runs both before it builds and publishes.
-CI does not run npm run test:server, test:old-tables and test:sync.
+CI does not run npm run test:server and test:sync.
 
 The published 0.21.0 wrote the files in test/fixtures/state-0.21.0/. They are frozen evidence.
 
-npm run test:server applies supabase/sync/citation_tracker_sync.sql to a new local
+npm run test:server applies supabase/sync/zotero_craft_sync.sql to a new local
 cluster in the system temp folder and removes it afterwards. Set
-CITATION_TRACKER_PG_BIN to the bin folder of PostgreSQL 17 first; without it the
+ZOTERO_CRAFT_PG_BIN to the bin folder of PostgreSQL 17 first; without it the
 command fails. Part of a case's name after -- runs only the matching cases.
 npm run measure:server reports times and sizes with 640,000 relationships on the
 same kind of cluster and sets no limits. Neither reaches a hosted project.
 
-npm run test:old-tables tries supabase/sync/old-tables-remove.sql on the same kind of
-cluster, in databases with the tables of the old synchronization beside the new one, in
-about 2 minutes. The harness uploads snapshots through the original server functions and seeds linked computers with store rows. It needs PostgreSQL 17 and takes part of a case’s
-name after -- too; harness runs only the cases that hold without the file.
-
 npm run test:sync runs test/trackerSync/ like test:parallel, in at most 12 Zoteros
 without a window, against that SQL file behind PostgREST on 127.0.0.1, in about 3
-minutes. It needs CITATION_TRACKER_PG_BIN, CITATION_TRACKER_POSTGREST (the PostgREST
+minutes. It needs ZOTERO_CRAFT_PG_BIN, ZOTERO_CRAFT_POSTGREST (the PostgREST
 program) and ZOTERO_PLUGIN_ZOTERO_BIN_PATH. No other run takes these files. After --:
 names of files for some of them; --seed <number> converge for one sequence of random
 changes, as a failure prints it; size for the measurement with 640,000 relationships,
 which runs only by its name, takes about 40 minutes and writes size.txt beside its
-log. Without a name of a file it runs test:old-tables first, and a failure there fails the
-run. probe, too, runs only by its name: it is the measurement of the next section on a
+log. probe, too, runs only by its name: it is the measurement of the next section on a
 server with the time limits of Supabase, with a made-up sign-in service and Realtime.
 SYNC_TEST_RELATIONSHIPS=640000 gives it the size of the real run; its report is
 probe-report.json beside its log.
@@ -152,7 +145,7 @@ everywhere. Never use the project with which somebody synchronizes.
    has the tables of format v2.
 3. npm run measure:hosted opens Zotero's main window and one that asks. Fill in the
    project's address and publishable key, both in its API settings, and the user. A
-   project without citation_tracker_probe is refused before anything is written. Leave both windows
+   project without zotero_craft_probe is refused before anything is written. Leave both windows
    open and not minimised, and the computer awake, for about two hours; the terminal and
    the window show how far it is.
 4. At the end the terminal names the report (npm may print a notice after it). Delete the
@@ -181,8 +174,8 @@ suite commands retain their existing routing.
 
 ## Delivery and records
 
-Local exports use zotero-citation-tracker_MMDDHHmm.xpi in .scaffold/build; normal build
-assets remain citation-tracker.xpi. Export after the last build/native test. Save
+Local exports use zotero-craft_MMDDHHmm.xpi in .scaffold/build; normal build
+assets remain zotero-craft.xpi. Export after the last build/native test. Save
 rollback evidence under .scaffold/baselines, never another export directory.
 Put the checks with their counts into the commit message, one short entry for what
 users notice into CHANGELOG, and what stays untested into the roadmap item that will

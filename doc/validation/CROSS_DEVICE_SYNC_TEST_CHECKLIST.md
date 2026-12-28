@@ -43,7 +43,7 @@ do not fill this maintained checklist as a second results ledger.
 | --------------------------- | -------- | -------- |
 | Operating system            |          |          |
 | Zotero version              |          |          |
-| Citation Tracker version    |          |          |
+| Zotero Craft version        |          |          |
 | Device ID shown in settings |          |          |
 | Zotero library used         |          |          |
 | Supabase project reference  |          |          |
@@ -75,7 +75,7 @@ the one historical encoding exception does not admit malformed snapshots.
 
 1. Sign in on Device A with the dedicated hosted test account.
 2. Run **Sync Now** once.
-3. Confirm that the local Citation Tracker state remains intact.
+3. Confirm that the local Zotero Craft state remains intact.
 4. In the Supabase dashboard, confirm that the account has one device and one
    snapshot row for Device A.
 5. Confirm that no shared synchronization JSON file is created locally.
@@ -112,7 +112,7 @@ device has not uploaded.
 5. In the disposable library, move or add a monitored paper to a collection.
    Let normal Zotero synchronization propagate that membership first, then
    complete the sending/receiving passes above and confirm the collection-tree
-   reminder on both devices. Citation Tracker does not synchronize Zotero
+   reminder on both devices. Zotero Craft does not synchronize Zotero
    collection membership.
 6. Stop monitoring that paper and confirm the reminder disappears on both
    devices when the collection contains no other monitored papers.
@@ -212,7 +212,7 @@ events are ignored, and interval polling still recovers missed events.
 
 ## 5. Offline and restart recovery
 
-1. Put Device A offline and make a local Citation Tracker change.
+1. Put Device A offline and make a local Zotero Craft change.
 2. While A remains offline, make a different change on Device B and allow B to
    synchronize.
 3. Confirm that Device A shows a pending retry rather than reporting success.
@@ -386,7 +386,7 @@ does not establish the version used by each separately dated observation.
 | --------------------------- | -------- | -------- |
 | Operating system            | Windows  | Windows  |
 | Zotero version              |          |          |
-| Citation Tracker version    | 0.16.52  | 0.16.52  |
+| Zotero Craft version        | 0.16.52  | 0.16.52  |
 | Device ID shown in settings |          |          |
 | Zotero library used         |          |          |
 | Supabase project reference  |          |          |

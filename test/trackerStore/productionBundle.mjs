@@ -1,6 +1,6 @@
 // The check of what users install (scripts/check-production-bundle.mjs), on the XPI that
 // a build has just packed and on spoilt copies of it:
-//   node test/trackerStore/productionBundle.mjs .scaffold/build/citation-tracker.xpi
+//   node test/trackerStore/productionBundle.mjs .scaffold/build/zotero-craft.xpi
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
@@ -21,11 +21,11 @@ const [artifact] = process.argv.slice(2);
 assert.ok(artifact?.endsWith(".xpi"), "Name the XPI that the build packed");
 
 const checker = resolve("scripts/check-production-bundle.mjs");
-const main = "content/scripts/citationtracker.js";
+const main = "content/scripts/zoterocraft.js";
 const otherScript = "content/scripts/unrelated.js";
-const setup = "content/citation_tracker_sync.sql";
+const setup = "content/zotero_craft_sync.sql";
 const script = new AdmZip(artifact).readAsText(main);
-const sql = readFileSync("supabase/sync/citation_tracker_sync.sql");
+const sql = readFileSync("supabase/sync/zotero_craft_sync.sql");
 
 const root = mkdtempSync(join(tmpdir(), "tracker-xpi-check-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -93,7 +93,7 @@ test("without a name it checks what the build has packed", () => {
   mkdirSync(packed, { recursive: true });
   const tree = join(root, "tree");
   refused(check([], tree), "No XPI");
-  copyFileSync(artifact, join(packed, "citation-tracker.xpi"));
+  copyFileSync(artifact, join(packed, "zotero-craft.xpi"));
   accepted(check([], tree));
   copyFileSync(copyWith({ [setup]: null }), join(packed, "other.xpi"));
   refused(check([], tree), setup);

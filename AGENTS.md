@@ -22,9 +22,9 @@
 
 - The only user-facing local XPI export directory is `.scaffold/build/`.
   Run `npm run export:local` for delivery; filenames must be
-  `zotero-citation-tracker_MMDDHHmm.xpi` using local month/day/hour/minute, zero-padded
+  `zotero-craft_MMDDHHmm.xpi` using local month/day/hour/minute, zero-padded
   and in 24-hour time, without beta/version text. Same-minute exports replace
-  the same filename. Standard build/release assets remain `citation-tracker.xpi`.
+  the same filename. Standard build/release assets remain `zotero-craft.xpi`.
   Do not create alternate candidate/export directories. Keep rollback evidence
   under `.scaffold/baselines/`, separate from the installation link.
 
@@ -51,7 +51,7 @@
   current behaviour, and which is a frozen record of one version. Check it
   before treating anything in `doc/` as an instruction.
 - Before changing anything visible, read the skill
-  [`citation-tracker-ui`](.agents/skills/citation-tracker-ui/SKILL.md): it leads to the design and to the named values.
+  [`zotero-craft-ui`](.agents/skills/zotero-craft-ui/SKILL.md): it leads to the design and to the named values.
 - Before changing the settings pane, read `doc/PREFERENCES_UI_GUIDE.md` and
   follow its Zotero-native hierarchy, spacing, localization, and review rules.
 - This is a Zotero plugin written in TypeScript. Preserve native Zotero behavior
@@ -63,9 +63,10 @@
   changes need formatting and `npm run check:docs`, not a production build.
   Reuse passing checks until subsequent changes affect their scope.
 - Preserve the context-menu structure, the monitoring indicator semantics and the
-  displayed product name, **Zotero Citation Tracker**, as described in
-  `doc/design/PRODUCT_BEHAVIOR_DESIGN.md`. The add-on ID
-  `zotero-citation-tracker@wangshang-one` is permanent. Do not add monitoring
+  displayed product name, **Zotero Craft**, as described in
+  `doc/design/PRODUCT_BEHAVIOR_DESIGN.md`. The names of
+  the add-on, its settings, folders and server tables are in
+  `doc/design/NEW_NAMES_DESIGN.md`; another ID is another plugin to Zotero. Do not add monitoring
   controls to the Center.
 - Never silently prune citation baselines: they are the user's state, not a cache.
 - Do not silently connect a daily Zotero profile, an account or a real library.
@@ -74,7 +75,7 @@
   them.
 - The active synchronization is that of the tracker store
   (`doc/plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol`). The v2 per-device
-  snapshots are historical. Keep their SQL baseline for the old tables test. Never
+  snapshots are historical. Never
   reactivate them, the folder writer or a shared-file v1 writer, and add no
   compatibility with `citation-tracker.sync.json`.
 - Do not claim cross-device synchronization is validated or production-ready: two

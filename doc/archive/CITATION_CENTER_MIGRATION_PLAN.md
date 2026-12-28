@@ -3,7 +3,7 @@
 > **Historical migration plan, frozen 2026-10-26.** The native chrome host,
 > popupset, extracted styles and shared presentation are implemented; the later
 > Center/Map merges superseded this plan's separate-window structure. Current
-> behavior and geometry belong to the [product design](../design/CITATION_CENTER_DESIGN.md#citation-tracker)
+> behavior and geometry belong to the [product design](../design/CITATION_CENTER_DESIGN.md#zotero-craft)
 > and [focus design](../design/CITATION_WINDOW_FOCUS_DESIGN.md). Remaining native menu,
 > visual and platform acceptance belongs to the [Center checklist](../validation/CITATION_CENTER_TEST_CHECKLIST.md);
 > freezing the plan does not mark those checks passed. See the
@@ -14,7 +14,7 @@ window architecture already used by References Center and Citations Map before
 continuing detail optimization, so later polish is done once. This plan owns
 that migration's stages, boundaries and completion criteria. Engineering status
 belongs in [the handoff](../../CODEX_HANDOFF.md); implemented behavior belongs in
-[the product design](../design/CITATION_CENTER_DESIGN.md#citation-tracker).
+[the product design](../design/CITATION_CENTER_DESIGN.md#zotero-craft).
 
 ## Why migrate
 

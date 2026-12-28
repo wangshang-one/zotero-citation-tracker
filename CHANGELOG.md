@@ -7,15 +7,25 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 ## Unreleased
 
 - Open a paper from Zotero to see **Unread** when it has unread citations, **All** otherwise. For a paper you don’t monitor,
-  the list shows its title and **Not monitored** until you choose a part.
+  the list shows its title and **Unmonitored** until you choose a part.
 - In both lists of results the authors, the date and journal together, and the DOI each have their own line.
-- In Zotero's list the column is now called **Status**. A green bell marks a paper with unread citations, with their number beside it, a gray outline
+- In Zotero's list the column now has an eye at its head instead of words; Zotero's menu of columns calls it **Monitor**. A green bell marks a paper with unread citations, with their number beside it, a gray outline
   one a paper without. New signs also stand for a check in progress, a failed one, a paper that waits for its first and one that OpenAlex does not have.
+- The plugin is now called **Zotero Craft**; it was Zotero Citation Tracker. To Zotero it is a new plugin, so this one time it does not update by itself:
+  remove **Zotero Citation Tracker** under **Tools > Plugins**, install Zotero Craft and restart Zotero. It takes over your data and settings, the OpenAlex key and
+  the Supabase sign-in, and gives its folders the new name. Only the place and the width of its column start anew.
+- If you synchronize with Supabase, run the setup SQL of this version once in your project (**Settings > Copy Setup SQL**). It gives the
+  tables the new name and keeps everything in them. Until then, and with a computer that still has the former plugin, synchronization waits; nothing is lost.
+  The project's address is now github.com/wangshang-one/zotero-craft (the old one leads there), and the installation file is called `zotero-craft.xpi`.
+- **Settings > Theme** gives the plugin's window a theme of its own: Auto, as Zotero has it, Light or Dark. An open window changes at once. How often citations
+  are checked is now set under the OpenAlex connection, and the group Window stands last.
+- The plugin has a new icon: five connected points, white on black.
+- The first part at the left edge of the window is now called **Papers**, with a sign of its own (Data has a new one too), as it holds a paper's citations and its references.
 - The dots at the right of Zotero's collections are gone; the icon at the left says it instead, with the signs of the
-  column Status. A folder stands for a collection that you monitor as a whole, also through one above it, a document for
+  column with the eye. A folder stands for a collection that you monitor as a whole, also through one above it, a document for
   one where only papers inside are monitored. In its corner an eye means nothing new, a green bell unread citations, two
   turning arrows a check in progress, and an orange exclamation mark that the last check of a paper inside failed, so
-  that new citations may be missing. My Library and groups have the same signs. Other icons stay Zotero's, and all are
+  that new citations may be missing. Other icons stay Zotero's, also those of My Library and of groups, and all are
   Zotero's again when the plugin is off.
 - In the menus the headings are bold, and a dot marks what is chosen. **Years** has no heading any more.
 - Going back to a paper with more than 20 citations brings you to where you were in its list, not to the top.
@@ -418,7 +428,7 @@ itself. Each one takes over its own data, asks to start the synchronization and 
 until you do; the old tables in your Supabase project stay as they are. Best synchronize all
 computers one last time before the update, run the setup SQL in your project, update, look
 whether everything is there, and then link one computer after the other:
-[the steps](https://github.com/wangshang-one/zotero-citation-tracker/blob/main/doc/guides/SUPABASE_SYNC_SETUP.md#update-from-0210).
+[the steps](https://github.com/wangshang-one/zotero-craft/blob/v0.25.0/doc/guides/SUPABASE_SYNC_SETUP.md#update-from-0210).
 If the update is there already, go on with the setup SQL, and keep the old tables: only they
 have what a computer that is away, retired or lost has left there, and the steps say how to
 take it in. Without synchronization there is nothing to do.

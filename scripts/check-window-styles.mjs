@@ -46,7 +46,7 @@ export const CODE_EXCEPTIONS = [
   },
   {
     file: "modules/collectionTreeCitationBadges.ts",
-    values: ["#4072e5", "#59adc4"],
+    values: ["#4072e5"],
     reason: "the colors that Zotero gives these icons",
   },
   {

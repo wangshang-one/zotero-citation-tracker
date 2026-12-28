@@ -120,10 +120,9 @@ current records. Keep the 78px default and 58px minimum initially, checking actu
 row/column bounds before any adjustment. Do not change business logic, language
 strings, stored data, version or shared Center/Map typography for icon sizing.
 
-Retire fixed-18px assertions, replace pending's three-dot assertions with a dash,
-and replace opposing straight arrows with the open rotating arrow. Replace blanket
-ring/arc prohibitions with state-specific checks: unavailable has a circle and
-checking has a curved arrow. Keep the numeric ring-centering audit retired.
+Retire fixed-18px assertions. The signs changed on 2026-12-28; the tests check those of
+[the product design](../design/PRODUCT_BEHAVIOR_DESIGN.md#citation-status-rendering), each by its own shape:
+the sleeping bell before the first check, two turning arrows, the mark of OpenAlex with a question mark. Keep the numeric ring-centering audit retired.
 No font downloads, Unicode fallback machinery, new settings or per-OS symbols.
 
 ## Checking animation

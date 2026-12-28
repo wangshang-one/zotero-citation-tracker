@@ -1,6 +1,6 @@
 // Critical tests of the synchronization server on a throwaway PostgreSQL 17:
 //   npm run test:server [-- <part of a case's name>] [-- --record]
-// CITATION_TRACKER_PG_BIN names the bin folder of PostgreSQL 17. `--record`
+// ZOTERO_CRAFT_PG_BIN names the bin folder of PostgreSQL 17. `--record`
 // writes the pages for the store tests into test/fixtures/syncMergeCases.json.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -12,9 +12,10 @@ import { withCluster } from "./sync-server/cluster.mjs";
 import harnessCases from "./sync-server/harness-cases.mjs";
 import mergeCases from "./sync-server/merge-cases.mjs";
 import pushPullCases from "./sync-server/push-pull-cases.mjs";
+import renamingCases from "./sync-server/renaming-cases.mjs";
 import summaryHistoryCases from "./sync-server/summary-history-cases.mjs";
 
-const file = join(root, "supabase/sync/citation_tracker_sync.sql");
+const file = join(root, "supabase/sync/zotero_craft_sync.sql");
 const names = process.argv.slice(2).filter((name) => !name.startsWith("--"));
 const chosen = (cases) =>
   cases.filter(([name]) =>
@@ -25,6 +26,7 @@ const serverCases = chosen([
   ...pushPullCases,
   ...accessCases,
   ...summaryHistoryCases,
+  ...renamingCases,
 ]);
 
 let failed = 0;
@@ -58,7 +60,7 @@ try {
     await cluster.createDatabase("sync");
     let reason;
     if (!existsSync(file))
-      reason = "supabase/sync/citation_tracker_sync.sql is missing";
+      reason = "supabase/sync/zotero_craft_sync.sql is missing";
     else
       try {
         await cluster.applyFile("sync", file);

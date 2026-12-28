@@ -6,7 +6,7 @@ the declarative DOM contract; the visual, native-menu, window-lifecycle, and
 real OpenAlex paths below still require a Zotero 10 desktop run.
 
 Do not use a production Zotero profile for destructive import checks. Record
-the Zotero version, Citation Tracker build, operating system, display scaling,
+the Zotero version, Zotero Craft build, operating system, display scaling,
 theme, language, and OpenAlex credential mode with each run.
 
 - [ ] With a large disposable library, open Citation Center cold and operate
@@ -130,7 +130,7 @@ server failure separately; it must not be confused with source coverage.
 
 ## Entry points and window registry
 
-- [ ] In a single regular item's Citation Tracker submenu, confirm the peer
+- [ ] In a single regular item's Zotero Craft submenu, confirm the peer
       labels **Open in Citation List**, **Open in Citation Map**, **Open in
       Reference List** and **Open in Reference Map**, then the unread group,
       the check/refresh and monitoring group, and **Open Citation
@@ -141,7 +141,7 @@ server failure separately; it must not be confused with source coverage.
       direction switches its view in place. Verify network failure feedback
       and that changing/deleting the source during resolution cannot open a
       stale target. The collection menu offers no Map entry.
-- [ ] Open Zotero Citation Tracker from the global entry. Monitored papers with available
+- [ ] Open Zotero Craft from the global entry. Monitored papers with available
       OpenAlex coverage appear. A current exact cache avoids network requests;
       without it, use the metadata-restoration checks below. Opening alone
       never starts citation discovery.
@@ -176,7 +176,7 @@ server failure separately; it must not be confused with source coverage.
       settings; the papers you monitor and their marks are as before.
 - [ ] Stop monitoring a paper with unread citations before clicking its notification.
       Repeat with View n Unread Citations. Neither part is pressed, the list holds
-      only the title and Not monitored, and the read-only results include read citations.
+      only the title and Unmonitored, and the read-only results include read citations.
 - [ ] In a list of more than 50 papers press All from that state and reopen
       the unmonitored paper before rendering finishes. No rows remain.
 - [ ] Filter and scroll in one window, then switch to another and back.
@@ -211,7 +211,7 @@ server failure separately; it must not be confused with source coverage.
       node never stand together.
 - [ ] In full view of the Map the title of the star stands at the left of the controls, whole under the pointer.
 - [ ] **Open in Citation List** and **Open in Reference List** open the
-      one Citation Tracker on the named view. With several
+      one Zotero Craft on the named view. With several
       papers selected the four entries that open a paper are disabled and say Select one paper;
       the commands for monitoring still take all of them. The view
       is global (selecting another paper keeps it); the Filter
@@ -221,10 +221,10 @@ server failure separately; it must not be confused with source coverage.
       Citations / Refresh References, Continue, Read Again), and
       a Map view shows the menu of its shown works, Year, Level
       and Refresh Map. A remote work opened from a card and an
-      unmonitored paper have no row. With a part chosen the footer names them with Not monitored. They open a read-only Citation
+      unmonitored paper have no row. With a part chosen the footer names them with Unmonitored. They open a read-only Citation
       List: the read-only status sits in the
       footer, no Unread choice, nothing recorded.
-- [ ] Open an unmonitored paper from Zotero. Only the title and Not monitored stand at the head of the list.
+- [ ] Open an unmonitored paper from Zotero. Only the title and Unmonitored stand at the head of the list.
       Listen for one announcement. Neither part looks pressed and both counts stay. Press either part:
       its rows return and the footer names the same paper. From the empty list, start monitoring it or
       open a monitored result and check that the part follows the paper. An unmonitored result replaces the title.

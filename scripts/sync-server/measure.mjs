@@ -95,7 +95,7 @@ await withCluster({ durable: true }, async (cluster) => {
   await cluster.createDatabase("sync");
   await cluster.applyFile(
     "sync",
-    join(root, "supabase/sync/citation_tracker_sync.sql"),
+    join(root, "supabase/sync/zotero_craft_sync.sql"),
   );
   const server = await new Server(cluster, "sync").open();
   const user = await server.user();
@@ -154,7 +154,7 @@ await withCluster({ durable: true }, async (cluster) => {
       loadedDatabase: loaded,
       tables: await admin.json(
         `select json_object_agg(relname, pg_total_relation_size(oid) order by relname)
-         from pg_class where relkind = 'r' and relname like 'citation\\_tracker\\_sync\\_%'`,
+         from pg_class where relkind = 'r' and relname like 'zotero\\_craft\\_sync\\_%'`,
       ),
       fullPull: { raw, gzip },
     },

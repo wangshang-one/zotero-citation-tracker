@@ -612,7 +612,7 @@ describe("One main window", function () {
         row.querySelector<HTMLElement>("button[aria-haspopup]")!.click();
         [
           ...win.document.querySelectorAll(
-            "#citation-tracker-location-popup menuitem",
+            "#zotero-craft-location-popup menuitem",
           ),
         ]
           .find(
@@ -691,7 +691,7 @@ describe("One main window", function () {
       assert.strictEqual(await only("no entry opens a second one"), win);
     });
 
-    it("keeps the paper that is open for Open Citation Tracker, and shows its view", async function () {
+    it("keeps the paper that is open for Open Zotero Craft, and shows its view", async function () {
       await open(loose, "references");
       const win = await only();
       await shows(win, "loose", "references");
@@ -750,7 +750,7 @@ describe("One main window", function () {
       );
       const entry = [
         ...first.document.querySelectorAll(
-          "#citation-tracker-location-popup menuitem",
+          "#zotero-craft-location-popup menuitem",
         ),
       ].find(
         (one) =>
@@ -924,7 +924,7 @@ describe("One main window", function () {
         row!.querySelector<HTMLElement>("button[aria-haspopup]")!.click();
         [
           ...win.document.querySelectorAll(
-            "#citation-tracker-location-popup menuitem",
+            "#zotero-craft-location-popup menuitem",
           ),
         ]
           .find(
@@ -1050,7 +1050,7 @@ describe("One main window", function () {
         }),
       ],
       [
-        "B, then Open Citation Tracker",
+        "B, then Open Zotero Craft",
         () => ({
           requests: [() => open(b, "references"), () => openTracker()],
           shows: (win) => shows(win, "b"),
@@ -1912,7 +1912,7 @@ describe("One main window", function () {
       // The menu comes into the window with its first use.
       const menu = () =>
         win.document.getElementById(
-          "citation-tracker-location-popup",
+          "zotero-craft-location-popup",
         ) as XULMenuPopupElement | null;
       const card = () => $(win, '#citation-center-map [data-map-card="node"]');
       return {
@@ -2058,7 +2058,7 @@ describe("One main window", function () {
         new win.MouseEvent("contextmenu", { bubbles: true }),
       );
       const menu = document.getElementById(
-        "citation-tracker-location-popup",
+        "zotero-craft-location-popup",
       ) as XULMenuPopupElement;
       await until(() => menu.state === "open", "the menu of a paper");
       await open(c, "references-map");

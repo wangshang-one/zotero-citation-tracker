@@ -20,7 +20,7 @@ import { setupSql } from "./probe-setup.mjs";
 
 const run = promisify(execFile);
 const file = fileURLToPath(
-  new URL("../../supabase/sync/citation_tracker_sync.sql", import.meta.url),
+  new URL("../../supabase/sync/zotero_craft_sync.sql", import.meta.url),
 );
 /** Sessions of the administrator that the tests share. */
 const SESSIONS = 6;
@@ -31,10 +31,12 @@ const DATABASES = {
   sync: [file],
   /** A project in which nobody has installed the file. */
   bare: [],
+  /** A project for test/trackerSync/renaming.test.ts alone, which makes its state. */
+  former: [],
   /** The product's push in a transaction it refuses with 40001. */
   isolated: [
     file,
-    `alter function public.citation_tracker_sync_push(uuid, uuid, jsonb)
+    `alter function public.zotero_craft_sync_push(uuid, uuid, jsonb)
      set default_transaction_isolation = 'serializable'`,
   ],
 };
@@ -106,12 +108,10 @@ export class Services {
 
   /** Resolves to the variable that the tests read. */
   async start(folder) {
-    const { CITATION_TRACKER_PG_BIN: bin, CITATION_TRACKER_POSTGREST: rest } =
+    const { ZOTERO_CRAFT_PG_BIN: bin, ZOTERO_CRAFT_POSTGREST: rest } =
       process.env;
     if (!existsSync(rest ?? ""))
-      throw new Error(
-        "Set CITATION_TRACKER_POSTGREST to PostgREST's executable.",
-      );
+      throw new Error("Set ZOTERO_CRAFT_POSTGREST to PostgREST's executable.");
     this.#cluster = await Cluster.start({ parent: folder });
     const hosts = {};
     const databases = { ...DATABASES };

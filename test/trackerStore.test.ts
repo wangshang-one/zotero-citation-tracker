@@ -1469,7 +1469,7 @@ describe("tracker store", function () {
     it("logs every change in the agreed format before it is acknowledged", async function () {
       const { env, store } = await newStore();
       const empty = await readLog(env);
-      assert.equal(empty.header.format, "citation-tracker-changes");
+      assert.equal(empty.header.format, "zotero-craft-changes");
       assert.equal(empty.header.version, 1);
       assert.match(empty.header.store, UUID);
       assert.isTrue(Number.isSafeInteger(empty.header.base));
@@ -1892,7 +1892,11 @@ describe("tracker store", function () {
       // Only the names are compared: nothing is opened, read or written there.
       const env = await defaultStoreEnvironment();
       const data = Zotero.DataDirectory.dir;
-      assert.equal(env.directory, PathUtils.join(data, "citation-tracker"));
+      assert.equal(env.directory, PathUtils.join(data, "zotero-craft"));
+      assert.deepEqual(PathUtils.split(env.deviceMarker).slice(-2), [
+        "Zotero Craft",
+        "device-id",
+      ]);
       const below = (folder: string) =>
         PathUtils.split(folder).every(
           (part, index) => PathUtils.split(env.deviceMarker)[index] === part,

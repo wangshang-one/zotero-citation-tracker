@@ -16,7 +16,7 @@ import { RealtimeServer } from "./realtimeServer";
 import { Clock } from "./testClock";
 
 const SECOND = 1000;
-const TABLE = "citation_tracker_sync_accounts";
+const TABLE = "zotero_craft_sync_accounts";
 const revision = (value: unknown) =>
   [{ revision: value }, { revision: "int8" }] as const;
 

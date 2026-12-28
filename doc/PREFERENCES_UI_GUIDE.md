@@ -1,6 +1,6 @@
-# Citation Tracker preferences UI guide
+# Zotero Craft preferences UI guide
 
-This document is mandatory reading before changing the Citation Tracker
+This document is mandatory reading before changing the Zotero Craft
 settings pane. Its purpose is to keep the page visually consistent across
 contributors and future Codex accounts.
 
@@ -18,11 +18,13 @@ already supplies the relevant behavior.
 
 ## Visual hierarchy
 
-1. **Pane title.** Keep the pane-level “Zotero Citation Tracker” heading supplied by
+1. **Pane title.** Keep the pane-level “Zotero Craft” heading supplied by
    Zotero. Do not remove, restyle, or duplicate it in plugin markup; allowing
    the host preferences UI to render it preserves Zotero's default structure.
-2. **Feature title.** Citation Checks, OpenAlex Connection, Supabase Connection,
-   and MCP Access are peers. Each visible feature must be a
+2. **Feature title.** OpenAlex Connection, Supabase Connection, MCP Access and Window are
+   peers, in this order, with Window last, as its Auto suits most. How often
+   citations are checked is a setting of the OpenAlex connection and has no title
+   of its own, as the sync mode has none under Supabase (the user, 2026-12-28). Each visible feature must be a
    top-level `groupbox` with a `<label><html:h2>…</html:h2></label>` title. Do
    not set their font size, weight, or vertical margins in plugin CSS; Zotero's
    stylesheet owns these values. English feature titles use Title Case.
@@ -59,7 +61,7 @@ feature group (largest separation; Zotero-owned)
 ## Markup pattern
 
 ```xml
-<vbox class="main-section citationtracker-preferences">
+<vbox class="main-section zoterocraft-preferences">
   <groupbox aria-labelledby="feature-title">
     <label>
       <html:h2 id="feature-title" data-l10n-id="..."></html:h2>
@@ -128,7 +130,7 @@ by Zotero. All visible strings must use Fluent localization in both `en-US` and
 After a settings change:
 
 1. Run `npm run build` and `npm run lint:check`.
-2. Install `.scaffold/build/citation-tracker.xpi` and compare the pane beside
+2. Install `.scaffold/build/zotero-craft.xpi` and compare the pane beside
    Zotero's General and Sync panes at the same window size.
 3. Check that feature titles, subheadings, setting rows, dependent controls, and
    notes have visibly different spacing levels.

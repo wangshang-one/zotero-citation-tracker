@@ -1,5 +1,6 @@
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
+import { untilSettingsClose } from "./preferencePaneLife";
 import { TRACKER_READ_TOPIC } from "./trackerReadAPI";
 const owner = "zotero-mcp-server@wangshang-one";
 const topic = "zotero-mcp-server-settings-lifecycle";
@@ -23,10 +24,10 @@ export function registerPreferenceMCPController(
 ): void {
   controllers.get(window)?.();
   const doc = window.document;
-  const source = doc.getElementById("citationtracker-mcp-source");
-  const status = doc.getElementById("citationtracker-mcp-status");
+  const source = doc.getElementById("zoterocraft-mcp-source");
+  const status = doc.getElementById("zoterocraft-mcp-status");
   const button = doc.getElementById(
-    "citationtracker-mcp-open",
+    "zoterocraft-mcp-open",
   ) as XULButtonElement | null;
   if (!source || !status || !button) return;
   let disposed = false,
@@ -126,16 +127,15 @@ export function registerPreferenceMCPController(
     Services.obs.removeObserver(observer, topic);
     Services.obs.removeObserver(observer, TRACKER_READ_TOPIC);
     AddonManager.removeAddonListener(listener);
-    window.removeEventListener("unload", dispose);
     source
-      ?.closest(".citationtracker-preferences")
+      ?.closest(".zoterocraft-preferences")
       ?.removeEventListener("unload", dispose);
     if (controllers.get(window) === dispose) controllers.delete(window);
   }
   controllers.set(window, dispose);
-  window.addEventListener("unload", dispose, { once: true });
+  untilSettingsClose(window, dispose);
   source
-    .closest(".citationtracker-preferences")
+    .closest(".zoterocraft-preferences")
     ?.addEventListener("unload", dispose, { once: true });
   void refresh();
 }

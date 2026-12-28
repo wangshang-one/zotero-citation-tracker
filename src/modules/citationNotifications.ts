@@ -124,7 +124,7 @@ async function showNotifiedCitations(
 /**
  * A background check must never take the focus. Nothing here was requested by
  * the user, so this reports through a notification that is not activated. Only a
- * click on it opens the Citation Tracker. Unread state stays reachable through the
+ * click on it opens the Zotero Craft. Unread state stays reachable through the
  * Citation Status column, the collection tree reminders and the paper context menu.
  */
 export function presentNewCitationNotification(

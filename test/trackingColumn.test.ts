@@ -125,7 +125,7 @@ describe("Citation Status tooltip presentation", function () {
         window.getComputedStyle(arrows)!.animationName,
         window.matchMedia("(prefers-reduced-motion: reduce)")!.matches
           ? "none"
-          : "citation-tracker-status-spin",
+          : "zotero-craft-status-spin",
       );
       const unread = first("unread");
       // Zotero's own signs keep their room beside it, and the bell its size.
@@ -201,10 +201,15 @@ describe("Citation Status tooltip presentation", function () {
         paths.some((path) => path.getAttribute("d")!.startsWith("M20.5 1.5")),
         kind === "not-checked",
       );
+      // The question mark beside the mark of OpenAlex.
+      assert.equal(
+        paths.some((path) => path.getAttribute("d")!.startsWith("M19.6 2.4")),
+        kind === "unavailable",
+      );
       assert.equal(
         svg.querySelector("image")?.getAttribute("href"),
         kind === "unavailable"
-          ? "chrome://citationtracker/content/icons/openalex.svg"
+          ? "chrome://zoterocraft/content/icons/openalex.svg"
           : undefined,
       );
     }

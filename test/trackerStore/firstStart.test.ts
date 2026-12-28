@@ -101,7 +101,8 @@ const leftOut = [
   },
 ];
 const text = (value: object) => JSON.stringify(value) + "\n";
-/** As the published versions write them (`legacyImport.ts` at their tags). */
+/** As the versions up to 0.25.0 write them (`legacyImport.ts` at their tags), and as those
+ * since do, under the other name. */
 const WHOLE_RECEIPTS: Record<string, string> = {
   "of version 1, from 0.22.0 or 0.23.0": text({ ...record, version: 1 }),
   "of version 2 without entries": text({ ...record, version: 2, leftOut: [] }),
@@ -115,6 +116,14 @@ const WHOLE_RECEIPTS: Record<string, string> = {
     ...record,
     version: 2,
     leftOut,
+  }),
+  "of 0.26.0, whose format has the name of now": text({
+    format: "zotero-craft-import",
+    version: 2,
+    generationId: null,
+    revision: 0,
+    importedAt: record.importedAt,
+    leftOut: [],
   }),
 };
 const USUAL = WHOLE_RECEIPTS["of version 2 without entries"];
@@ -1393,14 +1402,15 @@ describe("the start without the import", function () {
 
     // The versions up to 0.21.0 have their files in the profile and not in the data
     // folder, and so have the receipts of 0.22.0 to 0.25.0. Looked for anywhere else, both
-    // are missing on every computer that has them.
-    it("looks for the old files and the receipt where the versions up to 0.25.0 have them", function () {
+    // are missing on every computer that has them. The names that the folders had until
+    // 0.25.0 are in folderNames.test.ts.
+    it("looks for the old files and the receipt in the profile, and for the store in the data folder", function () {
       const { firstStart, store } =
         production.environment as unknown as Partial<FirstStartEnvironment>;
       assert.isOk(firstStart, "production says where the start looks");
       const oldFolder = join(
         PathUtils.profileDir,
-        "citation-tracker",
+        "zotero-craft",
         "local-state-v1",
       );
       assert.equal(firstStart!.oldFolder, oldFolder);
@@ -1409,7 +1419,7 @@ describe("the start without the import", function () {
       assert.closeTo(firstStart!.now(), Date.now(), 60_000);
       assert.equal(
         store!.directory,
-        join(Zotero.DataDirectory.dir, "citation-tracker"),
+        join(Zotero.DataDirectory.dir, "zotero-craft"),
       );
     });
 

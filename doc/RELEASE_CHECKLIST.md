@@ -1,6 +1,6 @@
 # Release checklist
 
-Citation Tracker releases are immutable, tag-gated GitHub releases. Pushing a
+Zotero Craft releases are immutable, tag-gated GitHub releases. Pushing a
 matching `v*` tag is the publication trigger; ordinary pushes to `main` never
 publish an XPI.
 
@@ -110,7 +110,7 @@ validation claims or the continuity of published version numbers.
 
 ## Verify the published release
 
-1. Confirm the versioned GitHub release contains `citation-tracker.xpi`.
+1. Confirm the versioned GitHub release contains `zotero-craft.xpi`.
 2. Confirm the `release`-tag asset `update.json` carries the same version,
    immutable XPI URL, hash, add-on ID, and Zotero compatibility range.
 3. Download the XPI from GitHub rather than using the local build. Test a clean

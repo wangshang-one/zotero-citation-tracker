@@ -16,7 +16,7 @@ async function openChooser(owner?: Window, locked = false) {
           () => {
             if (
               window.document.documentElement?.getAttribute("windowtype") !==
-              "citationtracker:destination"
+              "zoterocraft:destination"
             )
               return;
             Services.ww.unregisterNotification(observer);
@@ -142,9 +142,7 @@ describe("Citation destination native dialog", function () {
 
   before(function () {
     previousAddon = globals.addon;
-    globals.addon = (
-      Zotero as unknown as { CitationTracker: unknown }
-    ).CitationTracker;
+    globals.addon = (Zotero as unknown as { ZoteroCraft: unknown }).ZoteroCraft;
   });
 
   after(function () {

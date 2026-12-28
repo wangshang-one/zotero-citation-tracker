@@ -16,17 +16,18 @@ import {
   runningCitationChecks,
 } from "./citationCheckDiagnostics";
 import { subscribeToCitationUiChanges } from "./citationUiInvalidation";
+import { isCitationCoverageAvailable } from "./citationCoverageState";
 import { citationStatusColors } from "./citationPresentation";
 import { CHECKING_TURN_MS, showsFailedCheck } from "./trackingColumn";
 import type { ObjectPath, PaperSummary } from "./trackerStore/contract";
 
-const BADGE_ATTRIBUTE = "data-citation-tracker-collection-badge";
-const BADGE_STATE_ATTRIBUTE = "data-citation-tracker-state";
-const BADGE_SCOPE_ATTRIBUTE = "data-citation-tracker-scope";
-const CHECKING_ATTRIBUTE = "data-citation-tracker-checking";
-/** The icons of Zotero that a mark may take the place of. */
-const MARKED_ICONS = ".icon-collection, .icon-library, .icon-library-group";
-const STYLE_ID = "citation-tracker-collection-tree-style";
+const BADGE_ATTRIBUTE = "data-zotero-craft-collection-badge";
+const BADGE_STATE_ATTRIBUTE = "data-zotero-craft-state";
+const BADGE_SCOPE_ATTRIBUTE = "data-zotero-craft-scope";
+const CHECKING_ATTRIBUTE = "data-zotero-craft-checking";
+/** The icon of Zotero that a mark may take the place of. */
+const MARKED_ICON = ".icon-collection";
+const STYLE_ID = "zotero-craft-collection-tree-style";
 const ICONS = `chrome://${config.addonRef}/content/icons`;
 /** So long the arrows of a paper stay after its check: between two papers of one
  * run they go on. */
@@ -84,20 +85,16 @@ const icon = (url: string) =>
 
 /** The mark of a row is the icon that Zotero draws there (the user, 2026-12-28).
  * The base says what is monitored: a folder for a collection that is monitored
- * as a whole, a document where only papers inside are, the building of a
- * library. The sign at its lower left says what happens there, as in the Status
- * column: an eye, two turning arrows, a bell, an exclamation mark or a slash.
- * Without these rules the icon of Zotero stands as it was. */
+ * as a whole, a document where only papers inside are. My Library and the groups
+ * have no mark. The sign at the lower left says what happens there, as in the
+ * Status column: an eye, two turning arrows, a bell, an exclamation mark or a
+ * slash. Without these rules the icon of Zotero stands as it was. */
 export const COLLECTION_TREE_BADGE_STYLE = `
     ${citationStatusColors(`[${BADGE_ATTRIBUTE}]`)}
 
     [${BADGE_ATTRIBUTE}] {
       -moz-context-properties: fill;
       fill: #4072e5;
-    }
-
-    .icon-library-group[${BADGE_ATTRIBUTE}] {
-      fill: #59adc4;
     }
 
     [${BADGE_ATTRIBUTE}][${BADGE_STATE_ATTRIBUTE}="failed"] {
@@ -124,10 +121,6 @@ export const COLLECTION_TREE_BADGE_STYLE = `
       ${icon(`${ICONS}/folder-eye.svg`)}
     }
 
-    :is(.icon-library, .icon-library-group)[${BADGE_ATTRIBUTE}]:not([${BADGE_STATE_ATTRIBUTE}="unavailable"]) {
-      ${icon(`${ICONS}/library-eye.svg`)}
-    }
-
     /* The other signs stand where the eye does, on a base with room for them. */
     .icon-collection${withSign} {
       ${icon(`${ICONS}/document-sign.svg`)}
@@ -135,10 +128,6 @@ export const COLLECTION_TREE_BADGE_STYLE = `
 
     .icon-collection[${BADGE_SCOPE_ATTRIBUTE}]${withSign} {
       ${icon(`${ICONS}/folder-sign.svg`)}
-    }
-
-    :is(.icon-library, .icon-library-group)${withSign} {
-      ${icon(`${ICONS}/library-sign.svg`)}
     }
 
     ${withSign} {
@@ -165,11 +154,11 @@ export const COLLECTION_TREE_BADGE_STYLE = `
 
     ${withSign}[${CHECKING_ATTRIBUTE}]::after {
       background-image: url("${ICONS}/${SIGNS.checking}.svg");
-      animation: citation-tracker-collection-turn ${CHECKING_TURN_MS}ms linear infinite;
+      animation: zotero-craft-collection-turn ${CHECKING_TURN_MS}ms linear infinite;
       animation-delay: inherit;
     }
 
-    @keyframes citation-tracker-collection-turn {
+    @keyframes zotero-craft-collection-turn {
       to { transform: rotate(360deg); }
     }
 
@@ -246,7 +235,7 @@ function decorateRow(
   );
   const badge = row.querySelector<HTMLElement>(".cell.primary > .cell-icon");
   if (!badge) return;
-  if ((!monitored && !whole) || !badge.matches(MARKED_ICONS)) {
+  if ((!monitored && !whole) || !badge.matches(MARKED_ICON)) {
     removeBadge(badge);
     return;
   }
@@ -331,21 +320,38 @@ function decorateRow(
 
 /** What the badges derive from. */
 interface StoreInputs {
-  /** Which papers are monitored, or the summaries, cannot be read now: no row
-   * has an aggregate. */
+  /** Which papers are monitored, the summaries, the rules or the index of the
+   * collections cannot be read now: no row has an aggregate. */
   unavailable: boolean;
-  /** Nor can the rules or the index of the collections, which the row of a
-   * library does not need: no collection has an aggregate. */
-  collectionsUnavailable: boolean;
   /** The directly monitored collections, as far as they are known: the folder
    * is a fact of the collection, not of the unread aggregate. */
   direct: ReadonlySet<number>;
   members?: ReadonlyMap<number, ReadonlySet<ObjectPath>>;
   papers?: ReadonlyMap<ObjectPath, PaperSummary>;
-  /** The effectively monitored papers, each once. */
-  monitored?: readonly Zotero.Item[];
-  /** The library of each monitored paper whose last check failed. */
-  failed: ReadonlyMap<ObjectPath, number>;
+  /** The monitored papers whose last check failed. */
+  failed: ReadonlySet<ObjectPath>;
+  /** The monitored papers whose unread citations the window does not show. */
+  unlisted: ReadonlySet<ObjectPath>;
+}
+
+/** Of the papers with unread citations those that the window does not list,
+ * such as one whose DOI has changed: no mark announces what cannot be opened. */
+function unlistedPapers(
+  monitored: readonly Zotero.Item[],
+  papers: ReadonlyMap<ObjectPath, PaperSummary> | undefined,
+): ReadonlySet<ObjectPath> {
+  const unlisted = new Set<ObjectPath>();
+  if (!papers) return unlisted;
+  for (const item of monitored) {
+    const path = trackerItemPath(item.libraryID, item.key);
+    if (
+      path &&
+      papers.get(path)?.unreadCount &&
+      !isCitationCoverageAvailable(item)
+    )
+      unlisted.add(path);
+  }
+  return unlisted;
 }
 
 /** The monitored papers that the Status column shows as failed. A new attempt
@@ -354,8 +360,8 @@ interface StoreInputs {
  * loaded. */
 function failedPapers(
   monitored: readonly Zotero.Item[],
-): ReadonlyMap<ObjectPath, number> {
-  const failed = new Map<ObjectPath, number>();
+): ReadonlySet<ObjectPath> {
+  const failed = new Set<ObjectPath>();
   const failures = new Map(
     failedCitationChecks().map((entry) => [
       `${entry.libraryID}/${entry.key}`,
@@ -367,7 +373,7 @@ function failedPapers(
     const { libraryID, key } = item;
     const entry = failures.get(`${libraryID}/${key}`);
     const path = entry && trackerItemPath(libraryID, key);
-    if (path && showsFailedCheck(item, entry)) failed.set(path, libraryID);
+    if (path && showsFailedCheck(item, entry)) failed.add(path);
   }
   return failed;
 }
@@ -401,17 +407,22 @@ function storeInputs(): StoreInputs {
     };
   const monitored = monitoring.pending ? undefined : monitoring.items;
   const unavailable =
-    Boolean(monitoring.pending) || summaries.availability === "unavailable";
+    Boolean(monitoring.pending) ||
+    [summaries, rules, index].some(
+      ({ availability }) => availability === "unavailable",
+    );
   return {
     unavailable,
-    collectionsUnavailable:
-      unavailable ||
-      [rules, index].some(({ availability }) => availability === "unavailable"),
     direct,
     members: index.value?.collections,
     papers: summaries.value && summariesByPath?.papers,
-    monitored,
-    failed: unavailable ? new Map() : failedPapers(monitored ?? []),
+    failed: unavailable ? new Set() : failedPapers(monitored ?? []),
+    unlisted: unavailable
+      ? new Set()
+      : unlistedPapers(
+          monitored ?? [],
+          summaries.value && summariesByPath?.papers,
+        ),
   };
 }
 
@@ -432,68 +443,13 @@ interface StoreAggregate {
 }
 
 /** The unread aggregate of a row, from the summaries; undefined for a row that
- * is neither a library of papers nor a collection. */
+ * is no collection. */
 function storeAggregate(
   rowID: string,
   inputs: StoreInputs,
 ): StoreAggregate | undefined {
   const id = Number(rowID.slice(1));
-  if (rowID.startsWith("C")) return collectionAggregate(id, inputs);
-  if (!rowID.startsWith("L")) return undefined;
-  const library = Zotero.Libraries.get(id);
-  return library && ["user", "group"].includes(library.libraryType)
-    ? libraryAggregate(id, inputs)
-    : undefined;
-}
-
-interface LibraryCount {
-  unread: number;
-  monitored: number;
-  paths: ReadonlySet<ObjectPath>;
-}
-
-/** The counts of the libraries, kept while they rest on the same lists: the tree
- * is drawn more often than these change. */
-let libraryCounts:
-  | (Pick<StoreInputs, "monitored" | "papers"> & {
-      counts: ReadonlyMap<number, LibraryCount>;
-    })
-  | undefined;
-
-/** All effectively monitored papers of a library, also those in no collection. */
-function libraryAggregate(
-  libraryID: number,
-  { unavailable, papers, monitored, failed }: StoreInputs,
-): StoreAggregate {
-  if (unavailable) return { unavailable, unread: 0, monitored: 0, failed: 0 };
-  if (
-    libraryCounts?.monitored !== monitored ||
-    libraryCounts?.papers !== papers
-  ) {
-    const counts = new Map<number, LibraryCount & { paths: Set<ObjectPath> }>();
-    for (const item of monitored ?? []) {
-      let count = counts.get(item.libraryID);
-      if (!count)
-        counts.set(
-          item.libraryID,
-          (count = { unread: 0, monitored: 0, paths: new Set() }),
-        );
-      count.monitored++;
-      const path = trackerItemPath(item.libraryID, item.key);
-      if (!path) continue;
-      count.paths.add(path);
-      count.unread += papers?.get(path)?.unreadCount ?? 0;
-    }
-    libraryCounts = { monitored, papers, counts };
-  }
-  const count = libraryCounts?.counts.get(libraryID);
-  return {
-    unavailable,
-    unread: count?.unread ?? 0,
-    monitored: count?.monitored ?? 0,
-    failed: [...failed.values()].filter((id) => id === libraryID).length,
-    ...checksOf([...checking.keys()].filter((path) => count?.paths.has(path))),
-  };
+  return rowID.startsWith("C") ? collectionAggregate(id, inputs) : undefined;
 }
 
 /** What the row of these papers, out of those with the arrows, says of checks. */
@@ -524,11 +480,12 @@ function covered(id: number, direct: ReadonlySet<number>): boolean {
 function collectionAggregate(
   id: number,
   {
-    collectionsUnavailable: unavailable,
+    unavailable,
     direct,
     members,
     papers,
     failed: failedChecks,
+    unlisted,
   }: StoreInputs,
 ): StoreAggregate {
   let unread = 0;
@@ -552,7 +509,7 @@ function collectionAggregate(
       if (failedChecks.has(path)) failed++;
       if (checking.has(path)) checked.push(path);
       // Inside a successful read, a paper without a record has none unread.
-      unread += summary?.unreadCount ?? 0;
+      if (!unlisted.has(path)) unread += summary?.unreadCount ?? 0;
     }
   }
   return {
@@ -569,9 +526,9 @@ function collectionAggregate(
 /** When reading fails, no row is known. */
 const UNREADABLE: StoreInputs = {
   unavailable: true,
-  collectionsUnavailable: true,
   direct: new Set(),
-  failed: new Map(),
+  failed: new Set(),
+  unlisted: new Set(),
 };
 
 function decorateVisibleRows(win: CollectionTreeWindow): void {
@@ -720,7 +677,6 @@ export function disposeCollectionTreeCitationBadges(): void {
   clearTimeout(checkingEnd);
   checking.clear();
   summariesByPath = undefined;
-  libraryCounts = undefined;
   for (const win of [...windowDecorations.keys()]) {
     try {
       detachCollectionTreeCitationBadges(win);

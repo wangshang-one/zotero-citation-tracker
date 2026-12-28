@@ -158,7 +158,7 @@ export function sample(
 }
 
 export const FUNCTIONS = ["join", "push", "pull", "summary"];
-const nameOf = (short) => `public.citation_tracker_sync_${short}`;
+const nameOf = (short) => `public.zotero_craft_sync_${short}`;
 
 /** One user on one connection. `on` gives the same user on another one. */
 export class User {
@@ -319,7 +319,7 @@ export class Server {
     this.names ??= await this.admin.json(
       `select json_agg(relname order by relname) from pg_class
        where relnamespace = 'public'::regnamespace and relkind = 'r'
-         and relname like 'citation\\_tracker\\_sync\\_%'`,
+         and relname like 'zotero\\_craft\\_sync\\_%'`,
     );
     assert(this.names, "the file has made its tables");
     return this.names;
@@ -375,7 +375,7 @@ export class Server {
 
   count(table) {
     return this.admin.json(
-      `select count(*) from public.citation_tracker_sync_${table}`,
+      `select count(*) from public.zotero_craft_sync_${table}`,
     );
   }
 }

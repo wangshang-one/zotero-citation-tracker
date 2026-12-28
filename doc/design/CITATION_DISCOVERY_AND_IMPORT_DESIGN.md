@@ -4,7 +4,7 @@
 
 Citation discovery has two independent dimensions:
 
-1. **Temporal state** describes when Citation Tracker observed a citing work:
+1. **Temporal state** describes when Zotero Craft observed a citing work:
    baseline, newly discovered, unread from an earlier check, or known/read.
 2. **Local-library state** describes whether the citing work's normalized DOI
    already exists in the target Zotero library, another local library, or no
@@ -245,7 +245,7 @@ Rendering starts with 50 entries and adds further batches on request. There is
 no text-search input, separate collection-results window or standalone unread
 inbox. Collection monitoring feeds the Citations Center sidebar; its All/Unread
 views select papers, while result filters select citing works. Window and
-reading-state behaviour is in the [product design](CITATION_CENTER_DESIGN.md#citation-tracker).
+reading-state behaviour is in the [product design](CITATION_CENTER_DESIGN.md#zotero-craft).
 
 Local-library membership is device-local derived state and is not synchronized
 through Supabase. The [store protocol](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) keeps check times and read marks together across computers.

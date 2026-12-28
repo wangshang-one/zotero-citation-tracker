@@ -102,7 +102,7 @@ describe("citation result cache", function () {
     memory.io.joinPath = (directory, filename) =>
       `${directory.replace(/[\\/]+$/, "")}\\${filename}`;
     const store = new CitationResultCacheStore(
-      "C:\\profile\\citation-tracker\\openalex-results-v1",
+      "C:\\profile\\zotero-craft\\openalex-results-v1",
       memory.io,
     );
 
@@ -110,7 +110,7 @@ describe("citation result cache", function () {
 
     assert.isTrue(
       memory.files.has(
-        "C:\\profile\\citation-tracker\\openalex-results-v1\\L1-ABC123-W999.json",
+        "C:\\profile\\zotero-craft\\openalex-results-v1\\L1-ABC123-W999.json",
       ),
     );
   });

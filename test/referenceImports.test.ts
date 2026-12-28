@@ -127,9 +127,7 @@ describe("Reference import ownership and capabilities", function () {
 
   before(function () {
     previousAddon = globals.addon;
-    globals.addon = (
-      Zotero as unknown as { CitationTracker: unknown }
-    ).CitationTracker;
+    globals.addon = (Zotero as unknown as { ZoteroCraft: unknown }).ZoteroCraft;
   });
 
   after(function () {

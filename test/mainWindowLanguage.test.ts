@@ -120,14 +120,14 @@ describe("Language of the main window", function () {
 
   async function openCenter(): Promise<Window> {
     const known = new Set([
-      ...Services.wm.getEnumerator("citationtracker:citation-center"),
+      ...Services.wm.getEnumerator("zoterocraft:citation-center"),
     ]);
     await showCitationCenter();
     let center: Window | undefined;
     await until(() => {
       center = (
         [
-          ...Services.wm.getEnumerator("citationtracker:citation-center"),
+          ...Services.wm.getEnumerator("zoterocraft:citation-center"),
         ] as Window[]
       ).find(
         (window) =>
@@ -1185,7 +1185,7 @@ describe("Language of the main window", function () {
         await until(() => {
           const popup = (
             Services.wm.getMostRecentWindow(
-              "citationtracker:destination",
+              "zoterocraft:destination",
             ) as Window | null
           )?.document.querySelector("menulist > menupopup");
           if (popup) seen = css(popup).getPropertyValue("--menuitem-padding");
@@ -1211,13 +1211,13 @@ describe("Language of the main window", function () {
         "favicon@0.5x.png",
         "favicon.png",
         "favicon.png",
-        "citation-tracker@0.5x.png",
-        "citation-tracker@0.5x.png",
-        "citation-tracker.png",
-        "citation-tracker.png",
+        "zotero-craft@0.5x.png",
+        "zotero-craft@0.5x.png",
+        "zotero-craft.png",
+        "zotero-craft.png",
       ]);
       const window = await openCenter();
-      assert.equal(window.document.title, "Zotero Citation Tracker");
+      assert.equal(window.document.title, "Zotero Craft");
       assert.equal(window.document.title, getString("citation-center-title"));
       for (const [size, file] of WINDOW_ICONS) {
         const image = window.document.createElementNS(

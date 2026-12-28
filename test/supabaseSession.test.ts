@@ -359,7 +359,7 @@ describe("SupabaseSessionManager", function () {
             defaultHttpRequest,
           ).requestJson(
             "POST",
-            "/rest/v1/rpc/citation_tracker_sync_push",
+            "/rest/v1/rpc/zotero_craft_sync_push",
             {
               p_document: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
               p_papers: [{ path: "users/1/items/AAAA1111" }],
@@ -392,7 +392,7 @@ describe("SupabaseSessionManager", function () {
         const [signIn, renewal, changes] = [
           "/auth/v1/token?grant_type=password",
           "/auth/v1/token?grant_type=refresh_token",
-          "/rest/v1/rpc/citation_tracker_sync_push",
+          "/rest/v1/rpc/zotero_craft_sync_push",
         ];
         assert.deepEqual(
           sent.map(({ address }) => address),

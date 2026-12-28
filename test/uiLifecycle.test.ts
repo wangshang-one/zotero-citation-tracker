@@ -9,7 +9,7 @@ function failTest(message: string, cause?: unknown): never {
 describe("multi-window UI lifecycle", function () {
   it("keeps the process toolkit alive across main-window load and unload", async function () {
     const plugin = pluginInstance();
-    if (!plugin) failTest("The Citation Tracker process instance is missing.");
+    if (!plugin) failTest("The Zotero Craft process instance is missing.");
     const toolkit = plugin.data.ztoolkit;
     const hooks = plugin.hooks;
     const window = Zotero.getMainWindow();
@@ -35,15 +35,11 @@ describe("multi-window UI lifecycle", function () {
       await hooks.onMainWindowLoad(window);
       const deadline = Date.now() + 5000;
       while (
-        !window.document.getElementById(
-          "citation-tracker-status-column-style",
-        ) &&
+        !window.document.getElementById("zotero-craft-status-column-style") &&
         Date.now() < deadline
       )
         await Zotero.Promise.delay(25);
-      if (
-        !window.document.getElementById("citation-tracker-status-column-style")
-      )
+      if (!window.document.getElementById("zotero-craft-status-column-style"))
         failTest("Main-window registration was not restored.");
       if (plugin.data.ztoolkit !== toolkit)
         failTest("Restoration replaced the process toolkit.");

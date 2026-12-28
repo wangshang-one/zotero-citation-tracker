@@ -28,7 +28,7 @@ async function project({ cluster }, text, { user = true } = {}) {
 
 const made = (admin) =>
   admin.json(`select coalesce(json_agg(proname), '[]') from pg_proc
-    where proname in ('citation_tracker_probe', 'citation_tracker_sync_push')`);
+    where proname in ('zotero_craft_probe', 'zotero_craft_sync_push')`);
 
 /** The setup with something between the product's file and the check of the rights. */
 const broken = (sql) => {
@@ -52,7 +52,7 @@ export default [
       assert.equal((await made(admin)).length, 2);
       assert.equal(
         await admin.json(
-          "select count(*) from public.citation_tracker_sync_accounts",
+          "select count(*) from public.zotero_craft_sync_accounts",
         ),
         0,
         "the check leaves no account",
@@ -61,10 +61,10 @@ export default [
         await admin.json(`select json_object_agg(proname, json_build_array(
           has_function_privilege('authenticated', oid, 'execute'),
           has_function_privilege('anon', oid, 'execute')))
-          from pg_proc where proname like 'citation_tracker_probe%'`),
+          from pg_proc where proname like 'zotero_craft_probe%'`),
         {
-          citation_tracker_probe: [true, false],
-          citation_tracker_probe_long: [true, false],
+          zotero_craft_probe: [true, false],
+          zotero_craft_probe_long: [true, false],
         },
       );
       await admin.close();
@@ -85,22 +85,22 @@ export default [
   ],
   ...Object.entries({
     "another user sees the account": [
-      "alter table public.citation_tracker_sync_accounts disable row level security",
+      "alter table public.zotero_craft_sync_accounts disable row level security",
       /another user sees 1 account/,
     ],
     "another user can call for the document": [
-      `create or replace function public.citation_tracker_sync_account(p_document uuid)
-       returns public.citation_tracker_sync_accounts language sql stable as
-       $$ select * from public.citation_tracker_sync_accounts
+      `create or replace function public.zotero_craft_sync_account(p_document uuid)
+       returns public.zotero_craft_sync_accounts language sql stable as
+       $$ select * from public.zotero_craft_sync_accounts
           where document_id = p_document $$`,
       /another user gets "no error" from pull/,
     ],
     "nobody may call": [
-      "revoke execute on function public.citation_tracker_sync_summary from authenticated",
+      "revoke execute on function public.zotero_craft_sync_summary from authenticated",
       /another user gets "42501" from summary/,
     ],
     "the owner sees nothing": [
-      "drop policy citation_tracker_sync_accounts_select_own on public.citation_tracker_sync_accounts",
+      "drop policy zotero_craft_sync_accounts_select_own on public.zotero_craft_sync_accounts",
       /the owner sees 0 account/,
     ],
   }).map(([what, [sql, says]]) => [
@@ -108,7 +108,7 @@ export default [
     async (server) => {
       const { admin, run } = await project(server, broken(sql));
       assert.match(await run(), says);
-      assert.deepEqual(await made(admin), ["citation_tracker_sync_push"]);
+      assert.deepEqual(await made(admin), ["zotero_craft_sync_push"]);
       await admin.close();
     },
   ]),

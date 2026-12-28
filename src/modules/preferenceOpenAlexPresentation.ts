@@ -14,13 +14,10 @@ function showOptionalRow(
   name: "credits" | "last-checked" | "next-retry",
   value: string | undefined,
 ): void {
-  const label = element<HTMLElement>(
-    doc,
-    `citationtracker-openalex-${name}-label`,
-  );
+  const label = element<HTMLElement>(doc, `zoterocraft-openalex-${name}-label`);
   const output = element<HTMLElement>(
     doc,
-    `citationtracker-openalex-${name}-value`,
+    `zoterocraft-openalex-${name}-value`,
   );
   const visible = Boolean(value);
   if (label) label.hidden = !visible;
@@ -35,7 +32,7 @@ export function showOpenAlexPreferenceStatus(
 ): void {
   const connection = element<HTMLElement>(
     doc,
-    "citationtracker-openalex-status-value",
+    "zoterocraft-openalex-status-value",
   );
   if (connection) connection.textContent = status.connection;
   showOptionalRow(doc, "credits", status.credits);

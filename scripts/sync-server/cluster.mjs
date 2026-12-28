@@ -144,10 +144,10 @@ export class Cluster {
    * the cluster's own one.
    */
   static async start({ durable = false, parent = tmpdir() } = {}) {
-    const bin = process.env.CITATION_TRACKER_PG_BIN;
+    const bin = process.env.ZOTERO_CRAFT_PG_BIN;
     if (!bin)
       throw new Error(
-        "Set CITATION_TRACKER_PG_BIN to the bin folder of PostgreSQL 17.",
+        "Set ZOTERO_CRAFT_PG_BIN to the bin folder of PostgreSQL 17.",
       );
     const cluster = new Cluster();
     cluster.#bin = (name) => join(bin, name);

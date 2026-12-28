@@ -1,6 +1,6 @@
 # Main window design
 
-How the window **Zotero Citation Tracker** looks, and why. It is built in packages, and each one
+How the window **Zotero Craft** looks, and why. It is built in packages, and each one
 leaves a working window. Where this document and another one disagree on the look, this one holds for
 what is built. What the views do is owned by
 [the Center design](CITATION_CENTER_DESIGN.md) and [the Map design](CITATION_MAP_DESIGN.md).
@@ -186,7 +186,7 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
 
 ## 7. Rail
 
-64 px: at the top Citations and Data, at the foot the sync state (a cloud with a tick, two arrows, an amber
+64 px: at the top Papers (the user, 2026-12-28; it holds citations and references, so Citations was too narrow) and Data, at the foot the sync state (a cloud with a tick, two arrows, an amber
 exclamation mark, or struck through, with the word) and Settings; an icon of 20 px over its label. The rail
 is there from the first version of the new window (user). Until the data part exists its entry stands in
 its place, greyed, can be reached with the keys and opens nothing; on pointing, on focus and to a screen
@@ -225,7 +225,7 @@ reader it says that it comes in a later version. No second word stands in the 64
   citations, else **All**, also while its number is not known. The filter of the results stays as the view has it; only an unread entry narrows both sides.
   An opening without a paper keeps the part, a new window begins on All. A work opened within the plugin, from a result, the Map or a row, keeps the part.
 - A paper that is not monitored, opened from Zotero's own window, leaves the list empty (user, 2026-12-28): neither All nor Unread is chosen, no row
-  stands there, and at its head stand the title of the paper and Not monitored, in place of the footer. Nothing is stored for it. Both parts keep their
+  stands there, and at its head stand the title of the paper and Unmonitored, in place of the footer. Nothing is stored for it. Both parts keep their
   numbers and their look of a part that is not chosen, and can be pressed: that shows the part, and the open work stays, named in the footer. The empty list ends as well when the open work
   comes to be monitored, or when another work that is monitored opens, also within the plugin: the part then follows from that work, as above. Another work that is not
   monitored takes its place at the head.
@@ -260,7 +260,7 @@ reader it says that it comes in a later version. No second word stands in the 64
 
 ## 9. Content
 
-**Title bar.** It shows the plugin's icon and its name, Zotero Citation Tracker, in every view and never
+**Title bar.** It shows the plugin's icon and its name, Zotero Craft, in every view and never
 the open work (user). [windowIdentity.ts](../../src/modules/windowIdentity.ts) sets the icon for our window
 alone, from the files of the sizes that Windows asks for, and gives the window a taskbar button of its own
 by a group id. Windows names that button Zotero, which a plugin cannot change.
@@ -357,7 +357,7 @@ say what they count, the dataset or what is shown. An inspector of 256 px (224 t
 ## 11. Narrow windows
 
 Since the user's request of 2026-12-27, **Window size** on this computer sets the
-outer size of new Tracker windows. **Auto** first uses 90% by 88% of the usable
+outer size of new windows of the plugin. **Auto** first uses 90% by 88% of the usable
 screen, at least 1044 by 720 where possible. It then restores the last ordinary
 shares and maximized state. **80%** and **90%** use that share on both axes. **100%** opens
 the window maximized and keeps the ordinary size for Restore. The last ordinary or maximized
@@ -367,6 +367,11 @@ centered on Zotero's screen within the usable area. Reuse keeps size and positio
 The list goes down to its floor of 320 first, as it does since B, then the content below its 620 to 480 with its toolbar on more
 lines; below that the window scrolls sideways. The inspector of a chart comes over the trailing edge where the
 content would fall below 620.
+
+**Theme** in the settings, below Window size, is Auto, Light or Dark (the user, 2026-12-28), on this computer.
+It holds for the plugin's own windows, their title bar, material and menus, and changes an open one at once
+([windowTheme.ts](../../src/modules/windowTheme.ts)). Auto is Zotero's theme, which follows the system unless the user chose
+otherwise in Zotero. Zotero's windows, the plugin's page in its settings and the signs in its lists keep Zotero's theme.
 
 ## 12. One file of values
 
@@ -382,15 +387,14 @@ windows: the badges in Zotero's list of collections, the column of its list of i
 
 ## 13. Signs
 
-Signs come from two sets and are not drawn by hand, in the rail, the head of the list, the content and its cards, and over a Map: Zotero's own where it has one (Citations,
-Settings, refresh, folder, add, open, export, pause, the globe of an official page, the linked rings of Open in), so that they match the program around them, and Fluent UI
-System Icons (MIT; files of the plugin, each named in [the notices](../../addon/THIRD_PARTY_LICENSES.txt), which the build checks) for the rest (Data and Table, the four sync states,
+Signs come from two sets and are not drawn by hand, in the rail, the head of the list, the content and its cards, and over a Map: Zotero's own where it has one (Settings, refresh, folder, add, open, export, pause, the globe of an official page, the linked rings of Open in), so that they match the program around them, and Fluent UI
+System Icons (MIT; files of the plugin, each named in [the notices](../../addon/THIRD_PARTY_LICENSES.txt), which the build checks) for the rest (Papers, Data and Table, the four sync states,
 List, Map as connected points, Chart, centre, full view and back, Lines, Years, Save Version, Check, PDF). The plugin's rings stand for the layout Orbits and the position of a work only. 20 px in the
 rail, 16 elsewhere, in the colour of their text.
 
 The mark of OpenAlex stands on the buttons that open its page of a work, in a row, in the card of a work and in Paper Info (user,
 2026-12-27). Its shape is not altered, and it has its own two colours, black on light and white on dark, not that of the text. Only
-in the column Status of Zotero's list, with a question mark for a paper that OpenAlex does not have, it follows the text of its row like the other signs there (user, 2026-12-28).
+in the column Monitor of Zotero's list, with a question mark for a paper that OpenAlex does not have, it follows the text of its row like the other signs there (user, 2026-12-28).
 
 ## Not tried on a real system
 

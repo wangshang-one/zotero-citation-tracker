@@ -77,11 +77,11 @@ function subscribeSettings(listener: () => void): () => void {
 
 function notices(handlers: NoticeHandlers): { stop(): void } {
   const channel = createRealtimeChannel({
-    table: "citation_tracker_sync_accounts",
+    table: "zotero_craft_sync_accounts",
     // Row-level security does not hold for the message of a deletion, and an
     // insertion concerns nobody who is linked.
     event: "UPDATE",
-    name: () => "citation-tracker-sync-accounts",
+    name: () => "zotero-craft-sync-accounts",
     connection: hostedRealtimeConnection,
     message: (payload) => handlers.changed(noticedRevision(payload)),
     connected: handlers.connected,

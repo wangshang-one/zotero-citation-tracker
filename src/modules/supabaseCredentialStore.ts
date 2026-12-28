@@ -1,6 +1,6 @@
+import { FORMER, REFRESH_TOKEN_REALM } from "./formerNames";
 import type { SupabaseRefreshTokenStore } from "./supabaseSession";
 
-const REFRESH_TOKEN_REALM = "Citation Tracker Supabase refresh token";
 // Gecko's generated TypeScript declarations omit the nullable XPCOM value.
 // HTTP-auth logins must use null here so they do not also become form logins.
 const NO_FORM_ACTION_ORIGIN = null as unknown as string;
@@ -23,19 +23,27 @@ export class ZoteroSupabaseRefreshTokenStore implements SupabaseRefreshTokenStor
     const login = createLoginInfo(origin, normalizedEmail, refreshToken);
     if (existing) {
       manager.modifyLogin(existing, login);
-      return;
-    }
-    await manager.addLoginAsync(login);
+    } else await manager.addLoginAsync(login);
+    this.removeRealm(origin, normalizedEmail, FORMER.supabaseRealm);
   }
 
   async remove(projectUrl: string, email: string): Promise<void> {
     const origin = normalizeOrigin(projectUrl);
     const normalizedEmail = normalizeEmail(email);
+    this.removeRealm(origin, normalizedEmail, FORMER.supabaseRealm);
+    this.removeRealm(origin, normalizedEmail, REFRESH_TOKEN_REALM);
+  }
+
+  private removeRealm(
+    origin: string,
+    normalizedEmail: string,
+    realm: string,
+  ): void {
     const manager = getLoginManager();
     for (const login of manager.findLogins(
       origin,
       NO_FORM_ACTION_ORIGIN,
-      REFRESH_TOKEN_REALM,
+      realm,
     )) {
       if (login.username.trim().toLowerCase() === normalizedEmail) {
         manager.removeLogin(login);

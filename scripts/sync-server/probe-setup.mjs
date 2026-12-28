@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 
 const product = fileURLToPath(
-  new URL("../../supabase/sync/citation_tracker_sync.sql", import.meta.url),
+  new URL("../../supabase/sync/zotero_craft_sync.sql", import.meta.url),
 );
 
 /** Before anything is made. The product's file cannot be run a second time, and a
@@ -16,7 +16,7 @@ const USER = `begin;
 do $user$
 begin
   if to_regclass('public.citation_tracker_accounts') is not null then
-    raise exception 'Citation Tracker uses this project already, so nothing was changed. Run this text in a new, empty project.';
+    raise exception 'Zotero Craft uses this project already, so nothing was changed. Run this text in a new, empty project.';
   end if;
   if not exists (select from auth.users) then
     raise exception 'This project has no user yet. Add one under Authentication > Users > Add user > Create new user, with "Auto Confirm User" on. Then run this text again.';
@@ -37,13 +37,13 @@ declare
   v_state text;
 begin
   select id into v_owner from auth.users order by created_at desc limit 1;
-  insert into public.citation_tracker_sync_accounts (user_id) values (v_owner)
+  insert into public.zotero_craft_sync_accounts (user_id) values (v_owner)
   returning document_id into v_document;
 
   perform set_config('request.jwt.claims', json_build_object(
     'sub', gen_random_uuid(), 'role', 'authenticated')::text, true);
   set local role authenticated;
-  select count(*) into v_rows from public.citation_tracker_sync_accounts;
+  select count(*) into v_rows from public.zotero_craft_sync_accounts;
   if v_rows <> 0 then
     raise exception 'The rights are wrong: another user sees % account(s).', v_rows;
   end if;
@@ -52,7 +52,7 @@ begin
   loop
     v_state := 'no error';
     begin
-      execute format('select public.citation_tracker_sync_' || v_call, v_document);
+      execute format('select public.zotero_craft_sync_' || v_call, v_document);
     exception when others then
       v_state := sqlstate;
     end;
@@ -64,7 +64,7 @@ begin
 
   perform set_config('request.jwt.claims', json_build_object(
     'sub', v_owner, 'role', 'authenticated')::text, true);
-  select count(*) into v_rows from public.citation_tracker_sync_accounts;
+  select count(*) into v_rows from public.zotero_craft_sync_accounts;
   if v_rows <> 1 then
     raise exception 'The rights are wrong: the owner sees % account(s).', v_rows;
   end if;
@@ -74,7 +74,7 @@ rollback;`;
 
 /** Last, so that the measurement starts only where all before it went well. */
 const PROBE = `begin;
-create function public.citation_tracker_probe(p_sleep double precision default 0)
+create function public.zotero_craft_probe(p_sleep double precision default 0)
 returns jsonb
 language plpgsql
 volatile
@@ -89,12 +89,12 @@ begin
     'size', pg_database_size(current_database()));
 end;
 $function$;
-revoke all on function public.citation_tracker_probe from public, anon, authenticated;
-grant execute on function public.citation_tracker_probe to authenticated;
+revoke all on function public.zotero_craft_probe from public, anon, authenticated;
+grant execute on function public.zotero_craft_probe to authenticated;
 
 -- The same with a limit of its own, as the product's comparison has it: it shows
 -- whether the project applies that one in place of the role's.
-create function public.citation_tracker_probe_long(p_sleep double precision)
+create function public.zotero_craft_probe_long(p_sleep double precision)
 returns jsonb
 language sql
 volatile
@@ -102,10 +102,10 @@ security definer
 set search_path = ''
 set statement_timeout = '60s'
 as $function$
-  select public.citation_tracker_probe(p_sleep);
+  select public.zotero_craft_probe(p_sleep);
 $function$;
-revoke all on function public.citation_tracker_probe_long from public, anon, authenticated;
-grant execute on function public.citation_tracker_probe_long to authenticated;
+revoke all on function public.zotero_craft_probe_long from public, anon, authenticated;
+grant execute on function public.zotero_craft_probe_long to authenticated;
 commit;
 select 'Everything is set up. Start the measurement now.' as result;`;
 

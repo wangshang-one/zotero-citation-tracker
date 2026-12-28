@@ -126,8 +126,8 @@ describe("tracker store on first use, when its paths do not exist yet", function
     it("T1: opens a new store in a directory that does not exist yet, also below folders that do not", async function () {
       const folder = await temporaryFolder();
       for (const directory of [
-        PathUtils.join(folder, "citation-tracker"),
-        PathUtils.join(folder, "not", "yet", "citation-tracker"),
+        PathUtils.join(folder, "zotero-craft"),
+        PathUtils.join(folder, "not", "yet", "zotero-craft"),
       ]) {
         await assertAbsent(directory, directory);
         const env = await environment(directory);

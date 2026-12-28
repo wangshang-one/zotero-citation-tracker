@@ -1,4 +1,4 @@
-# Citation Tracker window decomposition plan
+# Zotero Craft window decomposition plan
 
 What is being taken out of `openCitationCenterDialog`, in what order, under
 which contract, and what each step must prove. When it goes on is
