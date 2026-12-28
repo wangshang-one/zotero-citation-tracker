@@ -6,6 +6,34 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+## 0.26.0 - 2026-12-29
+
+Zotero Citation Tracker is now called **Zotero Craft**. It needs Zotero 10; Zotero 11 refuses it for now.
+
+- **This one time it does not update by itself,** because to Zotero it is a new plugin. Remove **Zotero Citation Tracker** under
+  **Tools > Plugins**, install `zotero-craft.xpi` and restart Zotero. It takes over your data, settings, OpenAlex key and Supabase sign-in.
+  Only the place and the width of its column start anew. The new icon is five connected points.
+- **If you synchronize with Supabase,** run the setup SQL of this version once in your project (**Settings > Copy Setup SQL**). It gives the
+  tables the new name and keeps everything in them. Until then synchronization waits, and nothing is lost.
+- **Signs in place of words.** The column in Zotero's list has an eye at its head and one sign for each state: a green bell with the number of
+  unread citations, two turning arrows for a check in progress, an exclamation mark for a failed one. The same signs stand on the icons of
+  the collections that you monitor.
+- **One window for all papers.** Every entry shows its paper in the window you used last. **Settings > Window size** and **Theme** say how it opens
+  and whether it is light or dark.
+- **Results are easier to read:** authors, journal and date, and DOI each on a line, and the buttons **Official Page** and **OpenAlex** below them.
+- A paper opens on **Unread** when it has unread citations. For a paper that you do not monitor the list says **Unmonitored**.
+- Data from 0.21.0 or earlier is no longer taken over. If you still need it, install 0.25.0 first.
+
+Validation: On 2026-12-28 and 29, with Zotero 10.0.11 and made-up papers in isolated profiles: 2,853 tests of the window, the settings and the store on
+Windows 11, none failed, 2 not run; 296 of the synchronization, of which one failed beside other runs and passed twice alone; 54 of the server on
+PostgreSQL 17, among them the renaming of the tables; the change from 0.25.0 in one Zotero, also killed at five moments; on Linux what CI runs.
+Pictures of the running Zotero in the light and the dark tone were looked at by the user. Not tried: the change on a computer and in a Supabase
+project with real data, a high-contrast theme of Windows, a second screen and macOS.
+
+<!-- github-release-notes-end -->
+
+### In detail
+
 - Open a paper from Zotero to see **Unread** when it has unread citations, **All** otherwise. For a paper you don’t monitor,
   the list shows its title and **Unmonitored** until you choose a part.
 - In both lists of results the authors, the date and journal together, and the DOI each have their own line.
