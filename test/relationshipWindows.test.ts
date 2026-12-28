@@ -30,6 +30,7 @@ import {
 } from "../src/modules/citationImportOperations";
 import { rebuildTrackerLibraryIndex } from "../src/modules/trackerStoreAccess";
 import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
+import { forgetWindowSize } from "./settingsPage";
 
 let diagnostics = () => "";
 async function until(check: () => boolean, label: string): Promise<void> {
@@ -183,6 +184,7 @@ describe("Citations & References Center native window integration", function () 
   });
 
   beforeEach(function () {
+    forgetWindowSize();
     savedMapScope = Services.prefs.prefHasUserValue(mapScopePreference)
       ? Services.prefs.getStringPref(mapScopePreference)
       : undefined;
@@ -840,7 +842,7 @@ describe("Citations & References Center native window integration", function () 
     const info = doc.getElementById(
       "citation-center-paper-info-button",
     ) as HTMLButtonElement;
-    const card = doc.getElementById("citation-center-paper-info")!;
+    const card = doc.querySelector<HTMLElement>("#citation-center-paper-info")!;
     info.click();
     const cardText = card.textContent;
     assert.include(
@@ -890,9 +892,11 @@ describe("Citations & References Center native window integration", function () 
     assert.isFalse(location.disabled);
     const inCitations = card.textContent;
     chooseView(doc, "references");
+    assert.isTrue(card.hidden, "another view closes the card");
+    info.click();
     assert.equal(card.textContent, inCitations);
     chooseView(doc, "citations");
-    info.click();
+    assert.isTrue(card.hidden);
     assert.deepEqual(
       [...info.parentElement!.children].filter(
         (button) => !(button as HTMLElement).hidden,
@@ -7100,7 +7104,7 @@ describe("Citations & References Center native window integration", function () 
     await until(() => Boolean(cardW2()), "the card returns under All");
   });
 
-  it("keeps the focus in the References View on the same action, also over the visit of another paper", async function () {
+  it("keeps the focus in the References View on the same action, and gives it to the button of the view when another paper opens", async function () {
     const parent = await collection();
     const doi = "10.1000/reference-focus";
     read = async (query) =>
@@ -7150,15 +7154,25 @@ describe("Citations & References Center native window integration", function () 
     assert.isFalse(old.isConnected, "the card is painted anew");
     assert.strictEqual(document.activeElement, action("W2", "openalex"));
 
-    // The other paper lists the same work: the focus does not go there.
-    open("W9");
-    await until(() => isOpen("W9") && Boolean(card("W2")), "W9 again");
-    assert.isNull(document.activeElement!.closest("[data-card-action]"));
-    open("W1");
-    await until(
-      () => isOpen("W1") && document.activeElement === action("W2", "openalex"),
-      "the focus is back with W1",
+    // The other paper lists the same work: the focus does not go there. It
+    // stays with the button of the view, also when W1 comes back.
+    const view = document.querySelector(
+      '[data-center-display][aria-pressed="true"]',
     );
+    for (const id of ["W9", "W1"]) {
+      const before = card("W2")!;
+      open(id);
+      await until(
+        () => isOpen(id) && !before.isConnected && Boolean(card("W2")),
+        `${id} again`,
+      );
+      await until(
+        () => document.activeElement === view,
+        "focus on the displayed view",
+      );
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      assert.strictEqual(document.activeElement, view, id);
+    }
   });
 
   it("gives the focus in the References View back once its window is in front again", async function () {

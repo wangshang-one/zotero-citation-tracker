@@ -46,18 +46,24 @@ export function followReader(document: Document): void {
         id: card.getAttribute("data-citation-result-entry-id")!,
         action: element.getAttribute(CARD_ACTION_ATTRIBUTE),
       });
-    else readers.delete(document);
+    // Reactivating the window can focus the selected view again before
+    // the batch containing the saved action has been painted.
+    else if (!element.matches(SELECTED_VIEW)) readers.delete(document);
   });
   // The reader may also leave for nothing, which gets no focusin.
   document.addEventListener("focusout", (event: Event) => {
     const left = event.target as HTMLButtonElement;
-    if (left.isConnected && !left.disabled && !focusedElement(document))
+    if (
+      document.hasFocus() &&
+      left.isConnected &&
+      !left.disabled &&
+      !focusedElement(document)
+    )
       readers.delete(document);
   });
 }
 
-/** Ends the record for a pane that goes to another paper, and gives what it
- * was. */
+/** Save the action with the paper's reading position before its cards go. */
 export function takeReader(pane: Element): ReaderPlace | undefined {
   const document = pane.ownerDocument!;
   const reader = readers.get(document);
@@ -66,15 +72,26 @@ export function takeReader(pane: Element): ReaderPlace | undefined {
   return reader;
 }
 
-/** The reader is back at a paper, unless something has the focus. */
+export function forgetReader(pane: Element): void {
+  takeReader(pane);
+}
+
+const SELECTED_VIEW = '[data-center-display][aria-pressed="true"]';
+
+/** The selected view button holds focus while a switch removes the cards.
+ * A user who focuses another control supersedes the pending restoration. */
+function canReturn(document: Document): boolean {
+  const active = focusedElement(document);
+  return !active || active.matches(SELECTED_VIEW);
+}
+
 export function returnReader(reader: ReaderPlace | undefined): void {
   const document = reader?.pane.ownerDocument;
-  if (reader && document && !focusedElement(document))
-    readers.set(document, reader);
+  if (reader && document && canReturn(document)) readers.set(document, reader);
 }
 
 /** Gives the focus back to where the reader is in the pane of this element, if
- * nothing has it: to the button of the same action, else to the card, never to
+ * the view still holds it or nothing has it: to the button of the same action, else to the card, never to
  * a button that does something else. Once the list is `complete`, the pane
  * stands for a card that is gone. */
 export function focusReader(element: Element, complete = false): void {
@@ -82,7 +99,7 @@ export function focusReader(element: Element, complete = false): void {
   const pane = element.closest(PANE) as HTMLElement | null;
   const reader = readers.get(document);
   if (!pane || reader?.pane !== pane) return;
-  if (!document.hasFocus() || focusedElement(document)) return;
+  if (!document.hasFocus() || !canReturn(document)) return;
   const card = [...pane.querySelectorAll<HTMLElement>(CARD)].find(
     (card) => card.dataset.citationResultEntryId === reader.id,
   );

@@ -5341,7 +5341,9 @@ describe("real tracker-store user actions", function () {
             const replacementRuntime = await running(f);
             if (detail) {
               observeCitations(replacementRuntime);
-              // A new selection also covers reads started during opening.
+              // A new selection also covers reads started during opening. A
+              // click on the paper that is open selects nothing.
+              selectSidebarPaper(current, b.key);
               selectSidebarPaper(current, a.key);
             }
           }

@@ -17,7 +17,6 @@ import {
 import {
   citationCenterSidebarWidthFromRatio,
   defaultCitationCenterSidebarWidth,
-  citationCenterWindowDimension,
   CITATION_CENTER_MIN_WIDTH,
   CITATION_CENTER_SIDEBAR_MIN_WIDTH,
 } from "../src/modules/citationCenterModel";
@@ -32,6 +31,7 @@ import {
   startEmptyStore,
   unreadWorks,
 } from "./trackerStore/fixtures";
+import { forgetWindowSize } from "./settingsPage";
 import type { TrackerRuntime } from "../src/modules/trackerStore/runtimeContract";
 import {
   rebuildTrackerLibraryIndex,
@@ -212,6 +212,8 @@ describe("Citation Center native resize", function () {
   ] as const;
   let saved: unknown[];
   let runtime: TrackerRuntime;
+
+  beforeEach(forgetWindowSize);
 
   afterEach(function () {
     disposeCitationCenter();
@@ -1600,7 +1602,7 @@ describe("Citation Center native resize", function () {
     }
   });
 
-  it("keeps overview and two same-DOI item windows independent across sidebar navigation and reopen", async function () {
+  it("keeps three windows independent, two on items of the same DOI, across sidebar navigation and reopen", async function () {
     const a = new Zotero.Item("journalArticle");
     const c = new Zotero.Item("journalArticle");
     const windows: Window[] = [];
@@ -1644,10 +1646,10 @@ describe("Citation Center native resize", function () {
           closed: window.closed,
           url: window.closed ? "closed" : window.document.documentURI,
           title: window.closed ? "closed" : window.document.title,
-          key: window.closed
+          paper: window.closed
             ? "closed"
             : window.document.documentElement?.getAttribute(
-                "data-citation-window-key",
+                "data-citation-selected-key",
               ),
         })),
       );
@@ -1697,31 +1699,27 @@ describe("Citation Center native resize", function () {
           ),
         })),
       );
-      await Promise.all([
-        showCitationCenter(),
-        showCitationCenter({ focusedItem: a }),
-        showCitationCenter({ focusedItem: c, unread: true }),
-        showCitationCenter({ focusedItem: a }),
-      ]);
-      for (const window of windows) await frame(window);
-      const centers = centerWindows().filter((window) =>
-        window.document.documentElement?.hasAttribute(
-          "data-citation-window-key",
-        ),
-      );
-      assert.lengthOf(centers, 3);
-      const find = (key: string) =>
-        centers.find(
-          (window) =>
-            window.document.documentElement?.getAttribute(
-              "data-citation-window-key",
-            ) === key,
-        )!;
-      const overview = find("overview");
-      const wa = find(`paper:${a.libraryID}:${a.key}`);
-      const wc = find(`paper:${c.libraryID}:${c.key}`);
-      assert.exists(wa);
-      assert.exists(wc);
+      // Each in a window of its own, as Open in New Window gives it.
+      const opened: Window[] = [];
+      for (const options of [
+        {},
+        { focusedItem: a, newWindow: true },
+        { focusedItem: c, unread: true, newWindow: true },
+      ]) {
+        await showCitationCenter(options);
+        opened.push(centerWindows().at(-1)!);
+        await frame(opened.at(-1)!);
+      }
+      const [overview, wa, wc] = opened;
+      assert.lengthOf(new Set(opened), 3);
+      assert.lengthOf(centerWindows(), 3, windowLog());
+      /** An entry goes to the window that was used last. */
+      const use = async (window: Window) => {
+        window.focus();
+        for (let n = 0; n < 100 && !window.document.hasFocus(); n++)
+          await frame(window);
+        assert.isTrue(window.document.hasFocus(), "the window is in front");
+      };
       assert.equal(
         wc.document
           .getElementById("citation-center-filter-unread")
@@ -2128,20 +2126,12 @@ describe("Citation Center native resize", function () {
         `${c.libraryID}:${c.key}`,
       );
       independent.close();
-      // A newer sidebar action wins over an already-queued unread request.
+      // A newer sidebar action wins over an unread request made just before.
+      await use(wa);
       const pendingUnread = showCitationCenter({
         focusedItem: a,
         unread: true,
       });
-      // The requests to open take turns, so this one is in the queue of the window one
-      // microtask later. It is not answered yet. Fault of the plugin: a click before that is
-      // replaced by the waiting request. With the repair this wait goes, and the click
-      // follows the request at once.
-      await Promise.resolve();
-      assert.equal(
-        wa.document.documentElement?.getAttribute("data-citation-selected-key"),
-        `${c.libraryID}:${c.key}`,
-      );
       (
         wa.document.querySelector(
           `[data-citation-center-paper-key="${c.libraryID}:${c.key}"]`,
@@ -2159,7 +2149,7 @@ describe("Citation Center native resize", function () {
       assert.equal(
         pressedSidebarFilter(wa),
         "citation-center-filter-unread",
-        "reusing a paper window for unread also switches the left list",
+        "reusing a window for unread also switches the left list",
       );
       assert.equal(
         wa.document.documentElement?.getAttribute("data-citation-selected-key"),
@@ -2178,7 +2168,6 @@ describe("Citation Center native resize", function () {
       const pendingLoads: Array<{
         fail: (error: Error) => void;
         progress: (value: {
-          phase: "running";
           page: number;
           loaded: number;
           total: number;
@@ -2208,9 +2197,9 @@ describe("Citation Center native resize", function () {
           ) as HTMLButtonElement
         ).click();
         assert.lengthOf(pendingLoads, 2);
+        pendingLoads[1].progress({ page: 2, loaded: 123, total: 456 });
         pendingLoads[0].fail(new OpenAlexRequestCancelledError());
         pendingLoads[0].progress({
-          phase: "running",
           page: 9,
           loaded: 999,
           total: 999,
@@ -2224,6 +2213,12 @@ describe("Citation Center native resize", function () {
           ).style.display,
           "grid",
           "old cleanup must not hide C's progress",
+        );
+        assert.include(
+          wa.document.getElementById("citation-center-detail-progress-text")!
+            .textContent,
+          "123",
+          "C's paging numbers are shown",
         );
         assert.notInclude(
           wa.document.getElementById("citation-center-detail-progress-text")!
@@ -2253,7 +2248,6 @@ describe("Citation Center native resize", function () {
         };
         try {
           pendingLoads[2].progress({
-            phase: "running",
             page: 1,
             loaded: 1,
             total: 2,
@@ -2381,33 +2375,34 @@ describe("Citation Center native resize", function () {
         1,
       );
 
-      const oldCount = centerWindows().length;
+      const openWindows = () =>
+        centerWindows().filter((window) => !window.closed);
+      await use(overview);
+      await use(wa);
       await showCitationCenter({ focusedItem: a });
       await frame(wa);
       assert.equal(
         wa.document.documentElement?.getAttribute("data-citation-selected-key"),
         `${a.libraryID}:${a.key}`,
       );
-      assert.equal(centerWindows().length, oldCount, windowLog());
+      assert.sameMembers(openWindows(), [overview, wa, wc], windowLog());
+      await select(c);
       wa.close();
       await showCitationCenter({ focusedItem: a });
       await waitFor(
-        () => centerWindows().length > oldCount,
-        "the paper gets another window",
+        () =>
+          overview.document.documentElement?.getAttribute(
+            "data-citation-selected-key",
+          ) === `${a.libraryID}:${a.key}`,
+        "the window used before shows the paper",
       );
-      await frame(centerWindows().at(-1)!);
-      assert.isFalse(wc.closed);
+      assert.sameMembers(openWindows(), [overview, wc], windowLog());
       assert.equal(
         wc.document.documentElement?.getAttribute("data-citation-selected-key"),
         `${c.libraryID}:${c.key}`,
       );
-      assert.isAbove(centerWindows().length, oldCount);
 
-      // Window size is never remembered: neither local resizing nor any
-      // stale preference replaces the shared computed opening geometry, and
-      // the sidebar ratio still follows its own preference.
-      const reopened = centerWindows().at(-1)!;
-      reopened.close();
+      // A new window gives the list the share that the user has set in another one.
       overview.restore();
       overview.resizeTo(1100, 780);
       await frame(overview);
@@ -2417,52 +2412,34 @@ describe("Citation Center native resize", function () {
       splitter.dispatchEvent(
         new overview.KeyboardEvent("keydown", { key: "ArrowRight" }),
       );
-      const ratio = getPref("citationCenterSidebarRatio");
-      for (let cycle = 0; cycle < 3; cycle++) {
-        await showCitationCenter({ focusedItem: a });
-        const paper = windows[windows.length - 1];
-        await frame(paper);
-        assert.approximately(
-          paper.innerWidth,
-          citationCenterWindowDimension(paper.screen.availWidth, 1044, 0.9),
-          4,
-        );
-        assert.approximately(
-          paper.innerHeight,
-          citationCenterWindowDimension(paper.screen.availHeight, 720, 0.88),
-          4,
-        );
-        assert.equal(paper.windowState, paper.STATE_NORMAL);
-        const paperSplitter = paper.document.getElementById(
-          "citation-center-splitter",
-        )!;
-        const overviewLayout = overview.document.getElementById(
-          "citation-center-layout",
-        )!;
-        const paperLayout = paper.document.getElementById(
-          "citation-center-layout",
-        )!;
-        assert.approximately(
-          Number(paperSplitter.getAttribute("aria-valuenow")) /
-            paperLayout.clientWidth,
-          Number(splitter.getAttribute("aria-valuenow")) /
-            overviewLayout.clientWidth,
-          0.01,
-        );
-        paperSplitter.dispatchEvent(
+      await showCitationCenter({ focusedItem: a, newWindow: true });
+      const paper = centerWindows().at(-1)!;
+      await frame(paper);
+      const share = (window: Window) =>
+        Number(
+          window.document
+            .getElementById("citation-center-splitter")!
+            .getAttribute("aria-valuenow"),
+        ) /
+        window.document.getElementById("citation-center-layout")!.clientWidth;
+      assert.approximately(share(paper), share(overview), 0.01);
+      // Every window is alike: that of a comparison window counts for the next one.
+      const divider = paper.document.getElementById(
+        "citation-center-splitter",
+      )!;
+      for (let step = 0; step < 8; step++)
+        divider.dispatchEvent(
           new paper.KeyboardEvent("keydown", { key: "ArrowRight" }),
         );
-        assert.equal(getPref("citationCenterSidebarRatio"), ratio);
-        paperSplitter.dispatchEvent(
-          new paper.MouseEvent("dblclick", { bubbles: true }),
-        );
-        assert.equal(getPref("citationCenterSidebarRatio"), ratio);
-        paper.resizeTo(1250, 850);
-        await frame(paper);
-        paper.close();
-        await frame(overview);
-        assert.isFalse(wc.closed);
-      }
+      assert.isAbove(share(paper), share(overview) + 0.04, "another share");
+      await showCitationCenter({ focusedItem: a, newWindow: true });
+      const next = centerWindows().at(-1)!;
+      await frame(next);
+      assert.approximately(share(next), share(paper), 0.01);
+      next.close();
+      paper.close();
+      await frame(overview);
+      assert.sameMembers(openWindows(), [overview, wc], windowLog());
     } finally {
       notification?.close();
       Services.ww.unregisterNotification(observer);

@@ -411,6 +411,84 @@ describe("the list and the Map stay while single items change", function () {
     unread.set(papers.one.path, 519);
   });
 
+  const resultFilter = (win: Window) =>
+    win.document.querySelector<XULMenuListElement>("[data-center-filter]")!;
+
+  it("publishes Unread requested during a slice over the saved All filter", async function () {
+    const { papers, history } = library;
+    await history(papers.one, works(520));
+    const win = await open("citations", works(520));
+    const filter = resultFilter(win);
+    filter.value = "all";
+    const event = win.document.createEvent("Event");
+    event.initEvent("command", true, true);
+    filter.dispatchEvent(event);
+    await access.whenUnreadViewSettled(win, "center-detail");
+    assert.equal(filter.value, "all");
+    await showCitationCenter({ focusedItem: papers.two.item });
+    await until(() => cards(win).has("W4"), "the other paper");
+    await access.whenUnreadViewSettled(win, "center-detail");
+    const release = deferred();
+    undo.push(release.resolve);
+    // Preparing the works and their cards yields twice in the store read.
+    // Stop on the next yield, inside the result list model before publication.
+    let slices = 0;
+    access.setUnreadPublicationBatchHook(async ({ view }) => {
+      if (view !== "center-detail" || ++slices !== 3) return;
+      await release.promise;
+    });
+    const back = showCitationCenter({ focusedItem: papers.one.item });
+    await until(() => slices === 3, "first slice of the result model");
+    assert.isEmpty([...cards(win)], "still building the model");
+    await showCitationCenter({ focusedItem: papers.one.item, unread: true });
+    await until(
+      () =>
+        win.document
+          .getElementById("citation-center-filter-unread")
+          ?.getAttribute("aria-pressed") === "true",
+      "Unread reached the sidebar",
+    );
+    release.resolve();
+    await back;
+    await access.whenUnreadViewSettled(win, "center-detail");
+    await until(() => cards(win).size === 50, "the list was published");
+    assert.equal(resultFilter(win).value, "new");
+    assert.isFalse(cards(win).has("W1"));
+  });
+
+  it("repeated Unread keeps the page, retained work and scroll", async function () {
+    const { papers, history, runtime } = library;
+    await history(papers.one, works(100));
+    const win = await open("citations", works(100));
+    const again = () =>
+      showCitationCenter({ focusedItem: papers.one.item, unread: true });
+    await again();
+    await until(
+      () => resultFilter(win).value === "new" && cards(win).size === 50,
+      "Unread",
+    );
+    win.document
+      .querySelector<HTMLButtonElement>("#citation-paper-results-more")!
+      .click();
+    await until(() => cards(win).size === 100, "second page");
+    await runtime.mark({ paper: papers.one.path, work: "W2", read: true });
+    await access.whenUnreadViewSettled(win, "center-detail");
+    await until(
+      () => cards(win).get("W2") && cards(win).size === 100,
+      "the read work stays",
+    );
+    const list = win.document.getElementById("citation-center-detail")!;
+    list.scrollTop = 300;
+    await until(() => list.scrollTop > 0, "the reading place");
+    const before = list.scrollTop;
+    const row = cards(win).get("W2");
+    await again();
+    await access.whenUnreadViewSettled(win, "center-detail");
+    assert.equal(list.scrollTop, before);
+    assert.equal(cards(win).size, 100);
+    assert.strictEqual(cards(win).get("W2"), row);
+  });
+
   // Faults: the next slices are made for a window that has ended; a change of the
   // store meanwhile makes it read the list again.
   for (const changed of [false, true])
@@ -449,8 +527,7 @@ describe("the list and the Map stay while single items change", function () {
       assert.deepEqual({ reads, slices }, before);
     });
 
-  // Fault: an opening that waits for the one before it comes after the end.
-  it("a window whose opening waits when the plugin ends does not open, and one after a new start does", async function () {
+  it("ends a registered opening before layout and opens again after restart", async function () {
     const { papers } = library;
     const opened: Window[] = [];
     const observer = {
@@ -467,31 +544,31 @@ describe("the list and the Map stay while single items change", function () {
         (win) =>
           !win.closed && win.document.getElementById("citation-center-layout"),
       );
-    for (const waiting of ["the only one", "behind another"]) {
-      opened.length = 0;
-      const calls = [showCitationCenter({ focusedItem: papers.one.item })];
-      if (waiting === "behind another") {
-        await until(() => opened.length > 0, "the first window");
-        calls.push(showCitationCenter({ focusedItem: papers.two.item }));
-      }
-      const before = opened.length;
-      assert.equal(before, waiting === "the only one" ? 0 : 1);
-      disposeCitationCenter();
-      await Promise.all(calls);
-      await new Promise((resolve) => setTimeout(resolve, 200));
-      assert.equal(
-        opened.length,
-        before,
-        `${waiting}: none opens after the end`,
-      );
-      assert.isTrue(opened.every(({ closed }) => closed));
-      // The plugin starts again.
-      await showCitationCenter({ focusedItem: papers.two.item });
-      await until(() => ready().length > 0, `${waiting}: it opens again`);
-      assert.equal(opened.length, before + 1);
-      disposeCitationCenter();
-      await until(() => opened.every(({ closed }) => closed), "all closed");
-    }
+    const calls = [
+      showCitationCenter({ focusedItem: papers.one.item }),
+      showCitationCenter({ focusedItem: papers.two.item }),
+    ];
+    assert.lengthOf(opened, 1, "the entries share an opening");
+    calls.push(
+      showCitationCenter({ focusedItem: papers.two.item, newWindow: true }),
+    );
+    assert.lengthOf(opened, 2, "an independent opening");
+    assert.isEmpty(ready(), "construction is pending");
+    let built = false;
+    for (const first of opened)
+      first.addEventListener("load", () => {
+        built ||= Boolean(
+          first.document.getElementById("citation-center-layout"),
+        );
+      });
+    disposeCitationCenter();
+    await Promise.all(calls);
+    await until(() => opened.every((win) => win.closed), "shutdown finished");
+    await showCitationCenter({ focusedItem: papers.two.item });
+    await until(() => ready().length === 1, "a fresh window");
+    assert.isFalse(built, "the old opening never finished");
+    assert.lengthOf(opened, 3);
+    assert.strictEqual(ready()[0], opened[2]);
   });
 
   /** The marks of all works but `changed` stay at each look. */

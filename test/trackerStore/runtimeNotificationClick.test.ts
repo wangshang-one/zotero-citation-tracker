@@ -340,16 +340,14 @@ describe("a click on the notice of new citations", function () {
           }
         });
 
-  it("leaves a window alone that is open on another paper", async function () {
+  it("shows its paper in the window that is open on another one", async function () {
     const shown = await noticeOf(b);
     await showCitationCenter({ focusedItem: library.items[0] });
-    const other = await center();
-    const filter = citationFilter(other);
+    const window = await center();
+    assert.equal(selected(window), identity(a));
     click(shown);
-    await assertShowsUnread(await center(1), b);
-    assert.equal(selected(other), identity(a));
-    assert.equal(citationFilter(other), filter);
-    assert.lengthOf(centers(), 2);
+    await assertShowsUnread(window, b);
+    assert.lengthOf(centers(), 1);
   });
 
   it("only closes with another button, or by itself after its time", async function () {

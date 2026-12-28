@@ -1,6 +1,5 @@
 import type { PaperMonitored } from "./effectiveMonitoring";
 
-export type CitationCenterMode = "all-monitored" | "focused-paper";
 /** The two parts of the list: All, every monitored paper, and Unread, those
  * of them with unread citations. */
 export type CitationCenterSidebarFilter = "monitored" | "unread";
@@ -70,8 +69,7 @@ export function citationCenterRatioFromSidebarWidth(
   );
 }
 
-/** Window size is never remembered (2026-09-22 user decision): every feature
- * window opens at this shared screen-ratio default with a small-screen floor. */
+/** The first automatic size and the default for other feature windows. */
 export function citationCenterWindowDimension(
   available: number,
   minimum: number,
@@ -167,13 +165,10 @@ export function citationCenterBatchProgress(
  * publication first (user decision 2026-09-23: a fixed, predictable order
  * for a long list; papers without a date last, ties by title;
  * unread state and check times no longer order the list, so nothing moves
- * while the window is open). A paper-specific entry keeps the exact focused
- * paper in the list, in its place, even if it is not currently monitored.
+ * while the window is open).
  */
 export function selectCitationCenterCandidates<T>(
-  mode: CitationCenterMode,
   candidates: CitationCenterCandidate<T>[],
-  focusedCandidate?: CitationCenterCandidate<T>,
 ): CitationCenterCandidate<T>[] {
   const unique = new Map<string, CitationCenterCandidate<T>>();
   for (const candidate of candidates) {
@@ -183,12 +178,6 @@ export function selectCitationCenterCandidates<T>(
       unique.set(candidate.identity, candidate);
     }
   }
-  if (mode === "focused-paper" && focusedCandidate) {
-    unique.set(focusedCandidate.identity, focusedCandidate);
-  }
-  // The focused paper keeps its place in the order like any other (user
-  // decision 2026-09-23: the list shows where the paper stands, it is never
-  // moved to the top); the controller scrolls its row into view instead.
   return [...unique.values()].sort(
     (a, b) =>
       // Newest first; an unknown date sorts after every known one.

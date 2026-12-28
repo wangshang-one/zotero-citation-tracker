@@ -234,9 +234,6 @@ function importButton(
       const destination =
         record.phase === "complete" ? settledDestination(record) : undefined;
       state = destination ? { kind: "done", destination } : { kind: "idle" };
-      if (record.phase === "failed") {
-        showMessage(element, citationImportErrorMessage(record.error));
-      }
       paint(element);
     });
   };

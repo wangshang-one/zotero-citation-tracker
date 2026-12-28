@@ -128,3 +128,14 @@ store-sync-link-other-unknown = Put everything on this computer into the account
 store-sync-link-other-confirm = Link This Account
 store-sync-conflicts-note = The account holds these papers under another OpenAlex work, so their citation lists stay on this computer. Their monitoring and all read marks are synchronized:
 store-sync-note-no-account = Sign in to Zotero to synchronize papers of a library without a Zotero account; until then they stay on this computer.
+
+pref-window-title = Window
+pref-window-size = Window size:
+pref-window-automatic =
+    .label = Automatic
+pref-window-80 =
+    .label = 80%
+pref-window-90 =
+    .label = 90%
+pref-window-maximized =
+    .label = Maximized

@@ -12,10 +12,8 @@ import {
   captureCitationReadingPosition,
   focusReader,
   restoreCitationReadingPosition,
-  returnReader,
-  takeReader,
+  forgetReader,
   type CitationReadingPosition,
-  type ReaderPlace,
 } from "./citationReadingPosition";
 import { openAlexErrorMessage } from "./openalex";
 import {
@@ -37,6 +35,7 @@ import type {
 import type { RelationshipWork } from "./relationshipData";
 import { RelationshipCapacityError } from "./relationshipQueue";
 import { showItemInZotero } from "./zoteroItemNavigator";
+import type { CitationImportOperation } from "./citationImportOperations";
 import { citationImportOutcomeText } from "./citationImportPresentation";
 import { showActionLabel } from "./citationWorkActions";
 import {
@@ -117,10 +116,7 @@ export class ReferencePane {
   private readonly noMatches: HTMLElement;
   private readonly showMore: HTMLButtonElement;
   private readonly cardSignatures = new WeakMap<Element, string>();
-  private readonly positions = new Map<
-    string,
-    CitationReadingPosition & { reader?: ReaderPlace }
-  >();
+  private readonly positions = new Map<string, CitationReadingPosition>();
   private renderedKey?: string;
   /** The rendered entry's read action (Refresh / Continue / Reload). */
   private readAction?: () => unknown;
@@ -196,12 +192,11 @@ export class ReferencePane {
     this.summary.hidden = true;
     this.list.replaceChildren();
     this.renderedKey = undefined;
-    takeReader(this.scroller);
+    forgetReader(this.scroller);
     this.readAction = undefined;
     this.footer.setProgress(null);
     this.footer.announce("read", null);
     this.footer.announce("read-error", null);
-    this.footer.announce("import-outcome", null);
     this.footer.setStatus("index-error", null);
   }
 
@@ -261,15 +256,13 @@ export class ReferencePane {
     // next one's title.
     if (this.renderedKey && this.renderedKey !== entry.source.key)
       this.footer.clearMessages();
-    if (this.renderedKey)
-      this.positions.set(this.renderedKey, {
-        ...captureCitationReadingPosition(this.scroller),
-        // Only the return to another paper has a place of its own.
-        reader:
-          this.renderedKey === entry.source.key
-            ? undefined
-            : takeReader(this.scroller),
-      });
+    if (this.renderedKey) {
+      if (this.renderedKey !== entry.source.key) forgetReader(this.scroller);
+      this.positions.set(
+        this.renderedKey,
+        captureCitationReadingPosition(this.scroller),
+      );
+    }
     const state = entry.session?.state;
     const local = currentReferenceItem(entry.source);
     const phase = state?.phase;
@@ -436,10 +429,7 @@ export class ReferencePane {
     const position = this.positions.get(this.renderedKey);
     if (position) restoreCitationReadingPosition(this.scroller, position);
     else this.scroller.scrollTop = 0;
-    returnReader(position?.reader);
-    delete position?.reader;
     this.focusReader();
-    this.renderImportOutcome();
   }
 
   /** Gives the focus back to where the reader is in the shown list. While it
@@ -735,18 +725,14 @@ export class ReferencePane {
       current.work,
       parentKey,
       entry.source.kind === "remote" ? undefined : entry.source.libraryID,
+      "footer",
     );
   }
 
-  /** The latest import outcome is a footer status row until dismissed. */
-  private renderImportOutcome(): void {
-    // A brief notice with the saved item's locations; the footer's own
-    // dismiss and delay retire it.
-    const outcome = this.host.imports?.outcome;
-    if (!outcome) {
-      this.footer.announce("import-outcome", null);
-      return;
-    }
+  showImportOutcome(
+    outcome: CitationImportOperation,
+    footer: PaneFooter,
+  ): void {
     const locations = this.controls();
     const item = outcome.result?.item;
     if (item && !item.deleted)
@@ -754,7 +740,9 @@ export class ReferencePane {
         locations,
         zoteroNavigationDestinationsForItems([item]),
       );
-    this.footer.announce("import-outcome", {
+    // Each settlement is a new notice, even if Retry failed the same way.
+    footer.announce("import-outcome", null);
+    footer.announce("import-outcome", {
       text: citationImportOutcomeText(outcome),
       content: locations.childElementCount ? [locations] : undefined,
       role: outcome.phase === "failed" ? "alert" : "status",
@@ -762,7 +750,11 @@ export class ReferencePane {
   }
 
   /** The imports adapter's "already in the library" notice. */
-  showExistingImport(work: RelationshipWork, ids: readonly number[]): void {
+  showExistingImport(
+    work: RelationshipWork,
+    ids: readonly number[],
+    footer: PaneFooter,
+  ): void {
     const locations = this.controls();
     this.appendLocations(
       locations,
@@ -774,7 +766,7 @@ export class ReferencePane {
           ),
       ),
     );
-    this.footer.addMessage({
+    footer.addMessage({
       text: getString("reference-center-already-local", {
         args: { title: titleText(work.title || work.id) },
       }),

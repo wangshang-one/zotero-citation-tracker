@@ -122,6 +122,31 @@
     </vbox>
   </groupbox>
 
+  <groupbox aria-labelledby="citationtracker-window-title">
+    <label>
+      <html:h2
+        id="citationtracker-window-title"
+        data-l10n-id="pref-window-title"
+      ></html:h2>
+    </label>
+    <vbox class="indented-pref">
+      <html:label
+        class="citationtracker-field-row"
+        for="citationtracker-window-size"
+      >
+        <html:span data-l10n-id="pref-window-size"></html:span>
+        <menulist id="citationtracker-window-size" native="true">
+          <menupopup>
+            <menuitem value="automatic" data-l10n-id="pref-window-automatic" />
+            <menuitem value="80" data-l10n-id="pref-window-80" />
+            <menuitem value="90" data-l10n-id="pref-window-90" />
+            <menuitem value="maximized" data-l10n-id="pref-window-maximized" />
+          </menupopup>
+        </menulist>
+      </html:label>
+    </vbox>
+  </groupbox>
+
   <groupbox aria-labelledby="citationtracker-openalex-title">
     <label>
       <html:h2

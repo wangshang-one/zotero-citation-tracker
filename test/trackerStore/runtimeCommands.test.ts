@@ -6,6 +6,7 @@ import {
   disposeLocalCitationLibraryIndex,
   initializeLocalCitationLibraryIndex,
 } from "../../src/modules/citationLibrary";
+import { recordCitationCoverageSuccess } from "../../src/modules/citationCoverageState";
 import { config } from "../../package.json";
 import {
   monitorCollections,
@@ -105,10 +106,15 @@ describe("store-mode commands", function () {
     }
   });
 
+  /** The window shows a monitored paper only with confirmed citations. */
+  const confirmCitations = (item: Zotero.Item, seed: string) =>
+    recordCitationCoverageSuccess(item, seed);
+
   it("a menu entry that opens a paper needs exactly one, when the menu shows and when the command runs", async function () {
     await running(await fixture());
     initializeLocalCitationLibraryIndex();
     const [one, other] = library.items;
+    await confirmCitations(other!, "W9002");
     const opened: Window[] = [];
     const observer = {
       observe(subject: unknown, topic: string) {
@@ -150,8 +156,8 @@ describe("store-mode commands", function () {
           opened.some(
             (window) =>
               window.document.documentElement?.getAttribute(
-                "data-citation-window-key",
-              ) === `paper:1:${other!.key}`,
+                "data-citation-selected-key",
+              ) === `1:${other!.key}`,
           ),
         "the one chosen paper opens",
       );
@@ -168,6 +174,7 @@ describe("store-mode commands", function () {
     await running(await fixture());
     initializeLocalCitationLibraryIndex();
     const [one, other] = library.items as [Zotero.Item, Zotero.Item];
+    await confirmCitations(one, "W9001");
     const note = {
       isRegularItem: () => false,
       deleted: false,
@@ -253,8 +260,8 @@ describe("store-mode commands", function () {
           opened.some(
             (window) =>
               window.document.documentElement?.getAttribute(
-                "data-citation-window-key",
-              ) === `paper:1:${one.key}`,
+                "data-citation-selected-key",
+              ) === `1:${one.key}`,
           ),
         "the chosen paper opens on its unread citations",
       );

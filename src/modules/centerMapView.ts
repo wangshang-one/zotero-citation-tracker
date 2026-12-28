@@ -97,7 +97,7 @@ export interface CenterMapViewHost {
 export class CenterMapView {
   /** The region, so the window can order its siblings around it. */
   readonly main: HTMLElement;
-  private readonly footer: PaneFooter;
+  readonly footer: PaneFooter;
   private readonly footerHost: HTMLElement;
   private readonly pane: MapPane;
   private readonly sessions = new Map<string, PaperMapSession>();

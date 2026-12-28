@@ -51,7 +51,11 @@ export function citationImportDestinationText(
 export function citationImportOutcomeText(
   operation: CitationImportOperation,
 ): string {
-  const title = operation.work.title || getString("result-untitled-work");
+  const title =
+    operation.work.title?.trim() ||
+    operation.work.doi ||
+    operation.work.id ||
+    getString("result-untitled-work");
   const destination = citationImportDestinationText(operation.destination);
   const outcome = operation.result
     ? citationImportResultLabel(operation.result)

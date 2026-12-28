@@ -1,12 +1,14 @@
 import type { OpenAlexCitingWork } from "./openalex";
 import { getString } from "../utils/locale";
 import { normalizeOpenAlexWorkId } from "./citationIdentifiers";
-import type { RelationshipWork } from "./relationshipData";
+import {
+  parseRelationshipWork,
+  type RelationshipWork,
+} from "./relationshipData";
 import { referenceWorkDoi } from "./referenceCenterModel";
 import type { LocalCitationLibraryIndex } from "./citationLibrary";
 import type { CitationDestination } from "./citationDestination";
 import {
-  sameImportWindow,
   type CitationImportOperations,
   type CitationImportOperation,
 } from "./citationImportOperations";
@@ -59,7 +61,7 @@ interface ReferenceImportAdapter {
   index(): Promise<LocalCitationLibraryIndex>;
   writable(): readonly number[];
   existing(work: RelationshipWork, itemIDs: readonly number[]): void;
-  changed(): void;
+  changed(outcome?: CitationImportOperation): void;
 }
 
 /** Captures outcomes while the shared service publishes them, before it drops
@@ -68,40 +70,33 @@ interface ReferenceImportAdapter {
 export class ReferenceImports {
   private readonly unsubscribe: () => void;
   private closed = false;
-  outcome?: CitationImportOperation;
 
   constructor(
     private readonly service: CitationImportOperations,
     private readonly owner: string,
     private readonly adapter: ReferenceImportAdapter,
   ) {
-    this.unsubscribe = service.subscribe(() => {
+    this.unsubscribe = service.subscribe((settled) => {
       if (this.closed) return;
-      for (const operation of this.operations()) {
-        if (operation.phase === "complete" || operation.phase === "failed")
-          this.outcome = operation;
-      }
-      adapter.changed();
+      if (settled?.owners.has(this.owner) && settled.existingItemIDs) {
+        adapter.existing(
+          parseRelationshipWork(settled.work, "metadata"),
+          settled.existingItemIDs,
+        );
+        adapter.changed();
+      } else
+        adapter.changed(settled?.owners.has(this.owner) ? settled : undefined);
     });
   }
 
-  operations(): readonly CitationImportOperation[] {
-    return this.service
-      .snapshot()
-      .filter((operation) => operation.owners.has(this.owner));
-  }
-
-  /** What this window does with a work, whether its list or its card began it.
-   * Each tells the outcome of its own alone. */
+  /** The card and both lists ask the same window about a work. */
   phase(id: string): "choosing" | "importing" | "finding-pdf" | undefined {
     if (this.service.choosing(this.owner, id)) return "choosing";
     const operation = this.service
       .snapshot()
       .find(
         (record) =>
-          [...record.owners].some((owner) =>
-            sameImportWindow(owner, this.owner),
-          ) &&
+          record.owners.has(this.owner) &&
           normalizeOpenAlexWorkId(record.work.id) === id &&
           (record.phase === "importing" || record.phase === "finding-pdf"),
       );
@@ -112,6 +107,7 @@ export class ReferenceImports {
     work: RelationshipWork,
     parent: string,
     preferredLibraryID?: number,
+    feedback: "caller" | "footer" = "caller",
   ): Promise<void> {
     if (this.closed || this.phase(work.id) || !referenceWorkDoi(work)) return;
     const guard = this.service.captureGuard();
@@ -133,41 +129,34 @@ export class ReferenceImports {
       );
       if (!destination || this.closed) return;
       guard();
-      // Permissions and duplicate copies can change while the native chooser is open.
-      const current = await this.adapter.index();
-      // A confirmed request outlives its view, but never a stopped service.
-      guard();
-      if (!this.adapter.writable().includes(destination.libraryID))
-        throw new Error(getString("add-to-zotero-library-unavailable"));
-      const matches = (current.get(referenceWorkDoi(work)) ?? []).filter(
-        (match) => match.libraryID === destination.libraryID,
-      );
-      if (matches.length) {
-        if (!this.closed)
-          this.adapter.existing(
-            work,
-            matches.map((match) => match.itemID),
-          );
-        return;
-      }
+      // The operation owns the final lookup even when the view closes.
+      const verify = async () => {
+        const current = await this.adapter.index();
+        guard();
+        if (!this.adapter.writable().includes(destination.libraryID))
+          throw new Error(getString("add-to-zotero-library-unavailable"));
+        return (current.get(referenceWorkDoi(work)) ?? [])
+          .filter((match) => match.libraryID === destination.libraryID)
+          .map((match) => match.itemID);
+      };
+      let verification: Promise<readonly number[]> | undefined;
       this.service.start(
         referenceImportWork(work),
         destination,
         this.owner,
         parent,
+        () => (verification = verify()),
       );
+      // A caller awaiting admission can observe refusal. UI actions return
+      // at confirmation so their generic error handler never tells it again.
+      if (feedback === "caller") await verification;
     } finally {
       chosen();
     }
   }
 
-  dismiss(): void {
-    this.outcome = undefined;
-    this.adapter.changed();
-  }
   close(): void {
     this.closed = true;
     this.unsubscribe();
-    this.outcome = undefined;
   }
 }

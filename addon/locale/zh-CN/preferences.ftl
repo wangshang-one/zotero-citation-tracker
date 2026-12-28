@@ -116,3 +116,14 @@ store-sync-link-other-unknown = 要把这台电脑上的全部内容放入账号
 store-sync-link-other-confirm = 关联此账号
 store-sync-conflicts-note = 账号中这些文献对应另一个 OpenAlex 条目，因此它们的引用列表只保留在这台电脑上；它们的监控状态和所有已读标记照常同步：
 store-sync-note-no-account = 要同步没有 Zotero 账号的文库中的文献，请先登录 Zotero；在此之前它们只保留在这台电脑上。
+
+pref-window-title = 窗口
+pref-window-size = 窗口大小：
+pref-window-automatic =
+    .label = 自动
+pref-window-80 =
+    .label = 80%
+pref-window-90 =
+    .label = 90%
+pref-window-maximized =
+    .label = 最大化

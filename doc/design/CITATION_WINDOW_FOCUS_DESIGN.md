@@ -12,7 +12,9 @@ opens `citationDestination.xhtml` from the clicked button's window with
 `chrome,dialog,centerscreen,resizable,dependent=yes`. Native ownership keeps
 closing the chooser from activating the Zotero main window instead of its
 originating Citations Center. Closing the owner or stopping the plugin cancels
-owned chooser windows.
+owned chooser windows. Since the user's request of 2026-12-27 the latest switch
+waits for the answer. The chosen work and destination stay together through import,
+and the result names that work.
 
 The dialog provides editable libraries and their collections, revalidating the
 destination on confirmation. Invalid choices keep it open. A locked target
@@ -97,9 +99,8 @@ window.
 Only a click of the user on it opens the Citations Center (user decision, 2026-12-26).
 The primary button closes the notification and opens the first of its papers that Zotero
 still has (not deleted, not in the trash) on its unread citations, with the list on
-Unread, the way of the item menu's unread entry. Both leave whatever view an open window
-of the paper shows (References, a Map) for its Citations view. Without any of the papers
-the overview opens on Unread; a new one begins with the first paper that has unread
+Unread, like the item menu. Both open Citations in the last active Tracker window.
+Without a surviving paper the window shows Unread. A new one begins with the first paper that has unread
 citations, if there is one, and an open one may keep the paper it shows. It acts once for
 each notification, and an opening that fails is only logged.
 Any other button closes it, and after 8 seconds it goes by itself. Its line says what the
@@ -130,11 +131,11 @@ navigation is distinct from import completion or a background notification.
 
 ## Citations Center ownership and geometry
 
-`resultsDialog.ts` still uses the toolkit Dialog helper and computes initial
-geometry from the Zotero main window's screen. The overview and independent
-paper windows follow the [product design](CITATION_CENTER_DESIGN.md#citation-tracker).
-Do not replace the window mechanism or move the center into a main-window tab
-without a separate product decision and evidence of a remaining defect.
+Since the user's request of 2026-12-27 the last active Tracker window comes
+forward and restores if minimized. A refused focus still leaves the request
+there. A starting window counts immediately. A failed start releases its ID
+and reports the cause. The [main window](MAIN_WINDOW_DESIGN.md#11-narrow-windows)
+opens through the chrome host on the Zotero main window's screen.
 
 Do not use permanent always-on-top settings, recurring focus calls or delayed
 focus restoration to compensate for incorrect ownership.

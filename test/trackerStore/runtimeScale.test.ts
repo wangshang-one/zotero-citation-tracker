@@ -809,7 +809,9 @@ async function measureViews(
           "open simultaneous Center list",
           trial,
           async () => {
-            const opened = await openCenter(items[0], showCitationCenter);
+            const opened = await openCenter(items[0], (options) =>
+              showCitationCenter({ ...options, newWindow: true }),
+            );
             assert.notEqual(opened, win, "separate list window");
             await settle(opened);
             return opened;

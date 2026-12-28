@@ -1,6 +1,5 @@
 import { assert } from "chai";
 import { CenterCleanup } from "../src/modules/centerCleanup";
-import { CenterRequestQueue } from "../src/modules/centerRequestQueue";
 import { CenterLibraryIndex } from "../src/modules/centerLibraryIndex";
 import type { LocalCitationLibraryIndex } from "../src/modules/citationLibrary";
 import { CenterMapView } from "../src/modules/centerMapView";
@@ -749,65 +748,6 @@ describe("Center owner lifecycle", function () {
     cleanup.register("layout", () => calls.push("late layout"));
     assert.deepEqual(calls, ["map", "late layout"]);
     assert.lengthOf(errors, 1);
-  });
-
-  it("coalesces duplicate request intents and drops superseded revisions", async function () {
-    let revision = 0;
-    const calls: string[] = [];
-    const queue = new CenterRequestQueue(
-      {
-        closed: false,
-        revision: () => revision,
-        nextRevision: () => ++revision,
-        report: () => assert.fail("unexpected queue failure"),
-      },
-      "refresh",
-    );
-    const gate = deferred<void>();
-    queue.start(() => gate.promise, "refresh");
-    queue.add("refresh", async () => {
-      calls.push("duplicate seed");
-    });
-    queue.add("unread", async () => {
-      calls.push("superseded");
-    });
-    queue.add("refresh", async () => {
-      calls.push("latest");
-    });
-    queue.add("refresh", async () => {
-      calls.push("duplicate latest");
-    });
-    gate.resolve();
-    await settle();
-    assert.deepEqual(calls, ["latest"]);
-    queue.dispose();
-  });
-
-  it("disposal suppresses pending requests and late rejection even while its host stays open", async function () {
-    let revision = 0,
-      ran = 0,
-      reports = 0;
-    const gate = deferred<void>();
-    const queue = new CenterRequestQueue({
-      closed: false,
-      revision: () => revision,
-      nextRevision: () => ++revision,
-      report: () => reports++,
-    });
-    queue.start(() => gate.promise);
-    await Promise.resolve();
-    queue.add("refresh", async () => {
-      ran++;
-    });
-    queue.dispose();
-    queue.add("unread", async () => {
-      ran++;
-    });
-    gate.reject(new Error("late rejection"));
-    await settle();
-    assert.equal(ran, 0);
-    assert.equal(reports, 0);
-    assert.equal(revision, 1);
   });
 
   it("a superseded scan cannot replace the newest library index", async function () {

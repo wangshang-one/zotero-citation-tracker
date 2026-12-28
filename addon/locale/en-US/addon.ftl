@@ -344,7 +344,6 @@ citation-center-empty-detail = Monitor a paper to view it here.
 citation-center-resize-sidebar = Resize the list of papers
 citation-center-no-unread-papers = No monitored paper has unread citations.
 citation-action-open-new-window = Open in New Window
-citation-center-select-paper = Select a paper to view its citation details.
 citation-center-restoring-details = Loading saved citation details…
 citation-center-load-cancelled = Citation detail loading was cancelled.
 citation-center-load-failed = Citation details could not be loaded. { $reason }

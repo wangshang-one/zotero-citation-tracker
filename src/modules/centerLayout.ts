@@ -18,8 +18,6 @@ export interface CenterLayoutHost {
   readonly document: Document;
   /** While the Map fills the window the columns give way to it. */
   isMapFullscreen(): boolean;
-  /** A per-paper window never writes the shared layout preference. */
-  readonly persistPreference: boolean;
 }
 
 interface SidebarDrag {
@@ -269,10 +267,8 @@ export class CenterLayout {
         layoutWidth,
       );
       try {
-        if (this.host.persistPreference) {
-          setPref("citationCenterSidebarRatio", String(this.preferredRatio));
-          clearPref("citationCenterSidebarWidth");
-        }
+        setPref("citationCenterSidebarRatio", String(this.preferredRatio));
+        clearPref("citationCenterSidebarWidth");
       } catch (error) {
         Zotero.logError(error as Error);
       }
@@ -390,10 +386,8 @@ export class CenterLayout {
     this.endResize(false);
     this.preferredRatio = undefined;
     try {
-      if (this.host.persistPreference) {
-        clearPref("citationCenterSidebarWidth");
-        clearPref("citationCenterSidebarRatio");
-      }
+      clearPref("citationCenterSidebarWidth");
+      clearPref("citationCenterSidebarRatio");
     } catch (error) {
       Zotero.logError(error as Error);
     }

@@ -425,6 +425,11 @@ export class KeptPrefs {
   }
 }
 
+/** A window opens in the size of the one closed last. A case that goes by the size of its
+ * window forgets that of the case before. */
+export const forgetWindowSize = (): void =>
+  Zotero.Prefs.clear(`${config.prefsPrefix}.centerWindowLast`, true);
+
 /** Everything written to the log and the console, and every preference, from now on:
  * where a password must not be. */
 export function watchForSecrets(): {

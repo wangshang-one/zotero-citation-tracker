@@ -15,7 +15,7 @@ pane lists papers in two parts, All and Unread (user decision 2026-12-26; the
 look and the rules of the list are in
 [the design of the main window](MAIN_WINDOW_DESIGN.md#8-list)). All
 shows the OpenAlex-verified monitored papers, Unread those with unread citations
-(the main-window View n Unread Citations entry opens its paper window with both
+(the main-window View n Unread Citations entry shows its paper with both
 the left Unread list and right Unread Citations filter selected), both
 ordered by publication date, newest first (user decision 2026-09-23: the
 former unread-count-then-last-checked order, frozen per window session so
@@ -289,45 +289,34 @@ checkable paper is the explicit focused target. The center uses
 canonical citation state and the machine-local exact-result cache and does not
 project or scan the complete Zotero library.
 
-Center windows are tracked in one process-level registry keyed by
-`overview` or `paper:<library>:<itemKey>` for standard entry windows. Explicit
-**Open in New Window** requests receive an additional unique session suffix,
-so even the same paper can be compared in separate windows. Registry keys stay
-stable while sidebar selection changes. An entry whose key already has a
-live window activates it and sends selection and filter commands to it. It does
-not recreate the DOM, discard scroll or layout state, or cancel an unrelated
-in-progress refresh merely to bring a window forward. If that entry's window
-has navigated elsewhere, reopening the entry selects the requested paper there.
-
-Every window, paper windows included, offers Check All for every monitored
-paper (the paper-window exclusion was withdrawn 2026-09-23 because such a
-window lists all monitored papers too; the button was Refresh All until the
-user's review of the same day settled that it is the monitoring pass — the
-same citation check the automatic pass and Settings > Check Now run,
-committing baselines and unread state — and named it so; it acts on every
-monitored paper whichever filter or view is shown). Each window keeps its own filters and
-reading position. Ordinary sidebar clicks select another paper in the same
+Since the user's request of 2026-12-27 each window has a session ID. The most
+recently active live window takes entries, including while it starts. A row
+targets its own window. **Open in New Window** creates a comparison window.
+Check All runs the monitoring pass for all monitored papers in every view.
+Each window keeps its own filters and reading position. Ordinary sidebar clicks select another paper in the same
 window and retain the sidebar filter. The native title bar always
 shows the fixed localized product name (**Zotero Citation Tracker**);
 paper identity appears only in the window content.
-Switching cancels or invalidates the previous detail load. The sidebar context
+Switching invalidates the previous detail read. The sidebar context
 menu's **Open in New Window** opens an independent session with the current
 sidebar filter; merely opening that menu does not change the source selection.
 
-Queued entry requests carry a navigation revision: a later sidebar selection,
-sidebar filter or different entry request invalidates older queued navigation.
-An explicit paper Unread request overrides that paper's saved result filter
-when its detail renders; ordinary navigation still restores reading state.
+Each window keeps one pending destination. The latest entry, row or filter wins,
+including during startup or a destination question. A check belongs to its
+paper across switches. During Check All, individual requests wait once per
+paper until the batch ends. Read-only lists can load throughout the batch.
+Citations shows the selected paper's running check, its progress and Cancel,
+also on return, and reports a failure there. Unread sets both filters. A
+request for the filters already shown preserves the page and reading position.
+Ordinary navigation restores the reading state.
 Only the current load owns refresh-progress cleanup. Closing a window invalidates
-its selections and queued requests, and late callbacks do not update its UI.
+its selection and pending destination, and late callbacks do not update its UI.
 A paper that Check All has already fetched is still recorded.
 Teardown registration is independent of the ready bridge: `CenterCleanup`
 receives each acquired resource immediately and retains the established
 subscription/layout/sidebar/References/Map release order. Partial initialization
 failure releases every acquired resource, and one cleanup error cannot skip
-later releases. Index scans and queued requests have their own idempotent
-disposal; late results cannot repopulate a disposed owner. Active request work
-is still cancelled by the window's existing load controllers. The Map removes
+later releases. Closing cancels the reads and checks. The Map removes
 its document Escape listener and releases fullscreen when its document stays
 open; disposed views reject further rendering/actions. Map disposal commits its
 disposed state before fullscreen restoration, and isolates layout, listener,
@@ -355,16 +344,9 @@ DOI retains its session and does not start another read.
 Changing papers removes the previous paper's actionable detail immediately,
 after saving its reading state, while the new cache/library lookup is pending.
 
-Window size is never remembered (2026-09-22 user decision): every Citations
-Center window opens at the shared computed geometry, and manual resizing or
-maximizing lasts only for that window's session (the layout observes its
-own size, so Maximize and Restore lay the panes out even where the host
-sends no resize event; an opening maximized by default was tried and
-withdrawn on 2026-09-24 because a zoomed window is not the macOS
-convention). The split ratio remains a
-remembered preference shared by overview and paper windows. Reading positions
-and result filters belong to
-the live window session, not persistent preferences for closed paper windows.
+For opening size see [the main window](MAIN_WINDOW_DESIGN.md#11-narrow-windows).
+Every window saves the shared split ratio. Reading positions and filters live
+in the window until it closes.
 
 The Center sidebar owns an explicit Check All action for currently
 monitored papers. It checks the papers one after the other, as the automatic check does:
@@ -461,7 +443,7 @@ so that the teal tint and stripe of a selection and the pointer cues are visible
 selection/read semantics and keyboard behavior remain distinct from result actions.
 The list keeps at least 320px and the detail 480px, so the layout minimum is
 808px including the divider; the list gives way first, to its floor. The rail stands beside the layout and takes its 64px, more with
-enlarged type, from the window and never from these two; the least width of a new window grows by it.
+enlarged type, from the window and never from these two.
 Since 2026-09-23 no feature window imposes a native minimum size
 (so Windows snap layouts can tile them on any screen; the earlier root CSS
 minimum that constrained the native window is removed): a window narrower
@@ -471,8 +453,7 @@ stores one ratio for every Center window. Temporary clamping never overwrites
 the preferred ratio. The former 520px
 sidebar cap is removed for user splits; double-click restores the adaptive
 default and clears both ratio and legacy pixel preferences. Old pixel widths
-migrate once using the loaded layout width excluding the divider. The split
-ratio is the only remembered layout preference. The
+migrate once using the loaded layout width excluding the divider. The
 toolbar goes on to further lines group by group and is never cut (user decision 2026-12-26, which
 replaces the one that clipped it; [a narrow toolbar](MAIN_WINDOW_DESIGN.md#9-content)). Native
 window tests verify the shrink/scroll behaviour and the floor directly;

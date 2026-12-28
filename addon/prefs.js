@@ -1,3 +1,5 @@
+pref("centerWindowSize", "automatic");
+pref("centerWindowLast", "");
 pref("citationCheckDiagnostics", "");
 pref("citationCenterSidebarWidth", 0);
 pref("citationCenterSidebarRatio", "");

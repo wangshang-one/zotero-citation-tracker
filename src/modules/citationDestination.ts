@@ -76,7 +76,13 @@ function libraryCollections(libraryID: number): DestinationCollection[] {
 }
 
 // Keep the native chooser owned by the plugin, including cancellation on shutdown.
-const destinationWindows = new Map<Window, () => void>();
+const destinationWindows = new Map<Window, { owner: Window; cancel(): void }>();
+
+export function waitingForDestination(owner: Window): boolean {
+  return [...destinationWindows.values()].some(
+    (question) => question.owner === owner,
+  );
+}
 
 function requestNewCollection(
   owner: Window,
@@ -135,7 +141,7 @@ function requestNewCollection(
       finish();
       if (!child.closed) child.close();
     };
-    destinationWindows.set(child, cancel);
+    destinationWindows.set(child, { owner, cancel });
     owner.addEventListener("unload", cancel, { once: true });
     child.addEventListener("load", () => {
       loaded = true;
@@ -230,7 +236,7 @@ function requestNewCollection(
 }
 
 export function disposeCitationDestinations(): void {
-  for (const [window, cancel] of destinationWindows) {
+  for (const [window, { cancel }] of destinationWindows) {
     cancel();
     if (!window.closed) window.close();
   }
@@ -329,12 +335,17 @@ export async function chooseCitationDestination(
       if (!window.closed) window.close();
     };
     owner.addEventListener("unload", ownerClosed, { once: true });
-    destinationWindows.set(window, () => finish());
+    destinationWindows.set(window, { owner, cancel: () => finish() });
     window.addEventListener("unload", () => {
       if (window.document.documentURI !== url) return;
       destinationWindows.delete(window);
       owner.removeEventListener("unload", ownerClosed);
       finish(accepted);
+      if (!owner.closed) {
+        const event = owner.document.createEvent("Event");
+        event.initEvent("citation-destination-closed", false, false);
+        owner.dispatchEvent(event);
+      }
     });
     window.addEventListener("load", () => {
       if (window.document.documentURI !== url) return;

@@ -1,6 +1,7 @@
 import type { TagElementProps } from "zotero-plugin-toolkit";
 
-import { sharedWindowFeatures } from "./featureWindowGeometry";
+import { getPref, setPref } from "../utils/prefs";
+import { closingSize, centerWindowGeometry } from "./featureWindowGeometry";
 import { registerNativeTypography } from "./nativeTypography";
 import { setWindowIdentity } from "./windowIdentity";
 import { holdWindowMaterial, releaseWindowMaterial } from "./windowMaterial";
@@ -12,7 +13,7 @@ export interface CitationCenterHostCallbacks {
 
 /**
  * The owned chrome window that hosts Citation Center, replacing the plugin
- * template's HTML DialogHelper so all three feature windows share one
+ * template's HTML DialogHelper so feature windows share one
  * architecture (see doc/archive/CITATION_CENTER_MIGRATION_PLAN.md). It provides the
  * exact DialogHelper surface resultsDialog.ts consumed: a synchronous
  * `window` handle, `setDialogData` callbacks and `open`, with the interface
@@ -31,15 +32,18 @@ export class CitationCenterHost {
     this.callbacks = callbacks;
   }
 
-  open(title: string): void {
+  open(title: string, size = centerWindowGeometry()): void {
     const url = `chrome://${addon.data.config.addonRef}/content/citationCenter.xhtml`;
     const window = Zotero.getMainWindow().openDialog(
       url,
       "",
-      sharedWindowFeatures(),
+      // Gecko nsWindowWatcher accepts outer dimensions for a chrome parent.
+      // Give it the frame size before centering and before the first paint.
+      `chrome,dialog=no,resizable,centerscreen,outerWidth=${size.width},outerHeight=${size.height}`,
     ) as Window;
     this.window = window;
     const material = holdWindowMaterial(window);
+    let built = false;
     const onLoad = () => {
       if (window.document.documentURI !== url) return;
       window.removeEventListener("load", onLoad);
@@ -61,9 +65,17 @@ export class CitationCenterHost {
         ztoolkit.UI.appendElement(this.shell!, host);
         this.shell = undefined;
         this.callbacks.loadCallback?.();
-        window.focus();
+        if (window.closed) return;
+        built = true;
+        if (size.maximized) window.maximize();
+        try {
+          window.focus();
+        } catch (error) {
+          Zotero.logError(error as Error);
+        }
       } catch (error) {
         Zotero.logError(error as Error);
+        this.callbacks.unloadCallback?.();
         window.close();
       }
     };
@@ -74,6 +86,15 @@ export class CitationCenterHost {
     // runs and the registry entry is released.
     window.addEventListener("unload", () => {
       if (window.document.documentURI !== url) return;
+      try {
+        if (built) {
+          const last = getPref("centerWindowLast");
+          const next = closingSize(last, window);
+          if (next !== last) setPref("centerWindowLast", next);
+        }
+      } catch (error) {
+        Zotero.logError(error as Error);
+      }
       releaseWindowMaterial(window);
       this.callbacks.unloadCallback?.();
     });

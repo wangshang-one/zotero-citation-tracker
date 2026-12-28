@@ -216,9 +216,10 @@ reader it says that it comes in a later version. No second word stands in the 64
 
 ## 8. List
 
-- Two parts and nothing else (user): **All**, every monitored paper, and **Unread**, those with unread
-  citations. With Check All they stand in every view. An ordinary window opens on All, the entry for
-  unread citations on Unread.
+- Two parts (user): **All**, every monitored paper, and **Unread**, those with unread
+  citations. A switch keeps the filter and reading place. An unread entry chooses
+  Unread on both sides. A request closes cards, menus and full view, even on
+  the same paper and view. Lost focus goes to the selected List or Map button.
 - Recent goes, and with it the viewing history, without a back arrow in its place. `centerRecentPapers`, `citationCenterRecentPapers`,
   `referenceCenterRecentPapers`, `recentPapersLimit` and `recentPapersDays` are cleared once and nothing is taken over from them; monitoring,
   unread marks, caches and what is open stay.
@@ -277,7 +278,7 @@ the paper that scrolls with the results.
   present words. Show in Collection moves from the toolbar into it and, like Open, keeps its present conditions. In both cards a state is its word alone.
 - _A work in no library_ has **Add to Library** in the first of the three places of its card, in the place of the disabled Show in
   Library (user, 2026-12-27). It adds as the lists do, and the place then shows the work. While the card or References asks where a work goes
-  or adds it, the other one shows that too and asks nothing; the outcome is told once, by the one that began. A work without a DOI cannot be added and keeps the greyed Show in Library.
+  or adds it, the other one shows that too and asks nothing. Each window that asked reports the outcome once in the footer of the view open when Add ends. A work without a DOI cannot be added and keeps the greyed Show in Library.
 - _Which work._ After a change of the DOI the card has the new DOI and leaves out the OpenAlex page, the figures and
   the dates until a lookup confirms the work: what is stored belongs to the work of the earlier DOI.
 - _Cited by_ is the count in OpenAlex's record of the work where that has been read, else the total of the last check that
@@ -344,6 +345,14 @@ the ground, and the chosen one has two rings of 2 px, 2 apart. The card at a poi
 say what they count, the dataset or what is shown. An inspector of 256 px (224 to 336) for a chart only.
 
 ## 11. Narrow windows
+
+Since the user's request of 2026-12-27, **Window size** on this computer sets the
+outer size of new Tracker windows. **Automatic** first uses 90% by 88% of the usable
+screen, at least 1044 by 720 where possible. It then restores the last ordinary
+shares and maximized state. **80%** and **90%** use that share on both axes.
+**Maximized** keeps the ordinary size for Restore. The last ordinary or maximized
+close counts under any setting. Snapped counts as ordinary. Each new window opens
+centered on Zotero's screen within the usable area. Reuse keeps size and position.
 
 The list goes down to its floor of 320 first, as it does since B, then the content below its 620 to 480 with its toolbar on more
 lines; below that the window scrolls sideways. The inspector of a chart comes over the trailing edge where the

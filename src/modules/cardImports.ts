@@ -7,19 +7,17 @@
 import { getString } from "../utils/locale";
 import { chooseCitationDestination } from "./citationDestination";
 import {
-  citationImportCardOwner,
+  type CitationImportOperation,
+  citationImportOwner,
   citationImportOperations,
 } from "./citationImportOperations";
-import { citationImportOutcomeText } from "./citationImportPresentation";
 import type { LocalCitationLibraryIndex } from "./citationLibrary";
-import type { PaneFooter } from "./paneFooter";
 import {
   ReferenceImports,
   referenceImportLibraries,
   writableLibraries,
 } from "./referenceImports";
 import type { RelationshipWork } from "./relationshipData";
-import { titleText } from "./richTitle";
 import { settledTrackerCitationIndex } from "./trackerStoreAccess";
 import type { WorkCardContent } from "./workCard";
 
@@ -30,19 +28,20 @@ export interface CardImportsHost {
   index(): LocalCitationLibraryIndex | undefined;
   /** The open work and its library, which is offered first. */
   parent(): { key: string; libraryID?: number };
-  /** The footer of the shown pane. */
-  footer(): PaneFooter | undefined;
+  existing(work: RelationshipWork, ids: readonly number[]): void;
+  settled(outcome: CitationImportOperation): void;
   /** An open card may say another thing now. */
   changed(): void;
 }
 
+/** One subscription for the lists and the cards of a window. */
 export class CardImports {
-  private readonly imports: ReferenceImports;
+  readonly imports: ReferenceImports;
 
   constructor(private readonly host: CardImportsHost) {
     this.imports = new ReferenceImports(
       citationImportOperations,
-      citationImportCardOwner(host.document),
+      citationImportOwner(host.document),
       {
         choose: (preferred) =>
           chooseCitationDestination(preferred, undefined, {
@@ -50,15 +49,9 @@ export class CardImports {
           }),
         index: settledTrackerCitationIndex,
         writable: writableLibraries,
-        existing: (work) =>
-          host.footer()?.addMessage({
-            text: getString("reference-center-already-local", {
-              args: { title: titleText(work.title || work.id) },
-            }),
-            role: "status",
-          }),
-        changed: () => {
-          this.tell();
+        existing: host.existing,
+        changed: (outcome) => {
+          if (outcome) host.settled(outcome);
           host.changed();
         },
       },
@@ -86,26 +79,12 @@ export class CardImports {
       busy: Boolean(phase),
       run: () => {
         const { key, libraryID } = this.host.parent();
-        return this.imports.start(work, key, libraryID);
+        return this.imports.start(work, key, libraryID, "footer");
       },
     };
   }
 
   dispose(): void {
     this.imports.close();
-  }
-
-  /** Each outcome is told once. */
-  private tell(): void {
-    const { outcome } = this.imports;
-    if (!outcome) return;
-    this.imports.outcome = undefined;
-    const footer = this.host.footer();
-    // The same failure again is said again.
-    footer?.announce("card-import", null);
-    footer?.announce("card-import", {
-      text: citationImportOutcomeText(outcome),
-      role: outcome.phase === "failed" ? "alert" : "status",
-    });
   }
 }

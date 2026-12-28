@@ -48,6 +48,7 @@ import {
   startEmptyStore,
   unreadWorks,
 } from "./trackerStore/fixtures";
+import { forgetWindowSize } from "./settingsPage";
 
 /** The toolbar, the card of the open work, the rows of the results, what lies over
  * them and over the Map, and where the focus goes when a read ends, in the real
@@ -296,6 +297,7 @@ describe("The toolbar and the content of the main window", function () {
 
   /** The two new works are unread again, also when a case that marks them breaks off. */
   beforeEach(async function () {
+    forgetWindowSize();
     const news = ["W9102", "W9103"];
     const unread = await unreadWorks(runtime, open);
     for (const work of news.filter((one) => !unread.includes(one)))
@@ -568,6 +570,13 @@ describe("The toolbar and the content of the main window", function () {
     return { left, right, top, bottom, width, height };
   };
 
+  /** Whether the columns of the list do not fit on one line. */
+  const tooWide = () =>
+    [...$(list()).previousElementSibling!.children]
+      .filter((column) => css(column).display !== "none")
+      .reduce((sum, column) => sum + box(column).width + 12, -12) >
+    box(".cc-detail-pane").width - 23 + 0.1;
+
   /** Rules 4 and 9: the actions last, the first below the title, whole ones on the
    * next line where one line cannot hold them, and nothing cut. While all columns
    * of the list fit on one line, rows with the same actions share them; else each
@@ -588,9 +597,7 @@ describe("The toolbar and the content of the main window", function () {
       Boolean(doc.querySelector(`${list()} [data-column="read"]`)),
       `${what}: marks only where a list has unread states`,
     );
-    const all =
-      [...widths.values()].reduce((sum, width) => sum + width + 12, 0) - 12;
-    const own = all > box(".cc-detail-pane").width - 23 + 0.1;
+    const own = tooWide();
     assert.equal($(list()).hasAttribute("data-own-widths"), own, what);
     const lefts = new Map<string, number>();
     const same = (name: string, left: number, place: string) => {
@@ -769,7 +776,15 @@ describe("The toolbar and the content of the main window", function () {
               for (const view of views) {
                 await shows(view);
                 assertToolbar(`${what} ${view}`);
-                if (view === "citations") assertRows(what);
+                if (view === "citations") {
+                  // A new list is measured with its first frame.
+                  await until(
+                    () =>
+                      $(list()).hasAttribute("data-own-widths") === tooWide(),
+                    `${what}: the columns`,
+                  );
+                  assertRows(what);
+                }
               }
             }
           }
@@ -3282,8 +3297,14 @@ describe("The toolbar and the content of the main window", function () {
     it("adds a work to the library from its card, with the question of the lists, and the card shows it there", async function () {
       const prototype = Zotero.Translate.Search.prototype;
       const own = Object.getOwnPropertyDescriptor(prototype, "getTranslators");
-      // No translator and no network: the work is saved as OpenAlex tells it.
-      prototype.getTranslators = async () => [];
+      // No translator and no network: the work is saved as OpenAlex tells it,
+      // and not before it is let go.
+      let release!: () => void;
+      const begun = new Promise<void>((resolve) => (release = resolve));
+      prototype.getTranslators = async () => {
+        await begun;
+        return [];
+      };
       citationImportOperations.restart();
       const items: Zotero.Item[] = [];
       const unsubscribe = citationImportOperations.subscribe(() => {
@@ -3332,16 +3353,11 @@ describe("The toolbar and the content of the main window", function () {
         await until(chooser, "the question where to");
         assert.equal(first().textContent, getString("add-to-zotero-adding"));
         assert.equal(first().getAttribute("aria-disabled"), "true");
-        chooseView(doc, "references");
-        await shows("references");
-        const inList = row("W9103").querySelector<HTMLButtonElement>(
-          '[data-card-action="add"]',
-        )!;
-        assert.isTrue(inList.disabled, "the list asks no second time");
-        assert.include(inList.textContent, getString("add-to-zotero-adding"));
-        chooseView(doc, "references-map");
-        await shows("references-map");
-        if (popup.hidden) await opens("W9103");
+        // Another view waits for the answer.
+        viewEntry(doc, "list").click();
+        await Zotero.Promise.delay(200);
+        assert.equal(shownView(doc), "references-map");
+        assert.isFalse(popup.hidden);
         const { document } = chooser()!;
         const target = document.querySelector(
           `#citationDestinationCollection menuitem[value="C${collection.id}"]`,
@@ -3354,6 +3370,20 @@ describe("The toolbar and the content of the main window", function () {
             acceptDialog(): void;
           }
         ).acceptDialog();
+        await until(
+          () => shownView(doc) === "references" && rows().length,
+          "the view that waited",
+        );
+        const inList = row("W9103").querySelector<HTMLButtonElement>(
+          '[data-card-action="add"]',
+        )!;
+        assert.isTrue(inList.disabled, "the list asks no second time");
+        assert.include(inList.textContent, getString("add-to-zotero-adding"));
+        await shows("references-map");
+        await until(() => popup.hidden, "the card closed with the view");
+        await opens("W9103");
+        assert.equal(first().textContent, getString("add-to-zotero-adding"));
+        release();
         await until(
           () =>
             first().dataset.mapDetailAction === "location" && !first().disabled,
@@ -3372,7 +3402,23 @@ describe("The toolbar and the content of the main window", function () {
         assert.lengthOf(new Set(items), 1);
         assert.equal(items[0].getField("DOI"), "10.1234/tac-3");
         assert.isOk(footer().querySelector(".cc-pane-message"), "it is told");
+        const title = WORKS.find((work) => work.id === "W9103")!.title;
+        const messages = (root: Element) =>
+          [...root.querySelectorAll(".cc-pane-message")].filter((message) =>
+            message.textContent?.includes(title),
+          );
+        assert.lengthOf(
+          messages(footer()),
+          1,
+          "the Map tells this outcome once",
+        );
+        await shows("references");
+        assert.isEmpty(
+          messages($("#citation-center-references-footer")),
+          "References does not repeat the outcome",
+        );
       } finally {
+        release();
         unsubscribe();
         citationImportOperations.stop();
         if (own) Object.defineProperty(prototype, "getTranslators", own);

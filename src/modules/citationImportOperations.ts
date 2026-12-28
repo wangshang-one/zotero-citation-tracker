@@ -19,21 +19,6 @@ export function citationImportOwner(document: Document): string {
   return id;
 }
 
-const CARD = "-card";
-
-/** The card of a view is an owner of its own: it tells its outcomes itself. */
-export function citationImportCardOwner(document: Document): string {
-  return citationImportOwner(document) + CARD;
-}
-
-/** Whether two owners are in one window, which offers a work once. */
-export function sameImportWindow(one: string, other: string): boolean {
-  const [a, b] = [one, other].map((owner) =>
-    owner.endsWith(CARD) ? owner.slice(0, -CARD.length) : owner,
-  );
-  return a === b;
-}
-
 // Plugin sandboxes do not necessarily expose window.structuredClone.
 // This DTO contains scalars and two locations with one nested source object.
 function copyLocation(
@@ -51,6 +36,7 @@ export interface CitationImportOperation {
   parents: Set<string>;
   owners: Set<string>;
   phase: "importing" | "finding-pdf" | "complete" | "failed";
+  existingItemIDs?: readonly number[];
   result?: AddCitingWorkDestinationResult;
   error?: unknown;
 }
@@ -73,7 +59,7 @@ export class CitationImportOperations {
     readonly owner: string;
     readonly work: string;
   }>();
-  private listeners = new Set<() => void>();
+  private listeners = new Set<(settled?: CitationImportOperation) => void>();
   private sequence = 0;
   private generation = 0;
   private stopped = false;
@@ -89,14 +75,14 @@ export class CitationImportOperations {
       destination: { ...record.destination },
     };
   }
-  subscribe(listener: () => void): () => void {
+  subscribe(listener: (settled?: CitationImportOperation) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
-  private emit(): void {
+  private emit(settled?: CitationImportOperation): void {
     for (const listener of [...this.listeners]) {
       try {
-        listener();
+        listener(settled);
       } catch (error) {
         try {
           Zotero.logError(error as Error);
@@ -119,7 +105,7 @@ export class CitationImportOperations {
   /** Whether the window of `owner` is asking where a work goes. */
   choosing(owner: string, work: string): boolean {
     return [...this.choices].some(
-      (choice) => choice.work === work && sameImportWindow(choice.owner, owner),
+      (choice) => choice.work === work && choice.owner === owner,
     );
   }
   /** Bind preflight and execution to one service lifetime, independently of views. */
@@ -137,6 +123,7 @@ export class CitationImportOperations {
     destination: CitationDestination,
     owner: string,
     parent: string,
+    verify?: () => Promise<readonly number[]>,
   ): CitationImportOperation {
     const guard = this.captureGuard();
     const generation = this.generation;
@@ -163,10 +150,20 @@ export class CitationImportOperations {
     this.records.set(record.id, record);
     this.active.set(key, record.id);
     this.emit();
-    void Promise.resolve()
-      .then(() => {
+    // Reserve the destination before the final library lookup. A second
+    // caller joins this lookup as well as the save that may follow it.
+    const execute = async () => {
+      try {
+        const existing = await verify?.();
         guard();
-        return this.executor.import(
+        if (existing?.length) {
+          // The finally block publishes the duplicate before the caller
+          // awaiting this same lookup resumes.
+          record.existingItemIDs = existing;
+          record.phase = "complete";
+          return;
+        }
+        const result = await this.executor.import(
           record.work,
           record.destination,
           () => {
@@ -176,30 +173,27 @@ export class CitationImportOperations {
           },
           guard,
         );
-      })
-      .then(
-        (result) => {
-          record.result = result;
-          record.phase =
-            result.collectionStatus === "failed" ? "failed" : "complete";
-          record.error = result.collectionError;
-        },
-        (error) => {
-          record.phase = "failed";
-          record.error = error;
-        },
-      )
-      .finally(() => {
+        record.result = result;
+        record.phase =
+          result.collectionStatus === "failed" ? "failed" : "complete";
+        record.error = result.collectionError;
+      } catch (error) {
+        record.phase = "failed";
+        record.error = error;
+      } finally {
         if (this.active.get(key) === record.id) this.active.delete(key);
-        if (generation !== this.generation || this.stopped) return;
-        this.emit();
-        // The emit above carried the settled record to every subscriber, which
-        // is how the Add button learns its outcome. Nothing is kept past that
-        // point, so records never accumulate and a reopened window cannot
-        // resurface an outcome the user has already seen.
-        this.records.delete(record.id);
-        this.emit();
-      });
+        if (generation === this.generation && !this.stopped) {
+          this.emit(this.copy(record));
+          // The emit above carried the settled record to every subscriber, which
+          // is how the Add button learns its outcome. Nothing is kept past that
+          // point, so records never accumulate and a reopened window cannot
+          // resurface an outcome the user has already seen.
+          this.records.delete(record.id);
+          this.emit();
+        }
+      }
+    };
+    void execute();
     return record;
   }
   restart(): void {

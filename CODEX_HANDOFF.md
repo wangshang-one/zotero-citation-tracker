@@ -10,8 +10,8 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 [`window-details`](ROADMAP.md#window-details), with the lost marks and four faults that the clean-up of the tests found, then one version with
 pictures for the user before it (the user's order, 2026-12-27). Normal. Designed and confirmed by Codex Sol: `window-details\design.md`,
 `window-details\openalex-mark\`, `lost-marks\diagnosis.md` of the records; the four faults: `old-way-out\step2\register.md`, last section.
-Packages A (the lost marks and the small faults, `window-details\design-2.md`) and B (rows, actions, Paper Info; `code-B2.md`, `check-B*.md`) are in. Next: C
-(one window and its size; `interface-C.md`), the whole suite on Windows and Linux, the pictures for the user, the version.
+Packages A (the lost marks and the small faults, `window-details\design-2.md`), B (rows, actions, Paper Info; `code-B2.md`, `check-B*.md`) and C (one
+window and its size; `interface-C.md`, `check-C*.md`) are in, not pushed. Next: the whole suite on Windows and Linux, push, the pictures for the user, the version.
 
 - **Before it** the clean-up of [`storage-sync`](ROADMAP.md#storage-sync) ended (2026-12-28): the switch, the JSON state and its import are gone, by the
   [design](doc/design/ONE_STATE_DESIGN.md). Reviews and findings: `old-way-out\step3\review-record.md`, all closed.
@@ -75,8 +75,8 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-28 00:40): Claude usable (week 78 %, Fable 80 %, reset 2027-01-01 14:00; paid usage off);
-Codex usable (Pro account; 7d 32 %, reset 2027-01-03 07:32; no credits).
+Families (2026-12-28, after the change to another Claude account): Claude usable (week 58 %, Fable 85 %, reset 2027-01-02 09:00; paid usage off);
+Codex usable (7d 1 %, reset 2027-01-04 09:29; no credits).
 
 ## Waits for the user
 

@@ -117,6 +117,16 @@ export function registerPrefsScripts(window: Window): void {
     })
     .catch(reportPreferenceError);
 
+  const size = element<XULMenuListElement>(doc, "citationtracker-window-size");
+  if (size) {
+    const choice = getPref("centerWindowSize");
+    size.value = ["80", "90", "maximized"].includes(choice)
+      ? choice
+      : "automatic";
+    size.addEventListener("command", () =>
+      setPref("centerWindowSize", size.value),
+    );
+  }
   updateEnabledState(doc);
   if (interval) interval.value = String(getPref("autoCheckIntervalHours"));
   if (apiKey) apiKey.value = getOpenAlexApiKey();

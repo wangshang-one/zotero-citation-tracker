@@ -6,6 +6,12 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **One window for all papers.** Every entry shows its paper in the window you used last; another one opens only when none is open, or by Open in New
+  Window. **Settings > Window size** says how it opens on this computer: Automatic, as you closed it last, 80%, 90% or Maximized.
+
+Validation: On 2026-12-28, with Zotero 10.0.11 on Windows 11 and made-up papers in isolated profiles: every way that opens a paper, with no, one and two
+windows open, and each size on one screen. Not tried on a second screen. The whole suite, also on Linux, follows with the version.
+
 - **The actions of a result have a line of their own**, last and at the left, in both lists. **Official Page** and **OpenAlex** are buttons with a
   sign each in place of the menu Open; in References the menu **Views** opens the work in a list or a Map. Official Page opens the page of the DOI
   where the stored address is of no use. **Paper Info** is wider and opens in the middle of the content.

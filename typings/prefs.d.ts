@@ -7,6 +7,8 @@
 declare namespace _ZoteroTypes {
   interface Prefs {
     PluginPrefsMap: {
+      "centerWindowSize": string;
+      "centerWindowLast": string;
       "citationCheckDiagnostics": string;
       "citationCenterSidebarWidth": number;
       "citationCenterSidebarRatio": string;

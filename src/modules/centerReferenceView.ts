@@ -1,11 +1,7 @@
 import { getString } from "../utils/locale";
-import { chooseCitationDestination } from "./citationDestination";
-import {
-  citationImportOperations,
-  citationImportOwner,
-} from "./citationImportOperations";
+import type { CitationImportOperation } from "./citationImportOperations";
+import type { RelationshipWork } from "./relationshipData";
 import type { LocalCitationLibraryIndex } from "./citationLibrary";
-import { settledTrackerCitationIndex } from "./trackerStoreAccess";
 import type { ReferenceFilterChoice } from "./citationCenterView";
 import { PaneFooter } from "./paneFooter";
 import {
@@ -16,7 +12,7 @@ import {
   referenceSourceIdentity,
   type ReferenceSource,
 } from "./referenceCenterModel";
-import { ReferenceImports } from "./referenceImports";
+import type { ReferenceImports } from "./referenceImports";
 import { ReferencePane, type ReferenceToolbarState } from "./referencePane";
 
 /** What the References view needs from the window around it. */
@@ -32,6 +28,8 @@ export interface CenterReferenceViewHost {
   refreshIndex(): Promise<void>;
   /** Whether this view is the one the window is showing. */
   showing(): boolean;
+  /** Shared by all lists and cards in the window. */
+  readonly imports?: ReferenceImports;
   /** The paper the window has selected; the pane draws only its entry. */
   selectedKey(): string;
   /** A source the user chose becomes the window's paper. */
@@ -58,11 +56,23 @@ export interface CenterReferenceViewHost {
 export class CenterReferenceView {
   /** The section, so the window can order its siblings around it. */
   readonly main: HTMLElement;
-  private readonly footer: PaneFooter;
+  readonly footer: PaneFooter;
+  showImportOutcome(
+    outcome: CitationImportOperation,
+    footer: PaneFooter,
+  ): void {
+    this.pane.showImportOutcome(outcome, footer);
+  }
+  showExistingImport(
+    work: RelationshipWork,
+    ids: readonly number[],
+    footer: PaneFooter,
+  ): void {
+    this.pane.showExistingImport(work, ids, footer);
+  }
   private readonly pane: ReferencePane;
   private readonly paneHost: {
     model?: ReferenceCenterModel;
-    imports?: ReferenceImports;
   };
   private toolbarState: ReferenceToolbarState | undefined;
   private renderQueued = false;
@@ -97,7 +107,7 @@ export class CenterReferenceView {
         return closed();
       },
       model: undefined as ReferenceCenterModel | undefined,
-      imports: undefined as ReferenceImports | undefined,
+      imports: host.imports,
       get index(): LocalCitationLibraryIndex | undefined {
         return host.index();
       },
@@ -122,23 +132,6 @@ export class CenterReferenceView {
     if (relationships) {
       paneHost.model = new ReferenceCenterModel(relationships, () =>
         this.scheduleRender(),
-      );
-      paneHost.imports = new ReferenceImports(
-        citationImportOperations,
-        citationImportOwner(document),
-        {
-          choose: (preferred) =>
-            chooseCitationDestination(preferred, undefined, {
-              window: host.window,
-            }),
-          index: settledTrackerCitationIndex,
-          writable: () => this.pane.writableLibraries(),
-          existing: (work, ids) => {
-            if (!this.disposed && !host.closed)
-              this.pane.showExistingImport(work, ids);
-          },
-          changed: () => this.scheduleRender(),
-        },
       );
     }
   }
@@ -281,12 +274,8 @@ export class CenterReferenceView {
     try {
       this.paneHost.model?.close();
     } finally {
-      try {
-        this.paneHost.imports?.close();
-      } finally {
-        this.pane.clearPositions();
-        this.pane.reset();
-      }
+      this.pane.clearPositions();
+      this.pane.reset();
     }
   }
 }

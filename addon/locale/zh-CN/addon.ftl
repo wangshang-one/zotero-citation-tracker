@@ -321,7 +321,6 @@ citation-center-empty-detail = 请先监控文献，然后在这里查看。
 citation-center-resize-sidebar = 调整文献列表宽度
 citation-center-no-unread-papers = 没有受监控文献含未读引用。
 citation-action-open-new-window = 在新窗口中打开
-citation-center-select-paper = 选择一篇文献以查看引用详情。
 citation-center-restoring-details = 正在加载已保存的引用详情…
 citation-center-load-cancelled = 已取消加载引用详情。
 citation-center-load-failed = 无法加载引用详情。{ $reason }

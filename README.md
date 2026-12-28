@@ -25,11 +25,8 @@ known limitations before relying on it for long-term monitoring.
 - Track baseline, new and unread citations, with reminders in Zotero's item and
   collection trees. Background checks stay in the background and notify you
   when new citations arrive.
-- Review results in the Citation Tracker — an overview or
-  independent paper windows — whose right pane switches between a paper's
-  citations and its direct references, with unread and local-library
-  filters, navigation to existing copies, and a reading position kept per
-  paper without replacing another paper's window.
+- Review results in Zotero Citation Tracker. Its right pane switches between a paper's
+  citations and direct references, with unread and local-library filters and a reading position for each paper.
   The four views share the same native window; release validation is recorded in
   the [changelog](CHANGELOG.md), remaining acceptance in the [roadmap](ROADMAP.md).
 - Import DOI-backed citing works into an editable library and collection, with
@@ -72,8 +69,8 @@ Maintainers should follow the complete
 ### Browse references
 
 Select one regular item, then choose **Zotero Citation Tracker > Open in
-Reference List** from the item context menu. It opens the one **Citation
-Tracker** window on the paper's **Reference List**. With several items
+Reference List** from the item context menu. Citation Tracker shows that paper's
+**Reference List** in the window you used last. With several items
 selected the entries that open a paper are disabled and say **Select one paper**. Only the shown
 paper starts an OpenAlex read. Ordinary clicks switch papers within the
 window; a row's context menu offers **Open in New Window**.
@@ -366,14 +363,18 @@ left. A right click only closes it, and it goes by itself after a few seconds.
 
 ### Read citations
 
-Use **Open Zotero Citation Tracker** for the monitoring overview.
+**Open Zotero Citation Tracker** shows the Citation List for the current paper.
 **Open in Citation List** opens the selected paper's Citation List without
 refreshing it (recorded results for a monitored paper, a read-only list
-otherwise). The overview and independent paper windows can
-coexist; reopening a paper activates its entry window and selects that paper.
-Ordinary sidebar clicks switch papers in the current window, preserving the
-sidebar filter. Use the sidebar context menu's **Open in New Window** to open
-an independent window without changing the source window's selection.
+otherwise). Since 2026-12-27, opening a paper from Zotero or a notification brings
+the last active Tracker window forward. If you have none open, Tracker opens one.
+A paper opens in the requested view and keeps the sidebar filter.
+Choose **Open in New Window** on a sidebar row to compare papers. Links in a result
+open in the window of that result.
+
+In **Settings > Window**, choose **Automatic**, **80%**, **90%** or **Maximized** for
+new windows on this computer. Automatic starts at 90% of the usable width and 88% of
+the height, then remembers the last window you closed, including whether it was maximized.
 
 The rail at the left edge shows the open part of the program, **Citations**; **Data** is
 greyed until a later version brings it. At its foot stand the state of the
@@ -411,8 +412,9 @@ a sidebar paper to navigate to its location in Zotero.
 monitoring pass — a citation check of every monitored paper, the same work
 as **Check Now** in Settings — and is available in every Center window,
 whichever filter or view is shown. A running check
-shows its progress in the pane's bottom footer with **Cancel**; a batch shows
-its progress in the left footer. Every transient message — a failure, an
+shows its progress in the pane's bottom footer with **Cancel**. You can switch
+papers and come back to that paper to cancel. A batch shows its progress in
+the left footer. Every transient message — a failure, an
 import outcome, a hidden-paper notice — appears in the footer of the pane it
 concerns (a card's message names the work and offers **Show**), at most three
 at a time. Windows retain independent filters and reading positions. Resize

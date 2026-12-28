@@ -146,7 +146,7 @@ describe("Citation Center model", function () {
   });
 
   it("shows every currently monitored paper globally", function () {
-    const papers = selectCitationCenterCandidates("all-monitored", [
+    const papers = selectCitationCenterCandidates([
       candidate("unread", 2),
       candidate("read", 0),
       candidate("stopped", 5, false),
@@ -208,27 +208,8 @@ describe("Citation Center model", function () {
     );
   });
 
-  it("keeps the focused paper in the list at its own place, never first", function () {
-    const focused = candidate("focused", 0, false, undefined, "2020-01-01");
-    const papers = selectCitationCenterCandidates(
-      "focused-paper",
-      [
-        candidate("newer", 8, true, undefined, "2024-01-01"),
-        candidate("older", 0, true, undefined, "2016-01-01"),
-      ],
-      focused,
-    );
-
-    // The focused paper is included (a paper window keeps its paper) but
-    // sorted like any other (user decision 2026-09-23).
-    assert.deepEqual(
-      papers.map((paper) => paper.item.key),
-      ["newer", "focused", "older"],
-    );
-  });
-
   it("orders monitored papers by publication date, newest first, undated last", function () {
-    const papers = selectCitationCenterCandidates("all-monitored", [
+    const papers = selectCitationCenterCandidates([
       candidate("undated", 9, true, "2026-09-20T00:00:00.000Z"),
       candidate("b-2024", 0, true, "2026-08-01T00:00:00.000Z", "2024-05-00"),
       candidate("a-2024", 0, true, "2026-07-01T00:00:00.000Z", "2024-05-00"),
@@ -255,7 +236,7 @@ describe("Citation Center model", function () {
   });
 
   it("deduplicates the same Zotero paper in the global inbox", function () {
-    const papers = selectCitationCenterCandidates("all-monitored", [
+    const papers = selectCitationCenterCandidates([
       candidate("same", 1, true, "2026-08-01T00:00:00.000Z"),
       candidate("same", 3, true, "2026-09-01T00:00:00.000Z"),
     ]);

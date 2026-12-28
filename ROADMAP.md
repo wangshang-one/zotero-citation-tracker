@@ -208,7 +208,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
     against the user's decision of 2026-09-24; a waiting request to open a paper can replace one that the user chose meanwhile; cards of works
     without facts all say "Untitled work".
   - From the acceptance of 0.25.0 (the lead): the count in the card of a work has no separator, a work without DOI is called "Unresolved" in the Map and "No DOI" in the list, and a login that is written twice at once shows an error.
-- **State.** The current item. Designed and confirmed by Codex Sol; the cause of the lost marks is found. Nothing is built.
+- **State.** The current item. All of it is built and in `main`. What remains: the whole suite on Windows and Linux, the pictures for the user, the version.
 - **Records:** `%LOCALAPPDATA%\agent-records\zotero-citation-tracker\window-details\design.md`, `lost-marks\diagnosis.md`.
 - **Order.** After the clean-up of `storage-sync` (the user, 2026-12-27).
 - **Ends when** it is published and the user has accepted it.

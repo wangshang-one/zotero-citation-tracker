@@ -2,29 +2,112 @@ import {
   CITATION_CENTER_RAIL_WIDTH,
   citationCenterWindowDimension,
 } from "./citationCenterModel";
+import { getPref } from "../utils/prefs";
 
-/** All three feature windows open centered at this shared computed size, per
- * the 2026-09-22 decisions: one consistent default, no size or position
- * memory, and identical stacking accepted instead of cascading. The size goes
- * into the window features so `centerscreen` centers the final geometry;
- * resizing after load would grow from the top-left corner and push the
- * window off-center or past the screen edge.
- *
- * No window imposes a minimum size of its own (user decision 2026-09-23, so
- * Windows snap layouts can tile the windows on any screen): the operating
- * system's own floor is the only one. Each window copes with narrowness in
- * its layout instead: the list and the content keep their least widths and
- * scroll sideways, and the Map's floating cards shrink with the canvas. */
-export function sharedWindowGeometry(): { width: number; height: number } {
-  const screen = Zotero.getMainWindow().screen;
+type AvailableScreen = Pick<Screen, "availWidth" | "availHeight">;
+export interface WindowSize {
+  width: number;
+  height: number;
+  maximized: boolean;
+}
+
+function rememberedSize(last: string): WindowSize | undefined {
+  if (!last) return;
+  try {
+    const size = JSON.parse(last) as WindowSize | null;
+    if (
+      size &&
+      Number.isFinite(size.width) &&
+      size.width > 0 &&
+      Number.isFinite(size.height) &&
+      size.height > 0 &&
+      typeof size.maximized === "boolean"
+    )
+      return size;
+  } catch {
+    // A damaged local preference gives the first automatic size.
+  }
+}
+
+export function openingSize(
+  choice: string,
+  last: string,
+  screen: AvailableScreen,
+): WindowSize {
+  const fixed = choice === "80" || choice === "90";
+  const saved = fixed ? undefined : rememberedSize(last);
+  const pixels = (available: number, minimum: number, ratio: number) =>
+    citationCenterWindowDimension(
+      available,
+      fixed || saved ? 1 : minimum,
+      fixed ? Number(choice) / 100 : ratio,
+    );
   return {
-    width: citationCenterWindowDimension(
+    width: pixels(
       screen.availWidth,
       980 + CITATION_CENTER_RAIL_WIDTH,
-      0.9,
+      saved?.width ?? 0.9,
     ),
-    height: citationCenterWindowDimension(screen.availHeight, 720, 0.88),
+    height: pixels(screen.availHeight, 720, saved?.height ?? 0.88),
+    maximized: choice === "maximized" || Boolean(saved?.maximized),
   };
+}
+
+export function closingSize(
+  last: string,
+  window: {
+    windowState: number;
+    outerWidth: number;
+    outerHeight: number;
+    screen: AvailableScreen;
+  },
+): string {
+  // Chrome window states: maximized, minimized, normal, fullscreen.
+  if (window.screen.availWidth <= 0 || window.screen.availHeight <= 0)
+    return last;
+  if (window.windowState === 1) {
+    const saved = rememberedSize(last);
+    if (saved)
+      return JSON.stringify({
+        width: saved.width,
+        height: saved.height,
+        maximized: true,
+      });
+    const first = openingSize("automatic", "", window.screen);
+    return JSON.stringify({
+      width: first.width / window.screen.availWidth,
+      height: first.height / window.screen.availHeight,
+      maximized: true,
+    });
+  }
+  if (
+    window.windowState !== 3 ||
+    window.outerWidth <= 0 ||
+    window.outerHeight <= 0
+  )
+    return last;
+  return JSON.stringify({
+    width: window.outerWidth / window.screen.availWidth,
+    height: window.outerHeight / window.screen.availHeight,
+    maximized: false,
+  });
+}
+
+export function centerWindowGeometry(): WindowSize {
+  return openingSize(
+    getPref("centerWindowSize"),
+    getPref("centerWindowLast"),
+    Zotero.getMainWindow().screen,
+  );
+}
+
+export function sharedWindowGeometry(): { width: number; height: number } {
+  const { width, height } = openingSize(
+    "automatic",
+    "",
+    Zotero.getMainWindow().screen,
+  );
+  return { width, height };
 }
 
 export function sharedWindowFeatures(): string {

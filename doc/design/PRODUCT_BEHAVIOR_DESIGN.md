@@ -111,19 +111,14 @@ window since the 2026-09-23 merge (the plan and its stages are recorded in
 [paper entry points](../../src/modules/referenceCenter.ts) — the item context
 menu's four Open in … entries and the four in the menu **Views** of a result in the Reference List — open that one
 window on the named view through `openCitationCenterReferences`: in the
-originating Center window while it is open, else through the Center's
-registry (a local paper's own window, the overview window for a remote work,
-a new window when asked). The
+originating window while open, otherwise the last active one (user, 2026-12-27).
+A sidebar comparison opens another window. The
 [pane](../../src/modules/referencePane.ts) renders one model entry into the view's
 own scroller and
 reports the read and filter state to the window's
 toolbar; the window's controller owns the model, the imports service and the
-local library index. Since the
-2026-09-22 request for one consistent default size, both feature windows open
-centered at one shared computed geometry (screen-ratio defaults with a
-small-screen floor) carried in their opening window features; window-size and
-position memory were removed the same day, so nothing is persisted, and the
-user chose identically stacked windows rather than a cascade.
+local library index. The [Window setting](MAIN_WINDOW_DESIGN.md#11-narrow-windows)
+sets the size of new Tracker windows on this computer.
 Runtime cleanup owns windows before menus are exposed and closes them before the
 relationship service. Late local-index/session callbacks cannot update closed views.
 
@@ -165,8 +160,8 @@ discards presentation, not accepted saved items or created collections.
 The menu **Views** of a result in the Reference List is about its own subject: four entries open that work
 on a named view of the same window (a remote work's citations as a read-only
 list). A non-owning originating Center key is a routing hint: an eligible
-live origin is preferred without interrupting unrelated reads/checks, and
-the fallback is the standard paper-entry registry. No route injects
+live origin is preferred. If it closed, the last active window takes the request.
+No route injects
 reference facts, starts a check, changes unread state or enrolls a paper;
 the former read-only `reveal` intent and its neighbor notices were removed
 with the Map window (2026-09-23).

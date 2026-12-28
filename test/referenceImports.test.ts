@@ -1,10 +1,14 @@
 import { assert } from "chai";
+import { citationImportOutcomeText } from "../src/modules/citationImportPresentation";
 import {
   ReferenceImports,
   referenceImportLibraries,
   referenceImportWork,
 } from "../src/modules/referenceImports";
-import { CitationImportOperations } from "../src/modules/citationImportOperations";
+import {
+  CitationImportOperations,
+  type CitationImportOperation,
+} from "../src/modules/citationImportOperations";
 import { parseRelationshipWork } from "../src/modules/relationshipData";
 import type { AddCitingWorkDestinationResult } from "../src/modules/addToZotero";
 import type { CitationDestination } from "../src/modules/citationDestination";
@@ -70,6 +74,7 @@ function fixture() {
   let changes = 0,
     choices = 0;
   const found: number[][] = [];
+  const outcomes: CitationImportOperation[] = [];
   const adapter = {
     choose: async (
       _preferred?: number,
@@ -82,13 +87,15 @@ function fixture() {
     existing: (_work: unknown, ids: readonly number[]) => {
       found.push([...ids]);
     },
-    changed: () => {
+    changed: (record?: CitationImportOperation) => {
+      if (record) outcomes.push(record);
       changes++;
     },
   };
   const view = new ReferenceImports(service, "window-a", adapter);
   return {
     view,
+    outcomes,
     service,
     adapter,
     accepted,
@@ -101,6 +108,20 @@ function fixture() {
 }
 
 describe("Reference import ownership and capabilities", function () {
+  it("identifies an untitled failed Add by DOI, then OpenAlex ID", function () {
+    const operation: CitationImportOperation = {
+      id: 1,
+      work: { ...referenceImportWork(work), title: null },
+      destination: { libraryID: Zotero.Libraries.userLibraryID },
+      parents: new Set(),
+      owners: new Set(),
+      phase: "failed",
+    };
+    assert.include(citationImportOutcomeText(operation), "10.1234/b");
+    operation.work.doi = null;
+    assert.include(citationImportOutcomeText(operation), "W2");
+  });
+
   const globals = globalThis as typeof globalThis & { addon?: unknown };
   let previousAddon: unknown;
 
@@ -114,6 +135,28 @@ describe("Reference import ownership and capabilities", function () {
   after(function () {
     if (previousAddon === undefined) delete globals.addon;
     else globals.addon = previousAddon;
+  });
+
+  it("publishes one named failure when the confirmed library index fails", async function () {
+    const f = fixture();
+    const failure = new Error("final index unavailable");
+    let reads = 0;
+    f.adapter.index = async () => {
+      if (++reads === 2) throw failure;
+      return new Map();
+    };
+    try {
+      await Promise.allSettled([f.view.start(work, "source-A")]);
+      await tick();
+      assert.lengthOf(f.outcomes, 1);
+      assert.equal(f.outcomes[0]?.work.title, work.title);
+      assert.equal(f.outcomes[0]?.phase, "failed");
+      assert.strictEqual(f.outcomes[0]?.error, failure);
+      assert.isEmpty(f.accepted);
+    } finally {
+      f.view.close();
+      f.service.stop();
+    }
   });
 
   it("rejects a destination whose write permission changes during selection", async function () {
@@ -186,11 +229,10 @@ describe("Reference import ownership and capabilities", function () {
     assert.equal(f.view.phase(work.id), "finding-pdf");
     f.saved.resolve(result());
     await tick();
-    assert.equal(f.view.outcome?.work.title, "Reference B");
+    assert.equal(f.outcomes[0]?.work.title, "Reference B");
     assert.isEmpty(f.service.snapshot());
     assert.isUndefined(f.view.phase(work.id));
-    f.view.dismiss();
-    assert.isUndefined(f.view.outcome);
+    assert.lengthOf(f.outcomes, 1);
     f.view.close();
     f.service.stop();
   });
@@ -251,7 +293,7 @@ describe("Reference import ownership and capabilities", function () {
     f.saved.resolve(result());
     await tick();
     assert.equal(f.changes(), changed);
-    assert.isUndefined(f.view.outcome);
+    assert.isUndefined(f.outcomes[0]);
     f.service.stop();
   });
 
@@ -289,9 +331,9 @@ describe("Reference import ownership and capabilities", function () {
     };
     f.saved.resolve(saved);
     await tick();
-    assert.equal(f.view.outcome?.phase, "failed");
-    assert.strictEqual(f.view.outcome?.result?.item, saved.item);
-    assert.equal(f.view.outcome?.error, saved.collectionError);
+    assert.equal(f.outcomes[0]?.phase, "failed");
+    assert.strictEqual(f.outcomes[0]?.result?.item, saved.item);
+    assert.equal(f.outcomes[0]?.error, saved.collectionError);
     assert.isEmpty(f.service.snapshot());
     f.view.close();
     f.service.stop();
@@ -299,7 +341,13 @@ describe("Reference import ownership and capabilities", function () {
 
   it("shares accepted saves across windows without tying one owner's close to another", async function () {
     const f = fixture();
-    const other = new ReferenceImports(f.service, "window-b", f.adapter);
+    const joined: CitationImportOperation[] = [];
+    const other = new ReferenceImports(f.service, "window-b", {
+      ...f.adapter,
+      changed: (record) => {
+        if (record) joined.push(record);
+      },
+    });
     await f.view.start(work, "source-A");
     await other.start(work, "source-C");
     await tick();
@@ -307,72 +355,100 @@ describe("Reference import ownership and capabilities", function () {
     f.view.close();
     f.saved.resolve(result());
     await tick();
-    assert.equal(other.outcome?.phase, "complete");
-    assert.isUndefined(f.view.outcome);
+    assert.deepEqual(
+      joined.map((record) => record.phase),
+      ["complete"],
+    );
+    assert.isUndefined(f.outcomes[0]);
     other.close();
     f.service.stop();
   });
 
-  // Faults: a card and the list of one window that each offer the same work
-  // while the other adds it; the end of it told by both.
-  for (const starter of ["list", "card"] as const)
-    it(`shows in the ${starter === "list" ? "card" : "list"} what the ${starter} of the same window adds, and tells the end once`, async function () {
-      const f = fixture(),
-        choice = deferred<CitationDestination | undefined>();
-      let choices = 0;
-      f.adapter.choose = async () => {
-        choices++;
-        return choice.promise;
+  for (const starter of ["list", "card"] as const) {
+    const start = (view: ReferenceImports) =>
+      view.start(
+        work,
+        "source-A",
+        undefined,
+        starter === "card" ? "footer" : "caller",
+      );
+    // Both surfaces read the same subscription on each repaint.
+    const observe = (f: ReturnType<typeof fixture>) => {
+      const phases: Array<string | undefined> = [];
+      const changed = f.adapter.changed;
+      f.adapter.changed = (record) => {
+        changed(record);
+        phases.push(f.view.phase(work.id));
       };
-      let painted: string | undefined;
-      const card = new ReferenceImports(f.service, "window-a-card", {
-        ...f.adapter,
-        choose: () => f.adapter.choose(),
-        changed: () => {
-          painted = other.phase(work.id);
-          f.adapter.changed();
-        },
-      });
-      const [one, other] = starter === "list" ? [f.view, card] : [card, f.view];
-      const elsewhere = new ReferenceImports(f.service, "window-b", f.adapter);
-      const adding = one.start(work, "source-A");
-      await tick();
-      const changed = f.changes();
-      for (const phase of ["choosing", "importing", "finding-pdf"] as const) {
-        if (phase === "importing") {
-          choice.resolve({ libraryID: 2 });
-          await adding;
-          await tick();
+      return phases;
+    };
+    it(
+      starter + " repaints the other view while another window may join",
+      async function () {
+        const f = fixture(),
+          choice = deferred<CitationDestination | undefined>();
+        let choices = 0;
+        f.adapter.choose = async () => {
+          choices++;
+          return choice.promise;
+        };
+        const elsewhere = new ReferenceImports(f.service, "window-b", {
+          ...f.adapter,
+        });
+        const painted = observe(f);
+        const adding = start(f.view);
+        await tick();
+        let changed = f.changes();
+        for (const phase of ["choosing", "importing", "finding-pdf"] as const) {
+          if (phase === "importing") {
+            choice.resolve({ libraryID: 2 });
+            await adding;
+            await tick();
+          }
+          if (phase === "finding-pdf") f.progress();
+          assert.equal(f.view.phase(work.id), phase);
+          assert.equal(painted.at(-1), phase);
+          assert.isUndefined(
+            elsewhere.phase(work.id),
+            "another window may join",
+          );
+          await f.view.start(
+            work,
+            "source-A",
+            undefined,
+            starter === "card" ? "caller" : "footer",
+          );
+          assert.equal(choices, 1, "no second choice");
+          if (phase !== "choosing") assert.isAbove(f.changes(), changed);
+          changed = f.changes();
         }
-        if (phase === "finding-pdf") f.progress();
-        assert.equal(one.phase(work.id), phase);
-        assert.equal(other.phase(work.id), phase, "the other says it too");
-        assert.equal(painted, phase, "and is painted again");
-        assert.isUndefined(elsewhere.phase(work.id), "another window may join");
-        await other.start(work, "source-A");
-        assert.equal(choices, 1, "no second choice");
-      }
-      assert.isAbove(f.changes(), changed);
-      f.saved.resolve(result());
-      await tick();
-      assert.equal(one.outcome?.phase, "complete");
-      assert.isUndefined(other.outcome);
-      assert.isUndefined(other.phase(work.id));
-      assert.lengthOf(f.accepted, 1);
-      for (const view of [f.view, card, elsewhere]) view.close();
-      f.service.stop();
-    });
+        f.saved.resolve(result());
+        await tick();
+        assert.equal(f.outcomes[0]?.phase, "complete");
+        assert.lengthOf(f.outcomes, 1, "only the window that asked");
+        assert.isUndefined(f.view.phase(work.id));
+        assert.lengthOf(f.accepted, 1);
+        for (const view of [f.view, elsewhere]) view.close();
+        f.service.stop();
+      },
+    );
 
-  it("offers the work again on both when the choice is cancelled", async function () {
-    const f = fixture();
-    f.adapter.choose = async () => undefined;
-    const card = new ReferenceImports(f.service, "window-a-card", f.adapter);
-    await card.start(work, "source-A");
-    assert.isUndefined(card.phase(work.id));
-    assert.isUndefined(f.view.phase(work.id));
-    for (const view of [f.view, card]) view.close();
-    f.service.stop();
-  });
+    it(
+      starter + " cancellation offers the work again on both views",
+      async function () {
+        const f = fixture();
+        f.adapter.choose = async () => undefined;
+        const painted = observe(f);
+        await start(f.view);
+        assert.include(painted, "choosing");
+        assert.isAbove(painted.length, 1);
+        assert.isUndefined(painted.at(-1));
+        assert.isUndefined(f.view.phase(work.id));
+        f.view.close();
+        f.service.stop();
+      },
+    );
+  }
 
   it("follows an existing Citation import even when it stores a short OpenAlex ID", async function () {
     const f = fixture();
@@ -388,7 +464,7 @@ describe("Reference import ownership and capabilities", function () {
     assert.lengthOf(f.accepted, 1);
     f.saved.resolve(result());
     await tick();
-    assert.equal(f.view.outcome?.phase, "complete");
+    assert.equal(f.outcomes[0]?.phase, "complete");
     f.view.close();
     f.service.stop();
   });
