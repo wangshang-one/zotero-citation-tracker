@@ -630,13 +630,8 @@ describe("The size of the main window", function () {
         ["automatic", "80", "90", "maximized"],
       );
       for (const [language, heading, name, texts] of [
-        [
-          "en-US",
-          "Window",
-          "Window size",
-          ["Automatic", "80%", "90%", "Maximized"],
-        ],
-        ["zh-CN", "窗口", "窗口大小", ["自动", "80%", "90%", "最大化"]],
+        ["en-US", "Window", "Window size", ["Auto", "80%", "90%", "100%"]],
+        ["zh-CN", "窗口", "窗口大小", ["自动", "80%", "90%", "100%"]],
       ] as const) {
         assert.equal(says(title, language), heading);
         // Labels of the pane end with a colon or do not.

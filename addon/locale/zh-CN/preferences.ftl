@@ -126,4 +126,4 @@ pref-window-80 =
 pref-window-90 =
     .label = 90%
 pref-window-maximized =
-    .label = 最大化
+    .label = 100%

@@ -372,8 +372,8 @@ A paper opens in the requested view and keeps the sidebar filter.
 Choose **Open in New Window** on a sidebar row to compare papers. Links in a result
 open in the window of that result.
 
-In **Settings > Window**, choose **Automatic**, **80%**, **90%** or **Maximized** for
-new windows on this computer. Automatic starts at 90% of the usable width and 88% of
+In **Settings > Window**, choose **Auto**, **80%**, **90%** or **100%** (maximized) for
+new windows on this computer. Auto starts at 90% of the usable width and 88% of
 the height, then remembers the last window you closed, including whether it was maximized.
 
 The rail at the left edge shows the open part of the program, **Citations**; **Data** is

@@ -199,7 +199,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
   - **The actions of a result** stand in a line of their own, the last one, under its state and at the left edge, in Citations and References alike.
   - **Open is taken apart:** Official Page and OpenAlex are buttons with a sign each, for OpenAlex its own mark.
   - **One window:** what is opened from Zotero's own window goes to the window of the plugin used last. A new one comes only when none is open, or through Open in New Window.
-  - **The size of the window is a setting:** Automatic (the size at the last closing), 80 %, 90 % or Maximized. It replaces the decision of 2026-09-22, no memory of the size.
+  - **The size of the window is a setting:** Auto (the size at the last closing), 80 %, 90 % or 100 %, which opens the window maximized (the user, 2026-12-28: the choices read Auto and 100%, the behaviour stays). It replaces the decision of 2026-09-22, no memory of the size.
   - **Paper Info** is larger and stands in the middle of the content.
   - **The marks of the collections come back** when Zotero's main window is closed and opened again while a window of the plugin stays open. Until then it helps to close all windows of Zotero.
   - Faults that the tests of the clean-up found on the store (the lead, 2026-12-27; each test says which expectation returns with the repair,

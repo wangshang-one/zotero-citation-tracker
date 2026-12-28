@@ -347,10 +347,10 @@ say what they count, the dataset or what is shown. An inspector of 256 px (224 t
 ## 11. Narrow windows
 
 Since the user's request of 2026-12-27, **Window size** on this computer sets the
-outer size of new Tracker windows. **Automatic** first uses 90% by 88% of the usable
+outer size of new Tracker windows. **Auto** first uses 90% by 88% of the usable
 screen, at least 1044 by 720 where possible. It then restores the last ordinary
-shares and maximized state. **80%** and **90%** use that share on both axes.
-**Maximized** keeps the ordinary size for Restore. The last ordinary or maximized
+shares and maximized state. **80%** and **90%** use that share on both axes. **100%** opens
+the window maximized and keeps the ordinary size for Restore. The last ordinary or maximized
 close counts under any setting. Snapped counts as ordinary. Each new window opens
 centered on Zotero's screen within the usable area. Reuse keeps size and position.
 

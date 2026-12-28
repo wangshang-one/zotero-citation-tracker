@@ -7,7 +7,7 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 ## Unreleased
 
 - **One window for all papers.** Every entry shows its paper in the window you used last; another one opens only when none is open, or by Open in New
-  Window. **Settings > Window size** says how it opens on this computer: Automatic, as you closed it last, 80%, 90% or Maximized.
+  Window. **Settings > Window size** says how it opens on this computer: Auto, as you closed it last, 80%, 90% or 100% (maximized).
 
 Validation: On 2026-12-28, with Zotero 10.0.11 on Windows 11 and made-up papers in isolated profiles: every way that opens a paper, with no, one and two
 windows open, and each size on one screen. Not tried on a second screen. The whole suite, also on Linux, follows with the version.
