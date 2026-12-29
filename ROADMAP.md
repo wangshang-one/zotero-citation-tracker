@@ -209,7 +209,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
   3. **Signs in place of the dots** of the states in rows and cards, chosen by the user from pictures: envelopes for unread (green) and read;
      Zotero's house in blue in the library, in gray with a slash outside it, in gray with a minus for a work "Once in library, but deleted later"; a filled blue label
      DOI, an outlined gray one without a DOI; the document with the eye for monitored; a clock for a work published long before it was found; a question mark for
-     Unresolved. Normal. Records: `row-signs\design.md`.
+     Unresolved. Normal. Done with the commit that carries this line. Records: `row-signs\design.md`.
 - **Order.** 1, 2, 3 (the lead): 2 and 3 change files that 1 changes, and 3 shows a state that 2 brings.
 - **Ends when** it is published and the user has accepted it.
 - **Function:** core (1 and 2), support (3).

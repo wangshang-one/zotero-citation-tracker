@@ -1184,12 +1184,12 @@ function rowPaint(title: string, unread: number, selected: boolean): string[] {
 }
 
 const centerFrameColor = "rgba(127, 127, 127, 0.28)";
-// The buttons of a row have neither frame nor ground until the pointer is on them,
-// and the dot of a state has the colour of its word.
+// The buttons of a row have neither frame nor ground until the pointer is on them.
 const quietButton = () => centerGraphic(4, "rgba(0, 0, 0, 0)");
-const stateDot = () => centerGraphic(999, undefined, "currentColor");
 const rowSign = (sign: string, folder = "chrome://zotero/skin/16/universal") =>
   `element:graphic:background-image=url("${folder}/${sign}.svg");radius=0px`;
+const ownSign = (sign: string) =>
+  rowSign(sign, "chrome://zoterocraft/content/icons");
 const chosenEntryMark =
   '::before:graphic:background-image=url("chrome://zotero/skin/win/menu-radio.svg");radius=0px';
 const nativeLabelContent = "::before:-moz-label-content";
@@ -1289,9 +1289,15 @@ function expectedCardPaint(
       ? [[getString(unread ? "action-mark-read" : "action-mark-unread"), true]]
       : [];
   const marks = [
-    stateDot(),
+    ownSign(unread ? "mail-unread-filled" : "mail-read"),
     getString(unread ? "result-unread-label" : "result-read-label"),
-    stateDot(),
+    ownSign(
+      setAside === "saved"
+        ? "removed-from-library"
+        : facts?.doi
+          ? "not-in-library"
+          : "no-doi",
+    ),
     // An automatic mark without an item, as in the `markSaved` cases.
     setAside === "saved"
       ? "Once in library, but deleted later"
@@ -1323,7 +1329,11 @@ function expectedCardPaint(
       });
     }),
     ...marks,
-    ...controls.flatMap(([label]) => [quietButton(), label]),
+    ...controls.flatMap(([label]) => [
+      quietButton(),
+      ownSign(unread ? "mail-read" : "mail-unread"),
+      label,
+    ]),
     ...(facts?.doi
       ? [
           quietButton(),

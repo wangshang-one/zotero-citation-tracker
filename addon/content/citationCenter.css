@@ -267,10 +267,10 @@
 }
 .cc-sign {
   flex: none;
-  width: 16px;
-  height: 16px;
-  background: url("chrome://zotero/skin/16/universal/refresh.svg") center / 16px
-    no-repeat;
+  width: var(--ct-action-sign);
+  height: var(--ct-action-sign);
+  background: url("chrome://zotero/skin/16/universal/refresh.svg") center /
+    contain no-repeat;
   -moz-context-properties: fill;
   fill: currentColor;
 }
@@ -1009,8 +1009,7 @@
   -moz-context-properties: fill;
   fill: currentColor;
 }
-/* A state has the colour of its word alone. Not in Library or Unresolved stands
- * where a path would. */
+/* The states of the card share the signs and colours of the lists. */
 #citation-center-host .cc-work-card .map-card-states {
   display: flex;
   flex-wrap: wrap;
@@ -1018,24 +1017,6 @@
   font-size: var(--ct-type-detail);
   font-weight: 600;
   line-height: var(--ct-line-detail);
-}
-#citation-center-host .cc-work-card [data-map-state="unread"] {
-  color: var(--ct-green);
-}
-#citation-center-host .cc-work-card [data-map-state="unknown"] {
-  color: var(--ct-amber);
-}
-#citation-center-host .cc-work-card [data-map-location] {
-  color: var(--ct-blue);
-}
-#citation-center-host .cc-work-card .map-card-nowhere {
-  color: var(--ct-text-secondary);
-}
-#citation-center-host
-  .cc-work-card
-  [data-reference-membership="unknown"]
-  .map-card-nowhere {
-  color: var(--ct-amber);
 }
 /* Greyed: a button without a target, and a part of the star that cannot be
  * taken, which stays reachable to say why. */

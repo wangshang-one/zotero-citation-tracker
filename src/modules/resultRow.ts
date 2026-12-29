@@ -15,10 +15,16 @@ import {
 import type { NativePopupMenuEntry } from "./nativePopupMenu";
 import { openNativePopupMenuAtAnchor } from "./nativePopupMenu";
 import { RICH_TITLE_ATTRIBUTE, titleText } from "./richTitle";
-import { workDetails } from "./workCard";
 
 /** A sign of the window (citationCenter.css). */
-export type RowSign = "folder" | "plus" | "globe" | "openalex" | "related";
+export type RowSign =
+  | "mail-read"
+  | "mail-unread"
+  | "folder"
+  | "plus"
+  | "globe"
+  | "openalex"
+  | "related";
 
 export function rowSign(sign: RowSign): TagElementProps {
   return {
@@ -114,11 +120,16 @@ export interface RowMark {
 /** What the button of a marked row does now; before that what it was built with. */
 const marks = new WeakMap<HTMLButtonElement, RowMark["press"]>();
 
-const markButton = ({ label, attributes, press }: RowMark): TagElementProps =>
+const markSign = (unread: boolean) => (unread ? "mail-read" : "mail-unread");
+
+const markButton = (
+  { label, attributes, press }: RowMark,
+  unread: boolean,
+): TagElementProps =>
   rowButton(
     "read",
     label,
-    undefined,
+    markSign(unread),
     (button) => (marks.get(button) ?? press)(button),
     { attributes },
   );
@@ -262,10 +273,53 @@ function countElement(count: number): TagElementProps {
   };
 }
 
-/** A state with its dot, which says nothing that the word does not say. */
-function stateElement(
+/** As many authors a line of details names. */
+const NAMED_AUTHORS = 6;
+
+/** The authors of a work, alike in every list and card. */
+export function authorsLine(names: readonly string[]): string {
+  return (
+    names.slice(0, NAMED_AUTHORS).join(", ") +
+    (names.length > NAMED_AUTHORS ? " et al." : "")
+  );
+}
+
+/** The details below a title, one kind to a line in lists and Paper Info. */
+export function workDetails(
+  authors: readonly string[],
+  published: string,
+  doi = "",
+  untitledId?: string,
+): string[] {
+  return [
+    authorsLine(authors),
+    published,
+    doi ? `DOI: ${doi}` : untitledId || "",
+  ].filter(Boolean);
+}
+
+export type StateSign =
+  | "unread"
+  | "read"
+  | "history"
+  | "monitored"
+  | "doi"
+  | "former"
+  | ResultRow["place"]["kind"];
+
+function readSign({
+  unread,
+  stateLabel,
+}: NonNullable<ResultRow["read"]>): StateSign {
+  if (stateLabel) return "history";
+  return unread ? "unread" : "read";
+}
+
+/** The word carries the meaning even with the sign hidden. */
+export function stateElement(
+  sign: StateSign,
   text: string,
-  attributes: Record<string, string>,
+  attributes: Record<string, string> = {},
 ): TagElementProps {
   return {
     tag: "span",
@@ -276,8 +330,8 @@ function stateElement(
       {
         tag: "span",
         namespace: "html",
-        classList: ["cc-dot"],
-        attributes: { "aria-hidden": "true" },
+        classList: ["cc-state-sign"],
+        attributes: { "data-sign": sign, "aria-hidden": "true" },
       },
       span([], text),
     ],
@@ -359,6 +413,7 @@ export function resultRow(
                   ["cc-result-read"],
                   [
                     stateElement(
+                      readSign(row.read),
                       row.read.stateLabel ?? (row.read.unread ? unread : read),
                       {
                         "data-read-state": row.read.unread ? "unread" : "read",
@@ -371,18 +426,29 @@ export function resultRow(
                 ),
               ]
             : []),
-          stateElement(row.place.text, {
-            "data-reference-membership": row.place.kind,
-            ...(row.place.former ? { "data-former-place": "true" } : {}),
-            ...(row.place.title ? { title: row.place.title } : {}),
-          }),
+          stateElement(
+            row.place.former ? "former" : row.place.kind,
+            row.place.text,
+            {
+              "data-reference-membership": row.place.kind,
+              ...(row.place.former ? { "data-former-place": "true" } : {}),
+              ...(row.place.title ? { title: row.place.title } : {}),
+            },
+          ),
         ],
       ),
       div(
         ["cc-card-actions"],
         [
           ...(row.read
-            ? [column("read", row.read.mark ? [markButton(row.read.mark)] : [])]
+            ? [
+                column(
+                  "read",
+                  row.read.mark
+                    ? [markButton(row.read.mark, row.read.unread)]
+                    : [],
+                ),
+              ]
             : []),
           column("place", row.place.actions),
           column("official", [
@@ -415,6 +481,9 @@ export function markResultRow(
   if (said.getAttribute("data-read-state") !== state) {
     said.setAttribute("data-read-state", state);
   }
+  const sign = said.querySelector<HTMLElement>(".cc-state-sign")!;
+  const next = readSign({ unread, stateLabel });
+  if (sign.dataset.sign !== next) sign.dataset.sign = next;
   const text = stateLabel ?? getString(`result-${state}-label`);
   if (said.lastElementChild!.textContent !== text)
     said.lastElementChild!.textContent = text;
@@ -425,10 +494,10 @@ export function markResultRow(
     return;
   }
   if (!button) {
-    ztoolkit.UI.appendElement(markButton(mark), cell);
+    ztoolkit.UI.appendElement(markButton(mark, unread), cell);
     return;
   }
-  button.querySelector("[data-row-label]")!.textContent = mark.label;
+  setRowButton(button, mark.label, markSign(unread));
   for (const [name, value] of Object.entries(mark.attributes))
     button.setAttribute(name, value);
   marks.set(button, mark.press);

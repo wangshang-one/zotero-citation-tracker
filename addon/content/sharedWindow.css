@@ -243,10 +243,10 @@
   flex-wrap: wrap;
   gap: var(--ct-space-1) var(--ct-space-3);
   margin-top: 2px;
-  margin-inline-start: -9px;
+  margin-inline-start: calc(-1 * var(--ct-action-inset));
 }
 .cc-card-actions button {
-  gap: 6px;
+  gap: var(--ct-action-gap);
   justify-content: flex-start;
   max-width: 100%;
   text-align: start;
@@ -278,10 +278,10 @@
 }
 /* The frame of a button, its sign and the gap after that. */
 .cc-result-column::after {
-  padding-inline: 9px;
-}
-.cc-result-column:not([data-column="read"])::after {
-  padding-inline-start: 31px;
+  padding-inline: var(--ct-action-inset);
+  padding-inline-start: calc(
+    var(--ct-action-inset) + var(--ct-action-sign) + var(--ct-action-gap)
+  );
 }
 /* The columns of a list, once and unseen: where they do not fit on one line, each
  * button has its own width (`fitResultColumns`), but for the mark, whose word
@@ -305,33 +305,88 @@
 [data-own-widths] .cc-result-column:not([data-column="read"])::after {
   display: none;
 }
-/* The dot of a state before its word. */
+/* Reserve the same space in the hidden measure as in the visible state. */
 .cc-result-read::after {
-  padding-inline-start: 13px;
+  padding-inline-start: calc(var(--ct-state-sign) + var(--ct-state-gap));
+}
+/* The dates of an old work take one line, and the place follows them. */
+.cc-state > [data-sign="history"] + * {
+  white-space: nowrap;
 }
 .cc-state {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: flex-start;
+  gap: var(--ct-state-gap);
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--ct-text-secondary);
 }
-.cc-state[data-read-state="unread"] {
+[data-former-place] > :last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.cc-state:has(> [data-sign="unread"]) {
   color: var(--ct-green);
 }
-.cc-state[data-reference-membership="local"] {
+.cc-state:has(> :is([data-sign="local"], [data-sign="doi"])) {
   color: var(--ct-blue);
 }
-.cc-state[data-reference-membership="unknown"] {
+.cc-state:has(> [data-sign="unknown"]) {
   color: var(--ct-amber);
 }
-.cc-dot {
+.cc-state:has(> [data-sign="monitored"]) {
+  color: var(--ct-teal);
+}
+.cc-state-sign {
   flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--ct-corner-round);
-  background: currentColor;
+  width: var(--ct-state-sign);
+  height: var(--ct-state-sign);
+  margin-block-start: max(0px, (1lh - var(--ct-state-sign)) / 2);
+  background: center / contain no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+.cc-state-sign[data-sign="unread"] {
+  background-image: url("icons/mail-unread-filled.svg");
+}
+.cc-state-sign[data-sign="read"],
+.cc-sign[data-sign="mail-read"] {
+  background-image: url("icons/mail-read.svg");
+}
+.cc-sign[data-sign="mail-unread"] {
+  background-image: url("icons/mail-unread.svg");
+}
+.cc-state-sign[data-sign="local"] {
+  background-image: url("chrome://zotero/skin/16/universal/library.svg");
+}
+.cc-state-sign[data-sign="absent"] {
+  background-image: url("icons/not-in-library.svg");
+}
+.cc-state-sign[data-sign="former"] {
+  background-image: url("icons/removed-from-library.svg");
+}
+.cc-state-sign[data-sign="unknown"] {
+  background-image: url("icons/question-circle.svg");
+}
+.cc-state-sign[data-sign="history"] {
+  background-image: url("icons/history.svg");
+}
+.cc-state-sign:is([data-sign="none"], [data-sign="doi"]) {
+  width: var(--ct-doi-sign);
+  background-image: url("icons/no-doi.svg");
+}
+.cc-state-sign[data-sign="doi"] {
+  background-image: url("icons/doi.svg");
+}
+.cc-state-sign[data-sign="monitored"] {
+  background-image:
+    url("icons/document-sign.svg"),
+    url("chrome://zotero/skin/16/universal/preview-show.svg");
+  background-size: contain, var(--ct-monitor-eye);
+  background-position:
+    center,
+    left bottom;
 }
 
 /* A control whose run stopped short or failed (a paused, partial or failed
@@ -528,6 +583,10 @@
     opacity: 1;
     border-color: var(--ct-disabled-text);
     color: var(--ct-disabled-text);
+  }
+  /* LinkText is for what can be followed. */
+  .cc-state:has(> [data-sign="monitored"]) {
+    color: var(--ct-text);
   }
   .cc-paper-unread {
     outline: 1px solid var(--ct-text);

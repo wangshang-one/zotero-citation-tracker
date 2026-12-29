@@ -13,10 +13,11 @@ folders, settings and logs have the new names and which have synchronized (2026-
 1. **The former names go out of the code** (critical, `former-names\`): done (`38b8561`); `findings.md` and `runs.md` there.
 2. **When a citation reminds** (critical, `known-works\`): done with the commit that carries this line; `design.md` and `findings.md` there, no open finding.
    No release yet.
-3. **Signs for the states** (normal, `row-signs\design.md`): settled with the user. **Next:** code and tests by Codex Sol (`row-signs\brief-code.md`), checked by
-   another model in a fresh context, then pictures of the real window, then the release of 0.27.0.
+3. **Signs for the states** (normal, `row-signs\design.md`): done with the commit that carries this line; checks and runs there, no open finding.
 
-Families, 2026-12-29 21:02: Claude usable (week 87 %, reset 2027-01-02 09:00; Fable not, 96 %, same reset); Codex usable (7d 20 %, reset 2027-01-05 08:32).
+**Next:** when CI has passed, the release of 0.27.0 ([the checklist](doc/RELEASE_CHECKLIST.md)); then the user accepts it in use, and `zotero-11` begins.
+
+Families, 2026-12-29 22:00: Claude usable (week 89 %, reset 2027-01-02 09:00; Fable not, 96 %, same reset); Codex usable (7d 21 %, reset 2027-01-05 08:32).
 
 - **CI** of e536656 and 38b8561: a group failed because its test page was opened twice in one Zotero. Cause: Zotero can start a plugin twice that is
   installed while it starts, and the scaffold installs the plugin of the tests that way. `startTestsOnce` in `zotero-plugin.config.ts` lets it start

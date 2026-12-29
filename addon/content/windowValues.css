@@ -30,6 +30,14 @@
   --ct-line-heading: 1.375;
   --ct-line-work: 1.33333333;
 
+  --ct-action-inset: 9px;
+  --ct-monitor-eye: 62.5%;
+  --ct-state-sign: 14px;
+  --ct-doi-sign: 23px;
+  --ct-state-gap: 6px;
+  --ct-action-sign: 16px;
+  --ct-action-gap: 6px;
+
   --ct-space-1: 4px;
   --ct-space-2: 8px;
   --ct-space-3: 12px;

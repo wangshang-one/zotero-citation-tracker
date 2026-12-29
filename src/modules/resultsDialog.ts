@@ -3437,25 +3437,6 @@ async function openCitationCenterDialog(
             return marker;
           },
         );
-        // A retained card can outlive the index that knew it had no copy.
-        const currentIndex = trackerLibraryIndex().kind === "value";
-        for (const place of detail.querySelectorAll("[data-former-place]")) {
-          if (!currentIndex && place.hasAttribute("title")) {
-            place.removeAttribute("title");
-            place.lastElementChild!.textContent = "";
-          } else if (
-            availability === "current" &&
-            !place.hasAttribute("title")
-          ) {
-            place.setAttribute(
-              "title",
-              getString("citation-status-former-title"),
-            );
-            place.lastElementChild!.textContent = getString(
-              "citation-status-former",
-            );
-          }
-        }
         const known = availability !== "unavailable";
         toolbar.filter.setOptionDisabled("new", !known);
         if (!known)

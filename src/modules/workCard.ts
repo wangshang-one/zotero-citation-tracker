@@ -16,37 +16,14 @@ import { showPaperLocation } from "./citationCenterView";
 import { showActionLabel } from "./citationWorkActions";
 import { officialPage, openAlexPage } from "./citationIdentifiers";
 import { renderTitle, titleText } from "./richTitle";
+import { stateElement, workDetails, type StateSign } from "./resultRow";
 import { htmlElement } from "./windowDom";
 
 /** The card names this many places of a work; the chooser has all of them. */
 const CARD_PLACES = 3;
-/** As many authors a line of details names. */
-const NAMED_AUTHORS = 6;
 
 /** Marks what has the focus, so that it is found in a card filled anew. */
 const FOCUS = "data-map-focus-action";
-
-/** The authors of a work, alike in every list and card. */
-export function authorsLine(names: readonly string[]): string {
-  return (
-    names.slice(0, NAMED_AUTHORS).join(", ") +
-    (names.length > NAMED_AUTHORS ? " et al." : "")
-  );
-}
-
-/** The details below a title, one kind to a line in lists and Paper Info. */
-export function workDetails(
-  authors: readonly string[],
-  published: string,
-  doi: string,
-  untitledId?: string,
-): string[] {
-  return [
-    authorsLine(authors),
-    published,
-    doi ? `DOI: ${doi}` : untitledId || "",
-  ].filter(Boolean);
-}
 
 export interface WorkCardContent {
   /** With Zotero's markup. */
@@ -136,6 +113,12 @@ export function workCardParts(
     if (className) element.className = className;
     return element;
   };
+  const state = (sign: StateSign, text: string) =>
+    ztoolkit.UI.createElement(
+      document,
+      "span",
+      stateElement(sign, text),
+    ) as HTMLElement;
   const cross = button("✕", close);
   cross.setAttribute(FOCUS, "close");
   cross.classList.add("map-panel-close");
@@ -145,16 +128,17 @@ export function workCardParts(
   const title = htmlElement(document, "h2");
   title.className = "cc-detail-title";
   renderTitle(title, content.title || getString("result-untitled-work"));
-  heading.append(
-    title,
-    ...[
-      ...(content.title ? [] : [content.openAlexId]),
-      ...workDetails(content.authors, content.published, content.doi),
-      content.relation ?? "",
-    ]
-      .filter(Boolean)
-      .map((text) => line(text, "cc-detail-sub")),
-  );
+  heading.append(title);
+  if (!content.title && content.openAlexId)
+    heading.append(line(content.openAlexId, "cc-detail-sub"));
+  for (const text of workDetails(content.authors, content.published))
+    heading.append(line(text, "cc-detail-sub"));
+  if (content.doi) {
+    const doi = state("doi", `DOI: ${content.doi}`);
+    doi.classList.add("cc-detail-sub");
+    heading.append(doi);
+  }
+  if (content.relation) heading.append(line(content.relation, "cc-detail-sub"));
   const parts = [cross, heading];
 
   if (content.figures.length) {
@@ -175,9 +159,9 @@ export function workCardParts(
   if (content.states.length) {
     const status = line("", "map-card-states");
     for (const { kind, text } of content.states) {
-      const state = htmlElement(document, "span", text);
-      state.dataset.mapState = kind;
-      status.append(state);
+      const badge = state(kind, text);
+      badge.dataset.mapState = kind;
+      status.append(badge);
     }
     parts.push(status);
   }
@@ -203,21 +187,22 @@ export function workCardParts(
           : [],
       )
       .map((text) => {
-        const place = line(text, "");
+        const place = state("local", text);
         place.dataset.mapLocation = "true";
         return place;
       }),
   );
   library.dataset.referenceMembership = membership;
-  if (!destinations.length)
-    library.append(
-      line(
-        membership === "none"
-          ? getString("citation-status-no-doi")
-          : getString(`reference-center-filter-${membership}`),
-        "map-card-content map-card-nowhere",
-      ),
+  if (!destinations.length) {
+    const nowhere = state(
+      membership,
+      membership === "none"
+        ? getString("citation-status-no-doi")
+        : getString(`reference-center-filter-${membership}`),
     );
+    nowhere.classList.add("map-card-content", "map-card-nowhere");
+    library.append(nowhere);
+  }
   rows.append(library);
 
   /** A symbol, of Zotero's own set or the mark of OpenAlex, and its name, as in a

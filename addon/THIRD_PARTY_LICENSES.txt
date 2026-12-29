@@ -85,6 +85,11 @@ https://github.com/microsoft/fluentui-system-icons
 Signs in content/icons, of size 20 or, where it is said, 16, with their colour
 changed to that of the text beside them:
 
+  mail-read.svg       mail read, regular, 16
+  mail-unread.svg     mail unread, regular, 16
+  mail-unread-filled.svg  mail unread, filled, 16
+  question-circle.svg question circle, regular, 16
+  history.svg         history, regular, 16
   data.svg            data trending, regular
   papers.svg          document multiple, regular
   sync-synced.svg     cloud checkmark, regular
@@ -125,6 +130,10 @@ SOFTWARE.
 Zotero (AGPL-3.0-or-later), icons of version 10.0.11
 https://github.com/zotero/zotero
 
+  not-in-library.svg       16/universal/library.svg with a slash by Zotero Craft
+  removed-from-library.svg  the same with a circled minus by Zotero Craft
+  library.svg              used by address (16/universal)
+  preview-show.svg         used by address with document-sign.svg, the plugin's document
   folder-eye.svg  the eye of preview-show.svg on a folder drawn anew
 
 Copyright (c) Corporation for Digital Scholarship. Its licence text is the one
@@ -161,3 +170,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------
+Zotero Craft (AGPL-3.0-or-later), original signs in content/icons
+
+  doi.svg       filled DOI label (PON.svg)
+  no-doi.svg    outlined DOI label (PB.svg)

@@ -376,7 +376,7 @@ describe("cards of works that do not remind", function () {
     await assertSaid(win, { W10: ["Unread", NOWHERE, "read"] }, "and back");
   });
 
-  it("does not say that a work was deleted while the library is not known", async function () {
+  it("withdraws the list while the library is not known, so it says of no work that it was deleted", async function () {
     const win = await openAll();
     await assertSaid(win, { W15: ["Read", ONCE, "unread"] }, "known");
     const { getAll } = Zotero.Items;
@@ -390,17 +390,20 @@ describe("cards of works that do not remind", function () {
     const build = access.rebuildTrackerLibraryIndex().catch(() => undefined);
     try {
       await entered.promise;
-      await until(() => said(win, "W15")[1] !== ONCE, "it is not said");
+      await assertListed(win, [], "while it is read");
       release.reject(new Error("library enumeration failed"));
       await build;
       await Zotero.Promise.delay(200);
-      assert.notEqual(said(win, "W15")[1], ONCE, "nor without an index");
+      await assertListed(win, [], "nor without an index");
     } finally {
       release.resolve();
       Zotero.Items.getAll = getAll;
     }
     await access.rebuildTrackerLibraryIndex();
     await assertSaid(win, { W15: ["Read", ONCE, "unread"] }, "known again");
+    assert.isTrue(
+      visible(win, cardOf(win, "W15")!.querySelector('[data-sign="former"]')),
+    );
   });
 
   it("has the user's words in Chinese", async function () {

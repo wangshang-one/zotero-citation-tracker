@@ -28,6 +28,7 @@ import {
 import { OpenAlexRelationshipReader } from "../src/modules/openAlexRelationships";
 import { paneFooterFor } from "../src/modules/paneFooter";
 import { openAlexPage } from "../src/modules/citationIdentifiers";
+import { workCardElement, workCardParts } from "../src/modules/workCard";
 import { resultRow } from "../src/modules/resultRow";
 import { openCenterPaper, openWorkView } from "../src/modules/referenceCenter";
 import type { RelationshipQuery } from "../src/modules/relationshipData";
@@ -642,7 +643,18 @@ describe("The toolbar and the content of the main window", function () {
       }
       assert.isAtLeast(box(status).top, below - 0.5, place);
       const states = [...status.querySelectorAll(".cc-state")].map(box);
-      states.forEach((state, n) => same(`state ${n}`, state.left, place));
+      // The dates of an old work take the room they need, and its place follows.
+      if (!status.querySelector('[data-sign="history"]')) {
+        states.forEach((state, n) => same(`state ${n}`, state.left, place));
+        const location = status.querySelector("[data-reference-membership]")!;
+        const sign = location.firstElementChild!;
+        same("place sign", box(sign).left, place);
+        same(
+          "place text",
+          box(location.lastElementChild!).left - box(sign).width,
+          place,
+        );
+      }
       assert.strictEqual(one.lastElementChild, actions, `${place}: the last`);
       assert.closeTo(box(actions).top - box(status).bottom, 2, 0.6, place);
       assert.closeTo(box(status).left, left + 16, 0.6, place);
@@ -963,6 +975,11 @@ describe("The toolbar and the content of the main window", function () {
 
     it("puts the id first under an untitled work without a DOI", async function () {
       await citationInfo("W9195");
+      checkSign(
+        card().querySelector(".map-card-nowhere .cc-state-sign")!,
+        "no-doi",
+        23,
+      );
       assert.equal(
         card().querySelector("h2")?.textContent,
         getString("result-untitled-work"),
@@ -982,6 +999,11 @@ describe("The toolbar and the content of the main window", function () {
       await until(
         () => card().textContent!.includes("DOI: 10.1234/tac-2"),
         "the DOI",
+      );
+      checkSign(
+        card().querySelector(".cc-detail-sub .cc-state-sign")!,
+        "doi",
+        23,
       );
       assert.equal(action("location").dataset.mapDetailAction, "location");
       assert.isFalse(action("location").disabled);
@@ -1029,6 +1051,11 @@ describe("The toolbar and the content of the main window", function () {
         assert.equal(
           card().querySelector(".map-card-nowhere")?.textContent,
           getString("citation-status-no-doi"),
+        );
+        checkSign(
+          card().querySelector(".map-card-nowhere .cc-state-sign")!,
+          "no-doi",
+          23,
         );
         disposeCitationCenter();
         await until(() => win.closed, "the window closes");
@@ -1526,10 +1553,347 @@ describe("The toolbar and the content of the main window", function () {
     });
   });
 
+  function checkSign(sign: Element, file: string, width = 14, height = 14) {
+    assert.equal(sign.getAttribute("aria-hidden"), "true", file);
+    assert.include(css(sign).backgroundImage, "/" + file + ".svg", file);
+    assert.equal(css(sign).fill, css(sign.parentElement!).color, file);
+    assert.equal(css(sign).width, width + "px", file);
+    assert.equal(css(sign).height, height + "px", file);
+  }
+
+  /** A work that was saved and deleted, or an old one that is in a library. */
+  function setAsideRow(why: "saved" | "old") {
+    const place = (
+      why === "saved"
+        ? {
+            kind: "absent",
+            former: true,
+            text: getString("citation-status-former"),
+            title: getString("citation-status-former-title"),
+          }
+        : { kind: "local", text: LONG_PATH }
+    ) as { kind: "absent" | "local"; text: string };
+    return ztoolkit.UI.createElement(
+      doc,
+      "article",
+      resultRow(
+        {
+          title: "Set aside",
+          authors: [],
+          published: "",
+          doi: "",
+          read: {
+            unread: false,
+            ...(why === "old" ? { stateLabel: oldWork() } : {}),
+          },
+          place: { ...place, actions: [] },
+          pages: { official: null, openAlex: null },
+        },
+        {},
+      ),
+    ) as HTMLElement;
+  }
+  const LONG_PATH =
+    "A Group with a Long Name / To Read for the Review of Crystals and Ceramics / Later";
+  const oldWork = () =>
+    getString("result-old-work", {
+      args: { published: "2015", found: "2026" },
+    });
+
   describe("A result", function () {
+    it("keeps each sign beside its first line in both tones, in rows and cards", async function () {
+      await start();
+      await shows("citations");
+      pick("all");
+      press(row("W9103").querySelector('[data-card-action="read"]')!);
+      await until(
+        () => row("W9103").dataset.readState === "read",
+        "marked read",
+      );
+      const tone = "browser.theme.toolbar-theme";
+      const [saved, old] = [setAsideRow("saved"), setAsideRow("old")];
+      const panel = workCardElement(doc);
+      panel.hidden = false;
+      panel.style.width = "310px";
+      const path = "Library / " + "A long collection / ".repeat(10);
+      const destination = {
+        libraryID: 1,
+        libraryName: "Library",
+        itemIDs: [1],
+        label: path,
+      };
+      panel.append(
+        ...workCardParts(
+          doc,
+          {
+            title: "A card",
+            authors: [],
+            published: "",
+            doi: "10.1234/test",
+            figures: [],
+            states: [
+              { kind: "monitored", text: "Monitored" },
+              { kind: "unknown", text: "Unresolved" },
+              { kind: "unread", text: "Unread" },
+            ],
+            membership: "local",
+            destinations: [destination],
+            locations: () => [destination],
+            feedback: () => null,
+            landingPage: "",
+            openAlexId: "W9102",
+            monitoring: [],
+          },
+          () =>
+            doc.createElementNS(
+              "http://www.w3.org/1999/xhtml",
+              "button",
+            ) as HTMLButtonElement,
+          () => {},
+        ),
+      );
+      row("W9104").after(saved, old);
+      $("#citation-center-host").append(panel);
+      try {
+        for (const dark of [false, true]) {
+          Services.prefs.setIntPref(tone, dark ? 0 : 1);
+          await until(
+            () =>
+              win.matchMedia("(prefers-color-scheme: dark)")!.matches === dark,
+            "the tone",
+          );
+          for (const [id, file] of [
+            ["W9102", "mail-read"],
+            ["W9103", "mail-unread"],
+          ] as const) {
+            const sign = row(id).querySelector('[data-column="read"] .cc-sign');
+            assert.exists(sign, file);
+            checkSign(sign!, file, 16, 16);
+          }
+          for (const [root, selector, file, colour] of [
+            [
+              row("W9102"),
+              ".cc-result-read .cc-state",
+              "mail-unread-filled",
+              "green",
+            ],
+            [row("W9102"), "[data-reference-membership]", "library", "blue"],
+            [
+              row("W9103"),
+              "[data-reference-membership]",
+              "not-in-library",
+              "text-secondary",
+            ],
+            [
+              row("W9104"),
+              ".cc-result-read .cc-state",
+              "mail-read",
+              "text-secondary",
+            ],
+            [
+              row("W9104"),
+              "[data-reference-membership]",
+              "no-doi",
+              "text-secondary",
+            ],
+            [old, ".cc-result-read .cc-state", "history", "text-secondary"],
+            [
+              saved,
+              "[data-former-place]",
+              "removed-from-library",
+              "text-secondary",
+            ],
+            [panel, '[data-map-state="monitored"]', "document-sign", "teal"],
+            [panel, '[data-map-state="unknown"]', "question-circle", "amber"],
+            [panel, '[data-map-state="unread"]', "mail-unread-filled", "green"],
+            [panel, "[data-map-location]", "library", "blue"],
+            [panel, ".cc-detail-sub.cc-state", "doi", "blue"],
+          ] as const) {
+            const state = root.querySelector(selector)!;
+            const sign = state.querySelector(".cc-state-sign")!;
+            checkSign(sign, file, file.includes("doi") ? 23 : 14);
+            if (file === "document-sign")
+              assert.include(css(sign).backgroundImage, "/preview-show.svg");
+            assert.equal(css(state).color, role("--ct-" + colour, root), file);
+            const word = sign.nextElementSibling!;
+            assert.isBelow(box(sign).right, box(word).left, file);
+            assert.closeTo(
+              box(sign).top + 7,
+              box(word).top + parseFloat(css(word).lineHeight) / 2,
+              1,
+              file,
+            );
+            if (file === "library" && root === panel) {
+              assert.equal(word.textContent, path);
+              assert.isAbove(
+                box(word).height,
+                parseFloat(css(word).lineHeight),
+              );
+              assert.isAtMost(word.scrollWidth, word.clientWidth + 1);
+            }
+          }
+        }
+      } finally {
+        Services.prefs.clearUserPref(tone);
+        panel.remove();
+        saved.remove();
+        old.remove();
+      }
+    });
+
+    it("shows the monitored and unread signs on the Map's own card", async function () {
+      await start(open, "citations-map");
+      await shows("citations-map");
+      const node = () => $('#citation-center-map [data-map-node="W9102"]');
+      await until(
+        () =>
+          node()
+            ?.getAttribute("aria-label")
+            ?.includes(getString("result-new-citation-label")),
+        "the Map has read the marks",
+      );
+      node().dispatchEvent(
+        new win.MouseEvent("contextmenu", { bubbles: true }),
+      );
+      const popup = $('#citation-center-map [data-map-card="node"]');
+      await until(
+        () => visible(popup) && popup.querySelector("[data-map-state]"),
+        "the Map card",
+      );
+      for (const [state, file] of [
+        ["monitored", "document-sign"],
+        ["unread", "mail-unread-filled"],
+      ]) {
+        const sign = popup.querySelector(
+          `[data-map-state="${state}"] .cc-state-sign`,
+        )!;
+        assert.isTrue(visible(sign), state);
+        checkSign(sign, file);
+      }
+      checkSign(
+        popup.querySelector("[data-map-location] .cc-state-sign")!,
+        "library",
+      );
+      checkSign(popup.querySelector('[data-sign="doi"]')!, "doi", 23);
+    });
+
+    it("loads every row and card sign with the word's fill", async function () {
+      await start();
+      // The house and the eye come from Zotero's skin.
+      for (const file of ["library", "preview-show"]) {
+        const image = new win.Image();
+        image.src = `chrome://zotero/skin/16/universal/${file}.svg`;
+        await image.decode();
+        assert.isAbove(image.naturalWidth, 0, file);
+      }
+      for (const file of [
+        "mail-read",
+        "mail-unread",
+        "mail-unread-filled",
+        "history",
+        "not-in-library",
+        "removed-from-library",
+        "question-circle",
+        "doi",
+        "no-doi",
+        "document-sign",
+      ]) {
+        const url = new win.URL(`icons/${file}.svg`, doc.baseURI).href;
+        const source = await Zotero.File.getContentsFromURLAsync(url);
+        const svg = new win.DOMParser().parseFromString(
+          source,
+          "image/svg+xml",
+        );
+        assert.equal(svg.documentElement.localName, "svg", file);
+        // Black and white inside a mask only cut holes in the visible paint.
+        for (const mask of svg.querySelectorAll("mask")) mask.remove();
+        assert.isNull(svg.querySelector("style, [style]"), file);
+        assert.equal(svg.documentElement.getAttribute("fill"), "none", file);
+        assert.exists(
+          svg.querySelector('[fill="context-fill"], [stroke="context-fill"]'),
+          file,
+        );
+        for (const part of svg.querySelectorAll("[fill], [stroke]"))
+          for (const paint of ["fill", "stroke"])
+            if (part.hasAttribute(paint))
+              assert.oneOf(
+                part.getAttribute(paint),
+                ["none", "context-fill"],
+                file,
+              );
+      }
+    });
+
+    it("keeps the dates of an old work on one line before a long path, and shortens only the former place, at 480 in both languages", async function () {
+      for (const language of ["en-US", "zh-CN"]) {
+        speak(language);
+        await start();
+        await shows("citations");
+        pick("all");
+        await type("1.50");
+        wider();
+        await widen(480);
+        const [saved, old] = (["saved", "old"] as const).map((why) => {
+          const extra = setAsideRow(why);
+          extra.dataset.citationResultEntryId = why;
+          row("W9104").after(extra);
+          return extra;
+        });
+        const line = (element: Element) => parseFloat(css(element).lineHeight);
+
+        // The dates stand whole on one line; the path wraps for itself.
+        const dates = old.querySelector(".cc-result-read .cc-state > * + *")!;
+        const path = old.querySelector(
+          "[data-reference-membership] > :last-child",
+        )!;
+        assert.equal(dates.textContent, oldWork());
+        assert.closeTo(box(dates).height, line(dates), 1);
+        assert.isAtMost(dates.scrollWidth, dates.clientWidth + 1);
+        assert.isAtMost(box(dates).right, box(path.parentElement!).left);
+        assert.equal(path.textContent, LONG_PATH);
+        assert.isAbove(box(path).height, 1.5 * line(path));
+        assert.isAtMost(path.scrollWidth, path.clientWidth + 1);
+        assert.isAtMost(box(path).right, box(old).right - 15.5);
+        assert.isAtMost(
+          box(path).bottom,
+          box(old.querySelector(".cc-card-actions")!).top + 0.5,
+        );
+
+        const place = saved.querySelector("[data-former-place]")!;
+        const words = place.lastElementChild!;
+        assert.equal(words.textContent, getString("citation-status-former"));
+        assert.include(place.getAttribute("title"), words.textContent!);
+        assert.equal(css(words).textOverflow, "ellipsis");
+        assert.equal(css(words).overflowX, "hidden");
+        assert.closeTo(box(words).height, line(words), 1);
+        assertRows(language);
+        // Also exercise the cut when even the shorter translation cannot fit.
+        saved.style.width = "220px";
+        assert.isAbove(words.scrollWidth, words.clientWidth);
+        assert.isAtMost(box(words).right, box(saved).right - 15);
+        for (const state of [
+          place,
+          dates.parentElement!,
+          path.parentElement!,
+        ]) {
+          const sign = state.firstElementChild!;
+          assert.closeTo(
+            box(sign).top + 7,
+            box(state).top + line(state) / 2,
+            1,
+          );
+          assert.isBelow(box(sign).right, box(state.lastElementChild!).left);
+        }
+        saved.remove();
+        old.remove();
+        disposeCitationCenter();
+        await until(() => win.closed, "the window closes");
+      }
+    });
+
     // Faults: a state told by its colour alone; a number a screen reader does
     // not get; a count or authors made up where none are known.
-    it("has its title with the count at the end, its details, and its states with a dot before the word", async function () {
+    it("has its title with the count at the end, its details, and its states with a sign before the word", async function () {
       await start();
       await shows("citations");
       pick("all");
@@ -1579,16 +1943,16 @@ describe("The toolbar and the content of the main window", function () {
       const weight = (id: string) => css(row(id).querySelector("h3")!);
       assert.equal(weight("W9102").fontWeight, "600");
       assert.equal(weight("W9104").fontWeight, "400");
-      for (const state of row("W9102").querySelectorAll(".cc-state")) {
-        const dot = state.querySelector(".cc-dot")!;
-        assert.equal(dot.getAttribute("aria-hidden"), "true");
-        assert.equal(css(dot).backgroundColor, css(state).color);
-        assert.isBelow(
-          box(dot).right,
-          box(dot.nextElementSibling!).left,
-          "before its word",
-        );
-      }
+      checkSign(
+        row("W9102").querySelector(".cc-state-sign")!,
+        "mail-unread-filled",
+      );
+      checkSign(
+        row("W9102").querySelector(
+          "[data-reference-membership] .cc-state-sign",
+        )!,
+        "library",
+      );
       const { borderBottomWidth, borderTopWidth, borderInlineEndWidth } = css(
         row("W9102"),
       );
@@ -1813,6 +2177,7 @@ describe("The toolbar and the content of the main window", function () {
         ),
       ) as HTMLElement;
       row("W9104").after(built);
+      checkSign(built.querySelector(".cc-state-sign")!, "question-circle");
       assertRows("a row without an id");
       for (const name of ["official", "openalex"]) {
         const page = built.querySelector<HTMLButtonElement>(
@@ -1914,6 +2279,18 @@ describe("The toolbar and the content of the main window", function () {
           )!;
         const word = button().textContent;
         const state = row("W9102").querySelector(".cc-state")!;
+        const envelope = state.querySelector(".cc-state-sign")!;
+        const action = button().querySelector(".cc-sign")!;
+        const envelopes = (unread: boolean) => {
+          assert.strictEqual(
+            row("W9102").querySelector(".cc-state-sign"),
+            envelope,
+          );
+          assert.strictEqual(button().querySelector(".cc-sign"), action);
+          checkSign(envelope, unread ? "mail-unread-filled" : "mail-read");
+          checkSign(action, unread ? "mail-read" : "mail-unread", 16, 16);
+        };
+        envelopes(true);
         assert.equal(state.getAttribute("aria-live"), "polite");
         // The name begins with the word that is seen.
         const named = () =>
@@ -1932,6 +2309,7 @@ describe("The toolbar and the content of the main window", function () {
           () => row("W9102").dataset.readState === "read",
           "the mark is shown",
         );
+        envelopes(false);
         assert.equal(state.textContent, getString("result-read-label"));
         await until(() => doc.activeElement === button(), "the focus stays");
         assert.notEqual(button().textContent, word);
@@ -1945,6 +2323,7 @@ describe("The toolbar and the content of the main window", function () {
           () => row("W9102").dataset.readState === "unread",
           "the mark is taken back",
         );
+        envelopes(true);
         assert.equal(state.textContent, getString("result-unread-label"));
         await until(() => doc.activeElement === button(), "the focus stays");
         stays();
@@ -2148,13 +2527,29 @@ describe("The toolbar and the content of the main window", function () {
       assert.equal(css(shown).backgroundColor, color("Highlight"));
       assert.equal(css(shown).color, color("HighlightText"));
       assert.notEqual(css(other).backgroundColor, color("Highlight"));
-      const dot = row("W9102").querySelector(".cc-dot")!;
-      assert.equal(css(dot).backgroundColor, color("CanvasText"));
+      const states = (root: Element) => {
+        const signs = [...root.querySelectorAll(".cc-state-sign")];
+        assert.isNotEmpty(signs);
+        for (const sign of signs) {
+          assert.isTrue(visible(sign));
+          assert.equal(css(sign).fill, color("CanvasText"));
+          assert.equal(css(sign).fill, css(sign.parentElement!).color);
+        }
+      };
+      states(row("W9102"));
+      const action = row("W9102").querySelector(
+        '[data-column="read"] .cc-sign',
+      );
+      assert.exists(action);
+      checkSign(action!, "mail-read", 16, 16);
+      assert.isTrue(visible(action!));
+      assert.equal(css(action!).fill, css(action!.nextElementSibling!).color);
       assert.equal(css(row("W9102")).borderBottomColor, color("CanvasText"));
       info().click();
       assert.equal(css(info()).backgroundColor, color("Highlight"));
       assert.equal(css(card()).borderTopColor, color("ButtonBorder"));
       assert.equal(css(card()).backgroundColor, color("Canvas"));
+      states(card());
     });
   });
 
@@ -2171,14 +2566,14 @@ describe("The toolbar and the content of the main window", function () {
     }
   };
   /** What a named value, or a colour of the system, is where it is painted. */
-  const role = (name: string) => {
+  const role = (name: string, parent: Element = $("#citation-center-host")) => {
     const probe = doc.createElementNS(
       "http://www.w3.org/1999/xhtml",
       "span",
     ) as HTMLElement;
     probe.style.setProperty("forced-color-adjust", "none");
     probe.style.color = name.startsWith("--") ? `var(${name}, #010203)` : name;
-    $("#citation-center-host").append(probe);
+    parent.append(probe);
     const { color } = css(probe);
     probe.remove();
     assert.notEqual(color, "rgb(1, 2, 3)", `${name} is defined`);
