@@ -176,7 +176,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
   published and accepted (2026-12-26, [changelog](CHANGELOG.md)); 0.23.0 followed the same day.
   0.24.0 and 0.25.0, with the new main window, are published and accepted since 2026-12-27 (the user on 0.25.0:
   "最新插件测试了，流畅太多了").
-  The order from here is the user's (2026-12-27): the clean-up, then the details of the window (published in 0.26.0); since 2026-12-29: `reminders-and-signs`, `zotero-11`, the data of papers with `ai-access`, `doi-corrected`.
+  The order from here is the user's (2026-12-27): the clean-up, then the details of the window (published in 0.26.0); since 2026-12-29: the reminders and signs (published in 0.27.0), `zotero-11`, the data of papers with `ai-access`, `doi-corrected`.
 - **Stage 3, the clean-up, is done** (2026-12-28): the hosted v2 tables went on 2026-12-26 by the user, with the
   [script](https://github.com/wangshang-one/zotero-craft/blob/v0.25.0/doc/design/OLD_TABLES_REMOVAL_DESIGN.md) (the old decisions stay in one small table), then the old way from the code, by its
   [design](doc/design/ONE_STATE_DESIGN.md), and with it the taking over of data of 0.21.0 and older. The old local files stay on
@@ -199,21 +199,6 @@ The packages inside stage 2 and the places of all other items are the lead's.
   with it on two computers.
 - **Function:** core.
 
-### `reminders-and-signs`
-
-- **Purpose.** The version after 0.26.0. Two wishes of the user (2026-12-29), and the end of the former names:
-  1. **The former names go out of the code** (`name` above). Critical. Done (`38b8561`). Records: `former-names\`.
-  2. **A citation reminds only when it can be news.** The user met works as new and unread that were in the library already, and works
-     that are plainly old and that OpenAlex lists late. How it is told apart is the models' design. Critical, because it writes into the marks. Done with the commit that carries this line. Records:
-     `known-works\design.md`.
-  3. **Signs in place of the dots** of the states in rows and cards, chosen by the user from pictures: envelopes for unread (green) and read;
-     Zotero's house in blue in the library, in gray with a slash outside it, in gray with a minus for a work "Once in library, but deleted later"; a filled blue label
-     DOI, an outlined gray one without a DOI; the document with the eye for monitored; a clock for a work published long before it was found; a question mark for
-     Unresolved. Normal. Done with the commit that carries this line. Records: `row-signs\design.md`.
-- **Order.** 1, 2, 3 (the lead): 2 and 3 change files that 1 changes, and 3 shows a state that 2 brings.
-- **Ends when** it is published and the user has accepted it.
-- **Function:** core (1 and 2), support (3).
-
 ### `zotero-11`
 
 - **Purpose.** The plugin works on Zotero 11, and only there (`zotero-11-only`). Zotero 11.0
@@ -233,9 +218,11 @@ The packages inside stage 2 and the places of all other items are the lead's.
   entry is an `<html:img>` (`--menuitem-icon`), `CheckboxStateChange` is gone, the built-in objects are
   frozen, and `loadSubScript` has another form. Zotero 11 stands on Firefox 153, Zotero 10 on 140. Then the manifest allows
   `11.0` to `11.*`, not lower and not higher.
+- **With it:** after an update in a running Zotero the window kept the old stylesheets until the second restart (the user's computer,
+  0.26.0 to 0.27.0, 2026-12-29). An update shows the new window at once, with a test. Records: `release-0270\findings.md`, R1.
 - **On the day of the upgrade** the user gets the steps for both computers. The other plugin in use, Linter for
   Zotero (zotero-format-metadata, 4.0.8 for Zotero 10), has a version of its own for Zotero 11 (5.0.1; read on 2026-12-29).
-- **Order** (the user, 2026-12-29). After `reminders-and-signs`, before `paper-data`, so that the data of papers are written for
+- **Order** (the user, 2026-12-29). After 0.27.0, before `paper-data`, so that the data of papers are written for
   Zotero 11 at once.
 - **Ends when** CI passes on Zotero 11 and the user works with it on both computers.
 - **Function:** support.

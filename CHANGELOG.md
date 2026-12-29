@@ -33,6 +33,11 @@ reminders for works that are saved, deleted again, old, or saved while a check r
 one fault per invariant, each detected. The signs were looked at in the running Zotero in both tones and languages, at the narrowest width and
 in forced colours. Not tried: the clean-up of the present reminders on real data, a high-contrast theme of Windows itself and macOS.
 
+Acceptance after publishing (2026-12-29): Claude Opus 5.6 tried the published files in Zotero 10.0.11 on Windows, with made-up papers and a stand-in for
+OpenAlex: a clean installation, and the update from 0.26.0 through Check for Updates. Saved and old works stopped counting as unread and stand under All; new
+works and those marked unread by hand still count; no other monitoring data changed, also after a restart. If the window was opened before the update, it lacks
+the new signs until Zotero, with every window of Zotero Craft, is closed completely and started again. Synchronization and the real OpenAlex were not tried.
+
 ## 0.26.0 - 2026-12-29
 
 Zotero Citation Tracker is now called **Zotero Craft**. It needs Zotero 10; Zotero 11 refuses it for now.
