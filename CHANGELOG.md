@@ -6,6 +6,11 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+## 0.27.0 - 2026-12-29
+
+It needs Zotero 10; 0.28.0 will need Zotero 11. Zotero installs it by itself, or through
+**Tools > Plugins > gear > Check for Updates**.
+
 - **Fewer reminders that are none.** A citing work that is in your library already no longer counts as unread, and neither does one that was
   published more than a year before it was found: OpenAlex often lists old works late. This also clears the reminders of that kind that you have
   now. Nothing disappears: such works stand under **All**, and **Mark as Unread** brings a reminder back. What you marked yourself stays as it is.
@@ -21,10 +26,12 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
   every file as it is until you answer. It asks too when
   every folder of the plugin is gone from a computer that this version has run on once.
 
-Validation: Windows 11 and Ubuntu, Zotero 10: static checks, build, the whole parallel suite, the server suite and the synchronization suite;
-the first start with a store, a receipt, both, neither and every folder gone, on real files; reminders for works that are saved, deleted again, old,
-or saved while a check runs, against Zotero's own database and a recorded answer of OpenAlex; one fault per invariant detected;
-the signs in the real window in both tones and languages, at the narrowest width, and in forced colours.
+Validation: On 2026-12-29, with Zotero 10.0.11 and made-up papers in isolated profiles: 2,831 tests of the window, the settings and the store on
+Windows 11, none failed, 3 not run; 301 of the synchronization, of which one failed beside other runs and passed alone; 51 of the server on
+PostgreSQL 17; 1,694 on Ubuntu, none failed. Among them: the first start with a store, a receipt, both, neither and every folder gone, on real files;
+reminders for works that are saved, deleted again, old, or saved while a check runs, against Zotero's own database and a recorded answer of OpenAlex;
+one fault per invariant, each detected. The signs were looked at in the running Zotero in both tones and languages, at the narrowest width and
+in forced colours. Not tried: the clean-up of the present reminders on real data, a high-contrast theme of Windows itself and macOS.
 
 ## 0.26.0 - 2026-12-29
 

@@ -11,11 +11,11 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 folders, settings and logs have the new names and which have synchronized (2026-12-29). Records in `%LOCALAPPDATA%\agent-records\zotero-craft\`:
 
 1. **The former names go out of the code** (critical, `former-names\`): done (`38b8561`); `findings.md` and `runs.md` there.
-2. **When a citation reminds** (critical, `known-works\`): done with the commit that carries this line; `design.md` and `findings.md` there, no open finding.
-   No release yet.
-3. **Signs for the states** (normal, `row-signs\design.md`): done with the commit that carries this line; checks and runs there, no open finding.
+2. **When a citation reminds** (critical, `known-works\`): done (`515fde8`); `design.md` and `findings.md` there, no open finding.
+3. **Signs for the states** (normal, `row-signs\design.md`): done (`d7b2933`); checks and runs there, no open finding.
 
-**Next:** when CI has passed, the release of 0.27.0 ([the checklist](doc/RELEASE_CHECKLIST.md)); then the user accepts it in use, and `zotero-11` begins.
+**0.27.0 is prepared** by the commit that carries this line. **Next:** when CI has passed for it, the tag `v0.27.0`, the look at the published files
+([the checklist](doc/RELEASE_CHECKLIST.md)); then the user accepts it in use, and `zotero-11` begins.
 
 Families, 2026-12-29 22:00: Claude usable (week 89 %, reset 2027-01-02 09:00; Fable not, 96 %, same reset); Codex usable (7d 21 %, reset 2027-01-05 08:32).
 
