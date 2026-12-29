@@ -64,7 +64,7 @@ const COVERAGE: Coverage = {
   nextRecheckAt: iso(START + 1440 * MINUTE),
 };
 
-/** W1 of 2018, W2 of 2020 and W3 of 2022. */
+/** W1 of 2096, W2 of 2098 and W3 of 2100. */
 const [OLDEST, MIDDLE, NEWEST] = CHAIN.map((facts, index) => ({
   id: `W${index + 1}`,
   facts,
@@ -419,6 +419,7 @@ describe("tracker store", function () {
         alert: false,
         listed: true,
         unread: false,
+        setAside: null,
         versions: [],
       });
       assert.isNull((await card(store, PAPER_A, "W1"))!.facts);
@@ -534,25 +535,6 @@ describe("tracker store", function () {
       assert.equal((await store.paper(PAPER_A))!.unreadCount, 0);
     });
 
-    it("gives quiet works the start of monitoring and no alert", async function () {
-      const { env, store } = await newStore();
-      const started = iso(env.time);
-      await store.recordCheck(check(env, PAPER_A, ["W1"]));
-      env.time += MINUTE;
-      const outcome = await store.recordCheck(
-        check(env, PAPER_A, ["W1", "W2", "W3"], { quiet: ["W2"] }),
-      );
-      assert.sameMembers(outcome.newWorks, ["W2", "W3"]);
-      assert.equal(outcome.unreadCount, 1);
-      assert.include(await card(store, PAPER_A, "W2"), {
-        firstSeen: started,
-        alert: false,
-        unread: false,
-      });
-      assert.deepEqual(await unreadOf(store, PAPER_A), ["W3"]);
-      await assertCounts(store);
-    });
-
     // Fails when a check stores that a work is an alert, which no baseline that comes
     // later could take back, or dates it before the start when this clock is behind.
     it("stores of a later find only when it was seen, always after the start, which makes it an unread alert", async function () {
@@ -571,7 +553,7 @@ describe("tracker store", function () {
         });
         env.time = START + after;
         const outcome = await store.recordCheck(
-          check(env, PAPER_A, ["W1", "W2", "W3"], { quiet: ["W3"] }),
+          check(env, PAPER_A, ["W1", "W2"]),
         );
         assert.equal(outcome.unreadCount, 2, label);
         const found = (work: string, time: number) => ({
@@ -582,25 +564,21 @@ describe("tracker store", function () {
         });
         assert.deepEqual(
           (await recordsOf(store)).relationships,
-          [found("W1", seen), found("W2", seen), found("W3", START)],
+          [found("W1", seen), found("W2", seen)],
           label,
         );
         assert.deepInclude(
           await store.paper(PAPER_A),
           {
             startedAt: iso(START),
-            lastCheck: { at: iso(env.time), totalCount: 3 },
+            lastCheck: { at: iso(env.time), totalCount: 2 },
           },
           `${label}: the check keeps its own time`,
         );
-        for (const [work, alert] of [
-          ["W1", true],
-          ["W2", true],
-          ["W3", false],
-        ] as const)
+        for (const work of ["W1", "W2"])
           assert.include(
             await card(store, PAPER_A, work),
-            { alert, unread: alert },
+            { alert: true, unread: true },
             `${label}: ${work}`,
           );
         await assertCounts(store);

@@ -202,16 +202,16 @@ The packages inside stage 2 and the places of all other items are the lead's.
 ### `reminders-and-signs`
 
 - **Purpose.** The version after 0.26.0. Two wishes of the user (2026-12-29), and the end of the former names:
-  1. **The former names go out of the code** (`name` above). Critical. Records: `former-names\`.
+  1. **The former names go out of the code** (`name` above). Critical. Done (`38b8561`). Records: `former-names\`.
   2. **A citation reminds only when it can be news.** The user met works as new and unread that were in the library already, and works
-     that are plainly old and that OpenAlex lists late. How it is told apart is the models' design. Critical, because it writes into the marks. Records:
+     that are plainly old and that OpenAlex lists late. How it is told apart is the models' design. Critical, because it writes into the marks. Done with the commit that carries this line. Records:
      `known-works\design.md`.
   3. **Signs in place of the dots** of the states in rows and cards, chosen by the user from pictures: envelopes for unread (green) and read;
      Zotero's house in blue in the library, in gray with a slash outside it, in gray with a minus for a work "Once in library, but deleted later"; a filled blue label
      DOI, an outlined gray one without a DOI; the document with the eye for monitored; a clock for a work published long before it was found; a question mark for
      Unresolved. Normal. Records: `row-signs\design.md`.
 - **Order.** 1, 2, 3 (the lead): 2 and 3 change files that 1 changes, and 3 shows a state that 2 brings.
-- **Ends when** the user has seen pictures of the real window, it is published at their word and they have accepted it.
+- **Ends when** it is published and the user has accepted it.
 - **Function:** core (1 and 2), support (3).
 
 ### `zotero-11`

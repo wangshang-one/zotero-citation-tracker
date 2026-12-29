@@ -218,6 +218,7 @@ type ReadOrLifecycle =
   | "paper"
   | "summaries"
   | "citations"
+  | "unmarkedWorks"
   | "collections"
   | "records"
   | "account"
@@ -228,6 +229,23 @@ type ReadOrLifecycle =
   | "onCommitted"
   | "stopped"
   | "close";
+const SAVED_DOI = "10.1000/saved.w2";
+/** The automatic mark needs a work with a DOI; the three works have none. */
+const giveSavedDoi = (g: Gateway) =>
+  g.apply({
+    works: [
+      {
+        id: "W2",
+        facts: {
+          value: {
+            ...{ title: null, firstAuthor: null, publicationDate: null },
+            ...{ sourceId: null, sourceName: null, doi: SAVED_DOI },
+          },
+          stamp: { sequence: 1, writer: HIGH_WRITER },
+        },
+      },
+    ],
+  });
 type Writer = Exclude<keyof TrackerStore, ReadOrLifecycle>;
 type Gateway = TrackerRuntime & Pick<TrackerStore, Writer>;
 const writers = {
@@ -236,6 +254,8 @@ const writers = {
   recordCheck: (g: Gateway, f: Fixture) =>
     g.recordCheck(check(f.files, PAPER_A, ["W1", "W2", "W3"])),
   mark: (g: Gateway) => g.mark({ paper: PAPER_B, work: "W2", read: true }),
+  markSaved: async (g: Gateway) =>
+    g.markSaved([{ work: "W2", doi: SAVED_DOI }]),
   apply: (g: Gateway) =>
     g.apply({
       relationships: [
@@ -1263,7 +1283,7 @@ function expectedCardPaint(
   card: CitationView,
   cards: readonly CitationView[],
 ): CardState {
-  const { work, unread, versions, alert, facts } = card;
+  const { work, unread, versions, alert, facts, setAside } = card;
   const controls: [string, boolean][] =
     unread || alert
       ? [[getString(unread ? "action-mark-read" : "action-mark-unread"), true]]
@@ -1272,9 +1292,14 @@ function expectedCardPaint(
     stateDot(),
     getString(unread ? "result-unread-label" : "result-read-label"),
     stateDot(),
-    getString(
-      facts?.doi ? "citation-status-not-in-library" : "citation-status-no-doi",
-    ),
+    // An automatic mark without an item, as in the `markSaved` cases.
+    setAside === "saved"
+      ? "Once in library, but deleted later"
+      : getString(
+          facts?.doi
+            ? "citation-status-not-in-library"
+            : "citation-status-no-doi",
+        ),
   ];
   const details = [
     [facts?.publicationDate, facts?.sourceName].filter(Boolean).join(" · "),
@@ -4236,6 +4261,7 @@ describe("T1-T3 unread generation contract", function () {
   for (const name of writerNames) {
     it(`T2 maintained known and unread equal fresh counts after ${name}`, async function () {
       let ids: string[] = [];
+      if (name === "markSaved") await giveSavedDoi(gateway);
       if (needsAccount(name)) {
         await gateway.setAccount(ACCOUNT);
         ids = (
@@ -4323,6 +4349,7 @@ describe("T1-T3 unread generation contract", function () {
             name === "moveLibrary"
               ? await stageSignedInLibraryMove(f, gateway)
               : undefined;
+          if (name === "markSaved") await giveSavedDoi(gateway);
           const rows = expectedViews.map((id) => registryRow(id));
           assert.sameMembers(
             rows.map((row) => row.id),
@@ -4495,7 +4522,7 @@ describe("T1-T3 unread generation contract", function () {
             const zeroMenuPaths = new Set(
               row.id === menu &&
                 failedInput === "citations" &&
-                (name === "mark" || name === "apply")
+                (name === "mark" || name === "markSaved" || name === "apply")
                 ? (await raw.summaries())
                     .filter(({ unreadCount }) => unreadCount === 0)
                     .map(({ path }) => path)

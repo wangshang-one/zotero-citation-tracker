@@ -57,7 +57,7 @@ describe("citation library location presentation", function () {
         status({}),
         status({ kind: "not-in-library" }),
         status({ kind: "unmatchable" }),
-      ].map(citationLibraryPlace),
+      ].map((each) => citationLibraryPlace(each)),
       [
         { kind: "local", text: "My Library / Optics" },
         { kind: "local", text: "Group Library / Shared" },

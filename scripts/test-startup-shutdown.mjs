@@ -124,6 +124,13 @@ test("production starts the store with its own environment", async () => {
     [],
   );
   assert.ok(f.events.includes("startTrackerReadRuntime"));
+  // The start gives the matching with the library and the notices, in any order: each
+  // notice waits for the matching itself.
+  for (const event of [
+    "initializeSavedWorks",
+    "initializeCitationNotifications",
+  ])
+    assert.ok(f.events.includes(event), f.events.join(", "));
   assert.ok(!f.events.includes("logged-error"));
   assert.equal(f.data.initialized, true);
   f.released.resolve();
@@ -168,6 +175,7 @@ test("a shutdown ends the settings before it stops or waits for anything", async
   assert.equal(f.events[0], "endOpenSettings");
   await shutdown;
   assert.ok(f.events.includes("stopOpenAlexHealthMonitoring"));
+  assert.ok(f.events.includes("disposeSavedWorks"));
 });
 
 test("shutdown joins pending production store startup and release", async () => {

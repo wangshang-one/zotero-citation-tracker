@@ -7,3 +7,5 @@ yarn.lock
 pnpm-lock.yaml
 # Files as an older version wrote them
 test/fixtures/state-0.21.0/*/
+# A reply of OpenAlex as it came, without one e-mail address
+test/fixtures/openalex-citing-*.json

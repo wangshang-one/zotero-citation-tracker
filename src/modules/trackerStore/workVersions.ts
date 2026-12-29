@@ -1,7 +1,7 @@
 import type { WorkFacts } from "./contract";
 
-// Increment when the title normalization or version rule changes.
-export const VERSION_RULE = "1";
+// Increment when the title normalization, version rule or unread calculation changes.
+export const VERSION_RULE = "2";
 
 function normalize(value: string): string {
   return value

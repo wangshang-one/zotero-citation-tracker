@@ -71,7 +71,10 @@ import { getString } from "../utils/locale";
 import { htmlElement, markUnreadAvailability } from "./windowDom";
 import { getPref, setPref } from "../utils/prefs";
 import { createCitationTemporalClassifier } from "./citationClassification";
-import { normalizeOpenAlexWorkId } from "./citationIdentifiers";
+import {
+  normalizeCitationDoi,
+  normalizeOpenAlexWorkId,
+} from "./citationIdentifiers";
 import {
   classifyCitingWorkInLibraries,
   classifyCitingWorksInLibraries,
@@ -515,6 +518,17 @@ async function storePaperResults(
   const prepareCard = (card: CitationView) => {
     storeCards[card.work] = {
       unread: card.unread,
+      saved: card.setAside === "saved",
+      versionDois: card.versionDois?.map(normalizeCitationDoi),
+      ageLabel:
+        card.setAside === "old"
+          ? getString("result-old-work", {
+              args: {
+                published: card.facts!.publicationDate!.slice(0, 4),
+                found: card.firstSeen.slice(0, 4),
+              },
+            })
+          : undefined,
       canMarkUnread: card.alert && card.listed && !card.unread,
       paper: path,
       versions: card.versions.map((work) => {
@@ -1108,6 +1122,7 @@ async function openCitationCenterDialog(
         registryKey,
       );
       type DetailValue = {
+        store?: StoreCitationCardState;
         work: OpenAlexCitingWork;
         libraryStatus: CitationLibraryStatus;
       };
@@ -1132,8 +1147,19 @@ async function openCitationCenterDialog(
             index: LocalCitationLibraryIndex;
           }
         | undefined;
-      /** The entries with those classified anew whose DOI has another list of
-       * local items than in `from`; the same array when there is none. */
+      const withPlace = (
+        store: StoreCitationCardState | undefined,
+        index: LocalCitationLibraryIndex,
+      ) =>
+        store?.saved
+          ? {
+              ...store,
+              versionInLibrary: store.versionDois?.some(
+                (doi) => index.get(doi)?.length,
+              ),
+            }
+          : store;
+      /** Also reconsider a saved work when a copy of another version changes. */
       const reclassified = (
         entries: DetailEntry[],
         data: CitationPaperResults,
@@ -1142,7 +1168,12 @@ async function openCitationCenterDialog(
       ): DetailEntry[] => {
         const moved = ({ value }: DetailEntry) => {
           const { normalizedDoi } = value.libraryStatus;
-          return from.get(normalizedDoi) !== now.get(normalizedDoi);
+          return (
+            from.get(normalizedDoi) !== now.get(normalizedDoi) ||
+            value.store?.versionDois?.some(
+              (doi) => from.get(doi) !== now.get(doi),
+            )
+          );
         };
         if (from === now || !entries.some(moved)) return entries;
         return entries.map((entry) => {
@@ -1154,7 +1185,11 @@ async function openCitationCenterDialog(
           );
           return {
             ...entry,
-            value: { ...entry.value, libraryStatus },
+            value: {
+              ...entry.value,
+              libraryStatus,
+              store: withPlace(entry.value.store, now),
+            },
             libraryStatus: libraryStatus.kind,
           };
         });
@@ -2997,7 +3032,10 @@ async function openCitationCenterDialog(
           work: OpenAlexCitingWork,
           libraryStatus: CitationLibraryStatus,
         ) => {
-          const store = storeCards?.[normalizeOpenAlexWorkId(work.id)];
+          const store = withPlace(
+            storeCards?.[normalizeOpenAlexWorkId(work.id)],
+            libraryIndex,
+          );
           return {
             id: work.id,
             value: { work, libraryStatus, ...(store ? { store } : {}) },
@@ -3221,7 +3259,12 @@ async function openCitationCenterDialog(
               : {
                   rest: ({ store, ...value }) => [
                     value,
-                    store && [store.paper, store.versions],
+                    store && [
+                      store.paper,
+                      store.versions,
+                      store.saved,
+                      store.versionInLibrary,
+                    ],
                   ],
                   mark: (row, { value, temporalStatus }) =>
                     markResultRow(
@@ -3394,8 +3437,25 @@ async function openCitationCenterDialog(
             return marker;
           },
         );
-        // The Unread Citations choice counts the list's unread cards, the kept
-        // ones too; an unavailable list has no count to show.
+        // A retained card can outlive the index that knew it had no copy.
+        const currentIndex = trackerLibraryIndex().kind === "value";
+        for (const place of detail.querySelectorAll("[data-former-place]")) {
+          if (!currentIndex && place.hasAttribute("title")) {
+            place.removeAttribute("title");
+            place.lastElementChild!.textContent = "";
+          } else if (
+            availability === "current" &&
+            !place.hasAttribute("title")
+          ) {
+            place.setAttribute(
+              "title",
+              getString("citation-status-former-title"),
+            );
+            place.lastElementChild!.textContent = getString(
+              "citation-status-former",
+            );
+          }
+        }
         const known = availability !== "unavailable";
         toolbar.filter.setOptionDisabled("new", !known);
         if (!known)

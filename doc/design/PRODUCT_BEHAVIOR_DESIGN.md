@@ -233,12 +233,18 @@ Zotero paper identity across automatic and Citations Center entry points, while
 checks for unrelated papers remain independent.
 
 Automatic checks are silent when they complete without changes. Newly found
-citations are aggregated into a progress notification hosted by the Zotero main
-window. One line gives the citation and affected-paper counts. A click closes it and
+citing works are aggregated into a progress notification hosted by the Zotero main
+window. Before it is shown, the finds are compared with the user's library and looked up again: it
+names only what is still unread, so nothing that the user has saved or that is
+[old](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#what-can-be-news), unless the user has set it to
+unread. A change of the store or the library meanwhile leads to one more look, and a comparison that
+is under way is waited for, however long it takes. When the user's own library cannot be read there
+is no notification; the bell stays. A group that Zotero cannot load does not matter here. One line gives the counts of works and of affected papers; a work
+that cites two of them counts once. A click closes it and
 opens the first of its papers on its unread citations
 ([rules](CITATION_WINDOW_FOCUS_DESIGN.md#background-notifications-and-deliberate-navigation));
-it marks nothing read, and without a click nothing opens. Only the automatic check
-gives this notification. What a synchronization brings into the tracker store is
+it marks nothing read, and without a click nothing opens. Only the check of all
+watched papers gives this notification, by its timer or by **Check Now**. What a synchronization brings into the tracker store is
 announced to the views as a change of the monitoring or of the citations: the
 status column, the collection reminders and the Center follow it, without a
 notification. The item context submenu reads the same
@@ -395,6 +401,9 @@ checks remain in `doc/validation/CITATION_CENTER_TEST_CHECKLIST.md`.
 The head of the column is an eye without a word (the user, 2026-12-28), Zotero's `view.svg` in the color of the paper
 clip beside it. Zotero needs a name too, **Monitor** (the user, 2026-12-28), which it shows only under the pointer and in its menu of
 columns, and draws no arrow of the sort order beside a sign. These documents call it the Status column.
+A citing work that was set aside stays in the list without a reminder. An old one says when it was published
+and first found in place of Unread. A saved one is Read; when no item of any library has it or one of its versions any more,
+its place says "Once in library, but deleted later" (the user's words, 2026-12-29). Mark as Unread brings either back.
 Unread citations have a filled bell with their number raised beside it (the user, 2026-12-28).
 The bell stands in the middle of the column like every other status icon, on one line with the
 title. The number is native HTML text in the row's family, 0.8em, weight 600, no wrapping, left-to-right.

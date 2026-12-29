@@ -230,6 +230,60 @@
       }
     },
     {
+      "name": "mark: the user's unread with the lowest sequence wins against the automatic one",
+      "place": "mark",
+      "wins": {
+        "value": false,
+        "stamp": {
+          "sequence": 1,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": true,
+        "stamp": {
+          "sequence": 1,
+          "writer": "00000000-0000-1000-8000-000000000000"
+        }
+      }
+    },
+    {
+      "name": "mark: the user's read with the lowest sequence wins against the automatic one",
+      "place": "mark",
+      "wins": {
+        "value": true,
+        "stamp": {
+          "sequence": 1,
+          "writer": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      "loses": {
+        "value": true,
+        "stamp": {
+          "sequence": 1,
+          "writer": "00000000-0000-1000-8000-000000000000"
+        }
+      }
+    },
+    {
+      "name": "mark: under the lowest stamp of all unread wins",
+      "place": "mark",
+      "wins": {
+        "value": false,
+        "stamp": {
+          "sequence": 1,
+          "writer": "00000000-0000-1000-8000-000000000000"
+        }
+      },
+      "loses": {
+        "value": true,
+        "stamp": {
+          "sequence": 1,
+          "writer": "00000000-0000-1000-8000-000000000000"
+        }
+      }
+    },
+    {
       "name": "facts: the larger sequence wins, as a number and before the writer",
       "place": "facts",
       "wins": {

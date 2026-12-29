@@ -81,6 +81,8 @@ export type CitationUnreadStateIndex = ReadonlyMap<
 export interface CitationCheckResult {
   baselineCreated: boolean;
   newWorkIds: string[];
+  /** First finds before filtering by unread state at recording time. */
+  firstFoundWorkIds?: string[];
   unreadWorkIds: string[];
   initializedAt: string;
   lastCheckedAt: string;
@@ -91,45 +93,12 @@ export interface CitationCheckUpdate {
   citingOpenAlexIds: string[];
   citingWorks?: Array<{
     id: string;
-    publicationDate?: string | null;
     /** Passed to the tracker store. */
     facts?: WorkFacts;
   }>;
   item?: CitationSeedItem;
   totalCount?: number;
   expectedDoi?: string;
-}
-
-// 0.16.25 and earlier stored only OpenAlex's first 100-result page while
-// retaining the complete totalCount. After cursor pagination was introduced,
-// the omitted historical pages could otherwise be reported as new citations.
-const COMPLETE_CITATION_PAGING_CUTOFF = "2026-08-17";
-
-function legacyPaginationBaselineByCount(
-  initializedAt: string,
-  knownCount: number,
-  totalCount: number,
-  citingWorks: Array<{ id: string; publicationDate?: string | null }>,
-): Set<string> {
-  const initializedDate = initializedAt.slice(0, 10);
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(initializedDate) ||
-    initializedDate >= COMPLETE_CITATION_PAGING_CUTOFF ||
-    knownCount !== 100 ||
-    totalCount <= 100
-  ) {
-    return new Set();
-  }
-
-  return new Set(
-    citingWorks
-      .filter(
-        (work) =>
-          /^\d{4}-\d{2}-\d{2}$/.test(work.publicationDate || "") &&
-          work.publicationDate! < initializedDate,
-      )
-      .map((work) => normalizeWorkId(work.id)),
-  );
 }
 
 function normalizeWorkId(openAlexWorkId: string): string {
@@ -403,17 +372,7 @@ async function recordStoreCitationChecks(
           assertStoreCheckIdentity(update, seed, stored);
           if (!stored?.startedAt) {
             if (!complete) throw new IncompleteCitationCheckError();
-            return {};
-          }
-          initializedAt = stored.startedAt;
-          // The paging exception of 0.16.25 and earlier, from the counts.
-          const quiet = legacyPaginationBaselineByCount(
-            stored.startedAt,
-            stored.knownCount - stored.unreadCount,
-            stored.lastCheck?.totalCount ?? stored.knownCount,
-            update.citingWorks ?? [],
-          );
-          return quiet.size ? { quiet: [...quiet] } : {};
+          } else initializedAt = stored.startedAt;
         },
         recorded(cards) {
           unreadWorkIds = cards
@@ -425,7 +384,7 @@ async function recordStoreCitationChecks(
     const unread = new Set(unreadWorkIds);
     results.push({
       baselineCreated: outcome.baselineCreated,
-      // Notifications count new unread cards, not new relationships.
+      firstFoundWorkIds: outcome.newWorks,
       newWorkIds: outcome.newWorks.filter((work) => unread.has(work)),
       unreadWorkIds,
       initializedAt,

@@ -139,6 +139,7 @@ export interface ResultRow {
   /** Absent where a list has no unread state. */
   readonly read?: {
     readonly unread: boolean;
+    readonly stateLabel?: string;
     readonly mark?: RowMark;
   };
   readonly place: {
@@ -147,6 +148,7 @@ export interface ResultRow {
     readonly text: string;
     /** Every place, for the tooltip. */
     readonly title?: string;
+    readonly former?: boolean;
     readonly actions: readonly TagElementProps[];
   };
   /** The addresses of its pages, null where there is none. */
@@ -356,11 +358,14 @@ export function resultRow(
                 div(
                   ["cc-result-read"],
                   [
-                    stateElement(row.read.unread ? unread : read, {
-                      "data-read-state": row.read.unread ? "unread" : "read",
-                      // A mark changes the word in place: a screen reader says it.
-                      "aria-live": "polite",
-                    }),
+                    stateElement(
+                      row.read.stateLabel ?? (row.read.unread ? unread : read),
+                      {
+                        "data-read-state": row.read.unread ? "unread" : "read",
+                        // A mark changes the word in place: a screen reader says it.
+                        "aria-live": "polite",
+                      },
+                    ),
                   ],
                   { "data-words": `${unread}\n${read}` },
                 ),
@@ -368,6 +373,7 @@ export function resultRow(
             : []),
           stateElement(row.place.text, {
             "data-reference-membership": row.place.kind,
+            ...(row.place.former ? { "data-former-place": "true" } : {}),
             ...(row.place.title ? { title: row.place.title } : {}),
           }),
         ],
@@ -400,7 +406,7 @@ export function resultRow(
 /** Says of a row, which stays with its buttons, that its work is read or unread. */
 export function markResultRow(
   row: HTMLElement,
-  { unread, mark }: NonNullable<ResultRow["read"]>,
+  { unread, mark, stateLabel }: NonNullable<ResultRow["read"]>,
 ): void {
   const state = unread ? "unread" : "read";
   row.setAttribute("data-read-state", state);
@@ -408,8 +414,10 @@ export function markResultRow(
   // Written only when it changes: a screen reader says each word written here.
   if (said.getAttribute("data-read-state") !== state) {
     said.setAttribute("data-read-state", state);
-    said.lastElementChild!.textContent = getString(`result-${state}-label`);
   }
+  const text = stateLabel ?? getString(`result-${state}-label`);
+  if (said.lastElementChild!.textContent !== text)
+    said.lastElementChild!.textContent = text;
   const cell = row.querySelector('[data-column="read"]')!;
   const button = cell.querySelector("button");
   if (!mark) {

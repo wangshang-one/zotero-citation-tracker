@@ -29,6 +29,7 @@ import type {
   CursorAdvance,
   LibraryMove,
   MarkRequest,
+  SavedWork,
   ObjectPath,
   OutboxEntry,
   PaperSummary,
@@ -177,10 +178,9 @@ export interface TrackerProjection {
  * other write can come between (design P3). */
 export interface CheckStep {
   /** Runs directly before the store call, with the paper as the store holds
-   * it then, and gives the part of the check that depends on it. When it
-   * throws, nothing is written and the promise rejects with its error: the
-   * paper no longer has the identity the result was fetched for. */
-  admit(stored: PaperSummary | undefined): Pick<CheckResult, "quiet">;
+   * it then. When it throws, nothing is written and the promise rejects
+   * with its error: the paper has changed identity since the request. */
+  admit(stored: PaperSummary | undefined): void;
   /** Runs after the store call, with the paper's cards as it left them. */
   recorded(cards: readonly CitationView[]): void;
 }
@@ -222,8 +222,12 @@ export interface TrackerRuntime {
   write(change: StoreChange | StoreChangeStep): Promise<void>;
   recordCheck(check: CheckResult, step?: CheckStep): Promise<CheckOutcome>;
   mark(request: MarkRequest): Promise<boolean>;
+  /** Every work with a DOI and no mark of its own, even when unlisted. */
+  unmarkedWorks(): Promise<SavedWork[]>;
+  /** One logged change for the matches that still have this DOI and no mark. */
+  markSaved(works: SavedWork[]): Promise<void>;
   moveLibrary(move: LibraryMove): Promise<void>;
-  /** Calls the listener after the commit of a `write`, `recordCheck`, `mark` or
+  /** Calls the listener after the commit of a `write`, `recordCheck`, `markSaved`, `mark` or
    * `moveLibrary` that changed a row, also when the reread after it fails, until the
    * function it returns is called. */
   onLocalChange(listener: () => void): () => void;

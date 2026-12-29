@@ -1,9 +1,21 @@
 import { assert } from "chai";
-import { recordCitationChecks } from "../../src/modules/citationState";
+import {
+  recordCitationChecks,
+  type CitationCheckResult,
+} from "../../src/modules/citationState";
 import { fetchItemCitationCheck } from "../../src/modules/doi";
 import { StoreInputError } from "../../src/modules/trackerStore/contract";
 import { assertRejects } from "../assertRejects";
-import { check, MINUTE, PAPER_A } from "../trackerStoreFixtures";
+import { Clock } from "../testClock";
+import {
+  check,
+  iso,
+  JOURNAL,
+  MINUTE,
+  PAPER_A,
+  PAPER_B,
+  START,
+} from "../trackerStoreFixtures";
 import {
   a,
   b,
@@ -19,27 +31,7 @@ import {
   running,
   settledValue,
 } from "./fixtures";
-import { PAPER_B } from "../trackerStoreFixtures";
 import { day, records } from "./records";
-
-/** The first page of 100 results, all that 0.16.25 and earlier stored of a paper. */
-const FIRST_PAGE = Array.from(
-  { length: 100 },
-  (_, index) => "W" + (index + 100),
-);
-/** The start of the monitoring, before and at the day from which every page was read. */
-const PAGING_CASES = [
-  {
-    since: "the last moment before 2026-08-17",
-    start: "2026-08-16T23:59:59.999Z",
-    unread: ["W301", "W302"],
-  },
-  {
-    since: "2026-08-17",
-    start: "2026-08-17T00:00:00.000Z",
-    unread: ["W300", "W301", "W302"],
-  },
-];
 
 describe("store-backed check completion", function () {
   this.timeout(120_000); // It only ends a case that hangs (runtimePass.test.ts).
@@ -255,119 +247,66 @@ describe("store-backed check completion", function () {
     }
   });
 
-  it("the routed caller treats omitted old paging results as quiet but keeps a later work unread", async function () {
-    const baseline = Array.from(
+  // Until 0.26.0 a paper with exactly 100 quiet works since before 2026-08-17 was taken
+  // for one with the first page only, and what was published before its start was silent.
+  it("the routed caller reminds of a work of the month before the start, also beside exactly 100 quiet works", async function () {
+    const quiet = Array.from(
       { length: 100 },
       (_, index) => "W" + (index + 100),
     );
-    const start = "2026-08-15T00:00:00.000Z";
-    const f = await fixture(
-      records({
-        histories: [
-          {
-            libraryID: 1,
-            key: a.key,
-            seed: "W9001",
-            start,
-            check: start,
-            count: 102,
-            read: baseline,
-            unread: [],
-          },
-        ],
-      }),
-    );
-    const runtime = await running(f);
-    await recordCitationChecks(
-      [
-        {
-          item: a,
-          seedOpenAlexId: "W9001",
-          citingOpenAlexIds: [...baseline, "W300", "W301"],
-          totalCount: 102,
-          citingWorks: [
-            { id: "W300", publicationDate: "2025-01-01" },
-            { id: "W301", publicationDate: "2026-08-17" },
-          ],
-        },
-      ],
-      false,
-    );
-    await assertView(runtime, PAPER_A, 1, ["W301"]);
-    const old = settledValue(await runtime.citations(PAPER_A)).find(
-      (card) => card.work === "W300",
-    );
-    assert.equal(old?.firstSeen, start);
-    assert.isFalse(old?.alert);
-    await assertFresh(f, runtime);
-  });
-
-  /** A store with the first page of a paper, and then a check that finds more. */
-  async function checkedAfterFirstPage(
-    start: string,
-    unread: string[],
-    found: { id: string; publicationDate: string | null }[],
-  ) {
-    const works = [
-      ...new Set([...FIRST_PAGE, ...unread, ...found.map(({ id }) => id)]),
-    ];
+    const start = "2026-08-01T00:00:00.000Z";
     const f = await fixture(
       records({
         histories: [
           {
             ...{ libraryID: 1, key: a.key, seed: "W9001" },
-            ...{ start, check: start, count: works.length },
-            ...{ read: FIRST_PAGE, unread },
+            ...{ start, check: start, count: 102, read: quiet },
           },
         ],
       }),
     );
     const runtime = await running(f);
-    const [result] = await recordCitationChecks(
-      [
-        {
-          item: a,
-          seedOpenAlexId: "W9001",
-          citingOpenAlexIds: works,
-          totalCount: works.length,
-          citingWorks: found,
-        },
-      ],
-      false,
-    );
-    return { f, runtime, result };
-  }
-
-  // Fault: the unread works are counted into the first page, which has 101 works then.
-  it("the routed caller keeps omitted old paging results quiet when a later work was already found, which stays unread", async function () {
-    const { f, runtime, result } = await checkedAfterFirstPage(
-      "2026-08-15T05:27:01.000Z",
-      ["W301"],
-      [
-        { id: "W300", publicationDate: "1985-12-01" },
-        { id: "W301", publicationDate: "2026-08-17" },
-        { id: "W302", publicationDate: "2026-08-18" },
-      ],
-    );
-    assert.deepEqual(result.newWorkIds, ["W302"]);
-    await assertView(runtime, PAPER_A, 2, ["W301", "W302"]);
+    const work = (id: string, publicationDate: string) => ({
+      id,
+      publicationDate,
+      facts: { ...JOURNAL, title: id, doi: null, publicationDate },
+    });
+    const clock = new Clock();
+    clock.time = START;
+    // Only the present time: every timer stays a real one.
+    clock.install(Infinity);
+    let result: CitationCheckResult;
+    try {
+      [result] = await recordCitationChecks(
+        [
+          {
+            item: a,
+            seedOpenAlexId: "W9001",
+            citingOpenAlexIds: [...quiet, "W300", "W301"],
+            totalCount: 102,
+            citingWorks: [
+              work("W300", "2026-07-15"),
+              work("W301", "1985-12-01"),
+            ],
+          },
+        ],
+        false,
+      );
+    } finally {
+      clock.restore();
+    }
+    assert.deepEqual(result.newWorkIds, ["W300"]);
+    await assertView(runtime, PAPER_A, 1, ["W300"]);
+    const cards = settledValue(await runtime.citations(PAPER_A));
+    for (const [id, setAside] of [
+      ["W300", null],
+      ["W301", "old"],
+    ] as const)
+      assert.deepInclude(
+        cards.find(({ work }) => work === id),
+        { firstSeen: iso(START), alert: true, listed: true, setAside },
+        id,
+      );
     await assertFresh(f, runtime);
   });
-
-  // Faults: another day, or none, and old works of a complete baseline never remind.
-  for (const { since, start, unread } of PAGING_CASES)
-    it(`the routed caller, for a paper with 100 works since ${since}, reminds of ${unread} when more are found`, async function () {
-      const { f, runtime, result } = await checkedAfterFirstPage(
-        start,
-        [],
-        [
-          { id: "W300", publicationDate: "1985-12-01" },
-          { id: "W301", publicationDate: "2026-08-18" },
-          { id: "W302", publicationDate: null },
-        ],
-      );
-      assert.sameMembers(result.newWorkIds, unread);
-      await assertView(runtime, PAPER_A, unread.length, unread);
-      await assertFresh(f, runtime);
-    });
 });

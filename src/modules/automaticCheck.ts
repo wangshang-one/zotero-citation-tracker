@@ -336,24 +336,15 @@ function completionDetails(summary: AutomaticCheckSummary): string[] {
   return details;
 }
 
-function showCompletion(
-  summary: AutomaticCheckSummary,
-  newCitationTargets: readonly NewCitationNotificationTarget[],
-): void {
-  const completionKind = automaticCheckCompletionKind(summary);
-  if (completionKind === "new-citations") {
-    notifyAutomaticNewCitations(newCitationTargets);
-    return;
-  }
-
-  if (completionKind === "summary-success") return;
+function showCompletion(summary: AutomaticCheckSummary): void {
+  if (automaticCheckCompletionKind(summary) !== "summary-warning") return;
 
   const details = completionDetails(summary);
 
   createNotification(addon.data.config.addonName, 4000)
     .createLine({
       text: `${getString("auto-check-complete")} · ${details.join(" · ")}`,
-      type: completionKind === "summary-warning" ? "warning" : "success",
+      type: "warning",
     })
     .show();
 }
@@ -783,120 +774,126 @@ async function runStorePass(
   let suspended = false;
   const order = inDrawnOrder(selected);
 
-  for (let index = 0; index < order.length; index += 1) {
-    if (signal.aborted) return summary;
-    const [targetId, item] = order[index];
-    // Whether the paper is monitored is asked before anything is changed for it,
-    // and again when its turn has come (design S2).
-    let monitored = isPaperEffectivelyMonitored(item);
-    if (monitored === true && shouldSkipAutomaticCitationCheck(item)) {
-      if (immediateCoverageReason(item) === "missing-doi")
-        summary.skippedWithoutDoi += 1;
-      else summary.skippedUnavailable = (summary.skippedUnavailable || 0) + 1;
-      changeFailures((state) => removeAutomaticCheckTarget(state, targetId));
-      continue;
-    }
-
-    let began: CheckMarks = {};
-    /** The attempt ended for this paper, with a failure or without one. */
-    const ended = (failure?: OpenAlexErrorKind, retryAfterMs?: number) => {
-      changeFailures((state) =>
-        failure
-          ? recordAutomaticCheckFailure(
-              state,
-              targetId,
-              failure,
-              Date.now(),
-              retryAfterMs,
-            )
-          : removeAutomaticCheckTarget(state, targetId),
-      );
-      endMarks(targetId, began);
-    };
-    try {
-      const result =
-        monitored === true
-          ? await fetchItemCitationCheck(item, undefined, signal, () => {
-              monitored = isPaperEffectivelyMonitored(item);
-              began = { ...marks.get(targetId) };
-              const now = askContext(interval);
-              return (
-                monitored === true &&
-                (force || nextAskAt(targetId, item, now) <= now.now)
-              );
-            })
-          : undefined;
-      if (!result) {
-        // Not monitored any more, or another computer has checked it meanwhile.
-        if (monitored !== "unknown") continue;
-        suspended = true;
-        if (force)
-          waitToStart(
-            force,
-            order.slice(index).map(([rest]) => rest),
-            { ...options, rest: !requested || options.rest },
-          );
-        break;
-      }
-      // An incomplete list is an answer, but the paper stays due; the retry
-      // spaces its repetitions.
-      ended(fetchedCheckComplete(result) ? undefined : "server");
-      summary.checked += 1;
-      const { newWorkIds, baselineCreated } = result.citationCheck;
-      summary.newCitations += newWorkIds.length;
-      if (newWorkIds.length)
-        newCitationTargets.push({
-          libraryID: item.libraryID,
-          key: item.key,
-          workIds: newWorkIds,
-        });
-      if (baselineCreated) summary.baselinesCreated += 1;
-    } catch (error) {
-      if (isOpenAlexRequestCancelled(error) || signal.aborted) break;
-      if (!trackerStoreWritable()) {
-        // A storage failure is not the paper's: nothing is recorded for it or for
-        // the untouched papers, which stay due after a restart.
-        Zotero.logError(error as Error);
-        return summary;
-      }
-      if (error instanceof CitationCoverageUnavailableError) {
-        summary.skippedUnavailable = (summary.skippedUnavailable || 0) + 1;
-        ended();
+  try {
+    for (let index = 0; index < order.length; index += 1) {
+      if (signal.aborted) return summary;
+      const [targetId, item] = order[index];
+      // Whether the paper is monitored is asked before anything is changed for it,
+      // and again when its turn has come (design S2).
+      let monitored = isPaperEffectivelyMonitored(item);
+      if (monitored === true && shouldSkipAutomaticCitationCheck(item)) {
+        if (immediateCoverageReason(item) === "missing-doi")
+          summary.skippedWithoutDoi += 1;
+        else summary.skippedUnavailable = (summary.skippedUnavailable || 0) + 1;
+        changeFailures((state) => removeAutomaticCheckTarget(state, targetId));
         continue;
       }
-      if (error instanceof IncompleteCitationCheckError) {
-        // No baseline from an incomplete first check: nothing was recorded, so it
-        // counts as a failure, not as checked.
-        Zotero.logError(error);
-        summary.failures += 1;
-        ended("server");
-      } else {
-        const failure = classifyOpenAlexError(error);
-        if (failure.credentialReplaced) {
-          // The failure says nothing of the paper or of the present credential:
-          // the same paper is asked for again (design S4).
-          index -= 1;
-          continue;
-        }
-        Zotero.logError(failure);
-        summary.failures += 1;
-        ended(failure.kind, failure.retryAfterMs);
-        if (automaticCheckFailureBlocksPass(failure.kind)) {
-          // It holds for the service, not for the papers that were not asked. A
-          // refused key and a rate limit have their own pause too (openalex.ts).
-          if (failure.kind !== "authentication") recordServiceFailure();
-          passFailure = failure;
+
+      let began: CheckMarks = {};
+      /** The attempt ended for this paper, with a failure or without one. */
+      const ended = (failure?: OpenAlexErrorKind, retryAfterMs?: number) => {
+        changeFailures((state) =>
+          failure
+            ? recordAutomaticCheckFailure(
+                state,
+                targetId,
+                failure,
+                Date.now(),
+                retryAfterMs,
+              )
+            : removeAutomaticCheckTarget(state, targetId),
+        );
+        endMarks(targetId, began);
+      };
+      try {
+        const result =
+          monitored === true
+            ? await fetchItemCitationCheck(item, undefined, signal, () => {
+                monitored = isPaperEffectivelyMonitored(item);
+                began = { ...marks.get(targetId) };
+                const now = askContext(interval);
+                return (
+                  monitored === true &&
+                  (force || nextAskAt(targetId, item, now) <= now.now)
+                );
+              })
+            : undefined;
+        if (!result) {
+          // Not monitored any more, or another computer has checked it meanwhile.
+          if (monitored !== "unknown") continue;
+          suspended = true;
+          if (force)
+            waitToStart(
+              force,
+              order.slice(index).map(([rest]) => rest),
+              { ...options, rest: !requested || options.rest },
+            );
           break;
         }
+        // An incomplete list is an answer, but the paper stays due; the retry
+        // spaces its repetitions.
+        ended(fetchedCheckComplete(result) ? undefined : "server");
+        summary.checked += 1;
+        const { newWorkIds, firstFoundWorkIds, baselineCreated } =
+          result.citationCheck;
+        summary.newCitations += newWorkIds.length;
+        if (!baselineCreated && firstFoundWorkIds?.length)
+          newCitationTargets.push({
+            libraryID: item.libraryID,
+            key: item.key,
+            workIds: firstFoundWorkIds,
+          });
+        if (baselineCreated) summary.baselinesCreated += 1;
+      } catch (error) {
+        if (isOpenAlexRequestCancelled(error) || signal.aborted) break;
+        if (!trackerStoreWritable()) {
+          // A storage failure is not the paper's: nothing is recorded for it or for
+          // the untouched papers, which stay due after a restart.
+          Zotero.logError(error as Error);
+          return summary;
+        }
+        if (error instanceof CitationCoverageUnavailableError) {
+          summary.skippedUnavailable = (summary.skippedUnavailable || 0) + 1;
+          ended();
+          continue;
+        }
+        if (error instanceof IncompleteCitationCheckError) {
+          // No baseline from an incomplete first check: nothing was recorded, so it
+          // counts as a failure, not as checked.
+          Zotero.logError(error);
+          summary.failures += 1;
+          ended("server");
+        } else {
+          const failure = classifyOpenAlexError(error);
+          if (failure.credentialReplaced) {
+            // The failure says nothing of the paper or of the present credential:
+            // the same paper is asked for again (design S4).
+            index -= 1;
+            continue;
+          }
+          Zotero.logError(failure);
+          summary.failures += 1;
+          ended(failure.kind, failure.retryAfterMs);
+          if (automaticCheckFailureBlocksPass(failure.kind)) {
+            // It holds for the service, not for the papers that were not asked. A
+            // refused key and a rate limit have their own pause too (openalex.ts).
+            if (failure.kind !== "authentication") recordServiceFailure();
+            passFailure = failure;
+            break;
+          }
+        }
       }
+      await new Promise<void>((resolve) => setTimeout(resolve, REQUEST_GAP_MS));
     }
-    await new Promise<void>((resolve) => setTimeout(resolve, REQUEST_GAP_MS));
+  } finally {
+    if (newCitationTargets.length)
+      notifyAutomaticNewCitations(newCitationTargets);
   }
 
   if (signal.aborted) return summary;
   if ((!requested || options.rest) && !passFailure && !suspended)
     setPref("autoCheckLastRun", new Date().toISOString());
-  showCompletion(summary, newCitationTargets);
+  showCompletion(summary);
   if (options.manual && passFailure) throw passFailure;
   return summary;
 }

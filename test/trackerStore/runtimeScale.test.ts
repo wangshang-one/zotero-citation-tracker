@@ -223,7 +223,7 @@ function facts(index: number): WorkFacts {
     ...(paired ? JOURNAL : PREPRINT),
     // The newest works, which the map draws, hold unread ones: the alerts are
     // on every fifth work, never on a journal version.
-    ...(index % 50 === 5 ? { publicationDate: "2024-03-01" } : {}),
+    ...(index % 50 === 5 ? { publicationDate: "2097-03-01" } : {}),
     title: PREPRINT.title + " number " + own + " of a synthetic series",
     doi: paired ? "10.1000/scale-version-" + own : null,
   };

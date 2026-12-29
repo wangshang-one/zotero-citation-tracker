@@ -2,12 +2,17 @@ import { shownView } from "../centerToolbar";
 import { assert } from "chai";
 import {
   disposeCitationNotifications,
+  initializeCitationNotifications,
   notifyAutomaticNewCitations,
 } from "../../src/modules/citationNotifications";
 import {
   disposeCitationCenter,
   showCitationCenter,
 } from "../../src/modules/resultsDialog";
+import {
+  disposeSavedWorks,
+  initializeSavedWorks,
+} from "../../src/modules/savedWorks";
 import { whenUnreadViewSettled } from "../../src/modules/trackerStoreAccess";
 import type { TrackerRuntime } from "../../src/modules/trackerStore/runtimeContract";
 import { createNotification } from "../../src/utils/notification";
@@ -18,6 +23,7 @@ import {
   a,
   b,
   cleanupRuntime,
+  clickNotice,
   fakeItem,
   fakeLibrary,
   fixture,
@@ -34,7 +40,7 @@ const c = { libraryID: 1, key: "CCCC3333", title: "C", doi: "10.1000/c" };
 const papers = [a, b, c];
 const path = ({ key }: typeof a) => `users/7/items/${key}`;
 const identity = ({ libraryID, key }: typeof a) => `${libraryID}:${key}`;
-/** What the automatic check reports: one new citation in each of these papers. */
+/** What the automatic check reports: `W2`, found in each of these papers. */
 const found = (...of: (typeof a)[]) =>
   of.map(({ libraryID, key }) => ({ libraryID, key, workIds: ["W2"] }));
 
@@ -75,20 +81,6 @@ describe("a click on the notice of new citations", function () {
   }
   const noticeOf = (...of: (typeof a)[]) =>
     notice(() => notifyAutomaticNewCitations(found(...of)));
-
-  /** A press and a release of the mouse, the way they come from the platform. */
-  function click(target: Window, button = PRIMARY) {
-    const { left, top, width, height } = line(target)!.getBoundingClientRect();
-    for (const type of ["mousedown", "mouseup"])
-      target.windowUtils.sendMouseEvent(
-        type,
-        left + width / 2,
-        top + height / 2,
-        button,
-        1,
-        0,
-      );
-  }
 
   /** The one window that has opened, once it shows its paper. */
   async function center(at = 0): Promise<Window> {
@@ -171,12 +163,16 @@ describe("a click on the notice of new citations", function () {
         coverage: supported(paper.doi, `W900${index + 1}`, day(2)),
       })),
     });
+    // As the start of the plugin does it.
+    initializeSavedWorks();
+    initializeCitationNotifications();
   });
 
   afterEach(async function () {
     try {
       Services.ww.unregisterNotification(observer);
       disposeCitationNotifications();
+      disposeSavedWorks();
       Zotero.ProgressWindowSet.closeAll();
       disposeCitationCenter();
       await cleanupRuntime();
@@ -189,7 +185,7 @@ describe("a click on the notice of new citations", function () {
   it("opens the paper on its unread citations and marks nothing as read", async function () {
     const shown = await noticeOf(b);
     assert.isEmpty(centers(), "nothing opens without a click");
-    click(shown);
+    clickNotice(shown);
     const window = await center();
     await until(() => shown.closed, "the notice closes");
     await assertShowsUnread(window, b);
@@ -210,7 +206,7 @@ describe("a click on the notice of new citations", function () {
   });
 
   it("opens the first of three papers and lists the others", async function () {
-    click(await noticeOf(b, c, a));
+    clickNotice(await noticeOf(b, c, a));
     const window = await center();
     await assertShowsUnread(window, b);
     assert.sameMembers(listed(window), papers.map(identity));
@@ -221,7 +217,7 @@ describe("a click on the notice of new citations", function () {
     const shown = await noticeOf(a, b, c);
     library.items.splice(0, 1);
     library.items[0].deleted = true;
-    click(shown);
+    clickNotice(shown);
     await assertShowsUnread(await center(), c);
     assert.lengthOf(centers(), 1);
   });
@@ -229,7 +225,7 @@ describe("a click on the notice of new citations", function () {
   it("opens the list of unread papers when none of its papers is there", async function () {
     const shown = await noticeOf(a, b);
     library.items.splice(0, 2);
-    click(shown);
+    clickNotice(shown);
     const window = await center();
     assert.equal(listFilter(window), "citation-center-filter-unread");
     await until(() => listed(window).includes(identity(c)), "the papers");
@@ -242,15 +238,19 @@ describe("a click on the notice of new citations", function () {
 
   it("chooses a paper with unread citations in the list of unread papers", async function () {
     await readAll();
-    await runtime.recordCheck(
-      check(f.files, path(c), ["W1", "W2", "W3"], {
-        seed: "W9003",
-        at: day(3),
-      }),
+    for (const [paper, seed] of [
+      [b, "W9002"],
+      [c, "W9003"],
+    ] as const)
+      await runtime.recordCheck(
+        check(f.files, path(paper), ["W1", "W2", "W3"], { seed, at: day(3) }),
+      );
+    // Only what is still unread is announced.
+    const shown = await notice(() =>
+      notifyAutomaticNewCitations([{ ...found(b)[0], workIds: ["W3"] }]),
     );
-    const shown = await noticeOf(b);
     library.items.splice(1, 1);
-    click(shown);
+    clickNotice(shown);
     const window = await center();
     await assertShowsUnread(window, c);
     assert.sameMembers(listed(window), [identity(c)]);
@@ -260,7 +260,7 @@ describe("a click on the notice of new citations", function () {
     const shown = await noticeOf(b);
     await readAll();
     library.items.splice(1, 1);
-    click(shown);
+    clickNotice(shown);
     const window = await center();
     await until(
       () => Boolean(window.document.querySelector(".cc-empty-detail")),
@@ -294,7 +294,7 @@ describe("a click on the notice of new citations", function () {
       focused++;
       focus.call(window);
     };
-    click(shown);
+    clickNotice(shown);
     await assertShowsUnread(window, a);
     assert.equal(focused, 1);
     assert.lengthOf(centers(), 1, "no second window");
@@ -303,7 +303,7 @@ describe("a click on the notice of new citations", function () {
   const callers = {
     "the notice": async () => {
       const shown = await noticeOf(a);
-      return { act: () => click(shown), dispose: () => {} };
+      return { act: () => clickNotice(shown), dispose: () => {} };
     },
     "the item menu": async () => {
       const menu = await registerFixtureItemMenu();
@@ -345,7 +345,7 @@ describe("a click on the notice of new citations", function () {
     await showCitationCenter({ focusedItem: library.items[0] });
     const window = await center();
     assert.equal(selected(window), identity(a));
-    click(shown);
+    clickNotice(shown);
     await assertShowsUnread(window, b);
     assert.lengthOf(centers(), 1);
   });
@@ -354,7 +354,7 @@ describe("a click on the notice of new citations", function () {
     const byItself = await noticeOf(a);
     const began = Date.now();
     const dismissed = await noticeOf(b);
-    click(dismissed, SECONDARY);
+    clickNotice(dismissed, SECONDARY);
     await until(() => dismissed.closed, "the secondary button closes it");
     assert.isFalse(byItself.closed, "the other notice stays");
     while (!byItself.closed && Date.now() - began < 20_000) await realDelay(50);
@@ -400,7 +400,7 @@ describe("a click on the notice of new citations", function () {
       value: { alert: (...values: unknown[]) => alerts.push(values) },
     });
     try {
-      click(shown);
+      clickNotice(shown);
       await until(() => logged.includes(failure), "the error is logged");
       await until(() => shown.closed, "the notice closes all the same");
       await realDelay(200);
@@ -423,7 +423,7 @@ describe("a click on the notice of new citations", function () {
         .createLine({ text: "A check is running" })
         .show(),
     );
-    click(shown);
+    clickNotice(shown);
     await until(() => shown.closed, "a click closes it");
     await realDelay(500);
     assert.isEmpty(centers());

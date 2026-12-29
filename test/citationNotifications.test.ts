@@ -1,12 +1,8 @@
 import { assert } from "chai";
 import { config } from "../package.json";
 import {
-  addedUnreadCitationTargets,
   disposeCitationNotifications,
-  notifyAutomaticNewCitations,
   presentNewCitationNotification,
-  updateUnreadCitationSnapshot,
-  type UnreadCitationSnapshot,
 } from "../src/modules/citationNotifications";
 import { pluginInstance } from "./pluginInstance";
 import {
@@ -27,10 +23,6 @@ import {
   startEmptyStore,
 } from "./trackerStore/fixtures";
 
-function unread(entries: [string, string[]][]): UnreadCitationSnapshot {
-  return new Map(entries.map(([paper, works]) => [paper, new Set(works)]));
-}
-
 function work(id: string, publicationDate: string | null): OpenAlexCitingWork {
   return {
     id: `https://openalex.org/${id}`,
@@ -42,7 +34,7 @@ function work(id: string, publicationDate: string | null): OpenAlexCitingWork {
   };
 }
 
-/** Seven new citations in three papers. */
+/** Seven newly found works that cite three papers. */
 const NEWS = [
   { libraryID: 1, key: "AAAA1234", workIds: ["W1", "W2", "W3", "W4"] },
   { libraryID: 1, key: "BBBB1234", workIds: ["W5", "W6"] },
@@ -50,53 +42,6 @@ const NEWS = [
 ];
 
 describe("citation notifications", function () {
-  it("reports only newly added unread work IDs", function () {
-    const previous = unread([
-      ["1:AAAA", ["W1"]],
-      ["2:BBBB", ["W2"]],
-    ]);
-    const current = unread([
-      ["1:AAAA", ["W1", "W3"]],
-      ["2:BBBB", ["W2"]],
-      ["3:CCCC", ["W4"]],
-    ]);
-
-    assert.deepEqual(addedUnreadCitationTargets(previous, current), [
-      { libraryID: 1, key: "AAAA", workIds: ["W3"] },
-      { libraryID: 3, key: "CCCC", workIds: ["W4"] },
-    ]);
-  });
-
-  it("does not report unchanged unread state", function () {
-    const state = unread([["1:AAAA", ["W1"]]]);
-    assert.deepEqual(addedUnreadCitationTargets(state, state), []);
-  });
-
-  it("updates only the citation papers named by an invalidation", function () {
-    const current = unread([
-      ["1:AAAA", ["W1"]],
-      ["2:BBBB", ["W2"]],
-    ]);
-    const changed = unread([["1:AAAA", ["W3"]]]);
-
-    assert.deepEqual(
-      [
-        ...updateUnreadCitationSnapshot(
-          current,
-          [
-            { libraryID: 1, key: "AAAA" },
-            { libraryID: 3, key: "CCCC" },
-          ],
-          changed,
-        ),
-      ],
-      [
-        ["1:AAAA", new Set(["W3"])],
-        ["2:BBBB", new Set(["W2"])],
-      ],
-    );
-  });
-
   it("updates context-menu unread counts without resolving every cache", async function () {
     const paper = {
       libraryID: 1,
@@ -323,17 +268,20 @@ describe("citation notifications", function () {
     Services.ww.registerNotification(observer);
     try {
       const news = await look(() =>
-        notifyAutomaticNewCitations(
+        presentNewCitationNotification(
           Array.from({ length: 128 }, (_, paper) => ({
             libraryID: 1,
             key: `AAAA1${paper + 100}`,
-            workIds: Array.from({ length: 10 }, (_, work) => `W${work + 1}`),
+            workIds: Array.from(
+              { length: 10 },
+              (_, work) => `W${10 * paper + work + 1}`,
+            ),
           })),
         ),
       );
       assert.equal(
         news.text?.replace(/[\u2068\u2069]/g, ""),
-        "1,280 new citations in 128 papers. Click to view.",
+        "1,280 newly found citing works for 128 papers. Click to view.",
       );
       assert.equal(news.rows, 1, "the line is not broken");
       assert.deepEqual([...news.cursors], ["pointer"]);
@@ -354,7 +302,7 @@ describe("citation notifications", function () {
       );
       assert.match(
         chinese,
-        /new-citations-summary = .+ 篇引用。点击查看。\r?\n/,
+        /new-citations-summary = .*发现.*引用.*。点击查看。\r?\n/,
       );
     } finally {
       Services.ww.unregisterNotification(observer);

@@ -456,7 +456,6 @@ async function completeItemCitationCheck(
           citingOpenAlexIds: works.map((work) => work.id),
           citingWorks: works.map((work) => ({
             id: work.id,
-            publicationDate: work.publication_date,
             facts: citingWorkFacts(work),
           })),
           item: { libraryID, key, title: itemTitle, doi },

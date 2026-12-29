@@ -1,4 +1,6 @@
 import {
+  AUTOMATIC_WRITER,
+  type SavedWork,
   StoreInputError,
   StoreSeedConflictError,
   StoreStoppedError,
@@ -47,7 +49,7 @@ export class LocalTrackerStore implements TrackerStore {
   private failed = false;
   private writer?: string;
   /** The changes made here that were committed: those of `write`, `recordCheck`,
-   * `mark` and `moveLibrary` that changed a row. */
+   * `mark`, `markSaved` and `moveLibrary` that changed a row. */
   localChanges = 0;
   private readonly shutdown = () => this.close();
 
@@ -114,7 +116,14 @@ export class LocalTrackerStore implements TrackerStore {
     );
     if (!Number.isSafeInteger(sequence) || sequence < 1)
       throw new StoreInputError("Stamp clock exhausted");
-    return { sequence, writer: (this.writer ??= this.env.randomId()) };
+    if (!this.writer) {
+      let writer = this.env.randomId();
+      if (writer === AUTOMATIC_WRITER) writer = this.env.randomId();
+      if (writer === AUTOMATIC_WRITER)
+        throw new StoreInputError("Reserved writer ID");
+      this.writer = writer;
+    }
+    return { sequence, writer: this.writer };
   }
 
   private async logEntry(
@@ -268,9 +277,7 @@ export class LocalTrackerStore implements TrackerStore {
     return this.run(async () => {
       const result = await this.localTransaction(async () => {
         validate.requireValid(
-          check &&
-            Array.isArray(check.works) &&
-            (check.quiet === undefined || Array.isArray(check.quiet)),
+          check && Array.isArray(check.works),
           "Invalid citation check",
         );
         validate.objectPath(check.paper, "paper");
@@ -303,12 +310,6 @@ export class LocalTrackerStore implements TrackerStore {
           for (const row of rows) known.add(row.getResultByIndex(0) as string);
           after = rows[rows.length - 1].getResultByIndex(0) as string;
           await yieldThread();
-        }
-        const quiet = new Set<string>();
-        for (const id of check.quiet ?? []) {
-          validate.workId(id);
-          quiet.add(id);
-          if (quiet.size % BATCH_SIZE === 0) await yieldThread();
         }
         const seen = new Set<string>();
         const batch: RecordBatch = {};
@@ -348,8 +349,7 @@ export class LocalTrackerStore implements TrackerStore {
               (batch.relationships ??= []).push({
                 paper: check.paper,
                 work: work.id,
-                firstSeen:
-                  baselineCreated || quiet.has(work.id) ? start : found,
+                firstSeen: baselineCreated ? start : found,
                 // Not a conclusion of this check: the baseline may not be here yet.
                 alert: false,
               });
@@ -417,6 +417,70 @@ export class LocalTrackerStore implements TrackerStore {
             result: true,
             entry: await this.logEntry({ batch: { works: [work] } }),
           };
+        }),
+      true,
+    );
+  }
+
+  unmarkedWorks(): Promise<SavedWork[]> {
+    return this.run(async () => {
+      const works: SavedWork[] = [];
+      let after = 0;
+      while (true) {
+        const rows = await this.db.execute(
+          `SELECT id,name,json_extract(facts,'$.value.doi') FROM works
+          WHERE id>? AND mark IS NULL AND json_extract(facts,'$.value.doi')<>''
+          ORDER BY id LIMIT ${BATCH_SIZE}`,
+          [after],
+        );
+        if (!rows.length) return works;
+        for (const row of rows) {
+          after = row.getResultByIndex(0) as number;
+          works.push({
+            work: row.getResultByIndex(1) as string,
+            doi: row.getResultByIndex(2) as string,
+          });
+        }
+        await yieldThread();
+      }
+    });
+  }
+
+  markSaved(works: SavedWork[]): Promise<void> {
+    return this.run(
+      () =>
+        this.localTransaction(async () => {
+          validate.requireValid(Array.isArray(works), "Invalid saved works");
+          const matched = new Set<string>();
+          for (let offset = 0; offset < works.length; offset += BATCH_SIZE) {
+            const chunk = works.slice(offset, offset + BATCH_SIZE);
+            for (const pair of chunk) {
+              validate.requireValid(
+                pair && typeof pair.doi === "string" && pair.doi.length,
+                "Invalid matched DOI",
+              );
+              validate.workId(pair.work);
+            }
+            // A click or a correction may have reached the queue before us.
+            const rows = await this.db.execute(
+              `SELECT w.name FROM json_each(?) j
+              CROSS JOIN works w ON w.name=json_extract(j.value,'$.work')
+              WHERE w.mark IS NULL
+                AND json_extract(w.facts,'$.value.doi')=json_extract(j.value,'$.doi')
+              ORDER BY j.key`,
+              [JSON.stringify(chunk)],
+            );
+            for (const row of rows)
+              matched.add(row.getResultByIndex(0) as string);
+            await yieldThread();
+          }
+          if (!matched.size) return { result: undefined };
+          const mark = {
+            value: true,
+            stamp: { sequence: 1, writer: AUTOMATIC_WRITER },
+          };
+          const batch = { works: Array.from(matched, (id) => ({ id, mark })) };
+          return { result: undefined, entry: await this.logEntry({ batch }) };
         }),
       true,
     );

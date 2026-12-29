@@ -75,6 +75,10 @@ export function citationCenterButton(
  * that counts as read, and the listed versions of the same work are named.
  */
 export interface StoreCitationCardState {
+  ageLabel?: string;
+  saved?: boolean;
+  versionDois?: string[];
+  versionInLibrary?: boolean;
   unread: boolean;
   canMarkUnread: boolean;
   /** The store path of the paper, for a reread after a click that changed
@@ -120,6 +124,7 @@ export function citationCenterWorkRead(
   );
   return {
     unread,
+    stateLabel: store?.ageLabel,
     mark: {
       label,
       attributes: {
@@ -158,6 +163,9 @@ export function citationCenterWorkCard(
           args: { source: alternateSource },
         })
       : "");
+  const place = citationLibraryPlace(libraryStatus);
+  const former =
+    store?.saved && !store.versionInLibrary && place.kind !== "local";
   return resultRow(
     {
       title: shownTitle,
@@ -197,7 +205,14 @@ export function citationCenterWorkCard(
             store,
           ),
       place: {
-        ...citationLibraryPlace(libraryStatus),
+        ...place,
+        ...(former
+          ? {
+              text: getString("citation-status-former"),
+              title: getString("citation-status-former-title"),
+              former: true,
+            }
+          : {}),
         actions: citationWorkActionButtons(work, libraryID, libraryStatus),
       },
       pages: {

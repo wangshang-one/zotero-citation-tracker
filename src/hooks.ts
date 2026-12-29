@@ -62,6 +62,7 @@ import {
   disposeCitationCenter,
   showCitationCenter,
 } from "./modules/resultsDialog";
+import { initializeSavedWorks, disposeSavedWorks } from "./modules/savedWorks";
 import {
   disposeCitationNotifications,
   handleCitationNotificationStateChange,
@@ -1081,6 +1082,7 @@ export async function startRuntime(
     runtimeLifecycle.checkpoint(generation);
     startMonitoringProjection();
     runtimeLifecycle.addCleanup(stopMonitoringProjection);
+    startOptionalSubsystem(initializeSavedWorks, disposeSavedWorks);
     startOptionalSubsystem(
       initializeCitationNotifications,
       disposeCitationNotifications,

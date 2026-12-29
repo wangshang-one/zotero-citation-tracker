@@ -1,5 +1,12 @@
 import { normalizeOpenAlexWorkId } from "./citationIdentifiers";
-import { getCitationUnreadStateIndex } from "./citationState";
+import { matchSavedWorksForNotice, savedWorksRequests } from "./savedWorks";
+import {
+  activeTrackerRuntime,
+  subscribeTrackerStore,
+  trackerCitations,
+  trackerItemPath,
+  trackerStoreRevision,
+} from "./trackerStoreAccess";
 import type {
   CitationUiChange,
   CitationUiChangeTarget,
@@ -19,11 +26,8 @@ export interface NewCitationNotificationTarget extends CitationUiChangeTarget {
   workIds: readonly string[];
 }
 
-export type UnreadCitationSnapshot = Map<string, Set<string>>;
-
 const NOTIFICATION_DEBOUNCE_MS = 300;
 
-let currentUnread: UnreadCitationSnapshot = new Map();
 let pending = new Map<string, NewCitationNotificationTarget>();
 let notificationTimer: ReturnType<typeof setTimeout> | undefined;
 let initialized = false;
@@ -32,59 +36,13 @@ function paperIdentity(target: CitationUiChangeTarget): string {
   return `${target.libraryID}:${target.key}`;
 }
 
-export function snapshotUnreadCitations(
-  targets?: readonly CitationUiChangeTarget[],
-): UnreadCitationSnapshot {
-  const snapshot: UnreadCitationSnapshot = new Map();
-  for (const seed of getCitationUnreadStateIndex(targets).values()) {
-    if (!seed.unreadWorkIds.length) continue;
-    snapshot.set(
-      paperIdentity(seed.zoteroItem),
-      new Set(seed.unreadWorkIds.map(normalizeOpenAlexWorkId)),
-    );
-  }
-  return snapshot;
-}
-
-export function updateUnreadCitationSnapshot(
-  current: UnreadCitationSnapshot,
-  targets: readonly CitationUiChangeTarget[] | undefined,
-  changed: UnreadCitationSnapshot,
-): UnreadCitationSnapshot {
-  if (!targets?.length) return changed;
-  const next = new Map(current);
-  for (const target of targets) {
-    const identity = paperIdentity(target);
-    const unread = changed.get(identity);
-    if (unread?.size) next.set(identity, unread);
-    else next.delete(identity);
-  }
-  return next;
-}
-
-export function addedUnreadCitationTargets(
-  previous: UnreadCitationSnapshot,
-  current: UnreadCitationSnapshot,
-): NewCitationNotificationTarget[] {
-  const targets: NewCitationNotificationTarget[] = [];
-  for (const [identity, workIds] of current) {
-    const added = [...workIds].filter(
-      (workId) => !previous.get(identity)?.has(workId),
-    );
-    if (!added.length) continue;
-    const separator = identity.indexOf(":");
-    const libraryID = Number(identity.slice(0, separator));
-    const key = identity.slice(separator + 1);
-    if (!Number.isSafeInteger(libraryID) || !key) continue;
-    targets.push({ libraryID, key, workIds: added });
-  }
-  return targets;
-}
-
-function mergePendingTarget(target: NewCitationNotificationTarget): void {
+function mergeTarget(
+  into: Map<string, NewCitationNotificationTarget>,
+  target: NewCitationNotificationTarget,
+): void {
   const identity = paperIdentity(target);
-  const existing = pending.get(identity);
-  pending.set(identity, {
+  const existing = into.get(identity);
+  into.set(identity, {
     libraryID: target.libraryID,
     key: target.key,
     workIds: Array.from(
@@ -96,14 +54,77 @@ function mergePendingTarget(target: NewCitationNotificationTarget): void {
   });
 }
 
+interface Collection {
+  targets: Map<string, NewCitationNotificationTarget>;
+}
+let collecting: Collection | undefined;
+
+async function announceUnread(group: Collection): Promise<void> {
+  retry: while (collecting === group) {
+    const requests = await matchSavedWorksForNotice();
+    if (requests === false || collecting !== group) return;
+    if (requests !== savedWorksRequests) continue;
+    // A write can have settled while its projection is still being rebuilt.
+    // Wait for publication even when the revision has already advanced.
+    const projection = activeTrackerRuntime()?.projection;
+    if (!projection || projection.summaries().kind === "failed") return;
+    if (projection.summaries().kind === "pending") {
+      await new Promise<void>((resolve) => {
+        const unsubscribe = subscribeTrackerStore(() => {
+          if (projection.summaries().kind === "pending") return;
+          unsubscribe();
+          resolve();
+        });
+      });
+      continue;
+    }
+
+    // A new match can finish without a write during the lookup.
+    const revision = trackerStoreRevision();
+    const finds = group.targets;
+    const targets: NewCitationNotificationTarget[] = [];
+    for (const target of finds.values()) {
+      const path = trackerItemPath(target.libraryID, target.key);
+      if (!path) continue;
+      const cards = await trackerCitations(path);
+      if (collecting !== group || cards.kind === "failed") return;
+      if (
+        cards.kind === "pending" ||
+        revision !== trackerStoreRevision() ||
+        requests !== savedWorksRequests
+      )
+        continue retry;
+      const unread = new Set(
+        cards.value.filter((card) => card.unread).map((card) => card.work),
+      );
+      const workIds = target.workIds.filter((id) => unread.has(id));
+      const current = { ...target, workIds };
+      if (workIds.length && !isCitationNotificationCovered(current))
+        targets.push(current);
+    }
+    if (finds !== group.targets) continue;
+    if (targets.length) presentNewCitationNotification(targets);
+    return;
+  }
+}
+
 function showPendingNotification(): void {
   notificationTimer = undefined;
-  const targets = [...pending.values()].filter(
-    (target) => !isCitationNotificationCovered(target),
-  );
+  const finds = pending;
   pending = new Map();
-  // Only suppress targets actually displayed in the active center's viewport.
-  if (targets.length) presentNewCitationNotification(targets);
+  if (collecting) {
+    collecting.targets = new Map(collecting.targets);
+    for (const target of finds.values())
+      mergeTarget(collecting.targets, target);
+    return;
+  }
+  const group: Collection = { targets: finds };
+  collecting = group;
+  void announceUnread(group)
+    .finally(() => {
+      if (collecting === group) collecting = undefined;
+    })
+    .catch((error: unknown) => Zotero.logError(error as Error));
 }
 
 /** Opens the first of the papers that Zotero still has on its unread citations, or
@@ -131,10 +152,9 @@ export function presentNewCitationNotification(
   targets: readonly NewCitationNotificationTarget[],
 ): void {
   if (!Zotero.getMainWindow()) return;
-  const citations = targets.reduce(
-    (total, target) => total + target.workIds.length,
-    0,
-  );
+  const citations = new Set(
+    targets.flatMap((target) => target.workIds.map(normalizeOpenAlexWorkId)),
+  ).size;
   createNotification(
     `${addon.data.config.addonName} — ${getString(
       "notification-new-citations-title",
@@ -154,10 +174,11 @@ export function presentNewCitationNotification(
     .show();
 }
 
-function queueNotification(
+export function notifyAutomaticNewCitations(
   targets: readonly NewCitationNotificationTarget[],
 ): void {
-  for (const target of targets) mergePendingTarget(target);
+  if (!initialized) return;
+  for (const target of targets) mergeTarget(pending, target);
   if (!pending.size) return;
   if (notificationTimer) clearTimeout(notificationTimer);
   notificationTimer = setTimeout(
@@ -168,7 +189,6 @@ function queueNotification(
 
 export function initializeCitationNotifications(): void {
   if (initialized) return;
-  currentUnread = snapshotUnreadCitations();
   initialized = true;
   void rebuildUnreadCitationActionIndex().catch((error: unknown) =>
     Zotero.logError(error as Error),
@@ -178,25 +198,6 @@ export function initializeCitationNotifications(): void {
 export function handleCitationNotificationStateChange(
   change: CitationUiChange,
 ): void {
-  if (
-    change.kind === "check-status" ||
-    change.kind === "library-scope" ||
-    change.kind === "library-items"
-  ) {
-    return;
-  }
-
-  const changedUnread = snapshotUnreadCitations(change.targets);
-  const nextUnread = updateUnreadCitationSnapshot(
-    currentUnread,
-    change.targets,
-    changedUnread,
-  );
-  if (initialized && change.kind === "hosted-state") {
-    queueNotification(addedUnreadCitationTargets(currentUnread, nextUnread));
-  }
-  currentUnread = nextUnread;
-  initialized = true;
   if (change.kind === "hosted-state") {
     void rebuildUnreadCitationActionIndex().catch((error: unknown) =>
       Zotero.logError(error as Error),
@@ -204,22 +205,11 @@ export function handleCitationNotificationStateChange(
   }
 }
 
-export function notifyAutomaticNewCitations(
-  targets: readonly NewCitationNotificationTarget[],
-): void {
-  currentUnread = updateUnreadCitationSnapshot(
-    currentUnread,
-    targets,
-    snapshotUnreadCitations(targets),
-  );
-  queueNotification(targets);
-}
-
 export function disposeCitationNotifications(): void {
   if (notificationTimer) clearTimeout(notificationTimer);
   notificationTimer = undefined;
   pending = new Map();
-  currentUnread = new Map();
+  collecting = undefined;
   initialized = false;
   clearUnreadCitationActionIndex();
 }

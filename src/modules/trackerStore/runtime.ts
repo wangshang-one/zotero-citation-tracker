@@ -13,6 +13,7 @@ import type {
   CursorAdvance,
   LibraryMove,
   MarkRequest,
+  SavedWork,
   ObjectPath,
   OutboxEntry,
   PaperSummary,
@@ -253,10 +254,8 @@ class Runtime implements TrackerRuntime {
   recordCheck(check: CheckResult, step?: CheckStep): Promise<CheckOutcome> {
     return this.submitLocal(async () => {
       if (!step) return this.store.recordCheck(check);
-      const outcome = await this.store.recordCheck({
-        ...check,
-        ...step.admit(await this.store.paper(check.paper)),
-      });
+      step.admit(await this.store.paper(check.paper));
+      const outcome = await this.store.recordCheck(check);
       step.recorded(await this.store.citations(check.paper));
       return outcome;
     });
@@ -264,6 +263,14 @@ class Runtime implements TrackerRuntime {
 
   mark(request: MarkRequest): Promise<boolean> {
     return this.submitLocal(() => this.store.mark(request));
+  }
+
+  unmarkedWorks(): Promise<SavedWork[]> {
+    return this.enqueue(() => this.store.unmarkedWorks());
+  }
+
+  markSaved(works: SavedWork[]): Promise<void> {
+    return this.submitLocal(() => this.store.markSaved(works));
   }
 
   apply(batch: RecordBatch, cursor?: string): Promise<void> {

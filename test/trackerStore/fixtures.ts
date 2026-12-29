@@ -495,6 +495,21 @@ export async function openCenter(
   }
 }
 
+/** A press and a release of the mouse on a notice, the way they come from the platform. */
+export function clickNotice(target: Window, button = 0) {
+  const line = target.document.querySelector(".zotero-progress-item-hbox")!;
+  const { left, top, width, height } = line.getBoundingClientRect();
+  for (const type of ["mousedown", "mouseup"])
+    target.windowUtils.sendMouseEvent(
+      type,
+      left + width / 2,
+      top + height / 2,
+      button,
+      1,
+      0,
+    );
+}
+
 export function visible(win: Window, element: Element | null | undefined) {
   return Boolean(
     element?.getClientRects().length &&
@@ -508,12 +523,14 @@ export function reminderBadges(win: Window, root: Element | null | undefined) {
   return [...(root?.querySelectorAll(".cc-state") ?? [])]
     .filter((badge) => visible(win, badge))
     .flatMap((badge) => {
-      const label = badge.textContent?.trim();
+      const label = badge.textContent?.replace(/[\u2068\u2069]/g, "").trim();
       return label === read
         ? ["read" as const]
         : label === unread
           ? ["unread" as const]
-          : [];
+          : /^Published \d{4}, first found \d{4}$/.test(label ?? "")
+            ? ["old" as const]
+            : [];
     });
 }
 
@@ -556,7 +573,9 @@ export function assertCurrentCenterCards(win: Window, fresh: CitationView[]) {
       .filter((card) => card.listed)
       .map((card) => ({
         work: card.work,
-        badges: [card.unread ? "unread" : "read"],
+        badges: [
+          card.unread ? "unread" : card.setAside === "old" ? "old" : "read",
+        ],
         versions: card.versions,
       })),
     "open cards match fresh citations",
@@ -799,8 +818,8 @@ export function otherStart(): Starter {
   return other;
 }
 
-// These fixtures describe synthetic version matches. Repository searches found
-// generated OpenAlex response examples but no recorded monitoring response.
+// Works that the tests make up, for cases that the service cannot be asked for. A recorded
+// reply: test/fixtures/openalex-citing-W103451013.json.
 export function citingWork(id: string, facts?: WorkFacts) {
   return {
     id: "https://openalex.org/" + id,
@@ -826,7 +845,11 @@ export function citingWork(id: string, facts?: WorkFacts) {
 
 export async function fakeCitingService(
   f: Fixture,
-  response: (seed: string, url: string) => ReturnType<typeof citingWork>[],
+  /** The works that cite, or a whole reply. */
+  response: (
+    seed: string,
+    url: string,
+  ) => ReturnType<typeof citingWork>[] | { meta: object; results: object[] },
   /** The work of a DOI. Without it, no test expects such a lookup. */
   workOf?: (doi: string) => string,
 ) {
@@ -857,9 +880,11 @@ export async function fakeCitingService(
       } as unknown as XMLHttpRequest;
     const seed = decodeURIComponent(url).match(/filter=cites:(W\d+)/)?.[1];
     if (!seed) throw new Error("Unexpected request: " + url);
-    const results = response(seed, decodeURIComponent(url));
+    const reply = response(seed, decodeURIComponent(url));
     return {
-      response: { meta: { count: results.length, next_cursor: null }, results },
+      response: Array.isArray(reply)
+        ? { meta: { count: reply.length, next_cursor: null }, results: reply }
+        : reply,
     } as XMLHttpRequest;
   }) as typeof oldRequest;
   return () => {

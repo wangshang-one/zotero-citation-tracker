@@ -198,15 +198,52 @@ import, whose first seen is the start. A relationship is listed unless the paper
 complete check names it as not returned. A newer check therefore always prevails over an older one that
 arrives later, and a work the checking computer did not know yet stays listed.
 
-**Unread.** A relationship is unread when it is an alert, is listed, and the
-newest mark among its work and that work's versions is not "read"; on a full tie
-between versions unread wins. Mark as Read
+**Unread.** A relationship is unread when it is an alert, is listed, and
+
+- the newest mark among its work and that work's versions says unread; on a full
+  tie between versions unread wins;
+- or, where there is no such mark, the work is not **old** ([what can be news](#what-can-be-news)).
+
+Mark as Read
 and Mark as Unread each write one mark, on the clicked work. Mark as Unread
 brings back every listed alert of the work and its versions; baseline
 relationships stay quiet. It is offered on every card with an alert that counts
 as read, also after a restart, and a delayed click still has to match the state
-shown. An alert the user never marked that leaves the list and returns is unread
-again; today it returns as read.
+shown. An alert without a mark that leaves the list and returns is unread again,
+unless it is old.
+
+#### What can be news
+
+Decided by the models on 2026-12-29, after the user had found reminders for works that were in
+the library already and for works that had been published years before and that OpenAlex listed
+late. No mark of the user is ever changed or outweighed by this, evidence that is missing
+switches off only its own reason, and everything that is set aside stands under All, where
+Mark as Unread brings it back.
+
+**Old** is a work that was published more than one calendar year before the first seen of this
+relationship, compared by days in UTC: exactly one year is not old. A date of 1 January counts as
+31 December, because OpenAlex writes it when it knows the year only. Without a valid date a work
+is not old. This is computed and never stored, so a corrected date changes it, quietly. The date is
+that of the work itself and not of its earliest version: a journal edition of this year still
+reminds when only its preprint is old.
+
+**Saved** is a work whose DOI an item of the user's own library has (no group, not the trash) while
+the work has no mark. The program then writes the mark "read" with the lowest stamp there is:
+sequence 1 and the writer `00000000-0000-1000-8000-000000000000`, which no store draws for itself.
+Every mark of the user therefore wins, whenever and wherever it was set, two computers write the
+same, and the mark stays when the item goes. The DOI of the work and the missing mark are looked at
+once more inside the transaction that writes. The comparison is the moment that counts: an item
+that is removed after it leaves the mark.
+
+The matching runs after the start, after a check that stored something, after rows came in by
+synchronization and after an item of the own library was added or changed, one run at a time, with
+one more for what was asked meanwhile. It keeps nothing of the library: each run lists the works
+without a mark and then reads the DOIs of the own library with one query on Zotero's database, in a
+transaction of Zotero, so that it sees only what is committed and an import that is taken back marks
+nothing. It uses no index of the libraries and does not depend on a group. A run that fails is
+logged, and the next request compares afresh. Accepted: a wrong DOI at the moment of the match sets
+a work aside until the user marks it unread; an item that is there only for a short time can leave the mark or not; counts can
+show a saved work for some seconds after the start.
 
 **Versions** are pairs computed on each computer from the synchronized facts and
 never stored, so a wrong rule is corrected by changing it. Two works are
@@ -234,9 +271,10 @@ one year stay separate. A preprint that matches two papers of one journal covers
 both, and an editor's recurring introduction under one title can pair across
 years; these two can lose a reminder, and both cards still name each other.
 
-The existing exception for papers whose first check, before 2026-08-17, read only
-the first result page stays: their older citations are not alerts and take the
-start of monitoring as first seen.
+Until 0.26.0 there was an exception for papers whose first check, before 2026-08-17,
+read only the first result page. It is gone: every paper in use has been checked with
+all pages since, and it inferred its case from a count that now means something else,
+so that it could have silenced real news.
 
 A relationship that two computers found at their own starts takes the earlier time
 and stays quiet. One that only the later start found is an alert, so a citation
@@ -257,14 +295,13 @@ Accepted, with the reason:
 - A work that one computer found by a check is quiet when another holds it quietly at the
   same or an earlier start, also after Mark as Unread. That happens with an import that
   missed the last old synchronization and holds the work as read, whether from a baseline,
-  a click or a return to the list, and with the exception for the first result page, which
-  is inferred from counts and can take a late citation for an old one.
+  a click or a return to the list.
 - Two independent starts, and the clock of the later one is behind by more than their
   distance: its start counts as the earliest, so a work that appeared between the two is
   quiet everywhere, also when the other computer had found it. It is in the list.
-- A paper under the exception for the first result page that had no complete check since:
-  a computer that holds only its start stores all its citations as found now, and only the
-  known ones become quiet again. The user marks them.
+- A paper of which only the first result page was ever read (before 2026-08-17) and that had
+  no complete check since: the works of its other pages count as found now, and those
+  published within the last year remind once.
 - A store rebuilt without a start that it had only pulled shows these alerts after the
   next pull.
 - After a start in the last millisecond of the year 9999 no later time can be stored: a

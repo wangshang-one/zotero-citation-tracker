@@ -184,102 +184,6 @@ describe("tracker runtime acknowledged reminders", function () {
     await assertFresh(f, runtime);
   });
 
-  for (const becomesRead of [true, false]) {
-    it(`P3 recordCheck uses the serialized paper for quiet when the hundredth work becomes ${becomesRead ? "read" : "unread"}`, async function () {
-      const baseline = Array.from(
-        { length: 99 },
-        (_, index) => `W${index + 1}`,
-      );
-      const ids = [...baseline, "W100", "W101"];
-      const f = await fixture(
-        records({
-          papers: [{ libraryID: 1, key: a.key, addedAt: day(1) }],
-          histories: [
-            {
-              libraryID: 1,
-              key: a.key,
-              seed: "W9001",
-              start: "2026-08-01T00:00:00.000Z",
-              check: "2026-08-02T00:00:00.000Z",
-              count: 101,
-              read: baseline,
-              unread: ["W100"],
-            },
-          ],
-        }),
-      );
-      const runtime = await running(f);
-      // Import W100 as an alert so the store allows marking it unread again.
-      if (!becomesRead)
-        assert.isTrue(
-          await runtime.mark({ paper: PAPER_A, work: "W100", read: true }),
-          "W100 starts as an acknowledged alert",
-        );
-      const hundredth = settledValue(await runtime.citations(PAPER_A)).find(
-        ({ work }) => work === "W100",
-      );
-      assert.include(hundredth!, {
-        alert: true,
-        listed: true,
-        unread: becomesRead,
-      });
-      const previous = settledValue(runtime.projection.summary(PAPER_A));
-      assert.equal(
-        previous!.knownCount - previous!.unreadCount,
-        becomesRead ? 99 : 100,
-      );
-      assert.equal(previous?.lastCheck?.totalCount, 101);
-      const commit = pause(f, "before-commit");
-      const mark = runtime.mark({
-        paper: PAPER_A,
-        work: "W100",
-        read: becomesRead,
-      });
-      let recording: ReturnType<typeof recordCitationChecks> | undefined;
-      try {
-        await Promise.race([
-          commit.entered,
-          mark.then(() =>
-            assert.fail("the W100 mark finished without reaching its commit"),
-          ),
-        ]);
-        recording = recordCitationChecks(
-          [
-            {
-              item: a,
-              seedOpenAlexId: "W9001",
-              citingOpenAlexIds: ids,
-              citingWorks: ids.map((id) => ({
-                id,
-                publicationDate: "2026-07-01",
-              })),
-              totalCount: ids.length,
-            },
-          ],
-          false,
-        );
-        void recording.catch(() => undefined);
-      } finally {
-        commit.release();
-        await Promise.allSettled([mark, recording]);
-      }
-      assert.isTrue(await mark);
-      const [result] = (await recording)!;
-      const discovered = settledValue(await runtime.citations(PAPER_A)).find(
-        ({ work }) => work === "W101",
-      );
-      assert.exists(discovered);
-      assert.deepEqual(
-        {
-          unread: discovered?.unread,
-          reported: result.unreadWorkIds.includes("W101"),
-        },
-        { unread: !becomesRead, reported: !becomesRead },
-        "the current stored count alone determines whether the older new work is quiet",
-      );
-    });
-  }
-
   it("a failed log write cannot silence a reminder and further writes are refused", async function () {
     const f = await fixture();
     const runtime = await running(f);
@@ -603,14 +507,14 @@ describe("tracker runtime acknowledged reminders", function () {
       assert.include(first, {
         title: PREPRINT.title,
         firstAuthor: "Jane Smith",
-        publicationDate: "2020-03-01",
+        publicationDate: PREPRINT.publicationDate,
         sourceName: "arXiv",
         doi: null,
       });
       assert.include(second, {
         title: JOURNAL.title,
         firstAuthor: "Jane Smith",
-        publicationDate: "2021-02-01",
+        publicationDate: JOURNAL.publicationDate,
         sourceName: "Optica",
       });
       // The contract does not choose URL versus short source identifiers,

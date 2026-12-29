@@ -1,3 +1,4 @@
+import { AUTOMATIC_WRITER } from "./contract";
 import type {
   CitationView,
   PaperRecord,
@@ -211,7 +212,16 @@ export async function paperRecord(
 const alert = "(r.alert=1 OR r.firstSeen>p.startedAt)";
 const listed =
   "NOT EXISTS(SELECT 1 FROM json_each(p.lastCheck,'$.value.missing') j WHERE j.value=w.name)";
-const ownRead = "coalesce(json_extract(w.mark,'$.value'),0)=1";
+// A bare number can be a Julian day. Round-trip through a day calculation
+// as well, since SQLite accepts dates such as February 30 and normalizes them.
+// January 1 can stand for a whole year. Adding a year rolls Feb 29 to March 1.
+const published = "json_extract(w.facts,'$.value.publicationDate')";
+const old = `coalesce(${published} GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+  AND substr(${published},1,4)<>'0000'
+  AND date(${published},'+0 days')=${published}
+  AND date(CASE WHEN substr(${published},6)='01-01'
+    THEN substr(${published},1,4)||'-12-31' ELSE ${published} END,'+1 year')<substr(r.firstSeen,1,10),0)`;
+const ownRead = `coalesce(json_extract(w.mark,'$.value'),${old})=1`;
 const joins =
   "relationships r JOIN papers p ON p.id=r.paper JOIN works w ON w.id=r.work";
 const mark = (alias: string) => `CASE WHEN ${alias}.mark IS NOT NULL THEN
@@ -227,6 +237,7 @@ interface Candidate extends VersionMark {
   listed: boolean;
 }
 interface CardRow {
+  old: boolean;
   work: string;
   firstSeen: string;
   facts: WorkFacts | null;
@@ -249,6 +260,7 @@ function candidateJson(onlyMarked: boolean): string {
 
 const cardJson = () => `json_object('work',w.name,
   'firstSeen',r.firstSeen,'facts',json(${facts("w")}), 'mark',json(${mark("w")}),
+  'old',json(CASE WHEN ${old} THEN 'true' ELSE 'false' END),
   'alert',json(CASE WHEN ${alert} THEN 'true' ELSE 'false' END),
   'listed',json(CASE WHEN ${listed} THEN 'true' ELSE 'false' END),
   'candidates',json(${candidateJson(false)}))`;
@@ -270,22 +282,38 @@ function newestMark<T extends VersionMark>(
 
 function cardView(row: CardRow): CitationView {
   const versions: string[] = [];
+  const versionDois: string[] = [];
   const newest = newestMark(
     row.facts,
     row.mark,
     row.candidates,
     (candidate) => {
       if (candidate.listed) versions.push(candidate.work);
+      if (candidate.facts.doi) versionDois.push(candidate.facts.doi);
     },
   );
+  const saved =
+    newest?.value &&
+    newest.stamp.sequence === 1 &&
+    newest.stamp.writer === AUTOMATIC_WRITER;
   return {
     work: row.work,
     firstSeen: row.firstSeen,
     facts: row.facts,
     alert: row.alert,
     listed: row.listed,
-    unread: row.alert && row.listed && !newest?.value,
+    unread: row.alert && row.listed && !(newest?.value ?? row.old),
+    setAside: !row.alert
+      ? null
+      : saved
+        ? "saved"
+        : !newest && row.old
+          ? "old"
+          : null,
     versions: versions.sort(),
+    ...(saved && row.alert && versionDois.length
+      ? { versionDois: versionDois.sort() }
+      : {}),
   };
 }
 
@@ -402,7 +430,7 @@ export async function recount(db: Connection, all = false): Promise<string[]> {
   while (true) {
     const rows = await db.execute(
       `SELECT r.paper,r.work,json_object('facts',json(${facts("w")}),
-      'mark',json(${mark("w")}), 'candidates',json(${candidateJson(true)}))
+      'mark',json(${mark("w")}), 'ownRead',${ownRead}, 'candidates',json(${candidateJson(true)}))
       FROM affected_papers a
       CROSS JOIN papers p ON p.id=a.id
       CROSS JOIN relationships r ON r.paper=p.id
@@ -418,13 +446,13 @@ export async function recount(db: Connection, all = false): Promise<string[]> {
       const card: {
         facts: WorkFacts | null;
         mark: Stamped<boolean> | null;
+        ownRead: number;
         candidates: VersionMark[];
       } = JSON.parse(row.getResultByIndex(2) as string);
       paperId = row.getResultByIndex(0) as number;
       workId = row.getResultByIndex(1) as number;
-      const correction =
-        Number(!newestMark(card.facts, card.mark, card.candidates)?.value) -
-        Number(!card.mark?.value);
+      const newest = newestMark(card.facts, card.mark, card.candidates);
+      const correction = newest ? card.ownRead - Number(newest.value) : 0;
       if (correction)
         adjustments.set(paperId, (adjustments.get(paperId) ?? 0) + correction);
     }

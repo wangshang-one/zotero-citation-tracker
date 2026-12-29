@@ -63,6 +63,14 @@ export const OTHER_ACCOUNT: StoreAccount = {
 /** Writers of foreign rows, below and above every random one in most cases. */
 export const LOW_WRITER = "00000000-0000-4000-8000-000000000001";
 export const HIGH_WRITER = "ffffffff-ffff-4fff-bfff-ffffffffffff";
+/** Of the mark that the program sets for a work in the library: below every stamp of
+ * the user. Written out here, because the rows of all computers and of the server
+ * have it: the contract's constant may never become another one. */
+export const AUTOMATIC: Stamp = {
+  sequence: 1,
+  writer: "00000000-0000-1000-8000-000000000000",
+};
+export const SAVED = { value: true, stamp: AUTOMATIC };
 
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -101,32 +109,34 @@ function randomId(): string {
 
 /* ---------------------------------------------------------------- data --- */
 
-/** A title, author and source that satisfy the version rule with each other. */
+/** A title, author and source that satisfy the version rule with each other. Both
+ * are of a year to come: some cases find them at the time of the real clock, and a
+ * work that is old when it is found would not remind. */
 export const PREPRINT: WorkFacts = {
   title: "Broadband squeezed light in silicon nitride waveguides",
   firstAuthor: "Jane Smith",
-  publicationDate: "2020-03-01",
+  publicationDate: "2096-03-01",
   sourceId: "S101",
   sourceName: "arXiv",
   doi: null,
 };
 export const JOURNAL: WorkFacts = {
   ...PREPRINT,
-  publicationDate: "2021-02-01",
+  publicationDate: "2096-12-01",
   sourceId: "S102",
   sourceName: "Optica",
   doi: "10.1000/journal",
 };
 /**
- * One work in 2018, 2020 and 2022. Only neighbours are versions of each other:
- * the first and the last one are more than three years apart.
+ * One work in 2096, 2098 and 2100, never old. Only neighbours are versions of
+ * each other: the first and the last one are more than three years apart.
  */
 export const CHAIN: [first: WorkFacts, middle: WorkFacts, last: WorkFacts] = [
-  { ...PREPRINT, publicationDate: "2018-06-01" },
-  { ...JOURNAL, publicationDate: "2020-06-01" },
+  { ...PREPRINT, publicationDate: "2096-06-01" },
+  { ...JOURNAL, publicationDate: "2098-06-01" },
   {
     ...JOURNAL,
-    publicationDate: "2022-06-01",
+    publicationDate: "2100-06-01",
     sourceId: "S103",
     sourceName: "Physical Review A",
   },
@@ -381,6 +391,31 @@ function isNewer(first: Stamp, second: Stamp): boolean {
   );
 }
 
+const DAY = 86_400_000;
+
+/**
+ * Published more than one calendar year before it was first seen, in days of UTC. From
+ * the words of the rule and with the calendar of `Date`, not the one of SQLite.
+ */
+export function isOld(
+  publicationDate: string | null | undefined,
+  firstSeen: string,
+): boolean {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(publicationDate ?? "");
+  if (!parts) return false;
+  const [year, month, day] = parts.slice(1).map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day)
+    return false;
+  // OpenAlex writes 1 January when it knows the year only.
+  const yearAlone = month === 1 && day === 1;
+  // 29 February has its anniversary on 1 March, as `Date` counts on.
+  const anniversary = yearAlone
+    ? Date.UTC(year + 1, 11, 31)
+    : Date.UTC(year + 1, month - 1, day);
+  return Math.floor(Date.parse(firstSeen) / DAY) * DAY > anniversary;
+}
+
 interface PaperView {
   summary: PaperSummary;
   /** Sorted by work. Versions have their own tests. */
@@ -393,7 +428,7 @@ export function viewsByDefinition(
 ): Map<ObjectPath, PaperView> {
   const { papers = [], relationships = [], works = [] } = normalized(batch);
   const facts = new Map(works.map((row) => [row.id, row.facts?.value]));
-  const isRead = (id: WorkId): boolean => {
+  const newestMark = (id: WorkId) => {
     const own = facts.get(id);
     let newest: { value: boolean; stamp: Stamp } | undefined;
     for (const work of works) {
@@ -405,7 +440,7 @@ export function viewsByDefinition(
       else if (!isNewer(newest.stamp, work.mark.stamp) && !work.mark.value)
         newest = work.mark;
     }
-    return !!newest?.value;
+    return newest;
   };
   const rows = new Map(papers.map((row) => [row.path, row]));
   const paths = [...rows.keys(), ...relationships.map((row) => row.paper)];
@@ -413,16 +448,39 @@ export function viewsByDefinition(
     [...new Set(paths)].map((path) => {
       const row = rows.get(path);
       const last = row?.lastCheck?.value;
-      const cards = relationships
-        .filter(({ paper }) => paper === path)
-        .map(({ work, firstSeen, alert: flag }) => {
-          const later = !!row?.startedAt && firstSeen > row.startedAt;
-          const alert = flag || later;
-          const listed = !last?.missing.includes(work);
-          const unread = alert && listed && !isRead(work);
-          const known = facts.get(work) ?? null;
-          return { work, firstSeen, facts: known, alert, listed, unread };
-        });
+      const own = relationships.filter(({ paper }) => paper === path);
+      const cards = own.map(({ work, firstSeen, alert: flag }) => {
+        const later = !!row?.startedAt && firstSeen > row.startedAt;
+        const alert = flag || later;
+        const listed = !last?.missing.includes(work);
+        const known = facts.get(work) ?? null;
+        const mark = newestMark(work);
+        const old = !mark && isOld(known?.publicationDate, firstSeen);
+        const saved =
+          mark?.value &&
+          mark.stamp.sequence === AUTOMATIC.sequence &&
+          mark.stamp.writer === AUTOMATIC.writer;
+        // Of all other works of the store, as the marks go by them.
+        const versionDois = works
+          .filter((other) => other.id !== work)
+          .map((other) => other.facts?.value)
+          .flatMap((other) =>
+            known && other?.doi && areVersions(known, other) ? [other.doi] : [],
+          )
+          .sort();
+        return {
+          ...(alert && saved && versionDois.length ? { versionDois } : {}),
+          ...{ work, firstSeen, facts: known, alert, listed },
+          unread: alert && listed && !(mark ? mark.value : old),
+          setAside: alert
+            ? saved
+              ? ("saved" as const)
+              : old
+                ? ("old" as const)
+                : null
+            : null,
+        };
+      });
       const summary: PaperSummary = {
         path,
         monitored: row?.monitored?.value ?? false,

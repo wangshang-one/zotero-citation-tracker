@@ -181,6 +181,9 @@ add-to-zotero-collection-failed = Metadata was added, but the item could not be 
 citation-status-in-library = In Library
 citation-status-in-other-library = In Another Library
 citation-status-not-in-library = Not in Library
+citation-status-former = Once in library, but deleted later
+citation-status-former-title = Once in library, but deleted later. You saved this work or another version of it in your library and deleted it since, so there is no reminder.
+result-old-work = Published { $published }, first found { $found }
 citation-status-no-doi = No DOI
 citation-destination-title = Add Citing Work
 citation-destination-library = Library
@@ -213,12 +216,12 @@ auto-check-failed = { $count } failed
 auto-check-without-doi = { $count } without DOI
 auto-check-unavailable = { $count } currently unavailable from OpenAlex
 auto-check-complete = Automatic check complete
-notification-new-citations-title = New Citations
+notification-new-citations-title = Newly Found Citing Works
 notification-new-citations-summary =
     { $citations ->
-        [one] { $citations } new citation
-       *[other] { $citations } new citations
-    } in { $papers ->
+        [one] { $citations } newly found citing work
+       *[other] { $citations } newly found citing works
+    } for { $papers ->
         [one] { $papers } paper
        *[other] { $papers } papers
     }. Click to view.

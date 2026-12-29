@@ -107,7 +107,7 @@ function cardWithTitle(win: Window, title: string): HTMLElement | undefined {
 function reminderState(
   win: Window,
   title: string,
-): "read" | "unread" | undefined {
+): ReturnType<typeof reminderBadges>[number] | undefined {
   const states = reminderBadges(win, cardWithTitle(win, title));
   return states.length === 1 ? states[0] : undefined;
 }
@@ -4026,7 +4026,7 @@ describe("real tracker-store user actions", function () {
           facts: {
             ...JOURNAL,
             title: "Unrelated earlier publication discovered later",
-            publicationDate: "2019-12-19",
+            publicationDate: "2026-01-19",
           },
         },
       ]),

@@ -216,12 +216,12 @@ describe("S-9 latest-unread item menu reads on demand", function () {
       check(f.files, PAPER_A, [
         "W1",
         "W2",
-        citation("W41", "2025-01-01"),
-        citation("W42", "2024-01-01"),
+        citation("W41", "2096-01-01"),
+        citation("W42", "2095-01-01"),
       ]),
     );
     await runtime.recordCheck(
-      check(f.files, PAPER_B, ["W1", "W2", citation("W43", "2025-01-01")]),
+      check(f.files, PAPER_B, ["W1", "W2", citation("W43", "2096-01-01")]),
     );
     const itemMenu = await registerFixtureItemMenu();
     menu = itemMenu;
@@ -355,13 +355,13 @@ describe("S-9 latest-unread item menu reads on demand", function () {
                     ...JOURNAL,
                     doi: "10.1000/w41",
                     title: "Citation W41",
-                    publicationDate: "2025-01-01",
+                    publicationDate: "2096-01-01",
                   }),
                   citingWork("W42", {
                     ...JOURNAL,
                     doi: "10.1000/w42",
                     title: "Citation W42",
-                    publicationDate: "2024-01-01",
+                    publicationDate: "2095-01-01",
                   }),
                 ]
               : []),
@@ -369,7 +369,7 @@ describe("S-9 latest-unread item menu reads on demand", function () {
               ...JOURNAL,
               title: "A new citation in the open menu",
               doi: "10.1000/w44",
-              publicationDate: "2026-01-01",
+              publicationDate: "2097-01-01",
             }),
           ],
         },

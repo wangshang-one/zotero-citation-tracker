@@ -10,20 +10,20 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 [`reminders-and-signs`](ROADMAP.md#reminders-and-signs), three packages in this order; 0.26.0 is published and on both of the user's computers, whose
 folders, settings and logs have the new names and which have synchronized (2026-12-29). Records in `%LOCALAPPDATA%\agent-records\zotero-craft\`:
 
-1. **The former names go out of the code** (critical, `former-names\`): done with the commit that carries this line; `findings.md` and `runs.md` there.
+1. **The former names go out of the code** (critical, `former-names\`): done (`38b8561`); `findings.md` and `runs.md` there.
+2. **When a citation reminds** (critical, `known-works\`): done with the commit that carries this line; `design.md` and `findings.md` there, no open finding.
    No release yet.
-2. **When a citation reminds** (critical, `known-works\`): the design is confirmed. **Next:** the tests stand uncommitted in the
-   tree, their second review by Codex Astra (`brief-review-tests-2.md`) comes first, then the code by Codex Sol (`brief-code-1.md`), all runs, the confirmation of the work (threads `reminders-a`, `reminders-s`; part 4 changed
-   after the confirmation of the design) and its review.
-3. **Signs for the states** (normal, `row-signs\design.md`): settled with the user; after 2. The lead looks at the pictures of the real window itself.
+3. **Signs for the states** (normal, `row-signs\design.md`): settled with the user. **Next:** code and tests by Codex Sol (`row-signs\brief-code.md`), checked by
+   another model in a fresh context, then pictures of the real window, then the release of 0.27.0.
 
-The user wants this version released as soon as it is ready, without a question before (2026-12-29).
+Families, 2026-12-29 21:02: Claude usable (week 87 %, reset 2027-01-02 09:00; Fable not, 96 %, same reset); Codex usable (7d 20 %, reset 2027-01-05 08:32).
 
 - **CI** of e536656 and 38b8561: a group failed because its test page was opened twice in one Zotero. Cause: Zotero can start a plugin twice that is
   installed while it starts, and the scaffold installs the plugin of the tests that way. `startTestsOnce` in `zotero-plugin.config.ts` lets it start
   the tests once.
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.
+- `runtimeSteadyMarks` "the old tree is back" failed once beside many other runs (2026-12-29) and passed alone (17 of 17).
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`; since 2026-12-28
   without Chinese fonts, as the runner of GitHub has none), and `test:parallel` on Windows.
 - **After these** (the user, 2026-12-29): `zotero-11` (from then on Zotero 11 only), `paper-data` with `ai-access`, `doi-corrected`.

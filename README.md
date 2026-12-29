@@ -27,7 +27,8 @@ known limitations before relying on it for long-term monitoring.
   a schedule. Monitor individual papers or collections and their subcollections.
 - Track baseline, new and unread citations, with reminders in Zotero's item and
   collection trees. Background checks stay in the background and notify you
-  when new citations arrive.
+  when new citations arrive. A work that is in your library already, or that was
+  published more than a year before it was found, is listed without a reminder.
 - Review results in Zotero Craft. Its right pane switches between a paper's
   citations and direct references, with unread and local-library filters and a reading position for each paper.
   The four views share the same native window; release validation is recorded in
@@ -367,8 +368,9 @@ Monitoring This Paper Independently** removes only the direct rule; collection
 monitoring can still apply. Use Zotero's context menus to change monitoring.
 
 The first successful check establishes a baseline. Later checks identify new
-citations. Background checks do not open Citations Center, take focus or mark
-results read; no-change checks remain silent. Click a new-citation notification to
+citations. Background checks do not open Citations Center or take focus, and
+no-change checks remain silent. A new citation that is already in your library, or
+that was published long before it was found, does not remind you. Click a new-citation notification to
 open its first paper on its unread citations, with the other papers in the list on the
 left. A right click only closes it, and it goes by itself after a few seconds.
 

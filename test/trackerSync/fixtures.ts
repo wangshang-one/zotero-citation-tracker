@@ -355,7 +355,7 @@ const stampOf = (n: number) => ({ sequence: START + n, writer: HIGH_WRITER });
 export const factsOf = (title: string): WorkFacts => ({
   title,
   firstAuthor: "Jane Smith",
-  publicationDate: "2026-01-15",
+  publicationDate: "2096-01-15",
   sourceId: "S1",
   sourceName: "A journal",
   doi: null,

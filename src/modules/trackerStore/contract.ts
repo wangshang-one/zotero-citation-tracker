@@ -261,10 +261,6 @@ export interface CheckResult {
   /** False when the list of works is known to be partial. */
   complete: boolean;
   works: { id: WorkId; facts?: WorkFacts }[];
-  /** Works that existed at the start of monitoring although the first check did
-   * not return them (the paging exception before 2026-08-17): no alert, and the
-   * start of monitoring as first seen. */
-  quiet?: WorkId[];
 }
 
 export interface CheckOutcome {
@@ -273,6 +269,14 @@ export interface CheckOutcome {
   /** Works that had no relationship with the paper before. */
   newWorks: WorkId[];
   unreadCount: number;
+}
+
+/** Reserved for automatic Read at the lowest possible stamp. */
+export const AUTOMATIC_WRITER = "00000000-0000-1000-8000-000000000000";
+
+export interface SavedWork {
+  work: WorkId;
+  doi: string;
 }
 
 export interface MarkRequest {
@@ -290,11 +294,13 @@ export interface CitationView {
   alert: boolean;
   /** The last complete check does not name the work as missing. */
   listed: boolean;
-  /** Alert, listed, and the newest mark of the work and its versions is not
-   * read. */
+  /** Listed alert with an unread mark, or unmarked and not old. */
   unread: boolean;
+  setAside: "saved" | "old" | null;
   /** Versions of this work that are listed for the same paper, sorted. */
   versions: WorkId[];
+  /** A saved work's other DOIs, including versions outside this list. */
+  versionDois?: string[];
 }
 
 export interface PaperSummary {
@@ -401,11 +407,10 @@ export interface TrackerStore {
   write(change: StoreChange): Promise<void>;
   /**
    * A paper without `startedAt` gets its baseline from its first complete check:
-   * seed, start and first seen are the check's, and its works are quiet. What a
-   * later check finds is first seen at the check, or 1 ms after the start where
-   * this clock is not past it. That time makes it an alert, and `alert` stays
-   * false: when the baseline of that start comes later and holds the work, the work
-   * is quiet.
+   * its seed, start and first seen come from that check. A later find is first
+   * seen at that check or 1 ms after the start if this clock is behind. The
+   * time alone makes it an alert: if the baseline for that start arrives later
+   * and includes the work, its earlier first seen wins.
    * Only a complete check replaces the last complete check. An incomplete check of
    * a paper without a baseline is a `StoreInputError`. Facts are written only where
    * they differ from the stored ones. The log and the outbox name the seed with
@@ -422,6 +427,10 @@ export interface TrackerStore {
    * takes effect only while the card is in the state it was shown in.
    */
   mark(request: MarkRequest): Promise<boolean>;
+  /** Every work with a DOI and no mark of its own, even when unlisted. */
+  unmarkedWorks(): Promise<SavedWork[]>;
+  /** One logged change for the matches that still have this DOI and no mark. */
+  markSaved(works: SavedWork[]): Promise<void>;
   /**
    * Merges foreign rows with their own stamps: a pulled page or an import.
    * They enter neither the log nor the outbox, because a later pull brings them
