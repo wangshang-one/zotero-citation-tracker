@@ -154,6 +154,28 @@ import { createStoreSync } from "../../${store}/sync";
   return [folder];
 }
 
+/**
+ * Zotero can start a plugin twice that is installed while it starts, as the scaffold does with
+ * the one that runs the tests: once by its listener, once by its look through the installed
+ * ones (xpcom/plugins.js, `init`). The second start opened the page of the tests again, in the
+ * same window, in the middle of a case.
+ */
+function startTestsOnce() {
+  const file = ".scaffold/test/resource/bootstrap.js";
+  const code = readFileSync(file, "utf8");
+  const start = "  launchTests().catch(";
+  if (code.split(start).length !== 2)
+    throw new Error(`Not the expected start of the tests: ${file}`);
+  writeFileSync(
+    file,
+    "var testsStarted = false;\n" +
+      code.replace(
+        start,
+        `  if (testsStarted) return;\n  testsStarted = true;\n${start}`,
+      ),
+  );
+}
+
 export default defineConfig({
   source: ["src", "addon"],
   dist: ".scaffold/build",
@@ -225,6 +247,7 @@ export default defineConfig({
     // test must not depend on what else is open on the screen.
     prefs: { "widget.windows.window_occlusion_tracking.enabled": false },
     waitForPlugin: `() => Zotero.${pkg.config.addonInstance}.data.initialized`,
+    hooks: { "test:bundleTests": startTestsOnce },
   },
 
   release: {

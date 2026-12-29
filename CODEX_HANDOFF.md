@@ -12,15 +12,16 @@ folders, settings and logs have the new names and which have synchronized (2026-
 
 1. **The former names go out of the code** (critical, `former-names\`): done with the commit that carries this line; `findings.md` and `runs.md` there.
    No release yet.
-2. **When a citation reminds** (critical, `known-works\`): the design is confirmed. **Next:** the tests by `brief-tests.md` (Claude Opus high, fresh),
-   their review by Codex Astra, the code by Codex Sol, all runs, the confirmation of the work (threads `reminders-a`, `reminders-s`; part 4 changed
+2. **When a citation reminds** (critical, `known-works\`): the design is confirmed. **Next:** the tests stand uncommitted in the
+   tree, their second review by Codex Astra (`brief-review-tests-2.md`) comes first, then the code by Codex Sol (`brief-code-1.md`), all runs, the confirmation of the work (threads `reminders-a`, `reminders-s`; part 4 changed
    after the confirmation of the design) and its review.
-3. **Signs for the states** (normal, `row-signs\design.md`): settled with the user; after 2, then pictures of the real window for the user.
+3. **Signs for the states** (normal, `row-signs\design.md`): settled with the user; after 2. The lead looks at the pictures of the real window itself.
 
-The user wants this version released as soon as it is ready.
+The user wants this version released as soon as it is ready, without a question before (2026-12-29).
 
-- **CI** of e536656: the group `runtimeGenerationMatrix-3of4` hung once, because its test page was loaded twice; the second run passed. Look for who loads
-  the page again if it comes back.
+- **CI** of e536656 and 38b8561: a group failed because its test page was opened twice in one Zotero. Cause: Zotero can start a plugin twice that is
+  installed while it starts, and the scaffold installs the plugin of the tests that way. `startTestsOnce` in `zotero-plugin.config.ts` lets it start
+  the tests once.
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`; since 2026-12-28
