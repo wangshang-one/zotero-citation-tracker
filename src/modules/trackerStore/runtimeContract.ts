@@ -43,14 +43,7 @@ import type {
   TrackerStore,
 } from "./contract";
 export type FirstStartStep =
-  | "before-names"
-  | "store-named"
-  | "profile-named"
-  | "names-settled"
-  | "before-look"
-  | "before-open"
-  | "before-receipt"
-  | "after-receipt";
+  "before-look" | "before-open" | "before-receipt" | "after-receipt";
 
 export interface FirstStart {
   oldFolder: string;
@@ -61,7 +54,6 @@ export interface FirstStart {
 
 /** What the runtime needs from outside. Tests replace all of it. */
 export interface RuntimeEnvironment {
-  former?: { store: string; profile: string; device: string };
   store: StoreEnvironment;
   firstStart: FirstStart;
   /**
@@ -90,7 +82,6 @@ export interface RuntimeEnvironment {
 }
 
 export type RuntimeNotice =
-  | { kind: "old-data" }
   /** `failed`: the opening, or the first read after it, was rejected. The error itself, or
    * the reason of a `stopped`, is in Zotero's log; the message names neither. */
   | { kind: "store-stopped"; folder: string; reason: StopReason | "failed" }
@@ -102,8 +93,9 @@ export type RuntimeNotice =
 
 /**
  * `startTrackerRuntime`, in this order:
- * 1. A receipt or store folder means expectExisting. Without either, old data
- *    stops the start. A failed look also stops the start.
+ * 1. The receipt directly under the profile, the store folder or any entry
+ *    in zotero-craft/local-state-v1 under the profile means expectExisting.
+ *    A failed look stops the start.
  * 2. Open the store and write any missing receipt before publication.
  *    A failed receipt closes the store. Already-open is quiet.
  *    Other stops and a rejection: `inert` with `notify(store-stopped)`. `choice`: `choose`, then the

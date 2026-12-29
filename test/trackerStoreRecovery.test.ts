@@ -68,6 +68,7 @@ import {
   killsDuring,
   makeUnreadable,
   mergedBatches,
+  nameLog,
   normalized,
   offered,
   open,
@@ -1579,6 +1580,37 @@ describe("tracker store recovery", function () {
           } else store = expectOpen(opening).store;
           await assertSettled(env, store, states[state]);
         }
+    });
+
+    it("takes no log whose format it does not know, also with a right checksum, for its own: the user decides, and the log is kept", async function () {
+      for (const linked of [false, true]) {
+        const { env, files, states } = await history(linked);
+        // The database of the same session after its first change.
+        await putDatabaseBack(env, files[1]);
+        await nameLog(env, "another-program-changes");
+        const log = await IOUtils.read(pathOf(env, "log"));
+        const before = await filesOf(env.directory);
+        const choice = expectChoice(
+          await open(env, { expectExisting: true }),
+          "incomplete-log",
+        );
+        await assertUndecided(env.directory, before, {
+          walMayBeWrittenBack: true,
+        });
+        assert.include(offered(choice), { changes: 0, complete: false });
+        await cancel(choice);
+        assert.isTrue(sameBytes(await IOUtils.read(pathOf(env, "log")), log));
+
+        const again = expectChoice(await open(env), "incomplete-log");
+        const { store } = await restore(again);
+        assert.deepEqual(await stateOf(store), states[1], "without the log");
+        const kept = [...(await asideOf(env.directory))].filter(([name]) =>
+          name.endsWith("changes.log"),
+        );
+        assert.lengthOf(kept, 1, "the log is set aside");
+        assert.isTrue(sameBytes(kept[0][1], log));
+        await store.close();
+      }
     });
 
     it("recovers with exactly the pending entries of the copy and the log, each with its own ID, rows and stamps, and the cursor of the copy", async function () {

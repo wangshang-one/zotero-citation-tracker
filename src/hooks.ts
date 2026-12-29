@@ -1,4 +1,3 @@
-import { formerPluginStands, takeFormerSettings } from "./modules/formerNames";
 import { startTrackerReadRuntime } from "./modules/trackerReadRuntime";
 import type { RuntimeEnvironment } from "./modules/trackerStore/runtimeContract";
 import {
@@ -1020,19 +1019,6 @@ export async function startRuntime(
     runtimeLifecycle.checkpoint(generation);
 
     initLocale();
-    const blocked = await formerPluginStands();
-    runtimeLifecycle.checkpoint(generation);
-    if (blocked) {
-      Services.prompt.alert(
-        Zotero.getMainWindow() as unknown as mozIDOMWindowProxy,
-        addon.data.config?.addonName ?? "Zotero Craft",
-        getString("former-plugin-stands"),
-      );
-      return await runtimeLifecycle.stop((error) =>
-        Zotero.logError(error as Error),
-      );
-    }
-    takeFormerSettings();
     cleanupObsoleteRuntimePreferences();
     // An inert store start leaves the plugin inert: what was started stops
     // again, and a later start may try once more.

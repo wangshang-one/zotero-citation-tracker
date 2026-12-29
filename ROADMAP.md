@@ -49,9 +49,8 @@ changed on evidence.
   GitHub leads the old addresses to the new ones: never make another repository under the old name.
   Later the same day the user had every other name changed too, for 0.26.0: the folders of the data, the ID, the
   prefix of the settings and the names on the Supabase server. They have two computers, change both by hand and need nothing for older
-  versions ([design](doc/design/NEW_NAMES_DESIGN.md), [folders](doc/design/ONE_STATE_DESIGN.md#the-names-of-the-folders)).
-  **After the release, step by step, each after a look at both computers:** the code that knows a former name goes, as the two
-  designs say; the reader of the former log header last. ZOTERO MCP Server has to know the new names before it is used again.
+  versions ([the names](doc/design/ONE_STATE_DESIGN.md#the-names)). Both computers were looked at on 2026-12-29, and the code that knew the
+  former names went. ZOTERO MCP Server has to know the new names before it is used again.
 - **`paper-data`** (2026-12-25, agreed for now). One record is one result, not one paper.
   The library has one list of fields, which can be extended at any time; datasets choose
   from it. New data are found by the rule of a dataset and count only when the user has
@@ -82,9 +81,9 @@ changed on evidence.
 
 - **`stable-only`** (2026-12-22). Tests run on the stable Zotero release only, here and
   in CI, never on a beta.
-- **`zotero-10-and-11`** (2026-12-22). Zotero 10 stays supported, and for now all tests
-  run on it. When the new version is stable and the user has upgraded to Zotero 11, the
-  plugin is adapted to it, so that both work: item `zotero-11`.
+- **`zotero-11-only`** (2026-12-29, in place of `zotero-10-and-11` of 2026-12-22). From the item `zotero-11` on
+  the plugin supports Zotero 11 only. The user upgrades both computers on the same day, once told that the
+  plugin is ready, and stays on Zotero 10 until then. The version before it still supports Zotero 10.
 
 **The Map**
 
@@ -177,11 +176,11 @@ The packages inside stage 2 and the places of all other items are the lead's.
   published and accepted (2026-12-26, [changelog](CHANGELOG.md)); 0.23.0 followed the same day.
   0.24.0 and 0.25.0, with the new main window, are published and accepted since 2026-12-27 (the user on 0.25.0:
   "最新插件测试了，流畅太多了").
-  The order from here is the user's (2026-12-27): the clean-up, then `window-details`; `doi-corrected`, `zotero-11` and the data of papers follow.
+  The order from here is the user's (2026-12-27): the clean-up, then the details of the window (published in 0.26.0); since 2026-12-29: `reminders-and-signs`, `zotero-11`, the data of papers with `ai-access`, `doi-corrected`.
 - **Stage 3, the clean-up, is done** (2026-12-28): the hosted v2 tables went on 2026-12-26 by the user, with the
   [script](https://github.com/wangshang-one/zotero-craft/blob/v0.25.0/doc/design/OLD_TABLES_REMOVAL_DESIGN.md) (the old decisions stay in one small table), then the old way from the code, by its
   [design](doc/design/ONE_STATE_DESIGN.md), and with it the taking over of data of 0.21.0 and older. The old local files stay on
-  the disk. It reaches the user with the version of `window-details`. What remains is the next point and the open ones below.
+  the disk. It reached the user with 0.26.0. What remains is the next point and the open ones below.
 - **Before it is called validated,** go through the scenarios of the
   [cross-device checklist](doc/validation/CROSS_DEVICE_SYNC_TEST_CHECKLIST.md) and the
   [lifecycle matrix](doc/validation/SYNC_STORAGE_LIFECYCLE_TEST_MATRIX.md) and mark each
@@ -200,48 +199,45 @@ The packages inside stage 2 and the places of all other items are the lead's.
   with it on two computers.
 - **Function:** core.
 
-### `window-details`
+### `reminders-and-signs`
 
-- **Purpose.** What the user met in 0.25.0 on 2026-12-27, in one version, with pictures for the user before it. All of it is the user's wish, except where the lead is named:
-  - **The actions of a result** stand in a line of their own, the last one, under its state and at the left edge, in Citations and References alike.
-  - **Open is taken apart:** Official Page and OpenAlex are buttons with a sign each, for OpenAlex its own mark.
-  - **One window:** what is opened from Zotero's own window goes to the window of the plugin used last. A new one comes only when none is open, or through Open in New Window.
-  - **The size of the window is a setting:** Auto (the size at the last closing), 80 %, 90 % or 100 %, which opens the window maximized (the user, 2026-12-28: the choices read Auto and 100%, the behaviour stays). It replaces the decision of 2026-09-22, no memory of the size.
-  - **Paper Info** is larger and stands in the middle of the content.
-  - **The part of the list follows the paper** that Zotero opens (the user, 2026-12-28): Unread with new citations, All without. For a paper that is not
-    monitored no part is chosen and the list is empty but for its title and Unmonitored; no button more, nothing recorded. All and Unread can still be pressed (the lead).
-  - **The details of a result** have a line for each kind: authors; date and journal; DOI (the user, 2026-12-28: sorted and with line breaks).
-  - **Menus** (the user, 2026-12-28): no heading Years on the rings; the headings bold and the choices not, without another colour or an indent; a dot marks the choice, not a tick.
-  - **Signs** (the user, 2026-12-28): the column is called Monitor and has an eye at its head; each of its seven states has a sign, a green bell with the number for unread
-    citations; no tick. In the tree of the collections the state stands on the icon itself: a folder with an eye for a collection monitored as a
-    whole, a document with an eye where only papers inside are, blue as Zotero's own; a bell for new citations, turning arrows during a check, an
-    exclamation mark after a failed one, as in the column. Zotero's own icons come back when the plugin is off.
-  - **The marks of the collections come back** when Zotero's main window is closed and opened again while a window of the plugin stays open. Until then it helps to close all windows of Zotero.
-  - Faults that the tests of the clean-up found on the store (the lead, 2026-12-27; each test says which expectation returns with the repair,
-    `old-way-out\step2\register.md`, last section): a paper that comes to be monitored while Zotero cannot be asked gets no first check, no
-    repetition and no bar with Retry until the next change; under Unread a card just marked read leaves when the index of the library is rebuilt,
-    against the user's decision of 2026-09-24; a waiting request to open a paper can replace one that the user chose meanwhile; cards of works
-    without facts all say "Untitled work".
-  - From the acceptance of 0.25.0 (the lead): the count in the card of a work has no separator, a work without DOI is called "Unresolved" in the Map and "No DOI" in the list, and a login that is written twice at once shows an error.
-- **State.** The current item. All of it is built. The user saw the pictures, finished the changes on 2026-12-28 and asked for the version
-  ("推送并发布新版本把"). Published as 0.26.0 on 2026-12-29. What remains: the installation on both computers by the user, and a look at both.
-- **Records:** `%LOCALAPPDATA%\agent-records\zotero-craft\window-details\design.md`, `lost-marks\diagnosis.md`.
-- **Order.** After the clean-up of `storage-sync` (the user, 2026-12-27).
-- **Ends when** it is published and the user has accepted it.
-- **Function:** support.
+- **Purpose.** The version after 0.26.0. Two wishes of the user (2026-12-29), and the end of the former names:
+  1. **The former names go out of the code** (`name` above). Critical. Records: `former-names\`.
+  2. **A citation reminds only when it can be news.** The user met works as new and unread that were in the library already, and works
+     that are plainly old and that OpenAlex lists late. How it is told apart is the models' design. Critical, because it writes into the marks. Records:
+     `known-works\design.md`.
+  3. **Signs in place of the dots** of the states in rows and cards, chosen by the user from pictures: envelopes for unread (green) and read;
+     Zotero's house in blue in the library, in gray with a slash outside it, in gray with a minus for a work "Once in library, but deleted later"; a filled blue label
+     DOI, an outlined gray one without a DOI; the document with the eye for monitored; a clock for a work published long before it was found; a question mark for
+     Unresolved. Normal. Records: `row-signs\design.md`.
+- **Order.** 1, 2, 3 (the lead): 2 and 3 change files that 1 changes, and 3 shows a state that 2 brings.
+- **Ends when** the user has seen pictures of the real window, it is published at their word and they have accepted it.
+- **Function:** core (1 and 2), support (3).
 
-### `doi-corrected`
+### `zotero-11`
 
-- **Purpose.** A paper whose DOI is changed in Zotero to that of another work can be checked again.
-  Today the Center does not list it, and each check refuses the other work, so that no
-  citations are mixed; its old list stays in the store. Found on 2026-12-26 by the review of the tests of
-  `storage-sync` (`import-leave-out\astra-review-tests-20.md`); it arises without a sign-in too.
-- **Also here** (found by Codex Sol, 2026-12-27, by reading): the DOI is corrected and looked up on one computer, and
-  the history of the old work arrives from another before the first check. Then the present lookup and the old work stand
-  beside each other without a conflict, and the checks go on with the old work.
-- **Limits.** The old list and its marks are not dropped without a word.
-- **Order.** After `storage-sync`, because the store's form for two lists of one paper comes from there.
-- **Ends when** such a paper gets the list of its new work, or the user is told what to do.
+- **Purpose.** The plugin works on Zotero 11, and only there (`zotero-11-only`). Zotero 11.0
+  became the stable release on 2026-12-22. The manifest allows up to `10.0.*`, so Zotero
+  11 refuses the plugin, and CI runs 10.0.11, the newest stable release it allows.
+- **Remaining.** The suite and CI run on Zotero 11. Check the code that assumes one
+  main window with one library view
+  ([Zotero 11 for developers](https://www.zotero.org/support/dev/zotero_11_for_developers)).
+  Settle the damage check of the local store: on 11.0-beta.15 (SQLite 3.53.2)
+  `PRAGMA integrity_check` no longer reports a wrong count of free pages, which it reports
+  on 10.0.11 (SQLite 3.49.2), and six tests failed for this and no other reason. Check
+  that the data directory still carries the plugin's folder. Zotero 11 reads and writes
+  saved logins only asynchronously and `findLogins` throws, so the OpenAlex key
+  (`openAlexCredentialStore.ts`) and the saved sign-in (`supabaseCredentialStore.ts`) need
+  the new way. An attribute such as `hidden` counts by being
+  there, `hidden="false"` included; the same holds for `disabled` and `checked`. The icon of a menu
+  entry is an `<html:img>` (`--menuitem-icon`), `CheckboxStateChange` is gone, the built-in objects are
+  frozen, and `loadSubScript` has another form. Zotero 11 stands on Firefox 153, Zotero 10 on 140. Then the manifest allows
+  `11.0` to `11.*`, not lower and not higher.
+- **On the day of the upgrade** the user gets the steps for both computers. The other plugin in use, Linter for
+  Zotero (zotero-format-metadata, 4.0.8 for Zotero 10), has a version of its own for Zotero 11 (5.0.1; read on 2026-12-29).
+- **Order** (the user, 2026-12-29). After `reminders-and-signs`, before `paper-data`, so that the data of papers are written for
+  Zotero 11 at once.
+- **Ends when** CI passes on Zotero 11 and the user works with it on both computers.
 - **Function:** support.
 
 ### `map-acceptance`
@@ -316,29 +312,6 @@ The packages inside stage 2 and the places of all other items are the lead's.
   it.
 - **Function:** support.
 
-### `zotero-11`
-
-- **Purpose.** The plugin works on Zotero 10 and 11 (`zotero-10-and-11`). Zotero 11.0
-  became the stable release on 2026-12-22. The manifest allows up to `10.0.*`, so Zotero
-  11 refuses the plugin, and CI runs 10.0.11, the newest stable release it allows.
-- **Remaining.** The suite runs on both versions in CI. Check the code that assumes one
-  main window with one library view
-  ([Zotero 11 for developers](https://www.zotero.org/support/dev/zotero_11_for_developers)).
-  Settle the damage check of the local store: on 11.0-beta.15 (SQLite 3.53.2)
-  `PRAGMA integrity_check` no longer reports a wrong count of free pages, which it reports
-  on 10.0.11 (SQLite 3.49.2), and six tests failed for this and no other reason. Check
-  that the data directory still carries the plugin's folder. Zotero 11 reads and writes
-  saved logins only asynchronously and `findLogins` throws, so the OpenAlex key
-  (`openAlexCredentialStore.ts`) and the saved sign-in (`supabaseCredentialStore.ts`) need
-  another way that works on both versions. An attribute such as `hidden` counts by being
-  there, `hidden="false"` included; the same holds for `disabled` and `checked`. The icon of a menu
-  entry is an `<html:img>` (`--menuitem-icon`), `CheckboxStateChange` is gone, the built-in objects are
-  frozen, and `loadSubScript` has another form. Zotero 11 stands on Firefox 153, Zotero 10 on 140. Then raise `strict_max_version` to `11.*`, not higher.
-- **Order.** After the switch of `storage-sync`; the user stays on Zotero 10 until then
-  (2026-12-25).
-- **Ends when** both versions pass in CI and the user works with Zotero 11.
-- **Function:** support.
-
 ### `map-details`
 
 - **Purpose.** What the Map still lacks.
@@ -375,7 +348,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Records:** `%LOCALAPPDATA%\agent-records\data-grapher\` (`design.md`,
   `architecture-notes.md`). The design goes into this repository with the first commit
   that builds on it.
-- **Waits for** the switch of `storage-sync` before any code. The design can go on before.
+- **Order** (the user, 2026-12-29). After `zotero-11`, and written for Zotero 11 only.
 - **Ends when** the user keeps and updates a dataset and its chart with it.
 - **Function:** core.
 
@@ -398,8 +371,23 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Remaining from `mcp-read`.** The acceptance on the real library with filled caches, old
   migrations and live monitoring, with the user's permission. The settings group that
   opens the companion goes with this item.
-- **Order.** With `paper-data`, after the switch.
+- **Order.** With `paper-data`.
 - **Ends when** an AI client has filled a dataset for the user this way.
+- **Function:** support.
+
+### `doi-corrected`
+
+- **Purpose.** A paper whose DOI is changed in Zotero to that of another work can be checked again.
+  Today the Center does not list it, and each check refuses the other work, so that no
+  citations are mixed; its old list stays in the store. Found on 2026-12-26 by the review of the tests of
+  `storage-sync` (`import-leave-out\astra-review-tests-20.md`); it arises without a sign-in too.
+- **Also here** (found by Codex Sol, 2026-12-27, by reading): the DOI is corrected and looked up on one computer, and
+  the history of the old work arrives from another before the first check. Then the present lookup and the old work stand
+  beside each other without a conflict, and the checks go on with the old work.
+- **Limits.** The old list and its marks are not dropped without a word.
+- **Order** (the user, 2026-12-29). After `paper-data` and `ai-access`. It happens to the user now and then, for instance
+  when a preprint is replaced by the published version.
+- **Ends when** such a paper gets the list of its new work, or the user is told what to do.
 - **Function:** support.
 
 ### `center-decomposition`

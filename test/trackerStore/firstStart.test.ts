@@ -1,7 +1,7 @@
 /**
- * How the plugin starts without the import (doc/design/ONE_STATE_DESIGN.md, step 3): an
- * empty store never stands where the user's data belong. The numbers F1 to F9 are those of
- * the points that the tests were ordered by.
+ * How the plugin starts (doc/design/ONE_STATE_DESIGN.md): an empty store never stands where
+ * the user's data belong. The numbers F1 to F9 are those of the points that the tests were
+ * ordered by.
  *
  * Files, stores, preferences and refusals are real. The one seam is `firstStart.step`, which
  * says where a start stands: a kill is a copy of all files at that moment, because a process
@@ -10,7 +10,13 @@
 import { assert } from "chai";
 import { config } from "../../package.json";
 import {
+  persistCitationResultCacheWrites,
+  readCitationResultCache,
+} from "../../src/modules/citationResultCache";
+import { createCitationResultCacheEntry } from "../../src/modules/citationResultCacheData";
+import {
   productionRuntimeEnvironment,
+  startTrackerRuntime,
   stopTrackerRuntime,
   trackerRuntime,
 } from "../../src/modules/trackerStore/runtime";
@@ -20,12 +26,17 @@ import {
 } from "../../src/modules/trackerStoreAccess";
 import { pluginInstance } from "../pluginInstance";
 import {
+  assertSame,
   assertUnchanged,
+  COLLECTION_B,
   damageLine,
   filesOf,
+  normalized,
   openStore,
   pathOf,
+  UUID,
   withConnection,
+  writeFiles,
 } from "../trackerStoreFixtures";
 import {
   addOldFiles,
@@ -33,22 +44,24 @@ import {
   answerPrompts,
   assertKept,
   assertNewReceipt,
+  assertOldStays,
   assertSameTree,
   begin,
   change,
   closingFails,
   endAll,
+  FAILED,
+  fileAt,
   heldIn,
   holdAt,
   inert,
   killedNow,
   LOOK_FAILED,
   lookAt,
-  OLD_DATA,
+  makeLink,
   OLD_FILES,
-  OLD_PREFERENCES,
+  oldOf,
   onceAt,
-  ownFolders,
   place,
   productionPlace,
   RECEIPT_FAILED,
@@ -59,7 +72,6 @@ import {
   refuseReading,
   restorePreferences,
   RUNNING,
-  setOldPreference,
   Start,
   treeOf,
   userPreferences,
@@ -68,71 +80,59 @@ import {
   type Place,
   type Step,
 } from "./firstStartFixtures";
-import type {
-  RuntimeEnvironment as FirstStartEnvironment,
-  FirstStartStep,
-} from "../../src/modules/trackerStore/runtimeContract";
+import type { FirstStartStep } from "../../src/modules/trackerStore/runtimeContract";
 import type { Prompts } from "./prompts";
+import { published } from "./publishedStore";
 
 const join = PathUtils.join;
 const exists = (path: string) => IOUtils.exists(path);
 const importing = (at: Place) => `${at.store.directory}.importing`;
 
+const parent = (path: string) => PathUtils.parent(path)!;
+
 const record = {
-  format: "citation-tracker-import",
-  generationId: "11111111-1111-4111-8111-111111111111",
-  revision: 42,
-  importedAt: "2026-12-25T10:20:30.000Z",
+  format: "zotero-craft-store",
+  version: 1,
+  openedAt: "2026-12-29T10:20:30.000Z",
 };
-const leftOut = [
-  {
-    source: "local",
-    record: "paper",
-    key: "9:MMMM3333",
-    reason: "not-found",
-  },
-  {
-    source: "local",
-    record: "history",
-    key: "1:AAAA1111",
-    work: "W5",
-    title: "A title",
-    reason: "other-work",
-  },
-];
 const text = (value: object) => JSON.stringify(value) + "\n";
-/** As the versions up to 0.25.0 write them (`legacyImport.ts` at their tags), and as those
- * since do, under the other name. */
-const WHOLE_RECEIPTS: Record<string, string> = {
-  "of version 1, from 0.22.0 or 0.23.0": text({ ...record, version: 1 }),
-  "of version 2 without entries": text({ ...record, version: 2, leftOut: [] }),
-  "of version 2 with entries that the user was told of": text({
-    ...record,
-    version: 2,
-    leftOut,
-    shownAt: "2026-12-25T10:21:00.000Z",
-  }),
-  "of version 2 with entries that the user was not told of": text({
-    ...record,
-    version: 2,
-    leftOut,
-  }),
-  "of 0.26.0, whose format has the name of now": text({
-    format: "zotero-craft-import",
-    version: 2,
-    generationId: null,
-    revision: 0,
-    importedAt: record.importedAt,
-    leftOut: [],
-  }),
-};
-const USUAL = WHOLE_RECEIPTS["of version 2 without entries"];
+const USUAL = text(record);
 const DAMAGED_RECEIPTS: Record<string, string> = {
   "that is empty": "",
-  "that is cut": USUAL.slice(0, 60),
+  "that is cut": USUAL.slice(0, 40),
   "that is no JSON": "\0\0\0\0",
-  "of a later version": text({ ...record, version: 3 }),
+  "of a later version": text({ ...record, version: 2 }),
 };
+
+/** The set on `Zotero` in which 0.26.0 claims each store that it has open. An update runs in
+ * the Zotero in which 0.26.0 ran, and a connection that did not close keeps its claim there.
+ * So the name of the set, and the key below, are written out here and not taken from `src`. */
+function claimsOf0260(): Set<string> {
+  const all = Zotero as unknown as { zoteroCraftStoreClaims?: Set<string> };
+  return (all.zoteroCraftStoreClaims ??= new Set());
+}
+const keyOf0260 = (directory: string): string =>
+  Zotero.isWin ? directory.replaceAll("\\", "/").toLowerCase() : directory;
+
+/** The store that the published 0.26.0 left, with its receipt in `local-state-v1`. */
+async function placeOf0260(together = false): Promise<Place> {
+  const at = await place(undefined, together);
+  const { files, expected } = await published();
+  await writeFiles(at.store.directory, files);
+  await addOldReceipt(at);
+  at.store.time = expected.time + 60_000;
+  return at;
+}
+const addOldReceipt = (at: Place) =>
+  writeFile(join(at.oldFolder, "imported.json"), OLD_FILES["imported.json"]);
+
+/** Every folder of the plugin is lost: one where the profile is the data folder too. */
+async function loseFolders(at: Place): Promise<void> {
+  for (const folder of new Set([at.store.directory, parent(at.oldFolder)])) {
+    await IOUtils.remove(folder, { recursive: true, ignoreAbsent: true });
+    assert.equal(await lookAt(folder), "NotFoundError");
+  }
+}
 
 const cancelled = (problem = "missing"): Outcome => ({
   ...inert("cancelled"),
@@ -164,17 +164,37 @@ async function assertRunsAgain(
   await stopTrackerRuntime();
 }
 
+/** The receipt as it is now, for `assertKept`. */
+async function receiptOf(
+  at: Place,
+): Promise<Awaited<ReturnType<typeof treeOf>>> {
+  const name = PathUtils.filename(at.receipt);
+  return new Map([[name, (await treeOf(parent(at.receipt))).get(name)!]]);
+}
+
 /** Computers without a trace of the plugin. */
-const NEW: Record<string, (at: Place) => Promise<void>> = {
-  "without any folder of the plugin": async (at) => {
-    assert.isFalse(await exists(PathUtils.parent(at.oldFolder)!));
-    assert.isFalse(await exists(at.store.directory));
+const NEW: Record<
+  string,
+  { together?: boolean; make(at: Place): Promise<void> }
+> = {
+  "without any folder of the plugin": {
+    make: async (at) => {
+      assert.isFalse(await exists(PathUtils.parent(at.oldFolder)!));
+      assert.isFalse(await exists(at.store.directory));
+    },
   },
-  "with an empty local-state-v1, which is no trace": (at) =>
-    IOUtils.makeDirectory(at.oldFolder, { createAncestors: true }),
+  "with an empty local-state-v1, which is no trace": {
+    make: (at) =>
+      IOUtils.makeDirectory(at.oldFolder, { createAncestors: true }),
+  },
+  "whose data folder of Zotero is its profile": {
+    together: true,
+    make: async (at) =>
+      assert.equal(at.store.directory, PathUtils.parent(at.oldFolder)),
+  },
 };
 
-/** The three ways to a store. */
+/** The three ways to a store. The one without a receipt has what an update from 0.26.0 finds. */
 const WAYS: Record<
   string,
   { make(): Promise<Place>; steps: FirstStartStep[]; data: boolean }
@@ -228,35 +248,32 @@ const AROUND: Record<string, (at: Place) => Promise<void>> = {
   "all that old versions left": async (at) => {
     await addOldFiles(at);
     await writeFile(join(importing(at), "tracker.sqlite"), "half");
-    for (const name of OLD_PREFERENCES) setOldPreference(name, "old");
   },
 };
 
-/** Each trace of old data by itself. */
+/** What can lie in `local-state-v1`: each says by itself that a store or the data of a
+ * version before 0.22.0 were here, and none is the receipt of now. */
 const TRACES: Record<string, (at: Place) => Promise<void>> = {
   ...Object.fromEntries(
     Object.entries(OLD_FILES).map(([name, content]) => [
-      `local-state-v1/${name.replace(/\b[0-9a-f-]{36,64}\b/, "<id>")}`,
+      name.replace(/\b[0-9a-f-]{36,64}\b/, "<id>"),
       (at: Place) => writeFile(join(at.oldFolder, ...name.split("/")), content),
     ]),
   ),
-  "a file in local-state-v1 that nobody knows": (at) =>
+  "a part of the receipt of 0.26.0 under another name": (at) =>
+    writeFile(
+      join(
+        at.oldFolder,
+        "imported.json.11111111-1111-4111-8111-111111111111.tmp",
+      ),
+      OLD_FILES["imported.json"].slice(0, 60),
+    ),
+  "an empty file that nobody knows": (at) =>
     writeFile(join(at.oldFolder, "unknown.txt"), ""),
-  "an empty folder in local-state-v1": (at) =>
+  "an empty folder": (at) =>
     IOUtils.makeDirectory(join(at.oldFolder, "generations"), {
       createAncestors: true,
     }),
-  ...Object.fromEntries(
-    OLD_PREFERENCES.map((name) => [
-      `the preference ${name}`,
-      async () => setOldPreference(name, "made up"),
-    ]),
-  ),
-  "a preference whose value is empty": async () =>
-    setOldPreference("citationState", ""),
-  "the folder .importing with a half store": (at) =>
-    writeFile(join(importing(at), "tracker.sqlite"), "half"),
-  "the folder .importing, empty": (at) => IOUtils.makeDirectory(importing(at)),
 };
 
 interface Refused {
@@ -269,9 +286,7 @@ interface Refused {
   then: Outcome;
 }
 
-const parent = (path: string) => PathUtils.parent(path)!;
-
-// Without a look at the errors each of them is a computer without old data.
+// Without a look at the errors each of them is a new installation.
 const REFUSED: Record<string, Refused> = {
   "for the receipt, and the store is there": {
     make: async (at) => {
@@ -279,13 +294,13 @@ const REFUSED: Record<string, Refused> = {
       await writeFile(at.receipt, USUAL);
     },
     earlier: () => [],
-    refuse: (at) => refuseLooking(at.oldFolder, at.receipt),
+    refuse: (at) => refuseLooking(parent(at.receipt), at.receipt),
     then: RUNNING,
   },
   "for the receipt, and the store is gone": {
     make: (at) => writeFile(at.receipt, USUAL),
     earlier: () => [],
-    refuse: (at) => refuseLooking(parent(at.oldFolder), at.receipt),
+    refuse: (at) => refuseLooksAt([at.receipt]),
     then: cancelled(),
   },
   "for the store's folder, which has data and no receipt": {
@@ -295,17 +310,11 @@ const REFUSED: Record<string, Refused> = {
       refuseLooking(parent(at.store.directory), at.store.directory),
     then: RUNNING,
   },
-  "for the list of the old files": {
+  "for the list of the files in local-state-v1": {
     make: addOldFiles,
     earlier: (at) => [at.receipt, at.store.directory],
     refuse: (at) => refuseListing(at.oldFolder),
-    then: OLD_DATA,
-  },
-  "for the folder .importing": {
-    make: (at) => writeFile(join(importing(at), "tracker.sqlite"), "half"),
-    earlier: (at) => [at.receipt, at.store.directory, at.oldFolder],
-    refuse: (at) => refuseLooksAt([importing(at)]),
-    then: OLD_DATA,
+    then: cancelled(),
   },
 };
 
@@ -367,7 +376,7 @@ const KILLS = WAY_CASES.flatMap(([way, { steps, data }]) =>
   ]),
 );
 const RECEIPT_CASES = Object.entries({
-  ...WHOLE_RECEIPTS,
+  "as this version writes it": USUAL,
   ...DAMAGED_RECEIPTS,
 });
 const GONE_CASES = Object.keys(GONE).flatMap((gone) => [
@@ -378,9 +387,21 @@ const GONE_CASES = Object.keys(GONE).flatMap((gone) => [
     receipt: DAMAGED_RECEIPTS["that is cut"],
   },
 ]);
+const DAMAGED_CASES = Object.entries(DAMAGED_RECEIPTS);
+const LOST_CASES = [false, true].flatMap((together) => [
+  {
+    from: "a new installation",
+    make: (one: boolean) => place(undefined, one),
+    together,
+  },
+  { from: "an update from 0.26.0", make: placeOf0260, together },
+]);
 const AROUND_CASES = Object.entries(AROUND);
 const TRACE_CASES = Object.entries(TRACES);
-const HOOKS_CASES = TRACE_CASES.map(([trace, make]) => ({ trace, make }));
+const HOOKS_CASES = Object.entries({
+  "at the places of production": productionPlace,
+  "where the profile is the data folder too": () => place(undefined, true),
+});
 const REFUSED_CASES = Object.entries(REFUSED);
 const PART_CASES = Object.entries(PARTS).flatMap(([what, files]) => [
   { what, files, receipt: true },
@@ -390,10 +411,7 @@ const EMPTY_FOLDER_CASES = Object.entries(EMPTY_FOLDERS);
 const UNWRITTEN_CASES = [
   { way: "a new installation", data: false },
   { way: "a store without a receipt", data: true },
-].flatMap((one) => [
-  { ...one, missing: false, folder: "takes no file" },
-  { ...one, missing: true, folder: "cannot be made" },
-]);
+];
 
 /** The two ways to a store that was recovered. */
 const RECOVERED_CASES = [
@@ -458,7 +476,7 @@ const UNOPENED: Record<
 const UNOPENED_CASES = Object.entries(UNOPENED);
 const FAILED_CASES = UNOPENED_CASES.filter(([, { at }]) => at);
 
-describe("the start without the import", function () {
+describe("the start", function () {
   this.timeout(120_000); // It only ends a case that hangs (runtimePass.test.ts).
   const globals = globalThis as unknown as Record<string, unknown>;
   let addonBefore: unknown;
@@ -472,8 +490,6 @@ describe("the start without the import", function () {
     globals.ztoolkit = pluginInstance()!.data.ztoolkit;
     prompts = answerPrompts();
     preferences = userPreferences();
-    for (const name of OLD_PREFERENCES)
-      assert.isFalse(preferences.has(name), `${name} has no value yet`);
   });
 
   afterEach(async function () {
@@ -486,18 +502,24 @@ describe("the start without the import", function () {
   });
 
   describe("F1: a new installation", function () {
-    for (const [how, make] of NEW_CASES)
+    for (const [how, { together, make }] of NEW_CASES)
       it(`F1: opens a store ${how}, writes a whole receipt, and finds the same store with what was written in between`, async function () {
-        const at = await place();
+        const at = await place(undefined, together);
         await make(at);
+        const old = await oldOf(at);
         const first = begin(at);
         assert.deepEqual(await first.outcome(), RUNNING);
+        const [id] = first.deviceIds;
+        assert.match(id, UUID);
+        assert.equal(await IOUtils.readUTF8(at.store.deviceMarker), id);
         assert.isTrue(await exists(pathOf(at.store, "database")));
         await assertNewReceipt(at);
         assert.deepEqual(
-          (await IOUtils.getChildren(at.oldFolder)).map(PathUtils.filename),
-          ["imported.json"],
-          "nothing else lies beside the receipt",
+          (await IOUtils.getChildren(parent(at.receipt)))
+            .map(PathUtils.filename)
+            .filter((name) => name.startsWith("zotero-craft-store")),
+          ["zotero-craft-store.json"],
+          "no part of the receipt is left",
         );
         const empty = await heldIn(at);
         await change(at, await first.runtime());
@@ -507,10 +529,14 @@ describe("the start without the import", function () {
         // As after a quit, and as after a kill in the middle of the work.
         const killed = await killedNow(at);
         await stopTrackerRuntime();
-        const receipt = await treeOf(at.oldFolder);
+        const receipt = await receiptOf(at);
         await assertRunsAgain(at, held);
-        await assertSameTree(at.oldFolder, receipt, "the receipt stays");
+        await assertKept(parent(at.receipt), receipt, "the receipt stays");
+        await assertOldStays(at, old, "both starts");
         await assertRunsAgain(killed, held);
+        const next = begin(at);
+        assert.deepEqual(await next.outcome(), RUNNING);
+        assert.deepEqual(next.deviceIds, [id], "the same computer");
       });
 
     it("F1: tells of a store that cannot be opened, writes no receipt for it, and opens it at the next start", async function () {
@@ -524,7 +550,7 @@ describe("the start without the import", function () {
       blocked.assertDone();
       assert.equal(outcome.kind, "inert");
       assert.notInclude(
-        ["old-data", "look-failed", "receipt-failed"],
+        ["look-failed", "receipt-failed"],
         (outcome as { reason?: string }).reason,
       );
       assert.deepEqual(
@@ -548,32 +574,145 @@ describe("the start without the import", function () {
       await assertRunsAgain(at);
       await assertNewReceipt(at);
     });
+
+    for (const step of ["before-look", "before-open"] as const)
+      it(`F1: does not open a store that a load of 0.26.0 still claims, seen at ${step}, changes no file, and opens it when the claim is given back`, async function () {
+        const at = await placeOf0260();
+        const before = await treeOf(at.root);
+        const claims = claimsOf0260();
+        const key = keyOf0260(at.store.directory);
+        try {
+          const claimed = onceAt(step, async () => claims.add(key));
+          const start = begin(at, claimed);
+          assert.deepEqual(await start.outcome(), inert("already-open"));
+          claimed.assertDone();
+          assertNothingRuns();
+          await assertSameTree(at.root, before, "the first start");
+          assert.deepEqual(
+            await begin(at).outcome(),
+            inert("already-open"),
+            "the second start",
+          );
+          assertNothingRuns();
+          await assertSameTree(at.root, before, "the second start");
+          assert.isTrue(claims.has(key), "the claim is the other's");
+        } finally {
+          claims.delete(key);
+        }
+        const start = begin(at);
+        assert.deepEqual(await start.outcome(), RUNNING);
+        const { expected } = await published();
+        assert.deepEqual(
+          (await (await start.runtime()).outbox(1_000_000)).map(
+            ({ operationId }) => operationId,
+          ),
+          expected.waiting.map(({ operationId }) => operationId),
+        );
+      });
+
+    it("F1: claims an open store where a load of 0.26.0 looks, until it is closed", async function () {
+      const at = await placeOf0260();
+      const key = keyOf0260(at.store.directory);
+      assert.isFalse(claimsOf0260().has(key));
+      assert.deepEqual(await begin(at).outcome(), RUNNING);
+      assert.isTrue(claimsOf0260().has(key), "while it is open");
+      await stopTrackerRuntime();
+      assert.isFalse(claimsOf0260().has(key), "when it is closed");
+    });
   });
 
   /**
-   * The store's folder is there, so a store was here: the start asks, also when a first
-   * opening was killed there. Closing the question changes nothing, the next start asks the
-   * same, and only the answer gives an empty store.
+   * A store was here, but no whole one is: the start asks, also when a first opening was
+   * killed there. Closing the question changes nothing, the next start asks the same, and
+   * only the answer gives an empty store.
    */
   async function assertAsks(
     at: Place,
     problem: "missing" | "incomplete-log",
   ): Promise<void> {
     const before = await treeOf(at.root);
+    const folder = at.store.directory
+      .slice(at.root.length + 1)
+      .replaceAll("\\", "/");
     for (const time of ["the first start", "the second start"]) {
       assert.deepEqual(await begin(at).outcome(), cancelled(problem), time);
       assertNothingRuns();
+      // Before the question the opening may make the store's folder, with nothing in it.
+      if (await exists(at.store.directory))
+        before.set(folder, before.get(folder) ?? "folder");
       await assertSameTree(at.root, before, time);
     }
-    assert.isFalse(await exists(at.receipt), "nothing was opened");
+    await assertStartsEmpty(at, problem);
+  }
+
+  /** The user answers the next question with an empty start, and is not asked again. */
+  async function assertStartsEmpty(
+    at: Place,
+    problem: "missing" | "incomplete-log" = "missing",
+  ): Promise<void> {
+    const receipt = (await exists(at.receipt)) && (await receiptOf(at));
+    const old = await oldOf(at);
     assert.deepEqual(await begin(at, { answers: ["empty"] }).outcome(), {
       ...RUNNING,
       questions: [problem],
     });
-    await assertNewReceipt(at);
+    if (receipt)
+      await assertKept(parent(at.receipt), receipt, "the receipt stays");
+    else await assertNewReceipt(at);
     const held = await heldIn(at);
     assert.deepEqual(held.state.records, {}, "empty, as the user said");
     await assertRunsAgain(at, held);
+    await assertOldStays(at, old, "the empty start");
+  }
+
+  /** Two starts through the real `hooks.ts`: each asks, and nothing is started or written
+   * when the user closes the question. */
+  async function assertAsksThroughHooks(at: Place): Promise<void> {
+    const hooks = await import("../../src/hooks");
+    // All steps of the clean-up run, as in the first start after an old version.
+    Zotero.Prefs.clear(`${config.prefsPrefix}.runtimeCleanupVersion`, true);
+    const obsolete = `${config.prefsPrefix}.centerRecentPapers`;
+    Zotero.Prefs.set(obsolete, "[]", true);
+    const old = await oldOf(at);
+    const receipt =
+      (await exists(at.receipt)) && (await IOUtils.readUTF8(at.receipt));
+    const instance = pluginInstance()!;
+    const data = { ...instance.data, alive: true, initialized: false };
+    globals.addon = { ...instance, data };
+    for (const time of ["the first start", "the second start"]) {
+      const start = new Start(at);
+      // A start that goes on where it must not can also fail later on.
+      const failure = await hooks.startRuntime(start.environment).then(
+        () => undefined,
+        (error: unknown) => String(error),
+      );
+      assert.isFalse(
+        Services.prefs.prefHasUserValue(obsolete),
+        "the clean-up ran",
+      );
+      assert.deepEqual(start.questions, ["missing"], time);
+      assert.isUndefined(failure, time);
+      assert.deepEqual(start.notices, [], time);
+      assert.deepEqual(prompts.alerts, [], time);
+      assert.deepEqual(start.synchronized, [], time);
+      assert.notInclude(start.steps, "before-receipt", time);
+      assertNothingRuns();
+      assert.isFalse(data.initialized, "nothing else was started");
+      await assertOldStays(at, old, time);
+      assert.equal(
+        (await exists(at.receipt)) && (await IOUtils.readUTF8(at.receipt)),
+        receipt,
+        `${time}: the receipt`,
+      );
+      // `local-state-v1` lies in the same folder where the profile is the data folder too.
+      assert.deepEqual(
+        [...(await treeOf(at.store.directory)).keys()].filter(
+          (name) => !name.startsWith("local-state-v1"),
+        ),
+        [],
+        `${time}: no store`,
+      );
+    }
   }
 
   describe("F2: killed on the way", function () {
@@ -582,7 +721,7 @@ describe("the start without the import", function () {
         const { make, data } = WAYS[way];
         const at = await make();
         const held = data ? await heldIn(at) : undefined;
-        const old = await treeOf(at.oldFolder);
+        const old = await oldOf(at);
         let shot!: Place;
         const kill = onceAt(step, async () => {
           shot = await killedNow(at);
@@ -590,9 +729,8 @@ describe("the start without the import", function () {
         await begin(at, kill).result;
         kill.assertDone();
         await stopTrackerRuntime();
-        await assertKept(at.oldFolder, old, "the start that was killed");
+        await assertOldStays(at, old, "the start that was killed");
 
-        const left = await treeOf(shot.oldFolder);
         const receipt = way === "a store with its receipt";
         assert.equal(
           await exists(shot.receipt),
@@ -609,7 +747,7 @@ describe("the start without the import", function () {
         else assert.deepEqual((await heldIn(shot)).state.records, {}, "empty");
         assert.isTrue(await exists(shot.receipt), "the receipt stands now");
         await assertRunsAgain(shot, await heldIn(shot));
-        await assertKept(shot.oldFolder, left, "the next starts");
+        await assertOldStays(shot, old, "the next starts");
       });
 
     it("F2: a new installation, killed when its folder was made and nothing in it", async function () {
@@ -623,29 +761,25 @@ describe("the start without the import", function () {
       const at = await place();
       await addStore(at);
       const held = await heldIn(at);
-      await writeFile(`${at.receipt}.tmp`, USUAL.slice(0, 60));
+      await writeFile(`${at.receipt}.tmp`, USUAL.slice(0, 40));
       assert.deepEqual(await begin(at).outcome(), RUNNING);
       await assertNewReceipt(at);
       assert.deepEqual(await heldIn(at), held);
-      const receipt = (await treeOf(at.oldFolder)).get("imported.json")!;
+      const receipt = await receiptOf(at);
       await assertRunsAgain(at, held);
-      await assertKept(
-        at.oldFolder,
-        new Map([["imported.json", receipt]]),
-        "the next start",
-      );
+      await assertKept(parent(at.receipt), receipt, "the next start");
     });
 
     it("F2: with a part of a receipt in its place: the next start opens the store and leaves the part as it is", async function () {
       const at = await place();
       await addStore(at);
       const held = await heldIn(at);
-      await writeFile(at.receipt, USUAL.slice(0, 60));
-      const before = await treeOf(at.oldFolder);
+      await writeFile(at.receipt, USUAL.slice(0, 40));
+      const before = await treeOf(parent(at.receipt));
       assert.deepEqual(await begin(at).outcome(), RUNNING);
       assert.deepEqual(await heldIn(at), held);
       await assertRunsAgain(at, held);
-      await assertSameTree(at.oldFolder, before, "the part");
+      await assertSameTree(parent(at.receipt), before, "the part");
     });
 
     for (const way of ["a new installation", "a store without a receipt"])
@@ -702,25 +836,62 @@ describe("the start without the import", function () {
         await addOldFiles(at);
         await writeFile(at.receipt, content);
         const held = await heldIn(at);
-        const before = await treeOf(at.oldFolder);
+        const profile = parent(at.receipt);
+        const before = await treeOf(profile);
         assert.deepEqual(await begin(at).outcome(), RUNNING);
         assert.deepEqual(await heldIn(at), held);
-        await assertSameTree(at.oldFolder, before, "the first start");
+        await assertSameTree(profile, before, "the first start");
         await assertRunsAgain(at, held);
-        await assertSameTree(at.oldFolder, before, "the second start");
+        await assertSameTree(profile, before, "the second start");
       });
+
+    it("F3: opens the store that the published 0.26.0 left, with its account and every waiting change under its own number, and gives the next change a writer of its own", async function () {
+      const at = await placeOf0260();
+      const { expected } = await published();
+      const old = await oldOf(at);
+      const start = begin(at);
+      assert.deepEqual(await start.outcome(), RUNNING);
+      await assertNewReceipt(at);
+      const runtime = await start.runtime();
+      assert.deepEqual(await runtime.account(), expected.account);
+      assert.equal(await runtime.cursor(), String(expected.revision));
+      const waiting = async () =>
+        (await runtime.outbox(1_000_000)).map(({ operationId, batch }) => ({
+          operationId,
+          batch,
+        }));
+      assert.deepEqual(await waiting(), expected.waiting);
+      assertSame(
+        (await heldIn(at)).state.records,
+        normalized(expected.records),
+        "every row with its stamps",
+      );
+
+      await runtime.write({
+        collections: [{ path: COLLECTION_B, monitored: true }],
+      });
+      const later = await waiting();
+      assert.deepEqual(later.slice(0, -1), expected.waiting);
+      const [row] = later.at(-1)!.batch!.collections!;
+      assert.equal(row.path, COLLECTION_B);
+      const { writer } = row.monitored!.stamp;
+      assert.match(writer, UUID);
+      assert.notInclude(JSON.stringify(expected), writer);
+      await assertRunsAgain(at, await heldIn(at));
+      await assertOldStays(at, old, "the update");
+    });
 
     it("F3: opens the store beside a receipt that cannot be read", async function () {
       const at = await place();
       await addStore(at);
       await writeFile(at.receipt, USUAL);
       const held = await heldIn(at);
-      const before = await treeOf(at.oldFolder);
+      const before = await treeOf(parent(at.receipt));
       const allow = await refuseReading(at.receipt);
       assert.deepEqual(await begin(at).outcome(), RUNNING);
       await allow();
       assert.deepEqual(await heldIn(at), held);
-      await assertSameTree(at.oldFolder, before, "the receipt");
+      await assertSameTree(parent(at.receipt), before, "the receipt");
     });
 
     it("F3: opens the store with a folder in the place of the receipt, and leaves it there", async function () {
@@ -728,10 +899,10 @@ describe("the start without the import", function () {
       await addStore(at);
       await writeFile(join(at.receipt, "something"), "else");
       const held = await heldIn(at);
-      const before = await treeOf(at.oldFolder);
+      const before = await treeOf(parent(at.receipt));
       assert.deepEqual(await begin(at).outcome(), RUNNING);
       assert.deepEqual(await heldIn(at), held);
-      await assertSameTree(at.oldFolder, before, "the folder");
+      await assertSameTree(parent(at.receipt), before, "the folder");
     });
   });
 
@@ -750,16 +921,62 @@ describe("the start without the import", function () {
     for (const { gone, what, receipt } of GONE_CASES)
       it(`F4: ${gone}${what}: asks at each start, and starts no empty store when the user closes the question`, async function () {
         const at = await lost(gone, receipt);
-        const old = await treeOf(at.oldFolder);
+        const before = await treeOf(parent(at.receipt));
         const files = await filesOf(at.store.directory);
         for (const time of ["first", "second"]) {
           const start = begin(at);
           assert.deepEqual(await start.outcome(), cancelled(), time);
           assertNothingRuns();
           await assertUnchanged(at.store.directory, files);
-          await assertSameTree(at.oldFolder, old, time);
+          await assertSameTree(parent(at.receipt), before, time);
         }
       });
+
+    // The receipt is what the program itself wrote, and all that is left of the plugin.
+    for (const { from, make, together } of LOST_CASES)
+      it(`F4: every folder of the plugin is gone after ${from}, ${together ? "where the profile is the data folder too" : "with a data folder of its own"}: asks at each start, and starts an empty one only by the answer, at the first question too`, async function () {
+        for (const assertAnswered of [assertAsks, assertStartsEmpty]) {
+          const at = await make(together);
+          const old = await oldOf(at);
+          assert.deepEqual(await begin(at).outcome(), RUNNING, "it was in use");
+          await stopTrackerRuntime();
+          await assertOldStays(at, old, "the start before the loss");
+          at.time += 3_600_000;
+          await loseFolders(at);
+          await assertAnswered(at, "missing");
+        }
+      });
+
+    for (const [what, receipt] of DAMAGED_CASES)
+      it(`F4: a receipt ${what} is all that is left: asks at each start`, async function () {
+        const at = await place();
+        await writeFile(at.receipt, receipt);
+        for (const time of ["first", "second"]) {
+          assert.deepEqual(await begin(at).outcome(), cancelled(), time);
+          assertNothingRuns();
+        }
+      });
+
+    it("F4: in a data folder that is the profile too: asks at each start, and restores only when the user says so", async function () {
+      const at = await place(undefined, true);
+      await addStore(at, false);
+      await writeFile(at.receipt, USUAL);
+      const { records } = (await heldIn(at)).state;
+      await IOUtils.remove(pathOf(at.store, "database"));
+      const before = await treeOf(at.root);
+      for (const time of ["first", "second"]) {
+        assert.deepEqual(await begin(at).outcome(), cancelled(), time);
+        await assertSameTree(at.root, before, time);
+      }
+      assert.deepEqual(await begin(at, { answers: ["restore"] }).outcome(), {
+        ...RUNNING,
+        notices: [{ kind: "recovered" }],
+        questions: ["missing"],
+      });
+      const held = await heldIn(at);
+      assert.deepEqual(held.state.records, records);
+      await assertRunsAgain(at, held);
+    });
 
     it("F4: asks with the window of production, whose closing starts nothing", async function () {
       const at = await lost("the folder is missing");
@@ -808,7 +1025,7 @@ describe("the start without the import", function () {
     it("F4: starts empty, or restores, only when the user says so, and asks no more then", async function () {
       for (const answer of ["empty", "restore"] as const) {
         const at = await lost("the database is missing");
-        const old = await treeOf(at.oldFolder);
+        const before = await treeOf(parent(at.receipt));
         assert.deepEqual(await begin(at, { answers: [answer] }).outcome(), {
           ...RUNNING,
           notices: answer === "restore" ? [{ kind: "recovered" }] : [],
@@ -821,7 +1038,7 @@ describe("the start without the import", function () {
           answer,
         );
         await assertRunsAgain(at, held);
-        await assertSameTree(at.oldFolder, old, answer);
+        await assertSameTree(parent(at.receipt), before, answer);
       }
     });
   });
@@ -834,6 +1051,7 @@ describe("the start without the import", function () {
         await make(at);
         const held = await heldIn(at);
         const before = await treeOf(at.root);
+        const old = await oldOf(at);
         const values = userPreferences();
         assert.deepEqual(await begin(at).outcome(), RUNNING);
         await assertNewReceipt(at);
@@ -842,8 +1060,9 @@ describe("the start without the import", function () {
         await assertNewReceipt(at, at.time - 3_600_000);
         // The store's own files change when it is opened; everything else stays.
         for (const name of [...before.keys()])
-          if (name.startsWith("data/citation-tracker/")) before.delete(name);
+          if (name.startsWith("data/zotero-craft/")) before.delete(name);
         await assertKept(at.root, before, "all that old versions left");
+        await assertOldStays(at, old, "both starts");
         assert.deepEqual(userPreferences(), values);
       });
 
@@ -893,64 +1112,47 @@ describe("the start without the import", function () {
     });
   });
 
-  describe("F6: old data and no store", function () {
+  describe("F6: something in local-state-v1, and neither receipt nor store", function () {
     for (const [trace, make] of TRACE_CASES)
-      it(`F6: ${trace}: stays off, says so once at each start, and changes nothing`, async function () {
-        const at = await place();
-        await make(at);
-        const before = await treeOf(at.root);
-        const values = userPreferences();
-        for (const time of ["the first start", "the second start"]) {
-          const start = begin(at);
-          assert.deepEqual(await start.outcome(), OLD_DATA, time);
-          assertOnlyLooked(start);
-          await assertSameTree(at.root, before, time);
-          assert.deepEqual(userPreferences(), values, time);
+      it(`F6: ${trace}: asks for the store at each start, changes nothing when the user closes the question, and starts an empty one only by the answer`, async function () {
+        for (const assertAnswered of [assertAsks, assertStartsEmpty]) {
+          const at = await place();
+          await make(at);
+          assert.isAbove((await oldOf(at)).size, 1);
+          await assertAnswered(at, "missing");
         }
       });
 
-    for (const { trace, make } of HOOKS_CASES)
-      it(`F6: ${trace}: through the real hooks.ts, after its clean-up of preferences: stays off, says so once at each start, and changes nothing`, async function () {
-        const hooks = await import("../../src/hooks");
+    for (const [trace, make] of TRACE_CASES)
+      it(`F6: ${trace}: through the real hooks.ts, after its clean-up of preferences: asks at each start, and starts nothing when the user closes the question`, async function () {
         const at = await productionPlace();
         await make(at);
-        const old = userPreferences();
-        // All steps of the clean-up run, as in the first start after an old version.
-        Zotero.Prefs.clear(`${config.prefsPrefix}.runtimeCleanupVersion`, true);
-        const obsolete = `${config.prefsPrefix}.centerRecentPapers`;
-        Zotero.Prefs.set(obsolete, "[]", true);
-        const there = await Promise.all(ownFolders(at).map(lookAt));
-        const before = await Promise.all(ownFolders(at).map(treeOf));
-        const instance = pluginInstance()!;
-        const data = { ...instance.data, alive: true, initialized: false };
-        globals.addon = { ...instance, data };
-        for (const time of ["the first start", "the second start"]) {
-          const start = new Start(at);
-          const ended = await hooks
-            .startRuntime(start.environment)
-            .then(() => "ended", String);
-          assert.isFalse(
-            Services.prefs.prefHasUserValue(obsolete),
-            "the clean-up ran",
-          );
-          assert.deepEqual(start.notices, [{ kind: "old-data" }], time);
-          assert.deepEqual(start.questions, [], time);
-          assert.deepEqual(start.synchronized, [], time);
-          assert.equal(ended, "ended", time);
-          assertOnlyLooked(start);
-          assert.isFalse(data.initialized, "nothing else was started");
-          assert.deepEqual(
-            await Promise.all(ownFolders(at).map(lookAt)),
-            there,
-            time,
-          );
-          for (const [index, folder] of ownFolders(at).entries())
-            await assertSameTree(folder, before[index], time);
-          const now = userPreferences();
-          for (const name of OLD_PREFERENCES)
-            assert.equal(now.get(name), old.get(name), `${time}: ${name}`);
-        }
+        await assertAsksThroughHooks(at);
       });
+
+    for (const [where, make] of HOOKS_CASES)
+      it(`F6: the receipt alone, ${where}: through the real hooks.ts: asks at each start, and starts nothing when the user closes the question`, async function () {
+        const at = await make();
+        await writeFile(at.receipt, USUAL);
+        await assertAsksThroughHooks(at);
+      });
+
+    // Of a version before 0.22.0 nothing but this folder says that data were here: it always
+    // had files in it.
+    it("F6: a setting of before 0.22.0 and a half store of the import are no trace: a new installation, which leaves both alone", async function () {
+      const at = await place();
+      const half = join(importing(at), "tracker.sqlite");
+      await writeFile(half, "half");
+      const name = `${config.prefsPrefix}.citationState`;
+      assert.isFalse(Services.prefs.prefHasUserValue(name));
+      Services.prefs.setStringPref(name, "made up");
+      const before = await treeOf(at.root);
+      assert.deepEqual(await begin(at).outcome(), RUNNING);
+      await assertNewReceipt(at);
+      await assertKept(at.root, before, "what the import left");
+      assert.equal(Services.prefs.getStringPref(name), "made up");
+      await assertRunsAgain(at, await heldIn(at));
+    });
   });
 
   describe("F7: a look that fails", function () {
@@ -989,6 +1191,42 @@ describe("the start without the import", function () {
       assert.deepEqual(await begin(at).outcome(), RUNNING, "the next start");
       await assertNewReceipt(at);
     });
+
+    // Windows: the receipt says that a store was here, so the user is asked. Without one the
+    // folder itself is looked at, and Windows does not say "not found" of a junction that
+    // leads nowhere, so it counts as a look that is refused. Elsewhere the folder cannot be
+    // made where such a link stands, so the opening fails before any question.
+    for (const receipt of [true, false])
+      it(`F7: at a store whose folder is a link to a disk that is away, ${receipt ? "with" : "without"} a receipt: starts no store in its place, and has all when the disk is back`, async function () {
+        const at = await place();
+        await addStore(at);
+        if (receipt) await writeFile(at.receipt, USUAL);
+        const failed = inert("opening-failed", FAILED);
+        const held = await heldIn(at);
+        const elsewhere = join(at.root, "elsewhere");
+        await IOUtils.makeDirectory(elsewhere);
+        fileAt(at.store.directory).moveTo(fileAt(elsewhere), "store");
+        await makeLink(at.store.directory, join(elsewhere, "store"));
+        const data = await treeOf(elsewhere);
+        fileAt(join(elsewhere, "store")).renameTo(null as never, "away");
+        assert.deepEqual(
+          await begin(at).outcome(),
+          !Zotero.isWin ? failed : receipt ? cancelled() : LOOK_FAILED,
+        );
+        assertNothingRuns();
+        if (receipt) {
+          const empty = begin(at, { answers: ["empty"] });
+          assert.deepEqual(await empty.outcome(), {
+            ...failed,
+            questions: Zotero.isWin ? ["missing"] : [],
+          });
+          assertNothingRuns();
+        }
+        fileAt(join(elsewhere, "away")).renameTo(null as never, "store");
+        await assertSameTree(elsewhere, data, "the data on the disk");
+        assert.deepEqual(await begin(at).outcome(), RUNNING, "the next start");
+        assert.deepEqual(await heldIn(at), held);
+      });
   });
 
   describe("F7: a file in the store's folder that the system does not let anyone look at", function () {
@@ -1086,7 +1324,7 @@ describe("the start without the import", function () {
         const kept = new Map(
           [...old].filter(([name]) => !name.includes("/state.sqlite")),
         );
-        assert.isTrue(kept.has("data/citation-tracker/previous.sqlite"));
+        assert.isTrue(kept.has("data/zotero-craft/previous.sqlite"));
         let allow!: () => Promise<void>;
         const refused = onceAt("before-copy-placed", async () => {
           // It comes only now and alone: SQLite would make a -shm of its own for an
@@ -1150,15 +1388,14 @@ describe("the start without the import", function () {
   });
 
   describe("F7: a receipt that cannot be written", function () {
-    for (const { way, data, missing, folder: refusal } of UNWRITTEN_CASES)
-      it(`F7: ${way}, whose local-state-v1 ${refusal}: closes the store and stays off, until the receipt can be written`, async function () {
+    for (const { way, data } of UNWRITTEN_CASES)
+      it(`F7: ${way}, whose profile takes no file: closes the store and stays off, until the receipt can be written`, async function () {
         const at = await place();
         if (data) await addStore(at);
-        const folder = missing ? PathUtils.parent(at.oldFolder)! : at.oldFolder;
-        await IOUtils.makeDirectory(folder, { createAncestors: true });
+        const profile = parent(at.receipt);
         let held = data ? await heldIn(at) : undefined;
-        const before = await treeOf(join(at.root, "profile"));
-        const allow = await refuseCreating(folder);
+        const before = await treeOf(profile);
+        const allow = await refuseCreating(profile);
         // The second start goes the way of a store without a receipt in any case.
         for (const time of ["the first start", "the second start"]) {
           const start = begin(at);
@@ -1173,7 +1410,7 @@ describe("the start without the import", function () {
           assert.deepEqual(await heldIn(at), held, time);
         }
         await allow();
-        await assertSameTree(join(at.root, "profile"), before, "no receipt");
+        await assertSameTree(profile, before, "no receipt");
         assert.deepEqual(await begin(at).outcome(), RUNNING);
         await assertNewReceipt(at);
         assert.deepEqual(await heldIn(at), held);
@@ -1183,10 +1420,7 @@ describe("the start without the import", function () {
 
   describe("F7: a receipt that cannot be written, after more than an opening", function () {
     /** Refuses every new file beside the receipt. */
-    async function refuseReceipt(at: Place): Promise<() => Promise<void>> {
-      await IOUtils.makeDirectory(at.oldFolder, { createAncestors: true });
-      return refuseCreating(at.oldFolder);
-    }
+    const refuseReceipt = (at: Place) => refuseCreating(parent(at.receipt));
 
     for (const { how, linked, answers, questions } of RECOVERED_CASES)
       it(`F7: a store that was recovered ${how}: tells of the recovery and of the failure, and the next start opens it`, async function () {
@@ -1324,14 +1558,14 @@ describe("the start without the import", function () {
         const { make, data } = WAYS[way];
         const at = await make();
         const held = data ? await heldIn(at) : undefined;
-        const old = await treeOf(at.oldFolder);
+        const old = await oldOf(at);
         const start = await stoppedAt(at, step);
         assert.deepEqual(await start.outcome(), inert("stopping"));
         assertNothingRuns();
         assert.deepEqual(await begin(at).outcome(), RUNNING, "the next start");
         if (held) assert.deepEqual(await heldIn(at), held);
         await assertRunsAgain(at, await heldIn(at));
-        await assertKept(at.oldFolder, old, "the shutdown and the next starts");
+        await assertOldStays(at, old, "the shutdown and the next starts");
       });
 
     /** Stops the plugin while a start is held at `step`; the stop waits for it. */
@@ -1354,14 +1588,14 @@ describe("the start without the import", function () {
       return start;
     }
 
-    it("F9: old data, at before-look: ends without a word, and the next start says it", async function () {
+    it("F9: files in local-state-v1 and no store, at before-look: ends without a word, and the next start asks", async function () {
       const at = await place();
       await addOldFiles(at);
       const before = await treeOf(at.root);
       const start = await stoppedAt(at, "before-look");
       assert.deepEqual(await start.outcome(), inert("stopping"));
       await assertSameTree(at.root, before, "the shutdown");
-      assert.deepEqual(await begin(at).outcome(), OLD_DATA);
+      assert.deepEqual(await begin(at).outcome(), cancelled());
     });
 
     it("F9: at the question about a lost store: ends as closed, and the next start asks again", async function () {
@@ -1400,38 +1634,149 @@ describe("the start without the import", function () {
       production.dispose();
     });
 
-    // The versions up to 0.21.0 have their files in the profile and not in the data
-    // folder, and so have the receipts of 0.22.0 to 0.25.0. Looked for anywhere else, both
-    // are missing on every computer that has them. The names that the folders had until
-    // 0.25.0 are in folderNames.test.ts.
-    it("looks for the old files and the receipt in the profile, and for the store in the data folder", function () {
-      const { firstStart, store } =
-        production.environment as unknown as Partial<FirstStartEnvironment>;
-      assert.isOk(firstStart, "production says where the start looks");
+    // The receipt is outside the folders of the plugin, whose loss it has to show. It and
+    // the files of the versions before are in the profile and not in the data folder.
+    it("has its real places: the receipt in the profile, the store in the data folder, the id of the computer outside both", function () {
+      const { firstStart, store } = production.environment;
       const oldFolder = join(
         PathUtils.profileDir,
         "zotero-craft",
         "local-state-v1",
       );
-      assert.equal(firstStart!.oldFolder, oldFolder);
-      assert.equal(firstStart!.receipt, join(oldFolder, "imported.json"));
-      assert.isUndefined(firstStart!.step, "tests only");
-      assert.closeTo(firstStart!.now(), Date.now(), 60_000);
-      assert.equal(
-        store!.directory,
-        join(Zotero.DataDirectory.dir, "zotero-craft"),
+      const local = Zotero.isWin
+        ? Services.dirsvc.get("LocalAppData", Ci.nsIFile).path
+        : Zotero.isMac
+          ? join(
+              Services.dirsvc.get("ULibDir", Ci.nsIFile).path,
+              "Application Support",
+            )
+          : join(
+              Services.dirsvc.get("Home", Ci.nsIFile).path,
+              ".local",
+              "share",
+            );
+      assert.deepEqual(
+        [
+          firstStart.oldFolder,
+          firstStart.receipt,
+          store.directory,
+          store.deviceMarker,
+        ],
+        [
+          oldFolder,
+          join(PathUtils.profileDir, "zotero-craft-store.json"),
+          join(Zotero.DataDirectory.dir, "zotero-craft"),
+          join(local, "Zotero Craft", "device-id"),
+        ],
       );
+      assert.isUndefined(firstStart.step, "tests only");
+      assert.closeTo(firstStart.now(), Date.now(), 60_000);
     });
 
-    it("says the agreed message about old data in a window, word for word", function () {
-      const { notify } =
-        production.environment as unknown as FirstStartEnvironment;
-      notify({ kind: "old-data" });
-      // The other language is in scripts/test-startup-shutdown.mjs.
-      assert.equal(Zotero.locale, "en-US");
-      assert.deepEqual(prompts.alerts.splice(0), [
-        "Install version 0.25.0 of Zotero Citation Tracker if you need your earlier data: this computer still has data of version 0.21.0 or older, and 0.25.0 is the last version that can take it over. Incomplete data may not be usable. Until then the plugin stays off. Your data was not changed.",
-      ]);
+    /** One start with the environment of production. Only the id of the computer is in the
+     * folder of the test: its real folder is the user's own, and no test goes there. */
+    function beginThere(at: Place): Start {
+      const start = new Start(at);
+      const { store, firstStart } = production.environment;
+      const { deviceMarker } = at.store;
+      assert.isTrue(deviceMarker.startsWith(at.root), deviceMarker);
+      Object.assign(start.environment, {
+        store: { ...store, deviceMarker },
+        firstStart,
+      });
+      start.result = startTrackerRuntime(start.environment);
+      return start;
+    }
+
+    it("asks at its real places when every folder of the plugin is gone", async function () {
+      const at = await productionPlace();
+      assert.deepEqual(await beginThere(at).outcome(), RUNNING);
+      await stopTrackerRuntime();
+      await loseFolders(at);
+      for (const time of ["the first start", "the second start"]) {
+        assert.deepEqual(await beginThere(at).outcome(), cancelled(), time);
+        assertNothingRuns();
+      }
+    });
+
+    it("opens at its real places what 0.26.0 left there, as the same computer, and reads and writes the cached results there", async function () {
+      const DEVICE_ID = "5d0c2f6e-1b7a-4c3d-8e9f-0a1b2c3d4e5f";
+      const at = await productionPlace();
+      const { files, expected } = await published();
+      await writeFiles(at.store.directory, files);
+      at.store.time = expected.time;
+      await addOldReceipt(at);
+      const cached = (itemKey: string) => ({
+        checkedAt: "2026-12-26T12:00:00.000Z",
+        seedOpenAlexId: "W999",
+        totalCount: 0,
+        libraryID: 1,
+        itemKey,
+        itemTitle: `The paper ${itemKey}`,
+        doi: "10.1000/tracked",
+        works: [],
+      });
+      const cacheOf = (itemKey: string) =>
+        join(
+          PathUtils.profileDir,
+          "zotero-craft",
+          "openalex-results-v1",
+          `L1-${itemKey}-W999.json`,
+        );
+      await writeFile(
+        cacheOf("ABC123"),
+        JSON.stringify(createCitationResultCacheEntry(cached("ABC123"))) + "\n",
+      );
+      const old = await oldOf(at);
+      await writeFile(at.store.deviceMarker, DEVICE_ID);
+
+      const start = beginThere(at);
+      assert.deepEqual(await start.outcome(), RUNNING);
+      assert.deepEqual(start.deviceIds, [DEVICE_ID]);
+      const held = await heldIn(at);
+      assertSame(
+        held.state.records,
+        normalized(expected.records),
+        "every row with its stamps",
+      );
+      assert.equal(await lookAt(at.receipt), "there", "the receipt of now");
+      await assertOldStays(at, old, "the update");
+
+      const titleOf = async (key: string) =>
+        (await readCitationResultCache("W999", { libraryID: 1, key }))?.target
+          .itemTitle;
+      assert.equal(await titleOf("ABC123"), "The paper ABC123");
+      await persistCitationResultCacheWrites([cached("OTHER123")]);
+      assert.equal(await lookAt(cacheOf("OTHER123")), "there");
+      assert.equal(await titleOf("OTHER123"), "The paper OTHER123");
+    });
+
+    /** The one alert that production shows for the notice of this start. */
+    async function messageOf(start: Start): Promise<string> {
+      const { notices } = await start.outcome();
+      assert.lengthOf(notices, 1);
+      assert.lengthOf(start.folders, 1);
+      production.environment.notify({
+        ...notices[0],
+        folder: start.folders[0],
+      } as Parameters<typeof production.environment.notify>[0]);
+      const alerts = prompts.alerts.splice(0);
+      assert.lengthOf(alerts, 1);
+      return alerts[0];
+    }
+
+    it("names the folder of the store in the message about a file that nobody may look at", async function () {
+      const at = await place();
+      await addStore(at);
+      await writeFile(at.receipt, USUAL);
+      const allow = await refuseLooksAt([pathOf(at.store, "database")]);
+      const refused = begin(at);
+      assert.deepEqual(
+        await refused.outcome(),
+        inert("no-access", { kind: "store-stopped", reason: "no-access" }),
+      );
+      assert.include(await messageOf(refused), at.store.directory);
+      await allow();
     });
   });
 });

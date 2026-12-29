@@ -1337,10 +1337,7 @@ export async function editLog(
   );
 }
 
-/**
- * The header gets another name of the format, with its checksum. Between 0.25.0, whose name
- * was `citation-tracker-changes`, and now nothing else in a log differs.
- */
+/** The header gets another name of the format, with its checksum. */
 export const nameLog = (env: StoreEnvironment, format: string): Promise<void> =>
   editLog(env, ([first, ...lines]) => {
     const header = JSON.parse(first.slice(65)) as { format: string };

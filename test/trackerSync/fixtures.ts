@@ -217,6 +217,20 @@ export class Account {
     return account;
   }
 
+  /** The user of a store that was linked before, with the empty account that it knows. What
+   * an earlier case left of this user goes with the user. */
+  static async known({ id, documentId }: StoreAccount): Promise<Account> {
+    const account = new Account(id);
+    await sql(`delete from auth.users where id = '${id}'`);
+    await sql(`insert into auth.users(id) values ('${id}')`);
+    await sql(
+      `insert into ${prefixed("accounts")}(user_id, document_id) values ('${id}', '${documentId}')`,
+    );
+    await account.join();
+    assert.equal(account.document, documentId);
+    return account;
+  }
+
   /** The claims of Supabase's tokens that the server looks at. */
   token(claims: object = {}): Promise<string> {
     const exp = Math.floor(Date.now() / 1000) + 3600;

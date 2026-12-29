@@ -29,7 +29,7 @@ export interface Installation extends TestEnvironment {
   root: string;
   /** The folder of the versions before 0.22.0, whose files stay as they are. */
   old: string;
-  /** Says that this computer has a store. It stands in `old`. */
+  /** Says that this computer has a store. It stands outside every folder of the plugin. */
   receipt: string;
 }
 
@@ -47,7 +47,7 @@ export async function installation(
   return Object.assign(base, {
     root,
     old,
-    receipt: PathUtils.join(old, "imported.json"),
+    receipt: PathUtils.join(root, "zotero-craft-store.json"),
   });
 }
 
@@ -62,17 +62,14 @@ export const startOn = (
   },
 });
 
-/** The receipt of a store that began empty, as this version writes it. */
-const writeReceipt = ({ receipt, now }: Installation) =>
+/** The receipt as this version writes it. */
+export const writeReceipt = ({ receipt, now }: Installation) =>
   IOUtils.writeUTF8(
     receipt,
     JSON.stringify({
-      format: "zotero-craft-import",
-      version: 2,
-      generationId: null,
-      revision: 0,
-      importedAt: new Date(now()).toISOString(),
-      leftOut: [],
+      format: "zotero-craft-store",
+      version: 1,
+      openedAt: new Date(now()).toISOString(),
     }) + "\n",
   );
 
@@ -112,7 +109,6 @@ export async function assertOldFiles(
   what = "afterwards",
 ): Promise<void> {
   const now = await filesOf(files.old);
-  now.delete(PathUtils.filename(files.receipt));
   assertSame(
     [...now].sort().map(([name, bytes]) => [name, [...bytes]]),
     [...OLD_FILES].sort().map(([name, bytes]) => [name, [...bytes]]),

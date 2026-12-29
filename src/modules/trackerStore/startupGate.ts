@@ -272,10 +272,7 @@ const claims = ((
 ).zoteroCraftStoreClaims ??= new Set<string>());
 
 export function storeClaimed(key: string): boolean {
-  const former = (
-    Zotero as unknown as { citationTrackerStoreClaims?: Set<string> }
-  ).citationTrackerStoreClaims;
-  return claims.has(key) || !!former?.has(key);
+  return claims.has(key);
 }
 
 export async function gate(

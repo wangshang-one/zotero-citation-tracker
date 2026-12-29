@@ -1,4 +1,3 @@
-former-plugin-stands = Remove Zotero Citation Tracker and restart Zotero to use Zotero Craft.
 action-cancel = Cancel
 map-mode-expired = A Map you left was closed to free memory. It is read again when you open it, without its planets.
 map-expand-references = Expand References
@@ -473,7 +472,6 @@ tracker-store-choice-incomplete = Something that was already acknowledged may be
 tracker-store-choice-empty-warning = Starting empty sets every existing file aside and begins with no monitored papers and no reminders.
 tracker-store-choice-restore = Restore
 tracker-store-choice-empty = Start empty
-tracker-store-old-data = Install version 0.25.0 of Zotero Citation Tracker if you need your earlier data: this computer still has data of version 0.21.0 or older, and 0.25.0 is the last version that can take it over. Incomplete data may not be usable. Until then the plugin stays off. Your data was not changed.
 tracker-store-stopped-newer = Install the newest version of Zotero Craft: the data on this computer was written by a newer version than this one. Until then the plugin stays off. Your data was not changed.
 tracker-store-stopped-in-use = Close every other Zotero on this computer, then restart this one: another program is using the data of Zotero Craft. Until then the plugin stays off. Your data was not changed.
 tracker-store-stopped-no-access = Allow Zotero to read and change the files in { $folder }, then restart Zotero: it has no access to the data of Zotero Craft there. Until then the plugin stays off. Your data was not changed.

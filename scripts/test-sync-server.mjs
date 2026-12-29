@@ -1,7 +1,8 @@
 // Critical tests of the synchronization server on a throwaway PostgreSQL 17:
-//   npm run test:server [-- <part of a case's name>] [-- --record]
+//   npm run test:server [-- <part of a case's name>] [-- --record | --record-catalogue]
 // ZOTERO_CRAFT_PG_BIN names the bin folder of PostgreSQL 17. `--record`
-// writes the pages for the store tests into test/fixtures/syncMergeCases.json.
+// writes the pages for the store tests into test/fixtures/syncMergeCases.json,
+// `--record-catalogue` what a new setup makes into test/fixtures/setupCatalogue.sql.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import console from "node:console";
@@ -12,7 +13,7 @@ import { withCluster } from "./sync-server/cluster.mjs";
 import harnessCases from "./sync-server/harness-cases.mjs";
 import mergeCases from "./sync-server/merge-cases.mjs";
 import pushPullCases from "./sync-server/push-pull-cases.mjs";
-import renamingCases from "./sync-server/renaming-cases.mjs";
+import setupCases from "./sync-server/setup-cases.mjs";
 import summaryHistoryCases from "./sync-server/summary-history-cases.mjs";
 
 const file = join(root, "supabase/sync/zotero_craft_sync.sql");
@@ -26,7 +27,7 @@ const serverCases = chosen([
   ...pushPullCases,
   ...accessCases,
   ...summaryHistoryCases,
-  ...renamingCases,
+  ...setupCases,
 ]);
 
 let failed = 0;
@@ -71,6 +72,7 @@ try {
     if (server) {
       server.file = file;
       server.record = process.argv.includes("--record");
+      server.recordCatalogue = process.argv.includes("--record-catalogue");
       await server.open();
     }
     await runAll(serverCases, server, reason);

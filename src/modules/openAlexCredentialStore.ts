@@ -1,8 +1,8 @@
 import { clearPref, getPref } from "../utils/prefs";
 import type { PublicationTicket } from "../utils/publication";
 import { openAlexKeyChanged } from "./automaticCheckPause";
-import { FORMER, OPENALEX_REALM } from "./formerNames";
 
+const OPENALEX_REALM = "Zotero Craft OpenAlex API key";
 const OPENALEX_ORIGIN = "https://api.openalex.org";
 const OPENALEX_USERNAME = "OpenAlex";
 const NO_FORM_ACTION_ORIGIN = null as unknown as string;
@@ -37,14 +37,12 @@ export class ZoteroOpenAlexCredentialStore implements OpenAlexCredentialStore {
       if (existing) {
         manager.modifyLogin(existing, login);
       } else await manager.addLoginAsync(login);
-      this.removeFormer(manager);
     });
   }
 
   remove(): Promise<void> {
     return writeLogin(async () => {
       const manager = getLoginManager();
-      this.removeFormer(manager);
       for (const login of manager.findLogins(
         OPENALEX_ORIGIN,
         NO_FORM_ACTION_ORIGIN,
@@ -53,15 +51,6 @@ export class ZoteroOpenAlexCredentialStore implements OpenAlexCredentialStore {
         manager.removeLogin(login);
       }
     });
-  }
-
-  private removeFormer(manager: nsILoginManager): void {
-    for (const login of manager.findLogins(
-      OPENALEX_ORIGIN,
-      NO_FORM_ACTION_ORIGIN,
-      FORMER.openAlexRealm,
-    ))
-      manager.removeLogin(login);
   }
 
   private findLogin(): nsILoginInfo | null {

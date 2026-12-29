@@ -1,4 +1,3 @@
-import { FORMER } from "../formerNames";
 import { look } from "./look";
 import {
   STORE_FILES,
@@ -248,8 +247,7 @@ export async function readLog(env: StoreEnvironment): Promise<ParsedLog> {
     LogHeader | undefined;
   const validHeader =
     header &&
-    (header.format === "zotero-craft-changes" ||
-      header.format === FORMER.logFormat) &&
+    header.format === "zotero-craft-changes" &&
     header.version === 1 &&
     typeof header.store === "string" &&
     normalizeSyncUuid(header.store) === header.store &&

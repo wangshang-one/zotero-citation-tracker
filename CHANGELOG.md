@@ -6,6 +6,15 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **What knew the former name is gone.** Only 0.26.0 takes over the data, settings and sign-ins of Zotero Citation Tracker, and only its setup SQL
+  gives the tables of 0.25.0 their new names. Both of these are done on the computers in use. The setup SQL now stops with an error where the tables are there.
+- Files of version 0.21.0 or earlier without a newer store no longer send you to 0.25.0: the plugin asks about the missing store and leaves
+  every file as it is until you answer. It asks too when
+  every folder of the plugin is gone from a computer that this version has run on once.
+
+Validation: Windows 11 and Ubuntu, Zotero 10: static checks, build, the whole parallel suite, the server suite and the synchronization suite;
+the first start with a store, a receipt, both, neither and every folder gone, on real files; one fault per invariant detected.
+
 ## 0.26.0 - 2026-12-29
 
 Zotero Citation Tracker is now called **Zotero Craft**. It needs Zotero 10; Zotero 11 refuses it for now.

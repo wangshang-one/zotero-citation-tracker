@@ -46,18 +46,6 @@ import {
   type PublicationTicket,
 } from "../utils/publication";
 
-let profileFolder: string | undefined;
-
-/** The plugin's folder in the profile, under the name that the start of the store has
- * found: a refused renaming leaves the former one in use. */
-export function profileFolderInUse(): string {
-  return profileFolder ?? PathUtils.join(PathUtils.profileDir, "zotero-craft");
-}
-
-export function useProfileFolder(path: string): void {
-  profileFolder = path;
-}
-
 type Listener = (paths: readonly ObjectPath[] | "all") => void;
 
 let active: TrackerRuntime | undefined;

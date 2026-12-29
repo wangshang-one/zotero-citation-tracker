@@ -31,8 +31,6 @@ const DATABASES = {
   sync: [file],
   /** A project in which nobody has installed the file. */
   bare: [],
-  /** A project for test/trackerSync/renaming.test.ts alone, which makes its state. */
-  former: [],
   /** The product's push in a transaction it refuses with 40001. */
   isolated: [
     file,

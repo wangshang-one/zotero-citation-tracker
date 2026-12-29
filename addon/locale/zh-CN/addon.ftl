@@ -1,4 +1,3 @@
-former-plugin-stands = 请移除 Zotero Citation Tracker 并重启 Zotero，然后即可使用 Zotero Craft。
 action-cancel = 取消
 map-mode-expired = 为释放内存，已关闭一张你离开的关系图。再次打开时会重新读取，之前的行星不再恢复。
 map-expand-references = 展开参考文献
@@ -404,7 +403,6 @@ tracker-store-choice-incomplete = 恢复后的状态可能缺少已经确认过�
 tracker-store-choice-empty-warning = 从空白开始会把所有现有文件移到一旁，并且不保留任何监控文献和提醒。
 tracker-store-choice-restore = 恢复
 tracker-store-choice-empty = 从空白开始
-tracker-store-old-data = 如需以前的数据，请安装 Zotero Citation Tracker 0.25.0：这台电脑上还有 0.21.0 或更早版本的数据，0.25.0 是最后一个能导入它的版本。不完整的数据可能无法使用。在此之前，插件保持关闭。你的数据没有改动。
 tracker-store-stopped-newer = 请安装最新版本的 Zotero Craft：这台电脑上的数据是由比当前更新的版本写入的。在此之前插件不会运行。你的数据没有改变。
 tracker-store-stopped-in-use = 请关闭这台电脑上其他正在运行的 Zotero，然后重启当前的 Zotero：另一个程序正在使用 Zotero Craft 的数据。在此之前插件不会运行。你的数据没有改变。
 tracker-store-stopped-no-access = 请允许 Zotero 读取和修改 { $folder } 中的文件，然后重启 Zotero：它无法访问 Zotero Craft 保存在那里的数据。在此之前插件不会运行。你的数据没有改变。

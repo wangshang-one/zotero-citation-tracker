@@ -26,7 +26,6 @@ import type {
 } from "./contract";
 import { StoreStoppedError } from "./contract";
 import { claimKey } from "./claimKey";
-import { formerFolders, settleNames } from "./folderNames";
 import { look } from "./look";
 import { localChanges } from "./localTrackerStore";
 import { openTrackerStore } from "./openTrackerStore";
@@ -59,7 +58,6 @@ import {
   unreadAvailability,
 } from "../trackerStoreAccess";
 import { stopAutomaticCitationChecks } from "../automaticCheck";
-import { takeFormerLogins } from "../formerNames";
 
 type Listener = (paths: readonly ObjectPath[] | "all") => void;
 
@@ -659,53 +657,24 @@ const inertStart = (reason: string): RuntimeStart => ({
   reason,
 });
 
-const oldKeys = [
-  "monitoredPapers",
-  "monitoredCollections",
-  "citationState",
-  "citationCoverageState",
-  "syncCanonicalState",
-  "syncDocumentId",
-  "syncLogicalClockState",
-];
-
-async function previousState({
-  firstStart,
-  store,
-  former,
-}: RuntimeEnvironment) {
+async function previousState({ firstStart, store }: RuntimeEnvironment) {
   if (await look(firstStart.receipt)) return "receipt";
   if (await look(store.directory)) return "store";
-  if (await look(firstStart.oldFolder)) {
-    if ((await IOUtils.getChildren(firstStart.oldFolder)).length)
-      return "old-data";
-  }
   if (
-    oldKeys.some((key) =>
-      Services.prefs.prefHasUserValue(config.prefsPrefix + "." + key),
-    ) ||
-    (await look(store.directory + ".importing")) ||
-    (former && (await look(former.store + ".importing")))
+    (await look(firstStart.oldFolder)) &&
+    (await IOUtils.getChildren(firstStart.oldFolder)).length
   )
-    return "old-data";
+    return "store";
   return "new";
 }
 
-/** Keep the record readable by 0.25.0. An interrupted write leaves only a
- * temporary file, beside a store which already proves it was opened. */
+/** Flush the temporary file beside the receipt before moving it into place. */
 async function writeReceipt({ firstStart, store }: RuntimeEnvironment) {
   const record = {
-    format: "zotero-craft-import",
-    version: 2,
-    generationId: null,
-    revision: 0,
-    importedAt: new Date(firstStart.now()).toISOString(),
-    leftOut: [],
+    format: "zotero-craft-store",
+    version: 1,
+    openedAt: new Date(firstStart.now()).toISOString(),
   };
-  await IOUtils.makeDirectory(firstStart.oldFolder, {
-    createAncestors: true,
-    ignoreExisting: true,
-  });
   const temporary = firstStart.receipt + "." + store.randomId() + ".tmp";
   await IOUtils.writeUTF8(temporary, JSON.stringify(record) + "\n", {
     flush: true,
@@ -717,13 +686,6 @@ async function start(
   current: Session,
   environment: RuntimeEnvironment,
 ): Promise<RuntimeStart> {
-  // Settling the names changes the paths of this start, not those of the caller.
-  if (environment.former)
-    environment = {
-      ...environment,
-      store: { ...environment.store },
-      firstStart: { ...environment.firstStart },
-    };
   const notify = (notice: RuntimeNotice) => {
     try {
       environment.notify(notice);
@@ -743,7 +705,6 @@ async function start(
   const { firstStart } = environment;
   let previous: Awaited<ReturnType<typeof previousState>>;
   try {
-    await settleNames(environment, () => current.stopping);
     if (current.stopping) return inertStart("stopping");
     if (storeClaimed(claimKey(environment.store.directory)))
       return inertStart("already-open");
@@ -756,13 +717,8 @@ async function start(
     return inertStart(current.stopping ? "stopping" : "look-failed");
   }
   if (current.stopping) return inertStart("stopping");
-  if (previous === "old-data") {
-    notify({ kind: "old-data" });
-    return inertStart("old-data");
-  }
   let opening: StoreOpening;
   try {
-    if (environment.former) await takeFormerLogins();
     await firstStart.step?.("before-open");
     if (current.stopping) return inertStart("stopping");
     opening =
@@ -1021,7 +977,7 @@ export function productionRuntimeEnvironment(): {
   dispose(): void;
 } {
   const store = defaultStoreEnvironment();
-  const root = PathUtils.join(
+  const oldFolder = PathUtils.join(
     PathUtils.profileDir,
     "zotero-craft",
     "local-state-v1",
@@ -1029,10 +985,12 @@ export function productionRuntimeEnvironment(): {
   return {
     environment: {
       store,
-      former: formerFolders(store.directory, store.deviceMarker),
       firstStart: {
-        oldFolder: root,
-        receipt: PathUtils.join(root, "imported.json"),
+        oldFolder,
+        receipt: PathUtils.join(
+          PathUtils.profileDir,
+          "zotero-craft-store.json",
+        ),
         now: Date.now,
       },
       choose: async (opening) => chooseRecovery(opening),
@@ -1128,19 +1086,17 @@ const STOPPED_TEXTS: Record<StoppedReason, FluentMessageId> = {
 
 function showNotice(notice: RuntimeNotice): void {
   const text =
-    notice.kind === "old-data"
-      ? getString("tracker-store-old-data")
-      : notice.kind === "store-stopped"
-        ? getString(STOPPED_TEXTS[notice.reason], {
-            args: { folder: notice.folder },
-          })
-        : notice.kind === "recovered"
-          ? getString("tracker-store-recovered")
-          : notice.kind === "refresh-failed"
-            ? getString("tracker-store-refresh-failed", {
-                args: { reason: notice.reason },
-              })
-            : getString("tracker-store-writes-stopped");
+    notice.kind === "store-stopped"
+      ? getString(STOPPED_TEXTS[notice.reason], {
+          args: { folder: notice.folder },
+        })
+      : notice.kind === "recovered"
+        ? getString("tracker-store-recovered")
+        : notice.kind === "refresh-failed"
+          ? getString("tracker-store-refresh-failed", {
+              args: { reason: notice.reason },
+            })
+          : getString("tracker-store-writes-stopped");
   Services.prompt.alert(
     Zotero.getMainWindow() as unknown as mozIDOMWindowProxy,
     config.addonName,

@@ -71,16 +71,28 @@ export default [
     },
   ],
   [
-    "Probe: the pasted SQL refuses a project with v2 before anything is made",
+    "Probe: the pasted SQL refuses a project with any table in its schema public before anything is made",
     async (server) => {
-      const { admin, run } = await project(server, setupSql());
-      await admin.run("create table public.citation_tracker_accounts (id int)");
-      assert.match(
-        await run(),
-        /uses this project already.*new, empty project/,
-      );
-      assert.deepEqual(await made(admin), []);
-      await admin.close();
+      for (const table of ["notes", "zotero_craft_sync_works"]) {
+        const { admin, run } = await project(server, setupSql());
+        await admin.run(`set role postgres;
+          create table public.${table} (note text);
+          insert into public.${table} values ('kept');
+          reset role`);
+        assert.match(await run(), /nothing was changed.*new, empty project/);
+        assert.deepEqual(await made(admin), []);
+        assert.deepEqual(
+          await admin.json(`select json_agg(relname) from pg_class
+            where relnamespace = 'public'::regnamespace`),
+          [table],
+          "nothing is made beside it",
+        );
+        assert.equal(
+          await admin.run(`select note from public.${table}`),
+          "kept",
+        );
+        await admin.close();
+      }
     },
   ],
   ...Object.entries({

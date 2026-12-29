@@ -32,8 +32,7 @@ export const STORE_FILES = {
  * feed is an incomplete entry, which nobody was told about.
  */
 export interface LogHeader {
-  format:
-    "zotero-craft-changes" | typeof import("../formerNames").FORMER.logFormat;
+  format: "zotero-craft-changes";
   version: 1;
   /** The store this log belongs to; database and copy carry the same ID. */
   store: string;

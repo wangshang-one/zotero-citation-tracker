@@ -17,6 +17,19 @@ A local Zotero executable is needed for native tests, not for documentation chec
 3. Read the current design and applicable checklist through [the index](../README.md).
    Inspect git status before work; preserve unrelated pending changes.
 
+## Which Zotero a version runs on
+
+Decided by the user on 2026-12-29 (`zotero-11-only` in the [roadmap](../../ROADMAP.md)).
+
+- **Up to 0.27.x: Zotero 10 only.** `strict_max_version` in `addon/manifest.json` is `10.0.*`, and all tests run on Zotero 10.
+- **From 0.28.0 on: Zotero 11 only,** `11.0` to `11.*`. The code, the tests and CI move there together in the item
+  `zotero-11`. What only Zotero 10 needs goes; no code asks which of the two is running.
+- The data of papers and everything after it are written for Zotero 11 only.
+- A version for Zotero 11 is not offered to a Zotero 10, because the update manifest carries the same range. The last version for
+  Zotero 10 stays on the releases page and gets no new functions.
+
+The table for users is in the [README](../../README.md#install). When the numbers of the versions change, change it there and here.
+
 ## Commands and evidence boundaries
 
 | Command                                                | Purpose                                                               |
@@ -44,7 +57,7 @@ file name it checks that XPI. After a change of it run
 node test/trackerStore/productionBundle.mjs .scaffold/build/zotero-craft.xpi.
 
 `npm start` keeps its state in the data directory of the development profile, in the folder
-`zotero-craft`. Use 0.25.0 first to take over data saved by 0.21.0 or earlier.
+`zotero-craft`. To take over data saved by 0.21.0 or earlier use 0.25.0 and then 0.26.0 first.
 
 Use npm.cmd on Windows if PowerShell execution policy blocks npm.ps1. Do not
 rename test scripts without changing the scaffold's npm_lifecycle_event routing.

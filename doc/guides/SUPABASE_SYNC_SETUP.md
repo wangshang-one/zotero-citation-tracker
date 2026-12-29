@@ -22,15 +22,17 @@ Editor** tells the version of an existing one. During the creation:
 
 ## Run the setup SQL
 
+**Not for a project last used with version 0.25.0 or earlier,** also one that you restored: its tables have the former
+names, `citation_tracker_sync_…`, and this text would make a second, empty set beside them. Run the
+[text of 0.26.0](https://github.com/wangshang-one/zotero-craft/blob/v0.26.0/supabase/sync/zotero_craft_sync.sql) there, which gives them the new names and keeps every row.
+
 1. In **Zotero Settings → Zotero Craft → Supabase Connection** click **Copy Setup
    SQL**. It is the file `supabase/sync/zotero_craft_sync.sql` of the same version.
 2. In the project open **SQL Editor**, paste the whole text into a new query and run it. It
    has to end without an error.
 
-In a new project it adds tables and functions, whose names begin with `zotero_craft_sync_`. In a
-project that you used with version 0.25.0 or earlier it gives the tables that are there, `citation_tracker_sync_…`,
-the new names and keeps every row. Run it once for each project: a second run stops with a message
-and changes nothing.
+It adds tables and functions, whose names begin with `zotero_craft_sync_`. Run it once for each
+project: a second run stops with an error (`relation … already exists`) and changes nothing.
 
 ## Create the account
 
@@ -70,13 +72,12 @@ Zotero.
 ## Update from 0.21.0 or earlier
 
 Go to version 0.25.0 first, by [its guide](https://github.com/wangshang-one/zotero-craft/blob/v0.25.0/doc/guides/SUPABASE_SYNC_SETUP.md#update-from-0210): it is the last one that takes over the old data
-and that has the script for removing the old tables. Then go on as in [Install](../../README.md#install).
+and that has the script for removing the old tables. Then go on with 0.26.0, as in [Install](../../README.md#install).
 
 ## The decisions of the old computers
 
 If you removed the tables of 0.21.0 with the script of version 0.25.0, what the old computers had marked and
-monitored stays in one small table of the project, `zotero_craft_old_decisions`
-(`citation_tracker_old_decisions` until the setup SQL of this version has run). The program does not use it. In a rare case a work can show
+monitored stays in one small table of the project, `zotero_craft_old_decisions`. The program does not use it. In a rare case a work can show
 as read although an old computer had marked it as unread later, or the other way round; then
 this query in the SQL Editor shows what each of them had decided. Put the key of the paper or
 collection in Zotero in place of `ABCD2345`:
@@ -118,7 +119,7 @@ details. The usual cases:
 
 - **The project does not answer.** A project of the Free plan is paused after a time without
   use; open it at Supabase.
-- **The functions are missing.** Run the setup SQL. If you have just done so, run
+- **The functions are missing.** [Run the setup SQL](#run-the-setup-sql), the text of 0.26.0 in a project of 0.25.0 or earlier. If you have just done so, run
   `notify pgrst, 'reload schema';` in the SQL Editor and try again.
 - **The setup SQL ends with an error.** Look at the version of PostgreSQL first. An error
   changes nothing, because the whole file is one transaction.

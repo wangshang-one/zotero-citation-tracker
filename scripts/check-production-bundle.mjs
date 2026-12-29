@@ -17,7 +17,7 @@ const store = [
   "previous.sqlite",
   "changes.log",
   "zotero-craft-changes",
-  ".importing",
+  "zotero-craft-store",
   "zotero_craft_sync_",
   "store-sync-",
   "trackerSyncAccount",

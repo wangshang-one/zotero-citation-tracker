@@ -8,6 +8,19 @@ import {
   ZoteroOpenAlexCredentialStore,
   type OpenAlexCredentialStore,
 } from "../src/modules/openAlexCredentialStore";
+import {
+  addLogins,
+  loginsOf,
+  removeLogins,
+  sorted,
+  type Login,
+} from "./logins";
+import { watchForSecrets } from "./settingsPage";
+
+const SITE = "https://api.openalex.org";
+/** The name under which 0.26.0 keeps the key. */
+const REALM = "Zotero Craft OpenAlex API key";
+const THEIRS: Login = [SITE, "Another program", "OpenAlex", "secret-1k"];
 
 describe("OpenAlex credential store", function () {
   afterEach(function () {
@@ -92,6 +105,50 @@ describe("OpenAlex credential store", function () {
     } finally {
       await store.remove();
     }
+  });
+
+  describe("in Zotero's own login manager", function () {
+    const store = new ZoteroOpenAlexCredentialStore();
+    let watch: ReturnType<typeof watchForSecrets>;
+
+    beforeEach(async function () {
+      assert.deepEqual(await loginsOf(SITE), [], "a profile without a key");
+      watch = watchForSecrets();
+    });
+
+    afterEach(function () {
+      watch.end();
+      removeLogins(SITE);
+    });
+
+    it("saves, replaces and removes the key, and leaves another program its own login on the same site", async function () {
+      const own = (key: string): Login => [SITE, REALM, "OpenAlex", key];
+      await addLogins(THEIRS);
+      assert.isNull(await store.load());
+      await store.save(" secret-2k ");
+      assert.deepEqual(
+        await loginsOf(SITE),
+        sorted([own("secret-2k"), THEIRS]),
+      );
+      await store.save("secret-3k");
+      assert.deepEqual(
+        await loginsOf(SITE),
+        sorted([own("secret-3k"), THEIRS]),
+      );
+      assert.equal(await store.load(), "secret-3k");
+      await store.remove();
+      assert.deepEqual(await loginsOf(SITE), sorted([THEIRS]));
+      assert.isNull(await store.load());
+      for (const secret of ["secret-1k", "secret-2k", "secret-3k"])
+        assert.deepEqual(watch.holds(secret), [], "no key is told");
+    });
+
+    it("takes a key of 0.26.0 whatever its user is called, and removes it too", async function () {
+      await addLogins(THEIRS, [SITE, REALM, "Another name", "secret-4k"]);
+      assert.equal(await store.load(), "secret-4k");
+      await store.remove();
+      assert.deepEqual(await loginsOf(SITE), sorted([THEIRS]));
+    });
   });
 
   it("uses a scoped password-only Login Manager record", function () {

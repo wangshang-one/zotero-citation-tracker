@@ -1,13 +1,31 @@
 /** C2: a local change waits until the server has it, whatever breaks on the way. */
 import { assert } from "chai";
-import type { StoreStep } from "../../src/modules/trackerStore/contract";
+import type {
+  RecordBatch,
+  StoreStep,
+} from "../../src/modules/trackerStore/contract";
 import {
+  installation,
+  killedNow,
+  writeReceipt,
+} from "../trackerStore/installation";
+import { published } from "../trackerStore/publishedStore";
+import {
+  assertSame,
   closeIntoOneFile,
   COLLECTION_A,
+  contentOf,
   damagePages,
+  filesOf,
+  mergedBatches,
+  normalized,
   PAPER_A,
   PAPER_B,
   pathOf,
+  pushable,
+  putDatabaseBack,
+  readLog,
+  writeFiles,
 } from "../trackerStoreFixtures";
 import {
   Account,
@@ -21,6 +39,7 @@ import {
   hold,
   lostConnection,
   pointsOf,
+  when,
 } from "./fixtures";
 
 const WEEK = 7 * 24 * 60 * 60_000;
@@ -33,6 +52,33 @@ async function damaged(computer: Computer): Promise<void> {
   computer.notices = [];
   await computer.start();
   assert.deepEqual(computer.notices, [{ kind: "recovered" }]);
+}
+
+/** One cycle sends exactly these changes, no row of them twice, and the one after the next
+ * start sends nothing. */
+async function assertSentOnce(
+  account: Account,
+  computer: Computer,
+  changes: RecordBatch[],
+): Promise<void> {
+  const from = computer.calls.length;
+  await computer.cycle();
+  const batches = computer.calls
+    .slice(from)
+    .flatMap(({ body }) => (body.p_batch ? [body.p_batch] : []));
+  const sent = pushable(mergedBatches(changes));
+  assertSame(mergedBatches(batches), sent, "what was sent");
+  const size = (batch: RecordBatch) =>
+    Object.values(normalized(batch)).flat().length;
+  assert.equal(
+    batches.reduce((sum, batch) => sum + size(batch), 0),
+    size(sent),
+    "each row was sent once",
+  );
+  const digest = await account.digest();
+  await computer.restart();
+  assert.notInclude(await computer.cycle(), "push", "nothing is sent again");
+  assert.deepEqual(await account.digest(), digest);
 }
 
 /** Every way in which a cycle can break off at one of its points. */
@@ -72,6 +118,107 @@ describe("C2 nothing lost", function () {
     await assertNothingSkipped(account, a, "rebuilt");
     await a.cycle();
     await assertSynced(account, [a], "rebuilt", everything([a], [foreign(1)]));
+  });
+
+  it("sends the changes that stand only in the log, each once and under its own number", async function () {
+    const a = await Computer.linked("A", account);
+    await a.check(PAPER_A, ["W1"]);
+    await a.check(PAPER_A, ["W1", "W2"]);
+    await a.cycle();
+
+    // The database of the moment in which the log is new, and then the changes. Zotero is
+    // killed when the log has them and the database does not.
+    await a.restart();
+    const earlier = await filesOf(a.files.directory);
+    await a.mark(PAPER_A, "W2");
+    await a.monitor(COLLECTION_A);
+    await a.check(PAPER_A, ["W1", "W2", "W3"]);
+    const records = await a.records();
+    const left = await killedNow(a.files);
+    await a.end();
+    a.files = left;
+    await putDatabaseBack(left, earlier);
+    const { entries } = await readLog(left);
+    assert.lengthOf(entries, 3);
+    const { outbox } = await contentOf(await filesOf(left.directory));
+    assert.deepEqual(outbox, [], "the database knows of nothing that waits");
+
+    await a.start();
+    assert.deepEqual(a.notices, [], "nothing to tell the user");
+    assertSame(await a.records(), records, "all is there again");
+    assert.deepEqual(
+      await a.waiting(),
+      entries.map(({ operationId }) => operationId),
+    );
+    await assertSentOnce(
+      account,
+      a,
+      entries.map(({ batch }) => batch!),
+    );
+    await assertSynced(account, [a], "from the log", everything([a]));
+  });
+
+  for (const [what, recovered] of [
+    ["sends what the published 0.26.0 left waiting", false],
+    ["sends what stands only in the copy and the log of 0.26.0", true],
+  ] as const)
+    it(`${what}, each change once, and nothing that it had sent`, async function () {
+      const { files, expected } = await published();
+      const known = await Account.known(expected.account);
+      for (const { batch } of expected.sent) await known.push(batch);
+      assert.equal(await known.revision(), expected.revision);
+      const left = await installation(new Map());
+      await writeFiles(left.directory, files);
+      await writeReceipt(left);
+      left.time = expected.time;
+      if (recovered) {
+        await IOUtils.remove(pathOf(left, "database"));
+        await IOUtils.remove(pathOf(left, "database") + "-wal");
+        // The premise: the copy knows of the first change alone, and the lines that 0.26.0
+        // wrote to its log are all that is left of the others.
+        const copy = await IOUtils.read(pathOf(left, "copy"));
+        const { outbox } = await contentOf(new Map([["state.sqlite", copy]]));
+        assert.lengthOf(outbox, 1);
+        assert.deepEqual(
+          (await readLog(left)).entries.map(({ operationId }) => operationId),
+          expected.waiting.slice(1).map(({ operationId }) => operationId),
+        );
+      }
+
+      const a = await Computer.create("A", known, left);
+      assert.deepEqual(a.notices, recovered ? [{ kind: "recovered" }] : []);
+      assert.deepEqual(await a.store.account(), expected.account);
+      const waiting = await a.store.outbox(1_000_000);
+      assert.deepEqual(
+        waiting.map(({ operationId }) => operationId),
+        expected.waiting.map(({ operationId }) => operationId),
+      );
+      for (const [index, { batch }] of expected.waiting.entries())
+        assertSame(waiting[index].batch, batch, `change ${index + 1}`);
+      assertSame(await a.records(), normalized(expected.records), "every row");
+      const changes = expected.waiting.map(({ batch }) => batch);
+      await assertSentOnce(known, a, changes);
+      assert.notInclude(
+        a.calls.map(({ name }) => name),
+        "join",
+        "no new link",
+      );
+      const all = [...expected.sent.map(({ batch }) => batch), ...changes];
+      await assertSynced(known, [a], "of 0.26.0", pushable(mergedBatches(all)));
+    });
+
+  it("counts a batch once that the server took and whose answer was lost", async function () {
+    const a = await Computer.linked("A", account);
+    await a.check(PAPER_A, ["W1", "W2"]);
+    when(a, "request.push", "after", lostConnection);
+    await a.sync.syncNow();
+    assert.equal(a.sync.status.problem, "offline");
+    assert.isNotEmpty(await a.waiting(), "nobody knows of it here");
+    assert.isAbove(await account.revision(), 0, "the server has it");
+    const digest = await account.digest();
+    await a.cycle();
+    assert.deepEqual(await account.digest(), digest, "nothing written again");
+    await assertSynced(account, [a], "sent again", everything([a]));
   });
 
   it("sends the whole state again after the database was damaged since linking", async function () {

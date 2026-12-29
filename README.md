@@ -46,13 +46,17 @@ Zotero items.
 
 ## Install
 
-It runs on Zotero 10. Zotero 11 refuses it for now.
+| Version of the plugin      | Runs on        |
+| -------------------------- | -------------- |
+| 0.27.x and earlier         | Zotero 10 only |
+| 0.28.0 and later (planned) | Zotero 11 only |
 
-Until version 0.25.0 the plugin was called Zotero Citation Tracker. To Zotero the two are different plugins, so it does not
-update the former one by itself: remove **Zotero Citation Tracker** under **Tools → Plugins**, install Zotero Craft and restart
-Zotero. It takes over your data, your settings, the OpenAlex key and the Supabase sign-in, and it stays off while the former
-plugin is still there. If you synchronize with Supabase, also
-[run the setup SQL once more](doc/guides/SUPABASE_SYNC_SETUP.md#run-the-setup-sql).
+Stay on Zotero 10 until 0.28.0 is published: Zotero 11 turns the earlier versions off. Then update Zotero and the plugin together,
+on all your computers. The data stay as they are.
+
+Until version 0.25.0 the plugin was called Zotero Citation Tracker. If you still use that one, go over with
+[0.26.0](https://github.com/wangshang-one/zotero-craft/releases/tag/v0.26.0) first: it is the only version that takes over its data, settings and sign-ins.
+From 0.21.0 or earlier the way is [0.25.0](https://github.com/wangshang-one/zotero-craft/releases/tag/v0.25.0), then 0.26.0, then the latest.
 
 1. Download `zotero-craft.xpi` from the
    [latest release](https://github.com/wangshang-one/zotero-craft/releases/latest).
@@ -505,9 +509,10 @@ The plugin keeps its data in a database of its own, in the folder `zotero-craft`
 the Zotero data directory, and never changes Zotero's database. Known citations are never
 removed by age or number.
 
-If this computer still has data from version 0.21.0 or earlier, install [0.25.0](https://github.com/wangshang-one/zotero-craft/releases/tag/v0.25.0) first.
-It is the last version that can take over that data. Check your lists there before updating.
-If only old data is found, the plugin stays off and leaves your data untouched.
+If this computer still has data from version 0.21.0 or earlier, install [0.25.0](https://github.com/wangshang-one/zotero-craft/releases/tag/v0.25.0) first,
+the last version that can take over that data, and check your lists there. Then go on with 0.26.0 as in [Install](#install).
+Files of such a version in the folder of Zotero Craft make the plugin ask about the missing store; it leaves them untouched. Under the
+former name it does not look for any.
 
 Synchronization is optional and needs a Supabase project of your own. Follow the
 [setup guide](doc/guides/SUPABASE_SYNC_SETUP.md); it also says how to go over from version
@@ -537,7 +542,7 @@ OpenAlex key. How it works is in
 
 ## Development
 
-Requirements: Node.js LTS, npm, Git, VS Code, and Zotero 10.
+Requirements: Node.js LTS, npm, Git, VS Code, and the Zotero that the version [runs on](#install).
 
 ```sh
 npm install

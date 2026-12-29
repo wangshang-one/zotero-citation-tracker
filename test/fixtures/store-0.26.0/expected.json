@@ -1,0 +1,350 @@
+{
+  "account": {
+    "id": "7b602233-d58a-43e7-a51e-344ef09ca3ab",
+    "documentId": "bbf104e0-4cdf-412b-925b-e56913b7cfb9"
+  },
+  "revision": 9,
+  "cursor": "9",
+  "time": 1797768360000,
+  "sent": [
+    {
+      "device": "4224dec9-ba95-4fbd-83f0-73332a59e9d8",
+      "batch": {
+        "collections": [
+          {
+            "path": "users/7/collections/CCCC3333",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 1797768060000,
+                "writer": "7d291294-7d49-4fce-865f-5bf4b1a4a0af"
+              }
+            }
+          }
+        ],
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "seed": "W9001",
+            "startedAt": "2026-12-20T12:02:00.000Z",
+            "lastCheck": {
+              "value": {
+                "at": "2026-12-20T12:03:00.000Z",
+                "totalCount": 2,
+                "missing": []
+              },
+              "stamp": {
+                "sequence": 1797768180000,
+                "writer": "7d291294-7d49-4fce-865f-5bf4b1a4a0af"
+              }
+            }
+          }
+        ],
+        "relationships": [
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W1",
+            "firstSeen": "2026-12-20T12:02:00.000Z",
+            "alert": false
+          },
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W2",
+            "firstSeen": "2026-12-20T12:03:00.000Z",
+            "alert": false
+          }
+        ]
+      }
+    },
+    {
+      "device": "99999999-9999-4999-8999-999999999999",
+      "batch": {
+        "collections": [
+          {
+            "path": "users/7/collections/X0000001",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 1797768000001,
+                "writer": "ffffffff-ffff-4fff-bfff-ffffffffffff"
+              }
+            }
+          }
+        ],
+        "papers": [
+          {
+            "path": "users/7/items/X0000001",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 1797768000001,
+                "writer": "ffffffff-ffff-4fff-bfff-ffffffffffff"
+              }
+            }
+          },
+          {
+            "path": "users/7/items/BBBB2222",
+            "seed": "W9002"
+          }
+        ],
+        "relationships": [
+          {
+            "paper": "users/7/items/BBBB2222",
+            "work": "W700001",
+            "firstSeen": "2026-12-20T12:00:00.000Z",
+            "alert": true
+          }
+        ],
+        "works": [
+          {
+            "id": "W700001",
+            "mark": {
+              "value": true,
+              "stamp": {
+                "sequence": 1797768000001,
+                "writer": "ffffffff-ffff-4fff-bfff-ffffffffffff"
+              }
+            },
+            "facts": {
+              "value": {
+                "title": "Foreign 1",
+                "firstAuthor": "Jane Smith",
+                "publicationDate": "2026-01-15",
+                "sourceId": "S1",
+                "sourceName": "A journal",
+                "doi": null
+              },
+              "stamp": {
+                "sequence": 1797768000001,
+                "writer": "ffffffff-ffff-4fff-bfff-ffffffffffff"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "waiting": [
+    {
+      "operationId": "f41345c3-093d-4484-a49e-0d62b89daa74",
+      "batch": {
+        "collections": [],
+        "papers": [],
+        "relationships": [],
+        "works": [
+          {
+            "id": "W2",
+            "mark": {
+              "value": true,
+              "stamp": {
+                "sequence": 1797768240000,
+                "writer": "e2d93be1-4a52-4fd0-a8e8-220e5e0a406c"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "operationId": "44e9f5f5-05b3-4ffb-b2c9-21a43630adb7",
+      "batch": {
+        "collections": [],
+        "papers": [
+          {
+            "path": "users/7/items/BBBB2222",
+            "startedAt": "2026-12-20T12:05:00.000Z",
+            "lastCheck": {
+              "value": {
+                "at": "2026-12-20T12:05:00.000Z",
+                "totalCount": 1,
+                "missing": ["W700001"]
+              },
+              "stamp": {
+                "sequence": 1797768300000,
+                "writer": "9b7a1a70-fe71-4e25-90f0-29c8dab522d4"
+              }
+            },
+            "seed": "W9002"
+          }
+        ],
+        "relationships": [
+          {
+            "paper": "users/7/items/BBBB2222",
+            "work": "W1",
+            "firstSeen": "2026-12-20T12:05:00.000Z",
+            "alert": false
+          }
+        ],
+        "works": []
+      }
+    },
+    {
+      "operationId": "f03e07bd-94a0-43b8-9f78-74710b305ecd",
+      "batch": {
+        "collections": [],
+        "papers": [
+          {
+            "path": "users/7/items/BBBB2222",
+            "lastCheck": {
+              "value": {
+                "at": "2026-12-20T12:06:00.000Z",
+                "totalCount": 2,
+                "missing": ["W700001"]
+              },
+              "stamp": {
+                "sequence": 1797768360000,
+                "writer": "9b7a1a70-fe71-4e25-90f0-29c8dab522d4"
+              }
+            },
+            "seed": "W9002"
+          }
+        ],
+        "relationships": [
+          {
+            "paper": "users/7/items/BBBB2222",
+            "work": "W5",
+            "firstSeen": "2026-12-20T12:06:00.000Z",
+            "alert": false
+          }
+        ],
+        "works": []
+      }
+    }
+  ],
+  "records": {
+    "collections": [
+      {
+        "monitored": {
+          "stamp": {
+            "sequence": 1797768060000,
+            "writer": "7d291294-7d49-4fce-865f-5bf4b1a4a0af"
+          },
+          "value": true
+        },
+        "path": "users/7/collections/CCCC3333"
+      },
+      {
+        "monitored": {
+          "stamp": {
+            "sequence": 1797768000001,
+            "writer": "ffffffff-ffff-4fff-bfff-ffffffffffff"
+          },
+          "value": true
+        },
+        "path": "users/7/collections/X0000001"
+      }
+    ],
+    "papers": [
+      {
+        "lastCheck": {
+          "stamp": {
+            "sequence": 1797768180000,
+            "writer": "7d291294-7d49-4fce-865f-5bf4b1a4a0af"
+          },
+          "value": {
+            "at": "2026-12-20T12:03:00.000Z",
+            "missing": [],
+            "totalCount": 2
+          }
+        },
+        "path": "users/7/items/AAAA1111",
+        "seed": "W9001",
+        "startedAt": "2026-12-20T12:02:00.000Z"
+      },
+      {
+        "lastCheck": {
+          "stamp": {
+            "sequence": 1797768360000,
+            "writer": "9b7a1a70-fe71-4e25-90f0-29c8dab522d4"
+          },
+          "value": {
+            "at": "2026-12-20T12:06:00.000Z",
+            "missing": ["W700001"],
+            "totalCount": 2
+          }
+        },
+        "path": "users/7/items/BBBB2222",
+        "seed": "W9002",
+        "startedAt": "2026-12-20T12:05:00.000Z"
+      },
+      {
+        "monitored": {
+          "stamp": {
+            "sequence": 1797768000001,
+            "writer": "ffffffff-ffff-4fff-bfff-ffffffffffff"
+          },
+          "value": true
+        },
+        "path": "users/7/items/X0000001"
+      }
+    ],
+    "relationships": [
+      {
+        "alert": false,
+        "firstSeen": "2026-12-20T12:02:00.000Z",
+        "paper": "users/7/items/AAAA1111",
+        "work": "W1"
+      },
+      {
+        "alert": false,
+        "firstSeen": "2026-12-20T12:03:00.000Z",
+        "paper": "users/7/items/AAAA1111",
+        "work": "W2"
+      },
+      {
+        "alert": false,
+        "firstSeen": "2026-12-20T12:05:00.000Z",
+        "paper": "users/7/items/BBBB2222",
+        "work": "W1"
+      },
+      {
+        "alert": false,
+        "firstSeen": "2026-12-20T12:06:00.000Z",
+        "paper": "users/7/items/BBBB2222",
+        "work": "W5"
+      },
+      {
+        "alert": true,
+        "firstSeen": "2026-12-20T12:00:00.000Z",
+        "paper": "users/7/items/BBBB2222",
+        "work": "W700001"
+      }
+    ],
+    "works": [
+      {
+        "id": "W2",
+        "mark": {
+          "stamp": {
+            "sequence": 1797768240000,
+            "writer": "e2d93be1-4a52-4fd0-a8e8-220e5e0a406c"
+          },
+          "value": true
+        }
+      },
+      {
+        "facts": {
+          "stamp": {
+            "sequence": 1797768000001,
+            "writer": "ffffffff-ffff-4fff-bfff-ffffffffffff"
+          },
+          "value": {
+            "doi": null,
+            "firstAuthor": "Jane Smith",
+            "publicationDate": "2026-01-15",
+            "sourceId": "S1",
+            "sourceName": "A journal",
+            "title": "Foreign 1"
+          }
+        },
+        "id": "W700001",
+        "mark": {
+          "stamp": {
+            "sequence": 1797768000001,
+            "writer": "ffffffff-ffff-4fff-bfff-ffffffffffff"
+          },
+          "value": true
+        }
+      }
+    ]
+  }
+}

@@ -1,6 +1,5 @@
 import type { CitationItemIdentity } from "./itemCitationState";
 import { normalizeOpenAlexWorkIds } from "./openAlexWorkIds";
-import { profileFolderInUse } from "./trackerStoreAccess";
 import {
   CitationResultCacheValidationError,
   createCitationResultCacheEntry,
@@ -93,7 +92,7 @@ export class CitationResultCacheStore {
 
 function defaultCitationResultCacheStore(): CitationResultCacheStore {
   return new CitationResultCacheStore(
-    PathUtils.join(profileFolderInUse(), "openalex-results-v1"),
+    PathUtils.join(PathUtils.profileDir, "zotero-craft", "openalex-results-v1"),
     zoteroCitationResultCacheIO,
   );
 }

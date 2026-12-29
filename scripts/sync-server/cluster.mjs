@@ -39,9 +39,6 @@ class Session {
   #waiting;
   #last = Promise.resolve();
   #count = 0;
-  /** What psql wrote on its error stream during the last `run`: errors after which it
-   * went on, and notices. */
-  said = "";
 
   constructor(psql, args, env) {
     this.#child = spawn(psql, args, {
@@ -81,7 +78,6 @@ class Session {
     if (!state) return;
     const text = this.#out.slice(0, end).replaceAll("\r\n", "\n").trimEnd();
     const errorText = this.#errors.replaceAll("\r\n", "\n");
-    this.said = errorText.slice(0, errorText.lastIndexOf(waiting.mark));
     this.#out = "";
     this.#errors = "";
     this.#waiting = undefined;

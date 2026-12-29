@@ -7,30 +7,28 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-[`window-details`](ROADMAP.md#window-details), **published as 0.26.0 on 2026-12-29** at the user's word of 2026-12-28 and tried with
-the published files ([changelog](CHANGELOG.md); report in `window-details\acceptance-0260\`).
-Two parts, records in `%LOCALAPPDATA%\agent-records\zotero-craft\`:
+[`reminders-and-signs`](ROADMAP.md#reminders-and-signs), three packages in this order; 0.26.0 is published and on both of the user's computers, whose
+folders, settings and logs have the new names and which have synchronized (2026-12-29). Records in `%LOCALAPPDATA%\agent-records\zotero-craft\`:
 
-- **The window, the signs, the settings, the names shown and the new icon** (normal risk): written by Claude Opus 5.6 and Codex Sol, checked by Codex
-  Astra and Codex Sol (`window-details\`, `icon-system\`, `audit\`).
-- **The former names of the data, the settings, the sign-in and the server's tables** (critical risk): designs
-  [folders](doc/design/ONE_STATE_DESIGN.md#the-names-of-the-folders) and [new names](doc/design/NEW_NAMES_DESIGN.md); tests by Claude Opus (high), code by Codex Sol (high),
-  review by Codex Astra (high), "Work fit" (`data-folder\`, `identity\`: `review-work-1.md`, `confirm-work-2.md`, `closures-tests.md`).
+1. **The former names go out of the code** (critical, `former-names\`): done with the commit that carries this line; `findings.md` and `runs.md` there.
+   No release yet.
+2. **When a citation reminds** (critical, `known-works\`): the design is confirmed. **Next:** the tests by `brief-tests.md` (Claude Opus high, fresh),
+   their review by Codex Astra, the code by Codex Sol, all runs, the confirmation of the work (threads `reminders-a`, `reminders-s`; part 4 changed
+   after the confirmation of the design) and its review.
+3. **Signs for the states** (normal, `row-signs\design.md`): settled with the user; after 2, then pictures of the real window for the user.
 
-Next, by the user: both computers, one after the other: remove the former plugin, install
-`zotero-craft.xpi`, restart; run the setup SQL once. Until the script has run, synchronization waits. After a look at both,
-the code that knows the former names goes (roadmap, `name`).
+The user wants this version released as soon as it is ready.
 
-- **Before it** the clean-up of [`storage-sync`](ROADMAP.md#storage-sync) ended (2026-12-28): the switch, the JSON state and its import are gone, by the
-  [design](doc/design/ONE_STATE_DESIGN.md). Reviews and findings: `old-way-out\step3\review-record.md`, all closed.
 - **CI** of e536656: the group `runtimeGenerationMatrix-3of4` hung once, because its test page was loaded twice; the second run passed. Look for who loads
   the page again if it comes back.
+- `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
+  `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`; since 2026-12-28
   without Chinese fonts, as the runner of GitHub has none), and `test:parallel` on Windows.
-- **After these:** `doi-corrected`, `zotero-11`.
+- **After these** (the user, 2026-12-29): `zotero-11` (from then on Zotero 11 only), `paper-data` with `ai-access`, `doi-corrected`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
   `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it. The old
-  decisions are in the table `citation_tracker_old_decisions`, which stays.
+  decisions are in the table `zotero_craft_old_decisions`, which stays.
 - What was checked while Codex had no quota is not checked again (the user, 2026-12-25:
   "不要复核之前的，往后推进").
 
@@ -91,4 +89,4 @@ Codex usable (7d 17 %, reset 2027-01-04 09:29; no credits).
 Nothing holds up the present work. Each open point is described in its item of the
 roadmap: the rest of the look of the Map (`map-acceptance`),
 the look at the rest in Zotero (`desktop-acceptance`), and the upgrade to Zotero 11
-(`zotero-11`; stable since 2026-12-22, but the plugin refuses it until that item is done).
+(`zotero-11`): both computers on the same day, once the plugin for it is ready.

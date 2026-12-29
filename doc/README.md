@@ -76,11 +76,10 @@ and release gates remain in their owning rule documents, linked from guides.
 | [CITATION_CENTER_DESIGN.md](design/CITATION_CENTER_DESIGN.md)                             | Center views, UI ownership and native typography.                                                                     |
 | [MAIN_WINDOW_DESIGN.md](design/MAIN_WINDOW_DESIGN.md)                                     | How the main window looks: scale, ground, colours, states, menus, title bar; what is built and what comes by package. |
 | [LOCAL_STATE_DESIGN.md](design/LOCAL_STATE_DESIGN.md)                                     | Store identity, startup and the read API.                                                                             |
-| [ONE_STATE_DESIGN.md](design/ONE_STATE_DESIGN.md)                                         | Store startup and recovery after the retirement of JSON storage.                                                      |
+| [ONE_STATE_DESIGN.md](design/ONE_STATE_DESIGN.md)                                         | Store startup and recovery, and every name of the plugin.                                                             |
 | [PRODUCT_BEHAVIOR_DESIGN.md](design/PRODUCT_BEHAVIOR_DESIGN.md)                           | Current repository behavior: lifecycle, status and coverage, checks, monitoring, the Zotero Craft, the result cache.  |
 | [CITATION_WINDOW_FOCUS_DESIGN.md](design/CITATION_WINDOW_FOCUS_DESIGN.md)                 | Window focus contract and its acceptance evidence.                                                                    |
 | [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The v2 schema contract, up to 0.21.0; 0.25.0 was the last importer.                                                   |
-| [NEW_NAMES_DESIGN.md](design/NEW_NAMES_DESIGN.md)                                         | The names of Zotero Craft in Zotero, on the disk and on the server, and how the former ones are taken over.           |
 
 ## Test checklists and audits
 

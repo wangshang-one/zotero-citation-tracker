@@ -66,7 +66,7 @@
   displayed product name, **Zotero Craft**, as described in
   `doc/design/PRODUCT_BEHAVIOR_DESIGN.md`. The names of
   the add-on, its settings, folders and server tables are in
-  `doc/design/NEW_NAMES_DESIGN.md`; another ID is another plugin to Zotero. Do not add monitoring
+  `doc/design/ONE_STATE_DESIGN.md`; another ID is another plugin to Zotero. Do not add monitoring
   controls to the Center.
 - Never silently prune citation baselines: they are the user's state, not a cache.
 - Do not silently connect a daily Zotero profile, an account or a real library.

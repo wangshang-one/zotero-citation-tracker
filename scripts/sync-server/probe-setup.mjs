@@ -10,13 +10,11 @@ const product = fileURLToPath(
   new URL("../../supabase/sync/zotero_craft_sync.sql", import.meta.url),
 );
 
-/** Before anything is made. The product's file cannot be run a second time, and a
- * project with v2 is one that somebody uses. */
 const USER = `begin;
 do $user$
 begin
-  if to_regclass('public.citation_tracker_accounts') is not null then
-    raise exception 'Zotero Craft uses this project already, so nothing was changed. Run this text in a new, empty project.';
+  if exists (select from pg_catalog.pg_tables where schemaname = 'public') then
+    raise exception 'The public schema contains tables, so nothing was changed. Run this text in a new, empty project.';
   end if;
   if not exists (select from auth.users) then
     raise exception 'This project has no user yet. Add one under Authentication > Users > Add user > Create new user, with "Auto Confirm User" on. Then run this text again.';
