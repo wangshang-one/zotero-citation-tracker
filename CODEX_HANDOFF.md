@@ -11,8 +11,8 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 MCP service through which an AI reads and drafts. It is shown that a plugin of Zotero 11 can carry an MCP service over HTTP.
 The user answered the first points on 2026-12-30: which full texts may go out, and lasers first (`paper-data` in the decisions).
 
-**Next step:** the user names two or three papers of each kind that they have really read; until then, show that Claude Code and
-Codex connect to the trial service. Then the design: a round on the problem alone with both Codex models, because the earlier
+**Next step:** show that Claude Code and Codex connect to the trial service. The user has named the papers for the trial
+(2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md` of the records). Then the design: a round on the problem alone with both Codex models, because the earlier
 design (`data-grapher\design.md`) is older than Zotero 11 and Codex was missing in it.
 
 - Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).
