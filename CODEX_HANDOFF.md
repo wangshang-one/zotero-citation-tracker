@@ -8,12 +8,13 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 ## Current item
 
 [`paper-data`](ROADMAP.md#paper-data) with [`ai-access`](ROADMAP.md#ai-access): the data of papers, their charts, and the
-MCP service through which an AI reads and drafts. It is shown that a plugin of Zotero 11 can carry an MCP service over HTTP.
+MCP service through which an AI reads and drafts. It is shown that a plugin of Zotero 11 can carry an MCP service over HTTP,
+and that Claude Code and Codex connect to it and use its tools (2026-12-30, `paper-data\findings.md` of the records).
 The user answered the first points on 2026-12-30: which full texts may go out, and lasers first (`paper-data` in the decisions).
 
-**Next step:** show that Claude Code and Codex connect to the trial service. The user has named the papers for the trial
-(2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md` of the records). Then the design: a round on the problem alone with both Codex models, because the earlier
-design (`data-grapher\design.md`) is older than Zotero 11 and Codex was missing in it.
+**Next step:** the design: a round on the problem alone with both Codex models (`paper-data\round\` of the records), because the earlier
+design (`data-grapher\design.md`) is older than Zotero 11 and Codex was missing in it. Then the comparison with the earlier design. The user has named
+the papers for the trial (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`).
 
 - Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).
 - Zotero 11 (0.28.0) runs on both computers since 2026-12-30, the item is closed. Its records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`

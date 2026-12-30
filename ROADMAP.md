@@ -326,8 +326,8 @@ The packages inside stage 2 and the places of all other items are the lead's.
   monitoring or synchronization state and asks no network. An AI never changes a value the
   user has checked, never marks one as checked, and deletes no dataset; new fields it only
   proposes. Managing the library (tags, collections, metadata) is not part of it.
-- **To show first.** That an MCP service over HTTP runs inside a Zotero plugin (shown on Zotero 11.0, 2026-12-30:
-  `paper-data\findings.md` of the records) and that both clients connect to it.
+- **Shown** (2026-12-30, `paper-data\findings.md` of the records). An MCP service over HTTP runs inside a plugin of Zotero 11.0, and Claude Code and
+  Codex connect to it and use its tools; in Claude Code the user allows the tools first.
 - **A guide for the AI** (the user's need, 2026-12-27: the same instructions should not have to be given again on every
   computer and to every model, and be understood alike). How it is kept and what it says is not decided; many papers are about methods, not
   lasers. First thoughts: `%LOCALAPPDATA%\agent-records\data-grapher\ai-guide.md`.
