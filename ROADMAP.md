@@ -204,7 +204,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Purpose.** The plugin works on Zotero 11, and only there (`zotero-11-only`).
 - **Published** as 0.28.0 (2026-12-30), by its [design](doc/design/ZOTERO_11_DESIGN.md), with the old stylesheets after an update (R1 of
   `release-0270\findings.md`). The suite and CI run on Zotero 11.0.
-- **Remaining.** The user upgrades both computers on the same day, by the steps they get from the lead: Zotero 11, then Zotero Craft. The
+- **Remaining.** The user's word that the second computer is upgraded too; the first is, and tested (2026-12-30). The
   other plugin in use, Linter for Zotero (zotero-format-metadata, 4.0.8 for Zotero 10), has a version of its own for Zotero 11 (5.0.1;
   read on 2026-12-29).
 - **Order** (the user, 2026-12-29). After 0.27.0, before `paper-data`, so that the data of papers are written for
@@ -335,8 +335,8 @@ The packages inside stage 2 and the places of all other items are the lead's.
   monitoring or synchronization state and asks no network. An AI never changes a value the
   user has checked, never marks one as checked, and deletes no dataset; new fields it only
   proposes. Managing the library (tags, collections, metadata) is not part of it.
-- **To show first.** That an MCP service over HTTP runs inside a Zotero plugin and that
-  both clients connect to it.
+- **To show first.** That an MCP service over HTTP runs inside a Zotero plugin (shown on Zotero 11.0, 2026-12-30:
+  `paper-data\findings.md` of the records) and that both clients connect to it.
 - **A guide for the AI** (the user's need, 2026-12-27: the same instructions should not have to be given again on every
   computer and to every model, and be understood alike). How it is kept and what it says is not decided; many papers are about methods, not
   lasers. First thoughts: `%LOCALAPPDATA%\agent-records\data-grapher\ai-guide.md`.

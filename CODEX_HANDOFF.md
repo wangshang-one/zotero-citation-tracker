@@ -8,13 +8,18 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 ## Current item
 
 [`zotero-11`](ROADMAP.md#zotero-11): 0.28.0, only for Zotero 11 (the user, 2026-12-29). Critical. Published on 2026-12-30 and tried with the
-published files; design: [Zotero 11](doc/design/ZOTERO_11_DESIGN.md) (revision 12). **It waits for the user:** they have the steps and upgrade both
-computers on the same day. **Next step meanwhile:** `paper-data` with `ai-access`.
+published files; design: [Zotero 11](doc/design/ZOTERO_11_DESIGN.md) (revision 12). The user upgraded and wrote
+"测试好了" (2026-12-30; on this computer Zotero 11.0, 0.28.0 and Linter 5.0.1 are on). Whether the second computer is upgraded was asked and not answered:
+with that answer the item ends.
+
+**Next step:** [`paper-data`](ROADMAP.md#paper-data) with [`ai-access`](ROADMAP.md#ai-access). It is shown that a plugin of Zotero 11 can carry an MCP service
+over HTTP. Records: `paper-data\findings.md` (what is shown, what is not, and three points to ask the user before the design goes on).
 
 - Records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`: `findings.md` (every finding, review, confirmation and fault), `final-2\` (the final
   runs), `delivery-*\` and `published\` (0.27.0 on Zotero 10, the same profile on Zotero 11, the update to 0.28.0, a key saved while Zotero closes).
+- The scripts of the runs on Zotero 11, the crash comparisons and the trial of a delivery: `zotero-11\scripts\`.
 - Zotero 11.0 for tests, from zotero.org: `%LOCALAPPDATA%\agent-tools\zotero-11.0\Zotero_win-x64\zotero.exe` (`ZOTERO_PLUGIN_ZOTERO_BIN_PATH`), and in
-  Ubuntu `~/tools/zotero-11.0`. The installed Zotero stays 10.0.11 until the user upgrades. `D:\zc-z11` is a clone for faults and trials.
+  Ubuntu `~/tools/zotero-11.0`. The installed Zotero is 11.0 since 2026-12-30. `D:\zc-z11` is a clone for faults and trials.
 - An unknown group name stops the whole `test:parallel` ("No such test file or group").
 
 Families, 2026-12-30 08:25: Claude usable (week 92 %, reset 2027-01-02 09:00; Fable not, 96 %); Codex usable (7d 36 %, reset 2027-01-05 08:32).
