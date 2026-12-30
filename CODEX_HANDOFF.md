@@ -18,7 +18,9 @@ switches them on. Findings and confirmations: `paper-data\findings.md`, `package
 **Next step:** test 10 of the design with the user: Claude Code and Codex submit values, correct a fault and submit again, in the isolated trial
 Zotero with invented papers. It needs the user's yes for the tools of the service, the submitting one included; the first yes covered only
 reading. Everything is ready: `package-2\clients\` (`trial.ps1 -Clients codex-client.ps1`, `brief.md`, `mcp.json`).
-**Then package 3,** the view "Data": pictures for the user first. What it has to bring besides stands on the [roadmap](ROADMAP.md#paper-data).
+**Then package 3,** the view "Data". The first pictures are drawn and wait for the user: `package-3\pictures\`, with what is to be decided in
+`package-3\README.md` (an opened row in place, which the lead recommends, or an area at the side; the columns shown at first). What the package has to
+bring besides stands on the [roadmap](ROADMAP.md#paper-data).
 Package 3 is not delivered before test 10 has passed.
 The user has named the papers for the trial of package 5 (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`).
 
@@ -29,7 +31,7 @@ The user has named the papers for the trial of package 5 (2026-12-30, twenty tit
   Ubuntu `~/tools/zotero-11.0`. The installed Zotero is 11.0 since 2026-12-30. `D:\zc-z11` is a clone for faults and trials.
 - An unknown group name stops the whole `test:parallel` ("No such test file or group").
 
-Families, 2026-12-31 04:20: Claude usable (session 10 %, week 13 %, Fable 14 %, reset 2027-01-05 17:00; paid usage off); Codex usable (7d 9 %, reset 2027-01-06 11:45).
+Families, 2026-12-31 04:36: Claude usable (session 13 %, week 14 %, Fable 15 %, reset 2027-01-05 17:00; paid usage off); Codex usable (7d 9 %, reset 2027-01-06 11:45).
 
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.
