@@ -82,12 +82,15 @@ export async function appendLog(
   for (const part of parts) {
     text += part;
     if (text.length >= 65536) {
-      await IOUtils.writeUTF8(pathOf(env, "log"), text, { mode: "append" });
+      await IOUtils.writeUTF8(pathOf(env, "log"), text, {
+        mode: "append",
+        flush: true,
+      });
       text = "";
     }
   }
-  // No complete entry exists until the line feed is written. The final flush
-  // includes all preceding appends, before SQLite can commit.
+  // No complete entry exists until the line feed is written. Each piece is flushed with its
+  // own call, because Gecko flushes only the bytes of that call, before SQLite can commit.
   await IOUtils.writeUTF8(pathOf(env, "log"), text + "\n", {
     mode: "append",
     flush: true,

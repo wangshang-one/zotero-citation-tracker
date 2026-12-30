@@ -6,6 +6,11 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **A long entry of the change log is safe on the disk as a whole.** Of an entry over 64 KB only its last part was forced onto the disk before the database
+  took the change. After a sudden loss of power the log could have lacked the rest; the database had it.
+
+Validation: On 2026-12-31, with Zotero 11.0 and made-up data in isolated profiles: the tests of the store, with one that watches every write of a long entry. A real loss of power was not tried.
+
 ## 0.29.0 - 2026-12-30
 
 It needs Zotero 11. Zotero installs it by itself, or through **Tools > Plugins > gear > Check for Updates**.
