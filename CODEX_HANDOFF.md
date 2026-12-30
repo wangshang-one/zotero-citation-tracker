@@ -12,7 +12,7 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 ([checklist](doc/RELEASE_CHECKLIST.md)), then the user upgrades both computers on the same day; both stay on Zotero 10 until they get the steps.
 Then `paper-data` with `ai-access`.
 
-- Records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`: `findings.md` (every finding, review, confirmation and fault), `final-1\` (the final
+- Records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`: `findings.md` (every finding, review, confirmation and fault), `final-2\` (the final
   runs), `delivery-*\` (0.27.0 on Zotero 10, the same profile on Zotero 11, the update to 0.28.0, a key saved while Zotero closes).
 - Zotero 11.0 for tests, from zotero.org: `%LOCALAPPDATA%\agent-tools\zotero-11.0\Zotero_win-x64\zotero.exe` (`ZOTERO_PLUGIN_ZOTERO_BIN_PATH`), and in
   Ubuntu `~/tools/zotero-11.0`. The installed Zotero stays 10.0.11 until the user upgrades. `D:\zc-z11` is a clone for faults and trials.

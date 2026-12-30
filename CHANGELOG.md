@@ -6,6 +6,11 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+## 0.28.0 - 2026-12-30
+
+It needs Zotero 11. In Zotero 10 no update is offered; after the step to Zotero 11 the plugin is off until it is updated, through
+**Tools > Plugins > gear > Check for Updates** or by itself. The data stays where it is.
+
 - **Zotero 11 only.** This version runs on Zotero 11.0 to 11.x and no longer on Zotero 10; 0.27.0 is the last one for Zotero 10. Update Zotero
   first, then the plugin. Monitoring data, settings, the saved OpenAlex key and the sign-in stay as they are.
 - **It works in every library tab and window of Zotero 11.** Signs of the collections, the Citation Status column and the menus belong to the tab
