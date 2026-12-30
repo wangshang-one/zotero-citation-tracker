@@ -27,7 +27,7 @@ Families, 2026-12-30 11:45, both on new accounts: Claude usable (week 1 %, reset
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.
 - `runtimeSteadyMarks` "the old tree is back" failed once beside many other runs (2026-12-29) and passed alone (17 of 17).
-- **Window size 100% and the new layout of the results** (the user, 2026-12-30) are on `main` and not yet released: the user is asked first. Records:
+- **Window size 100% and the new layout of the results** (the user, 2026-12-30) are in 0.29.0, whose release the user ordered on 2026-12-30. Records:
   `window-size\`, `result-card\` (pictures there). Tests of the window that look only at the
   moment of opening miss what Gecko does right after `load`; look again a while later.
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`; since 2026-12-28

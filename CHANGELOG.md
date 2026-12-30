@@ -6,6 +6,10 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+## 0.29.0 - 2026-12-30
+
+It needs Zotero 11. Zotero installs it by itself, or through **Tools > Plugins > gear > Check for Updates**.
+
 - **Window size 100% opens the window maximized.** It went back to the last ordinary size as soon as it was shown, and so did a window
   that Automatic should have opened maximized. The setting itself was saved.
 - **The place of a paper in the list on the left has its sign,** as beside the results. Sign and words are gray there.
@@ -16,7 +20,8 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 Validation: On 2026-12-30, with Zotero 11.0 and made-up papers in isolated profiles: 2,992 tests of the window, the settings and the store on
 Windows 11, none failed, 2 not run; three groups failed beside another test run and passed by themselves. 1,797 on Ubuntu, none failed. Pictures of the lists
-and of Paper Info were looked at in both tones and languages. Not tried: a real library, and the maximized window on a second screen.
+and of Paper Info were looked at in both tones and languages. The synchronization is not touched and its tests were not run.
+Not tried: a real library, and the maximized window on a second screen.
 
 ## 0.28.0 - 2026-12-30
 
