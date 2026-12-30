@@ -537,7 +537,7 @@
   fill: currentColor;
 }
 .cc-result-column[data-column="views"]::after {
-  padding-inline-end: 25px;
+  padding-inline-end: calc(var(--ct-action-inset) + var(--ct-sign-gap) + 10px);
 }
 /* Pane footers overlay the pane's bottom (user review 2026-09-24): a
  * footer that appears covers what is below it and moves nothing; the legend of a
@@ -659,6 +659,10 @@
   font-size: var(--ct-type-detail);
   line-height: var(--ct-line-detail);
   color: var(--ct-text-secondary);
+}
+#citation-center-references .cc-card > .reference-muted {
+  font-size: var(--ct-type-control);
+  line-height: var(--ct-line-result);
 }
 /* What stands between the rows has their inset. */
 #citation-center-references > .reference-muted,
@@ -830,16 +834,22 @@
   .cc-paper-unread {
   visibility: hidden;
 }
+/* Its sign is that of the results (sharedWindow.css). Its words stay quiet: nearly
+ * every paper of the list is in a library. */
 .cc-paper-loc {
   grid-column: 1 / -1;
+  display: flex;
+  gap: var(--ct-state-gap);
   min-width: 0;
   margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: var(--ct-type-detail);
   line-height: var(--ct-line-detail);
   color: var(--ct-text-secondary);
+}
+.cc-paper-loc > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* A work opened from Zotero stands at the head until a part is chosen. */
 .cc-paper-rows > .cc-open-work {

@@ -6,6 +6,18 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **Window size 100% opens the window maximized.** It went back to the last ordinary size as soon as it was shown, and so did a window
+  that Automatic should have opened maximized. The setting itself was saved.
+- **The place of a paper in the list on the left has its sign,** as beside the results. Sign and words are gray there.
+- **The results are easier to read.** Authors, date, DOI and place have a line each, with a sign before it; all signs stand in one column, all words begin at one
+  edge, and the lines have one size and one distance. The DOI has a new sign, and a work without one has no line for it.
+- **Read and unread are shown once.** The words Unread and Read are gone from the results: the envelope of Mark as Read or Mark as Unread shows what the
+  work is now, green for unread, and the title of an unread work is bold as before.
+
+Validation: On 2026-12-30, with Zotero 11.0 and made-up papers in isolated profiles: 2,992 tests of the window, the settings and the store on
+Windows 11, none failed, 2 not run; three groups failed beside another test run and passed by themselves. 1,797 on Ubuntu, none failed. Pictures of the lists
+and of Paper Info were looked at in both tones and languages. Not tried: a real library, and the maximized window on a second screen.
+
 ## 0.28.0 - 2026-12-30
 
 It needs Zotero 11. In Zotero 10 no update is offered; after the step to Zotero 11 the plugin is off until it is updated, through

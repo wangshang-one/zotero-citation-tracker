@@ -22,11 +22,14 @@ design (`data-grapher\design.md`) is older than Zotero 11 and Codex was missing 
   Ubuntu `~/tools/zotero-11.0`. The installed Zotero is 11.0 since 2026-12-30. `D:\zc-z11` is a clone for faults and trials.
 - An unknown group name stops the whole `test:parallel` ("No such test file or group").
 
-Families, 2026-12-30 11:45, both on new accounts: Claude usable (week 0 %, reset 2027-01-05 17:00); Codex usable (7d 0 %, reset 2027-01-06 11:44).
+Families, 2026-12-30 11:45, both on new accounts: Claude usable (week 1 %, reset 2027-01-05 17:00); Codex usable (7d 0 %, reset 2027-01-06 11:44).
 
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.
 - `runtimeSteadyMarks` "the old tree is back" failed once beside many other runs (2026-12-29) and passed alone (17 of 17).
+- **Window size 100% and the new layout of the results** (the user, 2026-12-30) are on `main` and not yet released: the user is asked first. Records:
+  `window-size\`, `result-card\` (pictures there). Tests of the window that look only at the
+  moment of opening miss what Gecko does right after `load`; look again a while later.
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`; since 2026-12-28
   without Chinese fonts, as the runner of GitHub has none), and `test:parallel` on Windows.
 - **After this** (the user, 2026-12-29): `doi-corrected`; then `sign-in-safety`.

@@ -63,7 +63,7 @@ describe("citation library location presentation", function () {
         { kind: "local", text: "Group Library / Shared" },
         { kind: "local", text: getString("citation-status-in-library") },
         { kind: "absent", text: getString("citation-status-not-in-library") },
-        { kind: "none", text: getString("citation-status-no-doi") },
+        { kind: "none", text: "" },
       ],
     );
   });

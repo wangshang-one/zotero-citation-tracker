@@ -1,8 +1,10 @@
 /**
  * One row of a list of results, the same in the Citation and the Reference List
  * (doc/design/MAIN_WINDOW_DESIGN.md, "A result"): the title with its count, the
- * details, the state with the place in the library and, last, the actions. What a
- * row does not offer takes no room there. A column has the width of the widest
+ * details, the place in the library, each on a line with its sign, and, last, the
+ * actions. The button that marks the work tells its state by its sign and the title
+ * by its weight; a screen reader hears it as a word. What a row does not offer takes
+ * no room there. A column has the width of the widest
  * word that can stand in it, which its cells carry unseen, so nothing moves when a
  * word changes; in a pane too narrow for all columns only the mark keeps that.
  */
@@ -120,7 +122,8 @@ export interface RowMark {
 /** What the button of a marked row does now; before that what it was built with. */
 const marks = new WeakMap<HTMLButtonElement, RowMark["press"]>();
 
-const markSign = (unread: boolean) => (unread ? "mail-read" : "mail-unread");
+/** The state that the work has, not the one that a press gives it. */
+const markSign = (unread: boolean) => (unread ? "mail-unread" : "mail-read");
 
 const markButton = (
   { label, attributes, press }: RowMark,
@@ -154,7 +157,8 @@ export interface ResultRow {
     readonly mark?: RowMark;
   };
   readonly place: {
-    /** In a library; not in one; not known; without a DOI to know it by. */
+    /** In a library; not in one; not known; without a DOI to know it by, which
+     * takes no line, as the DOI that is not there takes none. */
     readonly kind: "local" | "absent" | "unknown" | "none";
     readonly text: string;
     /** Every place, for the tooltip. */
@@ -284,18 +288,25 @@ export function authorsLine(names: readonly string[]): string {
   );
 }
 
-/** The details below a title, one kind to a line in lists and Paper Info. */
+/** The details below a title, one kind to a line, each with its sign, in lists and
+ * in the card of a work. */
 export function workDetails(
   authors: readonly string[],
   published: string,
   doi = "",
   untitledId?: string,
-): string[] {
-  return [
-    authorsLine(authors),
-    published,
-    doi ? `DOI: ${doi}` : untitledId || "",
-  ].filter(Boolean);
+): TagElementProps[] {
+  const lines: [StateSign, string][] = [
+    ["authors", authorsLine(authors)],
+    ["published", published],
+    doi ? ["doi", doi] : ["openalex", untitledId || ""],
+  ];
+  return lines
+    .filter(([, text]) => text)
+    .map(([sign, text]) =>
+      // A number alone does not say to a screen reader what it is.
+      stateElement(sign, text, {}, sign === "doi" ? "DOI: " : ""),
+    );
 }
 
 export type StateSign =
@@ -303,9 +314,12 @@ export type StateSign =
   | "read"
   | "history"
   | "monitored"
+  | "authors"
+  | "published"
   | "doi"
+  | "openalex"
   | "former"
-  | ResultRow["place"]["kind"];
+  | Exclude<ResultRow["place"]["kind"], "none">;
 
 function readSign({
   unread,
@@ -315,11 +329,13 @@ function readSign({
   return unread ? "unread" : "read";
 }
 
-/** The word carries the meaning even with the sign hidden. */
+/** The word carries the meaning even with the sign hidden; what only the sign says
+ * is `spoken` before it. */
 export function stateElement(
   sign: StateSign,
   text: string,
   attributes: Record<string, string> = {},
+  spoken = "",
 ): TagElementProps {
   return {
     tag: "span",
@@ -333,6 +349,7 @@ export function stateElement(
         classList: ["cc-state-sign"],
         attributes: { "data-sign": sign, "aria-hidden": "true" },
       },
+      ...(spoken ? [span(["cc-spoken"], spoken)] : []),
       span([], text),
     ],
   };
@@ -345,6 +362,7 @@ export function resultRow(
   const unread = getString("result-unread-label");
   const read = getString("result-read-label");
   const { official, openAlex } = row.pages;
+  const place = row.place.former ? "former" : row.place.kind;
   const details = workDetails(
     row.authors,
     row.published,
@@ -395,20 +413,14 @@ export function resultRow(
             : []),
         ],
       ),
-      ...(details.length
-        ? [
-            div(
-              ["cc-card-meta"],
-              details.map((text) => span([], text)),
-            ),
-          ]
-        : []),
+      ...(details.length ? [div(["cc-card-meta"], details)] : []),
       ...(row.notes ?? []),
       div(
         ["cc-card-status"],
         [
           ...(row.read
             ? [
+                // Seen only with the dates of an old work (sharedWindow.css).
                 div(
                   ["cc-result-read"],
                   [
@@ -422,19 +434,18 @@ export function resultRow(
                       },
                     ),
                   ],
-                  { "data-words": `${unread}\n${read}` },
                 ),
               ]
             : []),
-          stateElement(
-            row.place.former ? "former" : row.place.kind,
-            row.place.text,
-            {
-              "data-reference-membership": row.place.kind,
-              ...(row.place.former ? { "data-former-place": "true" } : {}),
-              ...(row.place.title ? { title: row.place.title } : {}),
-            },
-          ),
+          ...(place === "none"
+            ? []
+            : [
+                stateElement(place, row.place.text, {
+                  "data-reference-membership": row.place.kind,
+                  ...(row.place.former ? { "data-former-place": "true" } : {}),
+                  ...(row.place.title ? { title: row.place.title } : {}),
+                }),
+              ]),
         ],
       ),
       div(

@@ -527,7 +527,7 @@ describe("Language of the main window", function () {
     const heading =
       "font-size: var(--ct-type-heading); line-height: var(--ct-line-heading)";
     for (const [what, element, size, line] of [
-      ["details", stand(card, "p", { class: "cc-card-meta" }), 12, 16],
+      ["details", stand(card, "p", { class: "cc-card-meta" }), 13, 22],
       [
         "details of the open work",
         stand(card, "p", { class: "cc-detail-sub" }),

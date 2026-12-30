@@ -131,8 +131,8 @@ placeholders last, and the 2026-09-22 user decision removed the navigator and
 reference search boxes and the sort selector from this window. The window
 retains per-target reading positions and render limits (100 rows per
 Show More gesture, with no network continuation). Missing
-metadata remains a placeholder. A read work without a usable DOI says **No DOI**
-in gray. The **Unresolved** filter counts it along with pending works and those
+metadata remains a placeholder. A read work without a usable DOI has a line neither
+for the DOI nor for a place. The **Unresolved** filter counts it along with pending works and those
 whose library membership cannot yet be checked. While a load or refresh is running, unresolved IDs stay
 hidden and cards stream in as metadata resolves; ID placeholders render only
 once loading stops, where the single Refresh action can act on them. Exact DOI matches span accessible libraries and reuse the

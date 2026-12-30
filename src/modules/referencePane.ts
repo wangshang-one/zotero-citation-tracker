@@ -546,9 +546,11 @@ export class ReferencePane {
         .length;
     const note = noDoi
       ? getString("reference-center-no-import-doi")
-      : work && row.membership === "absent" && !this.writableLibraries().length
-        ? getString("citation-destination-no-editable-library")
-        : "";
+      : !work
+        ? getString("reference-center-metadata-pending")
+        : row.membership === "absent" && !this.writableLibraries().length
+          ? getString("citation-destination-no-editable-library")
+          : "";
     const title = this.shownTitle(row);
     const id = work?.id || row.id;
     const card = ztoolkit.UI.createElement(
@@ -560,9 +562,7 @@ export class ReferencePane {
           untitledId: title ? undefined : id,
           citedBy: work?.citedByCount,
           authors: work?.authors ?? [],
-          published: work
-            ? workPublishedLine(work)
-            : getString("reference-center-metadata-pending"),
+          published: work ? workPublishedLine(work) : "",
           doi,
           notes: note
             ? [
@@ -576,10 +576,9 @@ export class ReferencePane {
             : [],
           place: {
             kind: noDoi ? "none" : row.membership,
-            text: noDoi
-              ? getString("citation-status-no-doi")
-              : places.join("; ") ||
-                getString(`reference-center-filter-${row.membership}`),
+            text:
+              places.join("; ") ||
+              getString(`reference-center-filter-${row.membership}`),
             title: places.join("\n"),
             actions: [
               ...(destinations.length

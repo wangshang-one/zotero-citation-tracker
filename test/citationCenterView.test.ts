@@ -229,11 +229,10 @@ describe("Citation Center view contract", function () {
           (node) => node.attributes?.["data-citation-read-action"],
         ),
       );
-      assert.lengthOf(
-        viewNodes(readOnlyCard).filter((node) =>
-          node.classList?.includes("cc-state"),
+      assert.isUndefined(
+        viewNodes(readOnlyCard).find((node) =>
+          node.classList?.includes("cc-result-read"),
         ),
-        1,
         "an unmonitored read-only paper has no read status",
       );
     } finally {

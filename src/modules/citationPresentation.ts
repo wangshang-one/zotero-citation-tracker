@@ -81,7 +81,7 @@ export function citationLibraryPlace(libraryStatus: CitationLibraryStatus): {
 } {
   switch (libraryStatus.kind) {
     case "unmatchable":
-      return { kind: "none", text: getString("citation-status-no-doi") };
+      return { kind: "none", text: "" };
     case "not-in-library":
       return {
         kind: "absent",

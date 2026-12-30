@@ -103,11 +103,11 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
   focus ring, main button, and on Windows the menus. It is the same on every computer and not
   the system's accent, because blue and orange name relations in the Maps.
 - **Meaning:** green unread, gray read, blue in library, amber interrupted or to check, red error. Each is
-  carried by its word or sign too. Mark as Read and Mark as Unread are quiet and have no colour of
-  a state. Green marks the Unread label, its envelope and the list's number of unread citations.
+  carried by its word or sign too. Mark as Read and Mark as Unread are quiet; their envelope alone shows the state that
+  the work has now, green or gray (user, 2026-12-30). Green also marks the Unread label of a card and the list's number of unread citations.
 - In every result and work card the sign takes the colour of its word, including in forced colours.
-  Unresolved is amber, Monitored teal, the DOI and library paths blue. Read, a work found long after publication,
-  a work outside the library (including one since deleted) and No DOI are gray. The words carry the meaning
+  Unresolved is amber, Monitored teal, library paths blue, and so is the DOI in a card. In a result authors, date and DOI are gray, as are a work found long after publication
+  and a work outside the library (including one since deleted). The words carry the meaning
   for a screen reader, which skips the signs (user, 2026-12-29).
 - The Maps keep orange and blue, orange for the chosen position of a work, and the citation ramp.
   Chart series: ochre circle, violet triangle, rose square; the chosen point has a double ring
@@ -141,7 +141,7 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
   to the front. One rule for all footers, [passFocus.ts](../../src/modules/passFocus.ts).
 - Selectors with a frame for filters; the action of a list's head has the same frame, with sign and
   word. Quiet buttons for the rest, without a frame until the pointer is on them.
-- Every action in a toolbar, a list's head or a card has sign and word. Mark as Read and Mark as Unread change their envelopes with their words (user, 2026-12-29).
+- Every action in a toolbar, a list's head or a card has sign and word. Mark as Read and Mark as Unread change their envelopes with their words (user, 2026-12-29): the word says what a press does, the envelope what the work is now (user, 2026-12-30).
   Exceptions: centre and full view over a Map, Check All in a narrow head, and Refresh beside Continue in a short toolbar have the
   sign alone, with a name for a screen reader and a tooltip; the card of a work follows rule 6.
 - Check All at work keeps its place and frame, with turning arrows and its word in teal.
@@ -244,7 +244,8 @@ reader it says that it comes in a later version. No second word stands in the 64
   there is none. A screen reader hears it once, in the name of the row. It changes in place, and its
   place is kept free of the title, which wraps before it. A paper with unread works has
   its title in 600, the others in 400.
-- A paper has two lines of title and one of place, then an ellipsis, the whole in the tooltip.
+- A paper has two lines of title and one of place, then an ellipsis, the whole in the tooltip. The place has its sign before it, as in the results;
+  sign and words are gray here (user, 2026-12-30), because the place is no state to look for in this list.
 - Rows out of view are not laid out and count as high as the style sheet guesses. Those that a jump or the wheel
   brings into view are laid out before they are painted (`layOutInView` in
   [centerSidebar.ts](../../src/modules/centerSidebar.ts)), so that each stands where it stays from the first frame.
@@ -285,7 +286,7 @@ the paper that scrolls with the results.
   monitoring added, which the star's card has too. One module builds both,
   [workCard.ts](../../src/modules/workCard.ts). In a Map it says what the star's card says, its position included. A line without content is left out (no DOI, not monitored); the place in the library has its
   present words. Show in Collection moves from the toolbar into it and, like Open, keeps its present conditions. In both cards
-  signs precede the states, the library paths or their explanation, and the DOI when present (user, 2026-12-29).
+  signs precede the states, the library paths or their explanation, and the DOI when present (user, 2026-12-29), and the authors and the date (user, 2026-12-30).
 - _A work in no library_ has **Add to Library** in the first of the three places of its card, in the place of the disabled Show in
   Library (user, 2026-12-27). It adds as the lists do, and the place then shows the work. While the card or References asks where a work goes
   or adds it, the other one shows that too and asks nothing. Each window that asked reports the outcome once in the footer of the view open when Add ends. A work without a DOI cannot be added and keeps the greyed Show in Library.
@@ -320,21 +321,27 @@ filters go on. Its first line stays level with the head of the list; only the to
 rules part. Where the head of the list itself takes a second line, with enlarged type, the toolbar is at least as high.
 
 **A result** ([resultRow.ts](../../src/modules/resultRow.ts)) has its title (600 unread, 400 read) with its count at the end; its details,
-one kind to a line, in the order of Paper Info (user, 2026-12-28): the authors, at most six, then "et al."; date and journal; the DOI with its label, or the OpenAlex id of
-a work without a title. A line without content is left out, and a long one wraps for itself. Then its state and place; and last, in a line of
+one kind to a line, in the order of Paper Info (user, 2026-12-28): the authors, at most six, then "et al."; date and journal; the DOI, or the OpenAlex id of
+a work without a title. A line without content is left out, and a long one wraps for itself: a work without a DOI has no line for it (user, 2026-12-30),
+nor one for a place, which only the DOI could tell, unless it is known to have been in the library. Then its place, on a line of its own; and last, in a line of
 their own at the leading edge, its actions (user, 2026-12-27):
+
+- Every line has its sign (user, 2026-12-30). The signs, those of the first actions included, stand in one column of 16 px and all words begin at
+  one edge, 24 from the title's. Below the title there is one size of type, that of the actions, and one pitch, 13/22; 4 px part the title from the
+  lines and the lines from the actions, which are 28 high. A line without a sign (versions, a reason) begins where the words do.
+- Whether a work is read is not written (user, 2026-12-30): the weight of the title and the envelope of its mark show it, and a screen reader hears the
+  word. The dates of an old work stand on a line of their own before the place.
 
 - A mark changes the word, the button and the weight of the title in place: the row and its buttons stay the same elements,
   so the focus stays. Under the title lies a hidden copy in the heavier weight, here and in the list on the left, so
   neither this row nor the rows below move where the heavier title needs one line more.
-- State and place in the library, each with its sign (user, 2026-12-29), over the whole width. The places of all rows begin at one line, but for an old
-  work, whose dates take one line of their own width before its place. A long place wraps beside the sign, which stays at its first line. A screen reader is told the state that a mark leaves.
+- A long place wraps beside its sign, which stays at its first line. A screen reader is told the state that a mark leaves.
 - The actions: Mark as Read or Unread; Show in Collection or Add to Library; **Official Page**; **OpenAlex**; and in
   References **Open in** (the user, 2026-12-28; before Views) with the sign for related and an arrow, a menu with the four views of the work. A page that the work does not have is greyed and keeps its place;
   an action that a row does not offer (no mark, no copy to show and none to add) takes no room, and the others move up. The official
   page is the landing page or, where that is no address of the web, the page of the DOI, here and in the card of a work.
 - They stand in columns that rows with the same actions share, each as wide as its widest whole label in the language, with sign,
-  gap and padding. They are quiet, 12 apart, 28 high. The sign or word of the first action stands in line with the title in every
+  gap and padding. They are quiet, 12 apart, 28 high. The sign of the first action stands in line with the title in every
   row, so its ground under the pointer begins 7 from the edge of the pane.
 - In a pane too narrow for all columns of the list on one line, in a narrow window or with enlarged type, each action has its own
   width; only the mark keeps that of its widest word, so that a mark still moves nothing. What does not fit then goes to the next
@@ -393,14 +400,16 @@ System Icons (MIT; files of the plugin, each named in [the notices](../../addon/
 List, Map as connected points, Chart, centre, full view and back, Lines, Years, Save Version, Check, PDF). The plugin's rings stand for the layout Orbits and the position of a work only. 20 px in the
 rail, 16 at the actions, in the colour of their text.
 
-In lists and cards (user, 2026-12-29) signs are 14 px square, the DOI labels 23 × 14. A filled envelope says Unread,
-an open one Read. The actions use the respective outlines. Zotero's library stands before a path, with a slash
+In the list on the left and beside the states and places of a card signs are 14 px square (user, 2026-12-29), before the lines of a result and
+of the head of a card 16. A filled envelope says Unread, an open one Read. A person stands before the authors, a sheet of a calendar before the date. Zotero's library stands before a path, with a slash
 for Not in Library or a circled minus for Once in library, but deleted later. A question in a circle says Unresolved,
 a clock with an arrow marks the publication and discovery dates of an old work. The document with Zotero's eye
-says Monitored. The plugin's filled DOI label precedes the DOI in the card and its outline says No DOI.
+says Monitored. DOI in a thin frame precedes a DOI (user, 2026-12-30:
+the filled label stood out too much); there is no sign for a missing one.
 
 The mark of OpenAlex stands on the buttons that open its page of a work, in a row, in the card of a work and in Paper Info (user,
-2026-12-27). Its shape is not altered, and it has its own two colours, black on light and white on dark, not that of the text. Only
+2026-12-27). Its shape is not altered, and it has its own two colours, black on light and white on dark, not that of the text, but in forced colours. It stands
+in the same way before the OpenAlex id of a work without a title and DOI. Only
 in the column Monitor of Zotero's list, with a question mark for a paper that OpenAlex does not have, it follows the text of its row like the other signs there (user, 2026-12-28).
 
 ## Not tried on a real system

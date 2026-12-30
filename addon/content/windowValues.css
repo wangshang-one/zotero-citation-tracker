@@ -26,6 +26,8 @@
   /* 12/16, 13/18, 14/20, 16/22, 18/24 */
   --ct-line-detail: 1.33333333;
   --ct-line-control: 1.38461538;
+  /* 13/22, the lines of a result. */
+  --ct-line-result: 1.69230769;
   --ct-line-title: 1.42857143;
   --ct-line-heading: 1.375;
   --ct-line-work: 1.33333333;
@@ -33,10 +35,10 @@
   --ct-action-inset: 9px;
   --ct-monitor-eye: 62.5%;
   --ct-state-sign: 14px;
-  --ct-doi-sign: 23px;
   --ct-state-gap: 6px;
+  /* After a sign of 16 before a line or an action of a result. */
+  --ct-sign-gap: 8px;
   --ct-action-sign: 16px;
-  --ct-action-gap: 6px;
 
   --ct-space-1: 4px;
   --ct-space-2: 8px;
@@ -316,6 +318,7 @@
     --ct-text-secondary: CanvasText;
     --ct-teal: LinkText;
     --ct-green: CanvasText;
+    --ct-openalex: currentColor;
     --ct-green-ground: Canvas;
     --ct-blue: CanvasText;
     --ct-amber: CanvasText;

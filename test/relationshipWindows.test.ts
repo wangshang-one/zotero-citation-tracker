@@ -489,6 +489,15 @@ describe("Citations & References Center native window integration", function () 
         ?.textContent,
       "W3",
     );
+    // What is not read yet is a note, no line of a date.
+    const pending = center.document
+      .querySelector('[data-citation-result-entry-id="W3"]')!
+      .querySelector(".reference-muted")!;
+    assert.equal(
+      pending.textContent,
+      getString("reference-center-metadata-pending"),
+    );
+    assert.notExists(pending.parentElement!.querySelector(".cc-card-meta"));
     assert.isFalse(again.disabled);
     assert.equal(again.textContent, getString("reference-center-refresh"));
     assert.exists(pausedNotice(), "the pause is announced");
@@ -558,12 +567,7 @@ describe("Citations & References Center native window integration", function () 
       /^An author/,
     );
     // The filter still counts works without a DOI.
-    assert.equal(
-      center.document.querySelector(
-        '#citation-center-references [data-citation-result-entry-id="W3"] [data-reference-membership]',
-      )?.textContent,
-      getString("citation-status-no-doi"),
-    );
+    assert.notExists(untitled.querySelector("[data-reference-membership]"));
     assert.equal(
       unresolvedChoice()?.getAttribute("label"),
       getString("result-filter-count", {

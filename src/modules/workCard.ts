@@ -5,6 +5,7 @@
  * left out; the buttons of the row Open always stand, so that they keep their
  * places.
  */
+import type { TagElementProps } from "zotero-plugin-toolkit";
 import { config } from "../../package.json";
 import type { FluentMessageId } from "../../typings/i10n";
 import { getString } from "../utils/locale";
@@ -113,12 +114,10 @@ export function workCardParts(
     if (className) element.className = className;
     return element;
   };
+  const built = (props: TagElementProps) =>
+    ztoolkit.UI.createElement(document, "span", props) as HTMLElement;
   const state = (sign: StateSign, text: string) =>
-    ztoolkit.UI.createElement(
-      document,
-      "span",
-      stateElement(sign, text),
-    ) as HTMLElement;
+    built(stateElement(sign, text));
   const cross = button("✕", close);
   cross.setAttribute(FOCUS, "close");
   cross.classList.add("map-panel-close");
@@ -129,14 +128,15 @@ export function workCardParts(
   title.className = "cc-detail-title";
   renderTitle(title, content.title || getString("result-untitled-work"));
   heading.append(title);
-  if (!content.title && content.openAlexId)
-    heading.append(line(content.openAlexId, "cc-detail-sub"));
-  for (const text of workDetails(content.authors, content.published))
-    heading.append(line(text, "cc-detail-sub"));
-  if (content.doi) {
-    const doi = state("doi", `DOI: ${content.doi}`);
-    doi.classList.add("cc-detail-sub");
-    heading.append(doi);
+  for (const props of [
+    ...(!content.title && content.openAlexId
+      ? [stateElement("openalex", content.openAlexId)]
+      : []),
+    ...workDetails(content.authors, content.published, content.doi),
+  ]) {
+    const detail = built(props);
+    detail.classList.add("cc-detail-sub");
+    heading.append(detail);
   }
   if (content.relation) heading.append(line(content.relation, "cc-detail-sub"));
   const parts = [cross, heading];
@@ -194,13 +194,11 @@ export function workCardParts(
   );
   library.dataset.referenceMembership = membership;
   if (!destinations.length) {
-    const nowhere = state(
-      membership,
+    const nowhere =
       membership === "none"
-        ? getString("citation-status-no-doi")
-        : getString(`reference-center-filter-${membership}`),
-    );
-    nowhere.classList.add("map-card-content", "map-card-nowhere");
+        ? htmlElement(document, "span", getString("citation-status-no-doi"))
+        : state(membership, getString(`reference-center-filter-${membership}`));
+    nowhere.classList.add("cc-state", "map-card-content", "map-card-nowhere");
     library.append(nowhere);
   }
   rows.append(library);

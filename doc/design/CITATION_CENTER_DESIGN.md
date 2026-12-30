@@ -93,11 +93,11 @@ read. This is the read state of versions up to 0.21.0; with the tracker store
 [it belongs to the citing work](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#read-state-belongs-to-the-citing-work).
 Each result is one row with a rule below it, the same in both lists
 ([a result](MAIN_WINDOW_DESIGN.md#9-content)). Below the title come the authors, then date · venue,
-then the labeled DOI or, for an untitled work without a DOI, its OpenAlex ID. Each stands on its own
-line and wraps as needed. Empty lines are omitted. "Card" in this document means that row or the card
-of a work. A row always says the read state of a monitored result: green
-Unread or gray Read, with a dot before the word. Mark as Read and the retained row's Mark as Unread
-are quiet buttons without a colour of a state. A work in a library (including another Zotero library) shows its
+then the DOI or, for an untitled work without a DOI, its OpenAlex ID. Each stands on its own
+line behind its sign and wraps as needed. Empty lines are omitted. "Card" in this document means that row or the card
+of a work. The read state of a monitored result shows in the weight
+of its title and, where it can be marked, in the envelope of its button, green for unread and gray for read; only a screen reader
+hears the word (user, 2026-12-30). Mark as Read and the retained row's Mark as Unread are quiet buttons. A work in a library (including another Zotero library) shows its
 library/collection path in blue; Not in Library is gray. Read-only results
 have no recorded read state. The actions of a row stand in its last line, among them
 Official Page and OpenAlex as buttons of their own (user decision 2026-12-27, in

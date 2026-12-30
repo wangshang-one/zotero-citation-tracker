@@ -74,7 +74,9 @@ export class CitationCenterHost {
         this.callbacks.loadCallback?.();
         if (window.closed) return;
         built = true;
-        if (size.maximized) window.maximize();
+        // Gecko shows the window right after `load`, in the ordinary size that it was
+        // opened with, and undoes a maximize() from here.
+        if (size.maximized) window.setTimeout(() => window.maximize(), 0);
         try {
           window.focus();
         } catch (error) {

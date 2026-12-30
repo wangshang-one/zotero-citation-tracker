@@ -370,6 +370,25 @@ describe("The size of the main window", function () {
       assert.equal(prefs.get("centerWindowLast"), last);
     });
 
+    it("keeps the saved size when it is closed as soon as it is built", async function () {
+      await needWindowManager(this);
+      const last = kept(0.63, 0.72, true);
+      prefs.set("centerWindowLast", last);
+      const starting = showCitationCenter({ focusedItem: bare });
+      const win = windows[0]!;
+      let built = false;
+      // After the listener of the plugin, still in the same event.
+      win.addEventListener("load", () => {
+        if (win.document.documentURI !== centerAddress()) return;
+        built = !!win.document.getElementById("citation-center-layout");
+        win.close();
+      });
+      await starting;
+      await until(() => win.closed, "closed");
+      await Zotero.Promise.delay(100);
+      assert.isTrue(built, "it was built");
+      assert.equal(prefs.get("centerWindowLast"), last);
+    });
     async function open(newWindow = false): Promise<Window> {
       const before = centers();
       await showCitationCenter(
@@ -469,6 +488,31 @@ describe("The size of the main window", function () {
       window.restore();
       await state(window, "it is restored", NORMAL);
       await assertWindow(window, first(), "restored");
+    });
+
+    it("is still maximized a while after it has opened, whatever was closed last", async function () {
+      await needWindowManager(this);
+      for (const [choice, last, size] of [
+        ["maximized", "", first()],
+        ["maximized", kept(0.7, 0.79), share(0.7, 0.79)],
+        ["automatic", kept(0.7, 0.79, true), share(0.7, 0.79)],
+      ] as const) {
+        prefs.set("centerWindowLast", last);
+        prefs.set("centerWindowSize", choice);
+        const window = await open();
+        const seen: string[] = [];
+        for (let turn = 0; turn < 15; turn++) {
+          seen.push(
+            `${window.windowState}:${window.outerWidth}x${window.outerHeight}`,
+          );
+          await Zotero.Promise.delay(100);
+        }
+        assert.equal(window.windowState, MAXIMIZED, seen.join(" "));
+        assert.isAtLeast(window.outerWidth, screen.availWidth, seen.join(" "));
+        window.restore();
+        await assertWindow(window, size, `${choice} restored`);
+        await close(window);
+      }
     });
 
     it("opens Automatic as the window closed last: ordinary, maximized, and ordinary again", async function () {

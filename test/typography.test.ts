@@ -447,7 +447,7 @@ describe("Native typography", function () {
         parseFloat(window.getComputedStyle(node)!.fontSize);
       assert.closeTo(size(shell), 16, 0.1);
       assert.closeTo(size(title), 14, 0.1);
-      assert.closeTo(size(metadata), 12, 0.1);
+      assert.closeTo(size(metadata), 13, 0.1);
       assert.closeTo(size(control), 13, 0.1);
       assert.closeTo(size(dropdown), size(toolbarButton), 0.1);
       assert.equal(
@@ -491,7 +491,7 @@ describe("Native typography", function () {
       verifyToolbarGeometry();
       assert.isAbove(changes, before);
       assert.closeTo(size(title), 21, 0.1);
-      assert.closeTo(size(metadata), 18, 0.1);
+      assert.closeTo(size(metadata), 19.5, 0.1);
       assert.closeTo(size(control), 19.5, 0.1);
       assert.isAtLeast(
         control.getBoundingClientRect().height,

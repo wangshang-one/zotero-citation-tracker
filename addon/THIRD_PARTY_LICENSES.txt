@@ -86,7 +86,6 @@ Signs in content/icons, of size 20 or, where it is said, 16, with their colour
 changed to that of the text beside them:
 
   mail-read.svg       mail read, regular, 16
-  mail-unread.svg     mail unread, regular, 16
   mail-unread-filled.svg  mail unread, filled, 16
   question-circle.svg question circle, regular, 16
   history.svg         history, regular, 16
@@ -174,5 +173,6 @@ SOFTWARE.
 ------------------------------------------------------------------------
 Zotero Craft (AGPL-3.0-or-later), original signs in content/icons
 
-  doi.svg       filled DOI label (PON.svg)
-  no-doi.svg    outlined DOI label (PB.svg)
+  doi.svg        DOI in a frame
+  authors.svg    a person
+  published.svg  a sheet of a calendar

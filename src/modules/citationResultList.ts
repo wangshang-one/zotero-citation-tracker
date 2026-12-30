@@ -192,7 +192,7 @@ export function applyCitationResultLibraryStatusChange<T>(
 }
 
 /** The filter choices offered in the Citations View, in menu order. No-DOI
- * works stay reachable under All with their No DOI badge (2026-09-22). */
+ * works stay reachable under All (2026-09-22). */
 export const CITATION_RESULT_FILTER_CHOICES: readonly CitationResultFilter[] = [
   "all",
   "new",

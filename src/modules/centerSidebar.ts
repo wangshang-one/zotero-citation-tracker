@@ -15,6 +15,7 @@ import {
   removeNativePopupMenu,
   type NativePopupMenuEntry,
 } from "./nativePopupMenu";
+import { stateElement } from "./resultRow";
 import { RICH_TITLE_ATTRIBUTE, renderTitlesIn, titleText } from "./richTitle";
 import {
   trackerRuntimeEpoch,
@@ -621,13 +622,9 @@ export class CenterSidebar<P extends SidebarPaper> {
               attributes: { "aria-hidden": "true" },
             },
             {
-              tag: "span",
-              namespace: "html",
+              ...stateElement(paper.item ? "local" : "absent", locationText),
               classList: ["cc-paper-loc"],
-              properties: {
-                textContent: locationText,
-                title: libraryLocationTooltip,
-              },
+              properties: { title: libraryLocationTooltip },
             },
           ],
           listeners: [

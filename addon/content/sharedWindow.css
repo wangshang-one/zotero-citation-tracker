@@ -163,14 +163,16 @@
 :where(#citation-center-host) [data-rich-title] sup {
   top: -0.4em;
 }
-/* A result (resultRow.ts): title and count, details, state and place, and last the
- * actions in columns. A rule ends each row; the row is as wide as the pane,
- * whether or not there is a scrollbar over its end. */
+/* A result (resultRow.ts): title and count, details, place, and last the actions in
+ * columns. Every sign stands in one column and every word begins at one edge. Below
+ * the title all is of one size and one pitch. A rule ends each row; the row is as
+ * wide as the pane, whether or not there is a scrollbar over its end. */
 .cc-card {
+  position: relative;
   box-sizing: border-box;
   width: 100cqi;
   min-height: 56px;
-  padding: var(--ct-space-2) var(--ct-space-4);
+  padding: var(--ct-space-3) var(--ct-space-4) var(--ct-space-2);
   border-bottom: 1px solid var(--ct-line);
   border-radius: var(--ct-corner-row);
 }
@@ -206,35 +208,52 @@
 .cc-result-count {
   margin-inline-start: var(--ct-space-3);
   color: var(--ct-text-secondary);
-  font-size: var(--ct-type-detail);
+  font-size: var(--ct-type-control);
   font-variant-numeric: tabular-nums;
-  line-height: var(--ct-line-detail);
+  line-height: var(--ct-line-control);
   white-space: nowrap;
 }
 .cc-result-count > strong {
   color: var(--ct-text);
   font-weight: 600;
 }
-.cc-card-meta,
-.cc-card-versions {
-  margin-top: 2px;
+.cc-card > :is(.cc-card-meta, .cc-card-versions, .cc-card-status) {
   color: var(--ct-text-secondary);
-  font-size: var(--ct-type-detail);
-  line-height: var(--ct-line-detail);
+  font-size: var(--ct-type-control);
+  line-height: var(--ct-line-result);
   overflow-wrap: anywhere;
 }
-.cc-card-meta > span {
-  display: block;
-  max-width: 100%;
+.cc-result-head {
+  margin-bottom: var(--ct-space-1);
+}
+.cc-card-meta > .cc-state {
+  color: inherit;
+}
+.cc-card-meta > .cc-state > :last-child {
   white-space: pre-wrap;
 }
-.cc-card-status {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--ct-space-4);
-  margin-top: 2px;
-  font-size: var(--ct-type-detail);
-  line-height: var(--ct-line-detail);
+/* A line without a sign begins where the words do. */
+.cc-card > :is(.cc-card-versions, .reference-muted) {
+  padding-inline-start: calc(var(--ct-action-sign) + var(--ct-sign-gap));
+}
+:is(.cc-card, .cc-detail-heading) .cc-state {
+  gap: var(--ct-sign-gap);
+}
+:is(.cc-card, .cc-detail-heading) .cc-state-sign {
+  width: var(--ct-action-sign);
+  height: var(--ct-action-sign);
+  margin-block-start: max(0px, (1lh - var(--ct-action-sign)) / 2);
+}
+/* The button of the mark and the weight of the title show whether a work is read;
+ * the word is for a screen reader. Only the dates of an old work are seen. */
+.cc-spoken,
+.cc-result-read:not(:has(> .cc-state > [data-sign="history"])) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 /* The frame and the padding of the first button hang out, so that its word or
  * sign stands below the title. */
@@ -242,11 +261,19 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--ct-space-1) var(--ct-space-3);
-  margin-top: 2px;
+  margin-top: var(--ct-space-1);
   margin-inline-start: calc(-1 * var(--ct-action-inset));
 }
+/* The state that the work has now, on the button that changes it, also while that
+ * is off. */
+.cc-card-actions button > [data-sign="mail-unread"] {
+  fill: var(--ct-green);
+}
+.cc-card-actions button > [data-sign="mail-read"] {
+  fill: var(--ct-text-secondary);
+}
 .cc-card-actions button {
-  gap: var(--ct-action-gap);
+  gap: var(--ct-sign-gap);
   justify-content: flex-start;
   max-width: 100%;
   text-align: start;
@@ -257,18 +284,15 @@
 .cc-card .cc-result-column:empty {
   display: none;
 }
-.cc-result-column,
-.cc-result-read {
-  flex: 0 0 auto;
-  max-width: 100%;
-}
 .cc-result-column {
   display: grid;
+  flex: 0 0 auto;
+  max-width: 100%;
   justify-items: start;
   align-content: start;
   font-size: var(--ct-type-control);
 }
-:is(.cc-result-column, .cc-result-read)::after {
+.cc-result-column::after {
   content: attr(data-words);
   display: block;
   height: 0;
@@ -280,7 +304,7 @@
 .cc-result-column::after {
   padding-inline: var(--ct-action-inset);
   padding-inline-start: calc(
-    var(--ct-action-inset) + var(--ct-action-sign) + var(--ct-action-gap)
+    var(--ct-action-inset) + var(--ct-action-sign) + var(--ct-sign-gap)
   );
 }
 /* The columns of a list, once and unseen: where they do not fit on one line, each
@@ -305,14 +329,6 @@
 [data-own-widths] .cc-result-column:not([data-column="read"])::after {
   display: none;
 }
-/* Reserve the same space in the hidden measure as in the visible state. */
-.cc-result-read::after {
-  padding-inline-start: calc(var(--ct-state-sign) + var(--ct-state-gap));
-}
-/* The dates of an old work take one line, and the place follows them. */
-.cc-state > [data-sign="history"] + * {
-  white-space: nowrap;
-}
 .cc-state {
   display: flex;
   align-items: flex-start;
@@ -329,7 +345,8 @@
 .cc-state:has(> [data-sign="unread"]) {
   color: var(--ct-green);
 }
-.cc-state:has(> :is([data-sign="local"], [data-sign="doi"])) {
+.cc-state:has(> [data-sign="local"]),
+.cc-detail-heading .cc-state:has(> [data-sign="doi"]) {
   color: var(--ct-blue);
 }
 .cc-state:has(> [data-sign="unknown"]) {
@@ -347,15 +364,13 @@
   -moz-context-properties: fill;
   fill: currentColor;
 }
-.cc-state-sign[data-sign="unread"] {
+.cc-state-sign[data-sign="unread"],
+.cc-sign[data-sign="mail-unread"] {
   background-image: url("icons/mail-unread-filled.svg");
 }
 .cc-state-sign[data-sign="read"],
 .cc-sign[data-sign="mail-read"] {
   background-image: url("icons/mail-read.svg");
-}
-.cc-sign[data-sign="mail-unread"] {
-  background-image: url("icons/mail-unread.svg");
 }
 .cc-state-sign[data-sign="local"] {
   background-image: url("chrome://zotero/skin/16/universal/library.svg");
@@ -372,12 +387,18 @@
 .cc-state-sign[data-sign="history"] {
   background-image: url("icons/history.svg");
 }
-.cc-state-sign:is([data-sign="none"], [data-sign="doi"]) {
-  width: var(--ct-doi-sign);
-  background-image: url("icons/no-doi.svg");
-}
 .cc-state-sign[data-sign="doi"] {
   background-image: url("icons/doi.svg");
+}
+.cc-state-sign[data-sign="authors"] {
+  background-image: url("icons/authors.svg");
+}
+.cc-state-sign[data-sign="published"] {
+  background-image: url("icons/published.svg");
+}
+.cc-state-sign[data-sign="openalex"] {
+  background-image: url("icons/openalex.svg");
+  fill: var(--ct-openalex);
 }
 .cc-state-sign[data-sign="monitored"] {
   background-image:

@@ -287,7 +287,7 @@ The card gives the work's title, authors, date · venue and
 DOI; four figures — **Cited by** on OpenAlex, **Cites in Map**, **Cited in
 Map** and **Published**; whether it is monitored or a new citation; and below them
 what you can do with the work. **Library** names its places in your library, or says
-that it is not there or, without a DOI or during a check of the library, **Unresolved**. **Open** has **Show in Library** (with ▾ a choice of several places),
+that it is not there, that it has **No DOI** to find it by or, during a check of the library, **Unresolved**. **Open** has **Show in Library** (with ▾ a choice of several places),
 **Official Page** and **OpenAlex**; one that leads nowhere is greyed. For a work in none of your
 libraries the first of the three is **Add to Library**, which adds it as in the lists. **Position**
 has three buttons, **Star**, **Planet** and **Moon**. The symbol of each shows the centre and two
@@ -409,20 +409,21 @@ two switches for the view, the **Filter** dropdown
 each with its count; the dropdown looks pressed while a narrowing choice
 is active), **Paper Info** and
 **Refresh Citations**. A work without a usable DOI stays under All Citations
-and says No DOI. Each result starts with its title, bold while unread, and how often it is cited.
-The authors, date and venue together, and **DOI:** each have their own line. A work without a title or DOI
+and shows no DOI line. Each result starts with its title, bold while unread, and how often it is cited.
+The authors, date and venue together, and the DOI each have their own line, with a sign before it. A work without a title or DOI
 shows its OpenAlex ID. Empty lines are skipped and long lines wrap. Below the details you see
-whether you have read the work, where it is in your library, and its buttons.
+where the work is in your library, and its buttons.
 Authors and count appear with the next check of a paper. An alternate source is named as such when no primary venue is given.
-On monitored results, Unread is green and Read is gray; the library/collection path of a work
+On monitored results the envelope of **Mark as Read** is green while the work is unread, and that of
+**Mark as Unread** gray; the library/collection path of a work
 in your library is blue, and Not in Library is gray. **Official Page** and
 **OpenAlex** open its pages in the browser. The **Mark as Read** button on a citing work marks it as read
 in the list of every paper it cites, also in one where it is found later. Two versions of
 one work, such as a preprint and the article, count as one. A result whose alert counts as
 read has **Mark as Unread**, which brings the alerts back, also after a restart;
 the count, sidebar, status indicators and Map follow. The
-selected card and paper's sidebar row stay in place, with their unread state
-shown as Read, until you select another paper or choose the filter again. Under
+selected card and paper's sidebar row stay in place, with the title no longer
+bold, until you select another paper or choose the filter again. Under
 Unread, the next row highlights first and the old read row closes from its
 bottom edge upward over 300 ms. Rows below follow it upward; rows above
 stay in place. If an unread

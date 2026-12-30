@@ -399,7 +399,7 @@ server failure separately; it must not be confused with source coverage.
       whenever a choice other than All is active, in every view. Unread
       Citations includes newly discovered and previously unread
       works. In Library includes both target and other libraries; a work
-      without a usable DOI appears under All and says No DOI. Do not
+      without a usable DOI appears under All, without a DOI line. Do not
       expect a text-search field.
 - [ ] Use more than 50 results. Additional batches load on request; changing a
       filter resets its visible batch without changing citation/read state.

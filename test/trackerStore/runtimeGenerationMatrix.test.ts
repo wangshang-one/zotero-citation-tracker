@@ -1231,6 +1231,7 @@ function rowPaint(title: string, unread: number, selected: boolean): string[] {
     ...(unread
       ? [centerGraphic(999, undefined, theme.number), String(unread)]
       : []),
+    rowSign("library"),
     fixtureLocation(),
   ];
 }
@@ -1343,26 +1344,29 @@ function expectedCardPaint(
   const marks = [
     ownSign(unread ? "mail-unread-filled" : "mail-read"),
     getString(unread ? "result-unread-label" : "result-read-label"),
-    ownSign(
-      setAside === "saved"
-        ? "removed-from-library"
-        : facts?.doi
-          ? "not-in-library"
-          : "no-doi",
-    ),
-    // An automatic mark without an item, as in the `markSaved` cases.
-    setAside === "saved"
-      ? "Once in library, but deleted later"
-      : getString(
-          facts?.doi
-            ? "citation-status-not-in-library"
-            : "citation-status-no-doi",
-        ),
+    // An automatic mark without an item, as in the `markSaved` cases. Of a work
+    // without a DOI neither that nor a place is said.
+    ...(setAside === "saved"
+      ? [ownSign("removed-from-library"), "Once in library, but deleted later"]
+      : facts?.doi
+        ? [
+            ownSign("not-in-library"),
+            getString("citation-status-not-in-library"),
+          ]
+        : []),
   ];
+  const published = [facts?.publicationDate, facts?.sourceName]
+    .filter(Boolean)
+    .join(" · ");
+  // Each line with its sign; what only a screen reader hears is counted, too.
   const details = [
-    [facts?.publicationDate, facts?.sourceName].filter(Boolean).join(" · "),
-    facts?.doi ? `DOI: ${facts.doi}` : facts?.title ? undefined : work,
-  ].filter((part): part is string => Boolean(part));
+    ...(published ? [ownSign("published"), published] : []),
+    ...(facts?.doi
+      ? [ownSign("doi"), "DOI:", facts.doi]
+      : facts?.title
+        ? []
+        : [ownSign("openalex"), work]),
+  ];
   const paint = [
     // A rule below the row in place of a frame around it.
     "element:graphic:border=//1px solid " +
@@ -1383,7 +1387,8 @@ function expectedCardPaint(
     ...marks,
     ...controls.flatMap(([label]) => [
       quietButton(),
-      ownSign(unread ? "mail-read" : "mail-unread"),
+      // The state that the work has now.
+      ownSign(unread ? "mail-unread-filled" : "mail-read"),
       label,
     ]),
     ...(facts?.doi
@@ -1774,7 +1779,7 @@ function expectedUnavailable(
               ? ["Fixture collection"]
               : row.id === "center-sidebar"
                 ? // Without the number, which nobody knows.
-                  [field.extra[0]!, field.extra[1]!, field.extra.at(-1)!]
+                  [...field.extra.slice(0, 2), ...field.extra.slice(-2)]
                 : [],
         }
       : {}),
