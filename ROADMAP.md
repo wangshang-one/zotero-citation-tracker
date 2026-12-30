@@ -63,7 +63,9 @@ changed on evidence.
   Collections and single papers can be linked to a dataset. A paper that is in the library
   twice (the same DOI) is shown as a duplicate and gets no data of its own. A value links
   to its place in the PDF instead of keeping the text. The user can see and edit the data
-  as a table inside the plugin.
+  as a table inside the plugin. On 2026-12-30: the full text of a paper may go to Claude and Codex only when the
+  user has put the paper into a dataset, one by one or by collection. The first version takes values of lasers alone;
+  what is taken from other papers, about methods for instance, is decided after a trial.
 
 **Storage and synchronization**
 
@@ -176,7 +178,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
   published and accepted (2026-12-26, [changelog](CHANGELOG.md)); 0.23.0 followed the same day.
   0.24.0 and 0.25.0, with the new main window, are published and accepted since 2026-12-27 (the user on 0.25.0:
   "最新插件测试了，流畅太多了").
-  The order from here is the user's (2026-12-27): the clean-up, then the details of the window (published in 0.26.0); since 2026-12-29: the reminders and signs (published in 0.27.0), `zotero-11`, the data of papers with `ai-access`, `doi-corrected`.
+  The order from here is the user's (2026-12-27): the clean-up, then the details of the window (published in 0.26.0); since 2026-12-29: the reminders and signs (published in 0.27.0), Zotero 11 (published in 0.28.0, on both computers since 2026-12-30), the data of papers with `ai-access`, `doi-corrected`.
 - **Stage 3, the clean-up, is done** (2026-12-28): the hosted v2 tables went on 2026-12-26 by the user, with the
   [script](https://github.com/wangshang-one/zotero-craft/blob/v0.25.0/doc/design/OLD_TABLES_REMOVAL_DESIGN.md) (the old decisions stay in one small table), then the old way from the code, by its
   [design](doc/design/ONE_STATE_DESIGN.md), and with it the taking over of data of 0.21.0 and older. The old local files stay on
@@ -198,19 +200,6 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Ends when** the criteria of stages 2 and 3 in the plan are met and the user works
   with it on two computers.
 - **Function:** core.
-
-### `zotero-11`
-
-- **Purpose.** The plugin works on Zotero 11, and only there (`zotero-11-only`).
-- **Published** as 0.28.0 (2026-12-30), by its [design](doc/design/ZOTERO_11_DESIGN.md), with the old stylesheets after an update (R1 of
-  `release-0270\findings.md`). The suite and CI run on Zotero 11.0.
-- **Remaining.** The user's word that the second computer is upgraded too; the first is, and tested (2026-12-30). The
-  other plugin in use, Linter for Zotero (zotero-format-metadata, 4.0.8 for Zotero 10), has a version of its own for Zotero 11 (5.0.1;
-  read on 2026-12-29).
-- **Order** (the user, 2026-12-29). After 0.27.0, before `paper-data`, so that the data of papers are written for
-  Zotero 11 at once.
-- **Ends when** the user works with it on both computers.
-- **Function:** support.
 
 ### `map-acceptance`
 
@@ -320,7 +309,9 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Records:** `%LOCALAPPDATA%\agent-records\data-grapher\` (`design.md`,
   `architecture-notes.md`). The design goes into this repository with the first commit
   that builds on it.
-- **Order** (the user, 2026-12-29). After `zotero-11`, and written for Zotero 11 only.
+- **Trial.** Before the structure is fixed, on two or three papers of each kind, lasers and others, that the user has really read.
+  The user agreed to name them (2026-12-30).
+- **Order** (the user, 2026-12-29). Now, and written for Zotero 11 only.
 - **Ends when** the user keeps and updates a dataset and its chart with it.
 - **Function:** core.
 
@@ -366,7 +357,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
 
 - **Purpose.** Three cases end in a new sign-in for the synchronization although none is needed: signing in anew removes the saved
   sign-in before the new one has succeeded; a token that could not be saved is not saved later; settings and saved sign-in are not
-  written as one. Found on 2026-12-30 by the design of `zotero-11` ([design](doc/design/ZOTERO_11_DESIGN.md), section 3), which
+  written as one. Found on 2026-12-30 by the design of Zotero 11 ([design](doc/design/ZOTERO_11_DESIGN.md), section 3), which
   neither causes nor widens them.
 - **Order.** After `doi-corrected`. No data are lost, and the user can sign in again.
 - **Ends when** each of the three is covered by a test and keeps a usable sign-in.

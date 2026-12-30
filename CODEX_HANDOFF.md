@@ -7,29 +7,29 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-[`zotero-11`](ROADMAP.md#zotero-11): 0.28.0, only for Zotero 11 (the user, 2026-12-29). Critical. Published on 2026-12-30 and tried with the
-published files; design: [Zotero 11](doc/design/ZOTERO_11_DESIGN.md) (revision 12). The user upgraded and wrote
-"测试好了" (2026-12-30; on this computer Zotero 11.0, 0.28.0 and Linter 5.0.1 are on). Whether the second computer is upgraded was asked and not answered:
-with that answer the item ends.
+[`paper-data`](ROADMAP.md#paper-data) with [`ai-access`](ROADMAP.md#ai-access): the data of papers, their charts, and the
+MCP service through which an AI reads and drafts. It is shown that a plugin of Zotero 11 can carry an MCP service over HTTP.
+The user answered the first points on 2026-12-30: which full texts may go out, and lasers first (`paper-data` in the decisions).
 
-**Next step:** [`paper-data`](ROADMAP.md#paper-data) with [`ai-access`](ROADMAP.md#ai-access). It is shown that a plugin of Zotero 11 can carry an MCP service
-over HTTP. Records: `paper-data\findings.md` (what is shown, what is not, and three points to ask the user before the design goes on).
+**Next step:** the user names two or three papers of each kind that they have really read; until then, show that Claude Code and
+Codex connect to the trial service. Then the design: a round on the problem alone with both Codex models, because the earlier
+design (`data-grapher\design.md`) is older than Zotero 11 and Codex was missing in it.
 
-- Records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`: `findings.md` (every finding, review, confirmation and fault), `final-2\` (the final
-  runs), `delivery-*\` and `published\` (0.27.0 on Zotero 10, the same profile on Zotero 11, the update to 0.28.0, a key saved while Zotero closes).
-- The scripts of the runs on Zotero 11, the crash comparisons and the trial of a delivery: `zotero-11\scripts\`.
+- Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).
+- Zotero 11 (0.28.0) runs on both computers since 2026-12-30, the item is closed. Its records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`
+  (`findings.md`, `final-2\`, `published\`); the scripts for runs on Zotero 11, the crash comparisons and the trial of a delivery: `scripts\` there.
 - Zotero 11.0 for tests, from zotero.org: `%LOCALAPPDATA%\agent-tools\zotero-11.0\Zotero_win-x64\zotero.exe` (`ZOTERO_PLUGIN_ZOTERO_BIN_PATH`), and in
   Ubuntu `~/tools/zotero-11.0`. The installed Zotero is 11.0 since 2026-12-30. `D:\zc-z11` is a clone for faults and trials.
 - An unknown group name stops the whole `test:parallel` ("No such test file or group").
 
-Families, 2026-12-30 08:25: Claude usable (week 92 %, reset 2027-01-02 09:00; Fable not, 96 %); Codex usable (7d 36 %, reset 2027-01-05 08:32).
+Families, 2026-12-30 11:45, both on new accounts: Claude usable (week 0 %, reset 2027-01-05 17:00); Codex usable (7d 0 %, reset 2027-01-06 11:44).
 
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.
 - `runtimeSteadyMarks` "the old tree is back" failed once beside many other runs (2026-12-29) and passed alone (17 of 17).
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`; since 2026-12-28
   without Chinese fonts, as the runner of GitHub has none), and `test:parallel` on Windows.
-- **After this** (the user, 2026-12-29): `paper-data` with `ai-access`, `doi-corrected`; then `sign-in-safety`.
+- **After this** (the user, 2026-12-29): `doi-corrected`; then `sign-in-safety`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
   `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it. The old
   decisions are in the table `zotero_craft_old_decisions`, which stays.
@@ -89,5 +89,4 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 
 Nothing holds up the present work. Each open point is described in its item of the
 roadmap: the rest of the look of the Map (`map-acceptance`),
-the look at the rest in Zotero (`desktop-acceptance`), and the upgrade to Zotero 11
-(`zotero-11`): both computers on the same day, with the steps from the lead.
+the look at the rest in Zotero (`desktop-acceptance`), and the papers for the trial (`paper-data`).
