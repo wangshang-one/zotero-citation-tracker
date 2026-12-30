@@ -1,0 +1,955 @@
+{
+  "source": "Selected raw Zotero 11 getPageBlocks output from sdt/recordings (positions omitted by recorder). Page and block indices are zero-based. Attribution and licenses apply per excerpt.",
+  "recordings": {
+    "2412.07914": {
+      "arxiv": "2412.07914",
+      "title": "Yellow diode-pumped lasing of femtosecond-laser-written Dy,Tb:LiLuF4 waveguide",
+      "authors": "Davide Baiocco, Ignacio Lopez-Quintas, Javier R. Vaźquez de Aldana, Alessandro di Maggio, Fabio Pozzi, Mauro Tonelli, and Alessandro Tredicucci",
+      "license": "CC BY-SA 4.0",
+      "pages": [
+        {
+          "index": 3,
+          "label": null,
+          "blockIndices": [3, 9, 10],
+          "blocks": [
+            {
+              "type": "table",
+              "content": [
+                {
+                  "text": "Mirror Use Transmittance [%] at λ [nm] 447 568 574 578 1 IC 91 0.006 0.006 0.006 2 OC 91 0.6 0.6 0.7 3 OC 6.0 4.5 5.0 6.0"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "550 mW. Substituting mirror 2 with mirror 3, the laser demonstrated a maximum output power of 86 mW, a slope efficiency of 7%, and a threshold power of 680 mW. Data, best fit, and intensity profiles for the two extractions are reported in figure"
+                },
+                {
+                  "text": "4."
+                }
+              ]
+            },
+            {
+              "type": "caption",
+              "content": [
+                {
+                  "text": "Figure 4: Data, best fit, and intensity profiles for the laser operation of WG1 at 574 nm. The abscissa reports the pump power coupled in the waveguide. The left inset corresponds to the mode achieved with mirror 2 as OC, while the right one was obtained with mirror 3. Both profiles were acquired at maximum pump power. Scale bars correspond to 10"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "μ",
+                  "style": {
+                    "monospace": true
+                  }
+                },
+                {
+                  "text": "m."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 5,
+          "label": null,
+          "blockIndices": [0],
+          "blocks": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "old power observed with WG2 and WG1, employing the same cavity configuration, is about 1.9 and it can be attributed to the different values of the core transverse area, whose ratio is equal to 1.8. The slope efficiency is higher than WG1 and is the highest among all diode-pumped lasers based on Dy-doped crystals "
+                },
+                {
+                  "text": "[8,11,10]"
+                },
+                {
+                  "text": ", result achieved exploiting the better overlap between pump and laser mode within the waveguide. In the end, we achieved stable lasing also from WG3, that demonstrates 12 mW output power at maximum pump power (P"
+                },
+                {
+                  "text": "ABS",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "= 900 mW), operating at 574 nm with mirror 3 as OC. The achieved output power was too low to allow the determination of the slope efficiency. Nevertheless, since the crystal facet is part of the core-cladding interface for all the waveguide length, this waveguide geometry can be a promising platform for the interaction of the laser mode with saturable absorbers or dielectric structures to realize a monolithic laser cavity. The intensity profile is reported in the inset of figure"
+                },
+                {
+                  "text": "7."
+                },
+                {
+                  "text": " All laser emissions are π-polarized. The laser results are summarized in table"
+                },
+                {
+                  "text": "2."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 6,
+          "label": null,
+          "blockIndices": [0, 1],
+          "blocks": [
+            {
+              "type": "table",
+              "content": [
+                {
+                  "text": "WG λ[nm] P"
+                },
+                {
+                  "text": "OUT",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "P"
+                },
+                {
+                  "text": "THR",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "η"
+                },
+                {
+                  "text": "ABS",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "T"
+                },
+                {
+                  "text": "OC",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "M"
+                },
+                {
+                  "text": "2",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "x",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "× M"
+                },
+                {
+                  "text": "2",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "y WG1 574 86 480 12 5 5 × 4 574 35 230 7 0.6 5 × 5 578 100 - - 6 4 × 4 568-574 15 - - 4.5-5 WG2 574 58 900 19 5 4 × 4 WG3 574 12 - - 5 4 × 3"
+                }
+              ]
+            },
+            {
+              "type": "caption",
+              "content": [
+                {
+                  "text": "Table 2: Summary of the laser results with the yellow Dy,Tb:LLF waveguide lasers. P"
+                },
+                {
+                  "text": "THR",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "is the absorbed threshold power. P"
+                },
+                {
+                  "text": "THR",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "and P"
+                },
+                {
+                  "text": "OUT",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "are measured in milliwatt, while η"
+                },
+                {
+                  "text": "ABS",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "and T"
+                },
+                {
+                  "text": "OC",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "are expressed as a percentage."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "2604.03052": {
+      "arxiv": "2604.03052",
+      "title": "Ho:YAG Thin-Disk Laser with 230 W Multimode and 150 W Single-Mode Output",
+      "authors": "Xiyi Wang, Xudong Yan, Weichao Yao, and Yuxin Leng",
+      "license": "CC BY 4.0",
+      "pages": [
+        {
+          "index": 0,
+          "label": "1",
+          "blockIndices": [4],
+          "blocks": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "Abstract",
+                  "style": {
+                    "bold": true,
+                    "italic": true
+                  }
+                },
+                {
+                  "text": "—We report a continuous-wave Ho:YAG thin-disk laser operating at the hundred-watt power level. In multimode operation, the laser delivers a maximum output power of 230 W, with a slope efficiency of 35.9% and an optical-to-optical conversion efficiency of 35.3%. In single-mode operation, an output power of 152.3 W is achieved, with beam quality factors",
+                  "style": {
+                    "bold": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "M",
+                  "style": {
+                    "bold": true,
+                    "italic": true
+                  }
+                },
+                {
+                  "text": "2",
+                  "style": {
+                    "bold": true,
+                    "sup": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "of 1.08 and 1.06 in the horizontal and vertical directions, respectively.",
+                  "style": {
+                    "bold": true
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 1,
+          "label": "2",
+          "blockIndices": [2, 12],
+          "blocks": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "in multimode operation. Four output couplers with different transmittances ("
+                },
+                {
+                  "text": "T",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": "OC = 1%, 2%, 3%, and 5%) at 2000-2200 nm are used to optimize the output power."
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "Figure 3"
+                },
+                {
+                  "text": " presents the laser spectra for different"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "T",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": "OC values. The Ho:YAG thin-disk laser exhibits dual-wavelength oscillation at 2090 nm and 2096 nm. As the"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "T",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": "OC increases, a blue shift of the laser wavelength is observed. This behavior is attributed to a high population inversion in the Ho:YAG crystal at higher"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "T",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": "OC, thereby causing the gain peak wavelength to shift toward shorter wavelengths."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "label": null,
+          "blockIndices": [9],
+          "blocks": [
+            {
+              "type": "caption",
+              "content": [
+                {
+                  "text": "Fig. 5.",
+                  "style": {
+                    "bold": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "Beam quality"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "M",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": "2",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "measurement results at 115 W output power with 3%"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "T",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": "OC. Inset: beam intensity profile near the beam waist."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "2310.13928": {
+      "arxiv": "2310.13928",
+      "title": "GHz repetition rate, sub-100-fs Ho:CALGO laser at 2.1 μm with watt-level average power",
+      "authors": "WEICHAO YAO, MOHSEN KHALILI, YICHENG WANG, MARTIN HOFFMANN, MARCEL VAN DELDEN, THOMAS MUSCH, AND CLARA J. SARACENO",
+      "license": "CC BY 4.0",
+      "pages": [
+        {
+          "index": 0,
+          "label": "1",
+          "blockIndices": [2],
+          "blocks": [
+            {
+              "type": "list",
+              "content": [
+                {
+                  "type": "listitem",
+                  "content": [
+                    {
+                      "text": "1",
+                      "style": {
+                        "italic": true,
+                        "sup": true
+                      }
+                    },
+                    {
+                      "text": "Photonics and Ultrafast Laser Science, Ruhr Universität Bochum, Universitätsstraβe 150, 44801 Bochum, Germany",
+                      "style": {
+                        "italic": true
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "listitem",
+                  "content": [
+                    {
+                      "text": "2",
+                      "style": {
+                        "italic": true,
+                        "sup": true
+                      }
+                    },
+                    {
+                      "text": "Institute of Electronic Circuits, Ruhr Universität Bochum, Universitätsstraβe 150, 44801 Bochum, Germany",
+                      "style": {
+                        "italic": true
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "listitem",
+                  "content": [
+                    {
+                      "text": "*Corresponding author: weichao.yao@ruhr-uni-bochum.de",
+                      "style": {
+                        "italic": true
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "label": null,
+          "blockIndices": [2],
+          "blocks": [
+            {
+              "type": "caption",
+              "content": [
+                {
+                  "text": "Fig. 3. Laser properties of counterclockwise oscillation at 1.68 W of output power. (a) Laser spectrum; (b) Autocorrelation measurement result, inset is 16-ps autocorrelation scan; (c) Radio frequency spectrum in 10-GHz range. RBW, resolution bandwidth; (d) Radio frequency spectrum of fundamental beat note."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "2110.06515": {
+      "arxiv": "2110.06515",
+      "title": "Diode pumped silicate fiber for visible laser emission",
+      "authors": "MATTHEW R. MAJEWSKI AND STUART D. JACKSON",
+      "license": "CC BY 4.0",
+      "pages": [
+        {
+          "index": 0,
+          "label": "1",
+          "blockIndices": [4],
+          "blocks": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "Abstract:",
+                  "style": {
+                    "bold": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "We demonstrate yellow laser emission using silicate glass fiber as the gain medium. By employing core pumping using widely available GaN diode lasers with emission at 445 nm, we show that Dy"
+                },
+                {
+                  "text": "3",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": "-"
+                },
+                {
+                  "text": "̧",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": "doped aluminosilicate glass fiber can be readily excited creating sufficient gain at 581 nm. In this proof of concept demonstration, the maximum output power generated was 3 mW with a slope efficiency approximately 1.8% with respect to injected pump. This first in class demonstration opens a new field within fiber laser research."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "label": null,
+          "blockIndices": [4],
+          "blocks": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "Figure5(a) shows the fundamental characteristics of the output. The lowest threshold pump power was 400 mW injected, and the maximum output power of 3 mW was achieved at a slope efficiency of 1.9%. There was no evidence that ASE at other wavelengths contributed significantly to the output. Note there were no corrections made to consider intrinsic loss of the pump power which if corrected, would boost the slope efficiency well beyond 2%. It is clear that at this very early state of development, the silicate glass fibre seriously under performs relative to fluoride fibre. We must stress that for this proof-of-concept experiment that no special effort was made to create silicate fibre that had a particularly high transmission in the visible region of the spectrum."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "1212.5318": {
+      "arxiv": "1212.5318",
+      "title": "Performance of a 967 nm CW diode end-pumped Er:GSGG laser at 2.79 μm",
+      "authors": "Z.H.Wu, D.L. Sun, S.Z. Wang, J.Q. Luo, X.L. Li, L. Huang, A.L. Hu, Y.Q. Tang, Q. Guo",
+      "license": "CC BY 3.0",
+      "pages": [
+        {
+          "index": 0,
+          "label": "1",
+          "blockIndices": [3],
+          "blocks": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "Abstract",
+                  "style": {
+                    "bold": true
+                  }
+                },
+                {
+                  "text": ": We demonstrated a 967 nm diode end-pumped Er:GSGG laser operated at 2.794 m with spectrum width 3.6 nm in the continuous wave(CW) mode. The maximum output power of 440 mW is obtained at an incident pumping power of 3.4 W, which corresponds to an optical-to-optical efficiency of 13% and slope efficiency of 13.2%. The results suggest that short cavity and efficient cooling setup for crystal are advantageous to improve laser performance."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "label": null,
+          "blockIndices": [3, 4, 5, 6],
+          "blocks": [
+            {
+              "type": "caption",
+              "content": [
+                {
+                  "text": "Table 1",
+                  "style": {
+                    "bold": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "Part parameters used in the numerical simulation"
+                }
+              ]
+            },
+            {
+              "type": "math",
+              "content": [
+                {
+                  "text": "(cm"
+                },
+                {
+                  "text": "3",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": "/s)"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "n",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "(cm"
+                },
+                {
+                  "text": "2",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": ")"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "N",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "0",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "(count/cm"
+                },
+                {
+                  "text": "3",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": ")"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "4"
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "content": [
+                {
+                  "text": "W",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": "1",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "(cm"
+                },
+                {
+                  "text": "3",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": "/s)"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "22",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "W",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "-19 1.34 10 [19]"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "21",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "4.23 10"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "-16",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "[20]"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "-16",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "2.310 7.5 10 [20] 1.91"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "a",
+                  "style": {
+                    "italic": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "1",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "(ms) "
+                },
+                {
+                  "text": "2",
+                  "style": {
+                    "sub": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "(ms) 0.294[20] 0.177[20] 1.3 7.6"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "made-comma": {
+      "arxiv": null,
+      "title": "Decimal comma and exponents",
+      "authors": "Project test page supplied by the lead",
+      "license": "Project-authored fixture",
+      "pages": [
+        {
+          "index": 0,
+          "label": "1",
+          "blockIndices": [1, 2],
+          "blocks": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "Die mittlere Ausgangsleistung (output power) betrug 0,102 W bei einer Wellenlänge (laser wavelength) von 1032,6 nm. Der Laser lief bei einer absorbierten Pumpleistung (absorbed pump power) von 0,726 W stabil über fünfzig Stunden, und der differentielle Wirkungsgrad (slope efficiency) lag bei 17,3 %."
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "text": "The output power reached 1.02 × 10"
+                },
+                {
+                  "text": "−1",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "W, and the pulse energy was 5.1 × 10"
+                },
+                {
+                  "text": "-8",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "J at a repetition rate of 2 × 10"
+                },
+                {
+                  "text": "6",
+                  "style": {
+                    "sup": true
+                  }
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "text": "Hz."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "made-scan": {
+      "arxiv": null,
+      "title": "Scanned page without text",
+      "authors": "Project test page supplied by the lead",
+      "license": "Project-authored fixture",
+      "pages": [
+        {
+          "index": 0,
+          "label": "1",
+          "blockIndices": [],
+          "blocks": []
+        }
+      ]
+    }
+  }
+}

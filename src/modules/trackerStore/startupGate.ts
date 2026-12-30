@@ -46,7 +46,7 @@ class GateStop extends Error {
   }
 }
 
-function stopReason(error: unknown): StopReason | undefined {
+export function stopReason(error: unknown): StopReason | undefined {
   if (error instanceof LookFailure)
     return stopReason(error.original) ?? "io-error";
   if (error instanceof GateStop) return error.reason;
@@ -81,7 +81,7 @@ function stopReason(error: unknown): StopReason | undefined {
   return undefined;
 }
 
-function damaged(error: unknown): boolean {
+export function damaged(error: unknown): boolean {
   if (error instanceof InvalidDatabaseError) return true;
   if ((error as { result?: number })?.result === Cr.NS_ERROR_STORAGE_IOERR)
     return false;
@@ -270,7 +270,7 @@ function chooseSource(
   return { base, rebuild, selection, first, problem, log };
 }
 
-const claims = ((
+export const claims = ((
   Zotero as unknown as { zoteroCraftStoreClaims?: Set<string> }
 ).zoteroCraftStoreClaims ??= new Set<string>());
 

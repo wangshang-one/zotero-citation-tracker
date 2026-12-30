@@ -79,6 +79,12 @@ export default zotero({
       store("question", "runtime", "syncSettings"),
       readers,
     ),
+    // A store of its own: it uses the tools of the other one and reads none of its data.
+    imports(
+      ["modules/paperData/paperFiles"],
+      store("boundedConnection", "claimKey", "database", "look", "startupGate"),
+      readers,
+    ),
     syntax(["**/*"], loadsStore, readsAllItems),
     syntax(["hooks"], readsAllItems),
     syntax(["modules/trackerStoreAccess"], loadsStore),

@@ -301,18 +301,11 @@ The packages inside stage 2 and the places of all other items are the lead's.
   years, and charts of them. A point is a paper of the Map in another place, so its card,
   its citation lines and the choice of works are those of the Map (`one-plugin`,
   `paper-data` above).
-- **State.** Designed, and confirmed by two participants (Claude Opus and Fable; Codex
-  missing). Nothing is built. The values stand in the plugin's database beside the
-  citations, as entries that are only added and never changed, with a synchronization lane
-  of their own. The evidence of a value is a place in the PDF; no text of a paper is
-  stored. A dataset is a rule with linked collections and papers added by hand. The chart
-  has a small renderer of its own, which shares parts with the Map. The first list of
-  fields comes from zotero-mcp-server (`docs/notebook-dictionary.md` there) and is extended
-  for waveguides, single-crystal fibres and amplifiers. The table inside the plugin
-  (section 8a of the design) was added last and is confirmed too.
-- **Records:** `%LOCALAPPDATA%\agent-records\data-grapher\` (`design.md`,
-  `architecture-notes.md`). The design goes into this repository with the first commit
-  that builds on it.
+- **State.** Designed anew for Zotero 11 on 2026-12-30 and confirmed by Codex Sol and Astra: [the design](doc/design/PAPER_DATA_DESIGN.md), with five
+  packages in order. The first one, the store with its checks, is built (2026-12-31); nothing starts it yet.
+  The first list of fields is extended after the trial for waveguides, single-crystal fibres and amplifiers.
+- **Records:** `%LOCALAPPDATA%\agent-records\zotero-craft\paper-data\`; the design of 2026-12-25, which it replaces:
+  `%LOCALAPPDATA%\agent-records\data-grapher\`.
 - **Trial.** Before the structure is fixed, on two or three papers of each kind, lasers and others, that the user has really read.
   The user agreed to name them (2026-12-30).
 - **Order** (the user, 2026-12-29). Now, and written for Zotero 11 only.

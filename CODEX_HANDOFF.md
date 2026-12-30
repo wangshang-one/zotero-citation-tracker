@@ -1,6 +1,6 @@
 # Zotero Craft handoff
 
-Updated 2026-12-30. Only the current item and its next step. What comes later, the
+Updated 2026-12-31. Only the current item and its next step. What comes later, the
 decisions of the user and the open acceptances are in [the roadmap](ROADMAP.md). Commit ids
 from before 2026-12-24 belong to the history before the repository was started anew; it is
 kept on the user's computer (`publication\` and `history-rewrite\` of the records).
@@ -8,13 +8,17 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 ## Current item
 
 [`paper-data`](ROADMAP.md#paper-data) with [`ai-access`](ROADMAP.md#ai-access): the data of papers, their charts, and the
-MCP service through which an AI reads and drafts. It is shown that a plugin of Zotero 11 can carry an MCP service over HTTP,
-and that Claude Code and Codex connect to it and use its tools (2026-12-30, `paper-data\findings.md` of the records).
-The user answered the first points on 2026-12-30: which full texts may go out, and lasers first (`paper-data` in the decisions).
+MCP service through which an AI reads papers and writes values. The baseline is [the design](doc/design/PAPER_DATA_DESIGN.md)
+with `src/modules/paperData/contract.ts`; it names the five packages under "Order".
 
-**Next step:** the design: a round on the problem alone with both Codex models (`paper-data\round\` of the records), because the earlier
-design (`data-grapher\design.md`) is older than Zotero 11 and Codex was missing in it. Then the comparison with the earlier design. The user has named
-the papers for the trial (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`).
+**Package 1 (store, model, checks of what a client writes) is done:** nothing in the plugin starts it yet, and it is in no build.
+Its findings and confirmations: `paper-data\findings.md` and `paper-data\package-1\` of the records.
+
+**Next step:** package 2, the service (`startPaperService` in "Interface"; protections P2, P4 and P5; tests 3 and 6 to 8). First its interface
+goes into `contract.ts` and the design and both Codex models confirm it; then Codex Sol writes the critical tests, blind to code; their review; the code.
+What the trial has shown of the protocol is in `paper-data\findings.md`. Package 3 has to say in the window that an act answered as failed can
+be there after the next opening (P-N11).
+The user has named the papers for the trial of package 5 (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`).
 
 - Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).
 - Zotero 11 (0.28.0) runs on both computers since 2026-12-30, the item is closed. Its records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`
@@ -23,7 +27,7 @@ the papers for the trial (2026-12-30, twenty titles on Yb:YAG waveguides; `paper
   Ubuntu `~/tools/zotero-11.0`. The installed Zotero is 11.0 since 2026-12-30. `D:\zc-z11` is a clone for faults and trials.
 - An unknown group name stops the whole `test:parallel` ("No such test file or group").
 
-Families, 2026-12-30 11:45, both on new accounts: Claude usable (week 1 %, reset 2027-01-05 17:00); Codex usable (7d 0 %, reset 2027-01-06 11:44).
+Families, 2026-12-31 01:35: Claude usable (week 11 %, Fable 12 %, reset 2027-01-05 17:00); Codex usable (7d 7 %, reset 2027-01-06 11:45).
 
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.

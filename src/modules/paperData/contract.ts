@@ -7,11 +7,13 @@
  * - `openPaperStore(environment)` in `openPaperStore.ts`
  * - `defaultPaperEnvironment()` in `paperEnvironment.ts`
  * - `inspect(points, pages, fields)` in `inspect.ts`
+ * - `textBlocks(blocks)` in `pageText.ts`
  * - `convert(value, field)` and `compute(values, fields)` in `values.ts`
  */
 
 /** Fixed names inside `PaperEnvironment.directory`. */
 export const PAPER_FILES = {
+  /** `PRAGMA user_version` holds its version, 1 for now; a higher one is "newer". */
   database: "papers.sqlite",
   /** Never shortened and never replaced, except by a repaired one (decision 18). */
   log: "papers.log",
@@ -22,8 +24,9 @@ export const PAPER_FILES = {
 /**
  * The log: UTF-8 lines, each `<SHA-256 of the JSON text in lower-case hex> <JSON text>`
  * and a line feed. Each line is one `Act`; an act that is written again stands at the end.
- * A line that is not one has no meaning as long as no number is missing: so a line that
- * was cut short, once a line feed closes it off, is of no further interest.
+ * A line that is not one has no meaning as long as no number is missing. What stands after
+ * the last line feed is not an act, even when only the line feed is missing; the opening
+ * adds to it what keeps it from ever becoming one, and a line feed.
  */
 export interface Act {
   /** Rises by one from 1. The database keeps it with each entry. */
@@ -178,7 +181,7 @@ export interface Held {
 }
 export type Values = Record<ObjectId, Held>;
 
-/** Longest name, text value, `part` and choice that a client may send. */
+/** Longest name, text value, `part`, choice, `run` and `guide` that a client may send. */
 export const LABEL_LENGTH = 80;
 
 /* ------------------------------------------------- readings and results --- */
@@ -199,9 +202,19 @@ export interface OperatingPoint {
 }
 
 export type DoubtReason =
-  /** The number with its unit does not stand on the page that is named. */
+  /**
+   * The number with its unit does not stand on the page that is named. In a block of the
+   * type `table`, a number without a unit beside it is found when it stands there complete,
+   * its digits as given: 7.6 is, 86 is neither in 186 nor in 86.5.
+   */
   | "not-on-page"
-  /** It stands there beside the name of another quantity. */
+  /**
+   * It stands there beside the name of another quantity. Names are the `labels` of the
+   * fields of the same `Quantity`; "slope efficiency" says nothing about a power. The one
+   * that belongs to a number is the name directly after it ("115 W output power"), otherwise
+   * the last one before it in the sentence, otherwise the next one after it. Said only when
+   * it is so at every place where the number stands on the page. Never said of a table.
+   */
   | "other-quantity"
   | "from-figure"
   | "page-without-text"
@@ -272,15 +285,13 @@ export type MemberBody =
 export type PaperStep =
   /** Nothing of the act is written yet. */
   | "before-log"
-  /** The line is written and not flushed. */
-  | "in-log"
-  /** The line is written and flushed; the database does not have the act. */
+  /** The line is written and flushed, in one call; the database does not have the act. */
   | "after-log"
   /** Both have it; the caller has no answer yet. */
   | "after-commit"
   /** A repair is about to change a file. */
   | "before-repair"
-  /** What is repaired is written, and neither flushed nor in its place. */
+  /** The database: what is repaired is written and not in its place. The log has no such point. */
   | "in-repair"
   /** The repaired file is flushed and in its place. */
   | "after-repair"
@@ -306,7 +317,12 @@ export type PaperStopReason =
   | "damaged"
   /** The database is of a newer version of the plugin. */
   | "newer"
+  /**
+   * A file cannot be read or written, a database that is read-only included, or reading or
+   * writing it failed for a reason that has no name here.
+   */
   | "no-access"
+  /** Also when the error calls it a quota that is used up. */
   | "disk-full";
 
 /**
@@ -387,12 +403,16 @@ export interface PaperView {
   /** Names all that this view shows; an act on an older one gives "changed". */
   state: string;
   rows: Row[];
-  conflicts: { object: ObjectId; results: Row[] }[];
-  /** Readings that do not count and are not dismissed (decision 9). */
+  /** `removed`: one of the entries that count takes the point out. */
+  conflicts: { object: ObjectId; results: Row[]; removed: boolean }[];
+  /**
+   * Readings that do not count and are not dismissed (decision 9). One without a point says
+   * "no laser result" after an earlier submission, and can only be dismissed.
+   */
   waiting: WaitingReading[];
-  /** A reading that says "no laser result" and is not dismissed. */
+  /** The first submission said "no laser result" and is not dismissed. */
   nothing: { entry: EntryId; doubts: Doubt[] } | null;
-  /** Objects with an entry that is not understood; no act is taken for them. */
+  /** Objects with an entry that is not understood; an act on one is a `PaperInputError`. */
   locked: ObjectId[];
 }
 
@@ -439,7 +459,10 @@ export interface PaperStore {
     dataset: ObjectId,
     members: { of: PaperPath | ObjectId; body: MemberBody }[],
   ): Promise<void>;
-  /** Papers that are in the dataset, with the PDFs an AI may read. */
+  /**
+   * Papers that are in the dataset, with the PDFs an AI may read, in the order in which
+   * they were first put in.
+   */
   papersOf(dataset: ObjectId): Promise<{ paper: PaperPath; pdfs: PdfFile[] }[]>;
 
   paper(path: PaperPath): Promise<PaperView>;
@@ -517,6 +540,7 @@ export interface Fault {
 export type SubmitAnswer =
   | {
       kind: "taken";
+      /** In the order of `Submission.points`; one for "no laser result". */
       readings: { entry: EntryId; object: ObjectId; doubts: Doubt[] }[];
       /** Not in the chart until the user decides (decision 9). */
       waits: boolean;
@@ -531,6 +555,7 @@ export type SubmitAnswer =
 export interface ReadingPort {
   fields(): Promise<Record<ObjectId, FieldBody>>;
   datasets(): Promise<{ object: ObjectId; body: DatasetBody }[]>;
+  /** Empty for a dataset that there is not. */
   papers(dataset: ObjectId): Promise<
     {
       paper: PaperPath;
@@ -542,7 +567,9 @@ export interface ReadingPort {
   mayRead(paper: PaperPath, pdf: PdfFile): Promise<boolean>;
   /**
    * A submission with the same content, `run` included, of the same client for the same
-   * paper gives the first answer again and writes nothing, also after a new opening.
+   * paper gives the first answer again and writes nothing, also after a new opening and
+   * when its readings were dismissed since. For a paper that is not in a dataset now it is
+   * refused as any other.
    */
   submit(submission: Submission, now: PaperNow): Promise<SubmitAnswer>;
 }
@@ -550,12 +577,20 @@ export interface ReadingPort {
 /* ----------------------------------------------------------- the checks --- */
 
 export interface TextBlock {
-  type: "heading" | "paragraph" | "list" | "caption" | "table" | "image";
+  type:
+    "heading" | "paragraph" | "list" | "caption" | "table" | "image" | "math";
   text: string;
 }
+/**
+ * From the blocks that `getPageBlocks` of Zotero's structured text gives for one page. The
+ * runs of a block are joined as they follow; a run in superscript that has only digits and
+ * a sign becomes superscript characters (`10⁻¹`). Blocks within a block are divided by a
+ * line feed. A type that is not known counts as a paragraph. A table is running text.
+ */
+export type TextBlocks = (blocks: unknown[]) => TextBlock[];
 export interface PdfPages {
   pdf: PdfFile;
-  /** One for each page; null: it could not be read. */
+  /** One for each page; null: it could not be read. A scanned page has no blocks. */
   pages: ({ label: string | null; blocks: TextBlock[] } | null)[];
   /** For each page: the service has given its text, of this file, to this client. */
   given: boolean[];
@@ -686,7 +721,12 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     "W",
     1e-6,
     1e6,
-    ["incident pump power", "launched pump power", "pump power"],
+    [
+      "incident pump power",
+      "launched pump power",
+      "pump power",
+      "pumping power",
+    ],
   ),
   "absorbed-pump-power": number(
     "Absorbed pump power",
@@ -695,7 +735,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     "W",
     1e-6,
     1e6,
-    ["absorbed pump power", "absorbed power"],
+    ["absorbed pump power", "absorbed pumping power", "absorbed power"],
   ),
   "threshold-power": number(
     "Threshold",

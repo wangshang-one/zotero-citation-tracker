@@ -1,0 +1,237 @@
+import {
+  BASE_UNITS,
+  ENTRY_FORMAT,
+  type DatasetBody,
+  type Entry,
+  type FieldBody,
+  type MemberBody,
+  type OperatingPoint,
+  type Snapshot,
+  type StoredEntry,
+  type Submission,
+  type UnknownEntry,
+} from "./contract";
+import { unitFactor } from "./values";
+
+/** Whether something that came from outside has exactly the form of the contract. */
+type Is = (value: unknown) => boolean;
+
+const text: Is = (value) => typeof value === "string";
+const flag: Is = (value) => typeof value === "boolean";
+const finite: Is = (value) => Number.isFinite(value);
+const count: Is = (value) => Number.isSafeInteger(value) && Number(value) >= 0;
+const nothing: Is = (value) => value === null;
+const only =
+  (...values: unknown[]): Is =>
+  (value) =>
+    values.includes(value);
+const either =
+  (...forms: Is[]): Is =>
+  (value) =>
+    forms.some((form) => form(value));
+const list =
+  (form: Is): Is =>
+  (value) =>
+    Array.isArray(value) && value.every(form);
+const plain = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const each =
+  (form: Is): Is =>
+  (value) =>
+    plain(value) && Object.values(value).every(form);
+/** Every key of `keys`, those of `more` if they are there, and no other one. */
+const record =
+  (keys: Record<string, Is>, more: Record<string, Is> = {}): Is =>
+  (value) =>
+    plain(value) &&
+    Object.keys(keys).every((key) => Object.hasOwn(value, key)) &&
+    Object.entries(value).every(
+      ([key, part]) =>
+        (Object.hasOwn(keys, key) && keys[key](part)) ||
+        (Object.hasOwn(more, key) && more[key](part)),
+    );
+
+const paper: Is = (value) =>
+  text(value) &&
+  /^(?:users\/(?:\d+|local\/[A-Za-z0-9]+)|groups\/\d+)\/items\/[A-Z0-9]{8}$/.test(
+    value as string,
+  );
+export const isPaperPath = (value: unknown): value is string => paper(value);
+
+const value = either(
+  record(
+    {
+      kind: only("number"),
+      sign: only("=", "<", ">", "~"),
+      number: text,
+      unit: either(text, nothing),
+    },
+    { to: text },
+  ),
+  record({ kind: only("choice"), choice: text }),
+  record({ kind: only("text"), text }),
+  record({ kind: only("not-reported") }),
+);
+const pdf = record({
+  key: (key) => text(key) && /^[A-Z0-9]{8}$/.test(key as string),
+  md5: (md5) => text(md5) && /^[0-9a-f]{32}$/.test(md5 as string),
+});
+const place = record(
+  {
+    pdf,
+    page: count,
+    label: either(text, nothing),
+    source: only("text", "table", "caption", "figure"),
+  },
+  { part: text },
+);
+const held = { value, place: either(place, nothing) };
+const pointOf = (values: Is) =>
+  record({
+    name: text,
+    why: only("highest-power", "shortest-pulse", "both", "other"),
+    values: each(values),
+  });
+/** What a client sends cannot say that a place is that of an earlier value. */
+const sentPoint = pointOf(record(held));
+const point = pointOf(record(held, { placeOfEarlier: only(true) }));
+const snapshot = record({
+  title: text,
+  firstAuthor: either(text, nothing),
+  year: either(finite, nothing),
+  doi: either(text, nothing),
+});
+const doubts = list(
+  record({
+    field: either(text, nothing),
+    reason: only(
+      "not-on-page",
+      "other-quantity",
+      "from-figure",
+      "page-without-text",
+      "outside-limits",
+      "contradiction",
+      "unread-pages",
+    ),
+  }),
+);
+const field = record({
+  name: text,
+  meaning: text,
+  type: either(
+    record(
+      {
+        kind: only("number"),
+        quantity: (quantity) => Object.hasOwn(BASE_UNITS, quantity as string),
+        unit: either(text, nothing),
+        labels: list(text),
+      },
+      { limits: record({ low: finite, high: finite }) },
+    ),
+    record({ kind: only("choice"), choices: list(text) }),
+    record({ kind: only("text") }),
+  ),
+});
+const dataset = record({
+  name: text,
+  fields: list(text),
+  instructions: text,
+  chart: either(
+    record({ x: text, y: text, unit: either(text, nothing) }),
+    nothing,
+  ),
+});
+const member = either(
+  record({ state: only("in"), pdfs: list(pdf) }),
+  record({ state: only("out", "undecided") }),
+);
+const result = { paper, snapshot, point, readings: list(text) };
+const BODIES: Record<Entry["kind"], Is> = {
+  field,
+  reading: record({
+    paper,
+    snapshot,
+    point: either(sentPoint, nothing),
+    doubts,
+    run: text,
+    guide: text,
+    enters: flag,
+  }),
+  result: either(
+    record({ ...result, checked: flag, doubts }),
+    record({ ...result, removed: only(true) }),
+  ),
+  dismiss: record({ readings: list(text) }),
+  dataset,
+  member,
+};
+const user = record({ kind: only("user") });
+const client = record({ kind: only("client"), client: text });
+
+export const isSubmission = record({
+  paper,
+  run: text,
+  guide: text,
+  points: list(sentPoint),
+}) as (value: unknown) => value is Submission;
+export const isPoint = point as (value: unknown) => value is OperatingPoint;
+export const isSnapshot = snapshot as (value: unknown) => value is Snapshot;
+export const isDatasetBody = dataset as (
+  value: unknown,
+) => value is DatasetBody;
+export const isMemberBody = member as (value: unknown) => value is MemberBody;
+
+/** A field whose own parts fit together. */
+export function isFieldBody(value: unknown): value is FieldBody {
+  if (!field(value)) return false;
+  const { type } = value as FieldBody;
+  if (type.kind !== "number") return true;
+  return (
+    (type.quantity === "plain"
+      ? type.unit === null
+      : type.unit !== null && unitFactor(type.unit, type.quantity) !== null) &&
+    (!type.limits || type.limits.low <= type.limits.high)
+  );
+}
+
+/** A later version may say more in an entry; that is kept, and the format tells of it. */
+export const isStoredEntry = (value: unknown): value is StoredEntry =>
+  plain(value) &&
+  [value.id, value.kind, value.object, value.at].every(text) &&
+  list(text)(value.previous) &&
+  finite(value.format) &&
+  "by" in value &&
+  "body" in value;
+
+/** What this version does not understand in an entry; null: it is an `Entry`. */
+export function unknownIn(
+  entry: StoredEntry,
+): Exclude<UnknownEntry["unknown"], "two-bodies"> | null {
+  if (entry.format !== ENTRY_FORMAT) return "format";
+  if (!Object.hasOwn(BODIES, entry.kind)) return "kind";
+  const kind = entry.kind as Entry["kind"];
+  // Only the user makes anything else than a reading, whatever a file says.
+  const by = kind === "reading" ? client : user;
+  return by(entry.by) && BODIES[kind](entry.body) ? null : "body";
+}
+
+/** The same content, whatever the order of the keys. */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b))
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((part, index) => same(part, b[index]))
+    );
+  if (!plain(a) || !plain(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && same(a[key], b[key]))
+  );
+}
+
+/** Plain data only. The sandbox of a plugin does not always have `structuredClone`. */
+export const copy = <T>(data: T): T => JSON.parse(JSON.stringify(data)) as T;
