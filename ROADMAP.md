@@ -53,8 +53,10 @@ changed on evidence.
   former names went. ZOTERO MCP Server has to know the new names before it is used again.
 - **`paper-data`** (2026-12-25, agreed for now). One record is one result, not one paper.
   The library has one list of fields, which can be extended at any time; datasets choose
-  from it. New data are found by the rule of a dataset and count only when the user has
-  confirmed them. An AI extracts values as drafts and need not draw. Datasets and their
+  from it. New data are found by the rule of a dataset. Values that an AI reads enter the table and
+  the chart by themselves, marked as not checked; the program checks them, and the user looks only at the
+  doubtful ones, and before publishing a chart at its points (2026-12-30, in place of "count only when the user has confirmed them"). What the user has
+  changed or checked no AI changes. An AI need not draw. Datasets and their
   charts are kept and can be updated at any time, by hand or by AI. They are kept in a
   database like the citations, not in notes or files of Zotero (the user leans to it).
   Values that follow from others are computed. A paper has a record for the best result of
@@ -64,7 +66,9 @@ changed on evidence.
   twice (the same DOI) is shown as a duplicate and gets no data of its own. A value links
   to its place in the PDF instead of keeping the text. The user can see and edit the data
   as a table inside the plugin. On 2026-12-30: the full text of a paper may go to Claude and Codex only when the
-  user has put the paper into a dataset, one by one or by collection. The first version takes values of lasers alone;
+  user has put the paper into a dataset, one by one or by collection. Once a collection is linked to a dataset,
+  a paper that is added to the collection later goes to them too, without a question (the user, 2026-12-30).
+  The first version takes values of lasers alone;
   what is taken from other papers, about methods for instance, is decided after a trial.
 
 **Storage and synchronization**
@@ -318,7 +322,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
 ### `ai-access`
 
 - **Purpose.** Claude or Codex reads the citations and the papers that `paper-data` needs,
-  and writes values as drafts, over an MCP service of the plugin itself. It replaces the
+  and writes values, marked as not checked, over an MCP service of the plugin itself. It replaces the
   item `mcp-read`, in which zotero-mcp-server was to read the records
   ([design of the read interface](doc/design/LOCAL_STATE_DESIGN.md#source-owned-mcp-read-interface),
   built and part of 0.21.0, never accepted).
