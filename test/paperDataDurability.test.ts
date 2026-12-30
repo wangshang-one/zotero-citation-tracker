@@ -220,6 +220,8 @@ describe("Paper data: act durability", function () {
         await rejection(() =>
           store.readings("Claude").submit(run, {
             snapshot: SNAPSHOT,
+            twins: [],
+            admitted: () => true,
             pages: [
               { pdf: PDF, pages: [{ label: "1", blocks: [] }], given: [false] },
             ],

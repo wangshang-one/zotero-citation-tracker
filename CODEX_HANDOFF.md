@@ -11,13 +11,15 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 MCP service through which an AI reads papers and writes values. The baseline is [the design](doc/design/PAPER_DATA_DESIGN.md)
 with `src/modules/paperData/contract.ts`; it names the five packages under "Order".
 
-**Package 1 (store, model, checks of what a client writes) is done:** nothing in the plugin starts it yet, and it is in no build.
-Its findings and confirmations: `paper-data\findings.md` and `paper-data\package-1\` of the records.
+**Packages 1 (store, model, checks) and 2 (the service, protections P2, P4 and P5) are done.** The part starts and ends with the plugin
+(`src/modules/paperData/paperPlugin.ts`), but both settings (`paperData.enabled`, `paperData.service`) are off and nothing in the plugin
+switches them on. Findings and confirmations: `paper-data\findings.md`, `package-1\` and `package-2\` of the records.
 
-**Next step:** package 2, the service (`startPaperService` in "Interface"; protections P2, P4 and P5; tests 3 and 6 to 8). First its interface
-goes into `contract.ts` and the design and both Codex models confirm it; then Codex Sol writes the critical tests, blind to code; their review; the code.
-What the trial has shown of the protocol is in `paper-data\findings.md`. Package 3 has to say in the window that an act answered as failed can
-be there after the next opening (P-N11).
+**Next step:** test 10 of the design with the user: Claude Code and Codex submit values, correct a fault and submit again, in the isolated trial
+Zotero with invented papers. It needs the user's yes for the tools of the service, the submitting one included; the first yes covered only
+reading. Everything is ready: `package-2\clients\` (`trial.ps1 -Clients codex-client.ps1`, `brief.md`, `mcp.json`).
+**Then package 3,** the view "Data": pictures for the user first. What it has to bring besides stands on the [roadmap](ROADMAP.md#paper-data).
+Package 3 is not delivered before test 10 has passed.
 The user has named the papers for the trial of package 5 (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`).
 
 - Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).
@@ -27,7 +29,7 @@ The user has named the papers for the trial of package 5 (2026-12-30, twenty tit
   Ubuntu `~/tools/zotero-11.0`. The installed Zotero is 11.0 since 2026-12-30. `D:\zc-z11` is a clone for faults and trials.
 - An unknown group name stops the whole `test:parallel` ("No such test file or group").
 
-Families, 2026-12-31 01:35: Claude usable (week 11 %, Fable 12 %, reset 2027-01-05 17:00); Codex usable (7d 7 %, reset 2027-01-06 11:45).
+Families, 2026-12-31 04:20: Claude usable (session 10 %, week 13 %, Fable 14 %, reset 2027-01-05 17:00; paid usage off); Codex usable (7d 9 %, reset 2027-01-06 11:45).
 
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.

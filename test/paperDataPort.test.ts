@@ -1,5 +1,10 @@
 import { assert } from "chai";
-import type { Submission } from "../src/modules/paperData/contract";
+import type {
+  PdfFile,
+  Place,
+  ReadingPort,
+  Submission,
+} from "../src/modules/paperData/contract";
 import {
   A,
   B,
@@ -17,12 +22,85 @@ import {
   savePoint,
   submission,
   submit,
+  uuid,
 } from "./paperDataFixtures";
+
+function includesFile(port: ReadingPort, paper: string, pdf: PdfFile) {
+  return port
+    .members()
+    .some(
+      (member) =>
+        member.paper === paper &&
+        member.pdfs.some(({ key, md5 }) => key === pdf.key && md5 === pdf.md5),
+    );
+}
 
 describe("Paper data: the ReadingPort authority boundary", function () {
   this.timeout(120_000);
 
   afterEach(cleanup);
+
+  it("replays submissions across printed labels while retaining every client-supplied detail", async function () {
+    const env = await environment();
+    const { store } = await prepared(env);
+    const port = store.readings("Claude");
+    const current = now();
+    current.pages[0].pages.push(current.pages[0].pages[0]);
+    const place: Place = {
+      pdf: PDF,
+      page: 0,
+      label: "folio v",
+      source: "text",
+    };
+    current.pages[0].pages[0]!.label = place.label;
+    const input = (location: Place, value = "102") =>
+      submission([point(value, "CW", "output-power", location)]);
+    const first = await port.submit(input(place), current);
+    assert.equal(first.kind, "taken");
+    const written = await logText(env);
+    for (const label of ["folio vi", null]) {
+      current.pages[0].pages[0]!.label = label;
+      assert.deepEqual(
+        await port.submit(input({ ...place, label }), current),
+        first,
+      );
+      assert.equal(await logText(env), written);
+    }
+    current.pages[0].pages[0]!.label = place.label;
+    for (const changed of [
+      input({ ...place, page: 1 }),
+      input({ ...place, part: "Table 1" }),
+      input({ ...place, source: "table" }),
+      input(place, "38"),
+    ]) {
+      const before = await logText(env);
+      const next = await port.submit(changed, current);
+      assert.equal(next.kind, "taken");
+      assert.notDeepEqual(next, first);
+      assert.notEqual(await logText(env), before);
+    }
+  });
+
+  it("returns memberships and PDF consent for the requested dataset only", async function () {
+    const { store, dataset } = await prepared(await environment());
+    const other = await store.saveDataset(null, {
+      ...DATASET,
+      name: "Another dataset",
+    });
+    await store.setMembers(other, [
+      { of: A, body: { state: "in", pdfs: [PDF2] } },
+    ]);
+    const port = store.readings("Claude");
+    assert.sameDeepMembers(port.members(dataset), [
+      { paper: A, pdfs: [PDF] },
+      { paper: B, pdfs: [PDF] },
+    ]);
+    assert.deepEqual(port.members(other), [{ paper: A, pdfs: [PDF2] }]);
+    assert.deepEqual(port.members(uuid()), []);
+    await store.setMembers(dataset, [{ of: A, body: { state: "out" } }]);
+    assert.deepEqual(port.members(dataset), [{ paper: B, pdfs: [PDF] }]);
+    assert.deepEqual(port.members(other), [{ paper: A, pdfs: [PDF2] }]);
+  });
 
   it("exposes only reading operations and cannot forge user entries or checked rows", async function () {
     const env = await environment();
@@ -55,7 +133,7 @@ describe("Paper data: the ReadingPort authority boundary", function () {
       (await port.papers(dataset)).map(({ paper }) => paper),
       [A, B],
     );
-    assert.isTrue(await port.mayRead(A, PDF));
+    assert.isTrue(includesFile(port, A, PDF));
     assert.equal(
       await logText(env),
       prefix,
@@ -186,7 +264,7 @@ describe("Paper data: the ReadingPort authority boundary", function () {
       })),
       { paper: A, state: "read" },
     );
-    assert.isTrue(await port.mayRead(A, PDF));
+    assert.isTrue(includesFile(port, A, PDF));
     const outside = "users/7/items/EEEE5555";
     const otherLibrary = "groups/7/items/AAAA1111";
     const newFile = { ...PDF, md5: "a".repeat(32) };
@@ -220,7 +298,7 @@ describe("Paper data: the ReadingPort authority boundary", function () {
       [A, PDF2],
       [A, newFile],
     ] as const) {
-      assert.isFalse(await port.mayRead(paper, pdf));
+      assert.isFalse(includesFile(port, paper, pdf));
     }
     const unknown = await refusal(outside, PDF);
     assert.deepEqual(await refusal(otherLibrary, PDF), unknown);
@@ -228,7 +306,7 @@ describe("Paper data: the ReadingPort authority boundary", function () {
     await refusal(A, newFile);
     await refusal(A, PDF, 4);
     await store.setMembers(dataset, [{ of: A, body: { state: "out" } }]);
-    assert.isFalse(await port.mayRead(A, PDF));
+    assert.isFalse(includesFile(port, A, PDF));
     assert.deepEqual(await refusal(A, PDF), unknown);
     const papers = await port.papers(dataset);
     assert.deepEqual(
@@ -241,8 +319,8 @@ describe("Paper data: the ReadingPort authority boundary", function () {
     await store.setMembers(dataset, [
       { of: A, body: { state: "in", pdfs: [newFile] } },
     ]);
-    assert.isFalse(await port.mayRead(A, PDF));
-    assert.isTrue(await port.mayRead(A, newFile));
+    assert.isFalse(includesFile(port, A, PDF));
+    assert.isTrue(includesFile(port, A, newFile));
     await refusal(A, PDF);
   });
 
@@ -257,11 +335,11 @@ describe("Paper data: the ReadingPort authority boundary", function () {
       { of: A, body: { state: "in", pdfs: [PDF2] } },
     ]);
     const port = store.readings("Claude");
-    assert.isTrue(await port.mayRead(A, PDF));
-    assert.isTrue(await port.mayRead(A, PDF2));
+    assert.isTrue(includesFile(port, A, PDF));
+    assert.isTrue(includesFile(port, A, PDF2));
     await store.setMembers(dataset, [{ of: A, body: { state: "out" } }]);
-    assert.isFalse(await port.mayRead(A, PDF));
-    assert.isTrue(await port.mayRead(A, PDF2));
+    assert.isFalse(includesFile(port, A, PDF));
+    assert.isTrue(includesFile(port, A, PDF2));
     const answer = await port.submit(submission(), now());
     assert.equal(answer.kind, "refused");
     if (answer.kind === "refused")
@@ -271,7 +349,7 @@ describe("Paper data: the ReadingPort authority boundary", function () {
         reason: "other-pdf",
       });
     await store.setMembers(other, [{ of: A, body: { state: "out" } }]);
-    assert.isFalse(await port.mayRead(A, PDF2));
+    assert.isFalse(includesFile(port, A, PDF2));
     assert.deepEqual(await port.submit(submission(), now()), {
       kind: "refused",
       faults: [{ point: null, field: null, reason: "not-a-member" }],

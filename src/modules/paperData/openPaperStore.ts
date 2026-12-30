@@ -8,6 +8,7 @@ import {
   type Doubt,
   type Entry,
   type EntryId,
+  type FaultReason,
   type FieldBody,
   type Held,
   type ObjectId,
@@ -279,14 +280,13 @@ function createStore(
             .papersOf(dataset)
             .map(({ paper }) => ({ paper, ...model.progress(dataset, paper) })),
         ),
-      mayRead: (paper, pdf) =>
-        read(
-          () =>
-            model
-              .named(paper)
-              ?.some(({ key, md5 }) => key === pdf.key && md5 === pdf.md5) ??
-            false,
-        ),
+      members: (dataset) => {
+        open();
+        return [...model.members(dataset)].map(([paper, pdfs]) =>
+          copy({ paper, pdfs }),
+        );
+      },
+      isDuplicate: (paper, twins) => read(() => isDuplicate(paper, twins)),
       submit: async (submission, now) => {
         if (!isSubmission(submission)) wrong("Not a submission");
         const sent = copy(submission);
@@ -295,18 +295,22 @@ function createStore(
     };
   }
 
+  function isDuplicate(paper: PaperPath, twins: PaperPath[]): boolean {
+    return !model.holds(paper) && twins.some((twin) => model.holds(twin));
+  }
+
   async function submit(
     client: string,
     submission: Submission,
     now: PaperNow,
   ): Promise<SubmitAnswer> {
     const { paper, run, guide, points } = submission;
-    const named = model.named(paper);
-    if (!named)
-      return {
-        kind: "refused",
-        faults: [{ point: null, field: null, reason: "not-a-member" }],
-      };
+    const refusal = (reason: FaultReason): SubmitAnswer => ({
+      kind: "refused",
+      faults: [{ point: null, field: null, reason }],
+    });
+    const named = model.members().get(paper);
+    if (!named) return refusal("not-a-member");
     const first = model
       .submissions(paper, client)
       .find((readings) => isSame(submission, readings));
@@ -316,6 +320,8 @@ function createStore(
         readings: first.map(answered),
         waits: !first[0].body.enters,
       });
+
+    if (isDuplicate(paper, now.twins)) return refusal("duplicate");
 
     const fields = model.fields();
     const pages = named.map(
@@ -357,6 +363,7 @@ function createStore(
         },
       }),
     );
+    if (!now.admitted()) return refusal("not-a-member");
     const entries = await write({ kind: "client", client }, drafts);
     return copy({
       kind: "taken",
@@ -372,6 +379,17 @@ const answered = ({ id, object, body: { doubts } }: Reading) => ({
   doubts,
 });
 
+/** The client does not send the printed labels, and a file that has gone gives none. */
+const withoutLabels = (point: OperatingPoint | null) =>
+  point && {
+    ...point,
+    values: Object.fromEntries(
+      Object.entries(point.values).map(([id, held]) => [
+        id,
+        { ...held, place: held.place && { ...held.place, label: null } },
+      ]),
+    ),
+  };
 function isSame(
   { run, guide, points }: Submission,
   readings: Reading[],
@@ -381,8 +399,8 @@ function isSame(
     body.run === run &&
     body.guide === guide &&
     same(
-      points.length ? points : [null],
-      readings.map((reading) => reading.body.point),
+      (points.length ? points : [null]).map(withoutLabels),
+      readings.map((reading) => withoutLabels(reading.body.point)),
     )
   );
 }

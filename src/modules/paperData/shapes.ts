@@ -33,7 +33,7 @@ const list =
   (form: Is): Is =>
   (value) =>
     Array.isArray(value) && value.every(form);
-const plain = (value: unknown): value is Record<string, unknown> =>
+export const plain = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const each =
   (form: Is): Is =>
@@ -58,7 +58,7 @@ const paper: Is = (value) =>
   );
 export const isPaperPath = (value: unknown): value is string => paper(value);
 
-const value = either(
+export const isValue = either(
   record(
     {
       kind: only("number"),
@@ -72,20 +72,20 @@ const value = either(
   record({ kind: only("text"), text }),
   record({ kind: only("not-reported") }),
 );
-const pdf = record({
+export const isPdfFile = record({
   key: (key) => text(key) && /^[A-Z0-9]{8}$/.test(key as string),
   md5: (md5) => text(md5) && /^[0-9a-f]{32}$/.test(md5 as string),
 });
 const place = record(
   {
-    pdf,
+    pdf: isPdfFile,
     page: count,
     label: either(text, nothing),
     source: only("text", "table", "caption", "figure"),
   },
   { part: text },
 );
-const held = { value, place: either(place, nothing) };
+const held = { value: isValue, place: either(place, nothing) };
 const pointOf = (values: Is) =>
   record({
     name: text,
@@ -142,7 +142,7 @@ const dataset = record({
   ),
 });
 const member = either(
-  record({ state: only("in"), pdfs: list(pdf) }),
+  record({ state: only("in"), pdfs: list(isPdfFile) }),
   record({ state: only("out", "undecided") }),
 );
 const result = { paper, snapshot, point, readings: list(text) };

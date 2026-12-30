@@ -302,7 +302,15 @@ The packages inside stage 2 and the places of all other items are the lead's.
   its citation lines and the choice of works are those of the Map (`one-plugin`,
   `paper-data` above).
 - **State.** Designed anew for Zotero 11 on 2026-12-30 and confirmed by Codex Sol and Astra: [the design](doc/design/PAPER_DATA_DESIGN.md), with five
-  packages in order. The first one, the store with its checks, is built (2026-12-31); nothing starts it yet.
+  packages in order. The first two, the store with its checks and the service for the AI, are built (2026-12-31). Both settings are off, and
+  nothing in the plugin switches them on yet.
+- **Before package 3 is delivered** (it gives the window in which the part is switched on): test 10 of the design with Claude Code and
+  Codex themselves, together with the user, because both let a tool that writes run only with the user's yes. Codex has read the
+  guide, the lists and every page (2026-12-31).
+- **With package 3:** the settings refuse the port 0, for which Zotero would take a port of its own that no client knows. The window says
+  that an act that was answered as failed can be there after the next opening.
+- **Before the start in the daily Zotero:** a paper keeps its place in the datasets when the user signs in to Zotero, which changes the path of the
+  personal library.
   The first list of fields is extended after the trial for waveguides, single-crystal fibres and amplifiers.
 - **Records:** `%LOCALAPPDATA%\agent-records\zotero-craft\paper-data\`; the design of 2026-12-25, which it replaces:
   `%LOCALAPPDATA%\agent-records\data-grapher\`.

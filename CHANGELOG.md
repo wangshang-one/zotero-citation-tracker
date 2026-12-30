@@ -9,7 +9,10 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 - **A long entry of the change log is safe on the disk as a whole.** Of an entry over 64 KB only its last part was forced onto the disk before the database
   took the change. After a sudden loss of power the log could have lacked the rest; the database had it.
 
-Validation: On 2026-12-31, with Zotero 11.0 and made-up data in isolated profiles: the tests of the store, with one that watches every write of a long entry. A real loss of power was not tried.
+- **Prepared, not usable yet:** the data of papers and a service on this computer through which Claude Code or Codex reads the papers of a dataset
+  and submits values. Both settings are off and stand in no window.
+
+Validation: On 2026-12-31, with Zotero 11.0 and made-up data in isolated profiles: the tests of the store, with one that watches every write of a long entry; the tests of the service over the real socket; reading by a real Codex. A real loss of power and a submission by a real client were not tried.
 
 ## 0.29.0 - 2026-12-30
 

@@ -1,5 +1,6 @@
 /**
- * The contract of the data of papers, package 1: store, model and checks.
+ * The contract of the data of papers: store, model and checks. The service and the start of
+ * the part have theirs in `serviceContract.ts`.
  * `doc/design/PAPER_DATA_DESIGN.md` owns the reasons and the rules; this file fixes
  * the names and the points that the design leaves to the code.
  *
@@ -511,8 +512,19 @@ export interface Submission {
 /** What the service itself knows of the paper; nothing of it comes from the client. */
 export interface PaperNow {
   snapshot: Snapshot;
-  /** The PDFs that the entry of the paper names, as Zotero gives them now. */
+  /**
+   * Of the PDFs that the entry of the paper names, those whose file is still the one with
+   * the MD5 of the entry, with the text of that file. One that is left out counts as not read.
+   */
   pages: PdfPages[];
+  /** Other items of the library with the same DOI (decision 16). */
+  twins: PaperPath[];
+  /**
+   * Asked in the act, directly before it writes; false: nothing is written, refused as
+   * "not-a-member". An act that has begun to write ends. The service asks there whether it
+   * still runs, whether the client still has its key, and `library.still` for the paper.
+   */
+  admitted(): boolean;
 }
 
 export type FaultReason =
@@ -528,6 +540,8 @@ export type FaultReason =
   | "other-pdf"
   | "too-long"
   | "not-a-member"
+  /** The paper holds nothing, and one of `twins` has data (decision 16). */
+  | "duplicate"
   | "refused-by-user";
 
 export interface Fault {
@@ -552,6 +566,7 @@ export type SubmitAnswer =
  * All that the service can reach. It writes `reading` entries and nothing else; the
  * store sets client, ids, `previous`, `at` and `enters` itself.
  */
+// Its functions are its own properties and need no `this`.
 export interface ReadingPort {
   fields(): Promise<Record<ObjectId, FieldBody>>;
   datasets(): Promise<{ object: ObjectId; body: DatasetBody }[]>;
@@ -563,13 +578,24 @@ export interface ReadingPort {
       rows: Row[];
     }[]
   >;
-  /** Whether this file of this paper is named by a dataset now. */
-  mayRead(paper: PaperPath, pdf: PdfFile): Promise<boolean>;
   /**
-   * A submission with the same content, `run` included, of the same client for the same
+   * At once, and not as a promise: every paper that is in a dataset after the last act that
+   * has succeeded, once, with the PDFs that its entries name; with a dataset those of that
+   * one, none for a dataset that is not there. After `close` it throws.
+   */
+  members(dataset?: ObjectId): { paper: PaperPath; pdfs: PdfFile[] }[];
+  /**
+   * The paper has no result and no reading that is not dismissed, and one of `twins` has
+   * one, a removed result included.
+   */
+  isDuplicate(paper: PaperPath, twins: PaperPath[]): Promise<boolean>;
+  /**
+   * A submission with the same content, `run` included and without the printed labels of the
+   * pages, which the client does not send, of the same client for the same
    * paper gives the first answer again and writes nothing, also after a new opening and
    * when its readings were dismissed since. For a paper that is not in a dataset now it is
-   * refused as any other.
+   * refused as any other. The order in the act: member now; the first answer again; then
+   * duplicate, the checks, `admitted`, the writing.
    */
   submit(submission: Submission, now: PaperNow): Promise<SubmitAnswer>;
 }

@@ -35,6 +35,10 @@ declare namespace _ZoteroTypes {
       "trackerSyncAccount": string;
       "trackerSyncDeclined": boolean;
       "trackerTwoListsTold": string;
+      "paperData.enabled": boolean;
+      "paperData.service": boolean;
+      "paperData.port": number;
+      "paperData.keys": string;
     };
   }
 }

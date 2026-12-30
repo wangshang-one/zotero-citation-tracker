@@ -90,6 +90,8 @@ export function submission(
 export function now(): PaperNow {
   return {
     snapshot: { ...SNAPSHOT },
+    twins: [],
+    admitted: () => true,
     pages: [
       {
         pdf: PDF,

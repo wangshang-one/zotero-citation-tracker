@@ -184,17 +184,19 @@ export class PaperModel {
     return papers;
   }
 
-  /** The PDFs that any dataset names for a paper; null: it is in none. */
-  named(paper: PaperPath): PdfFile[] | null {
-    let named: PdfFile[] | null = null;
+  /** The papers that are in this dataset, or in any, each with the PDFs that it names. */
+  members(dataset?: ObjectId): Map<PaperPath, PdfFile[]> {
+    const members = new Map<PaperPath, PdfFile[]>();
     for (const { object } of this.datasets()) {
-      const body = this.member(object, paper);
-      if (body.state !== "in") continue;
-      named ??= [];
-      for (const pdf of body.pdfs)
-        if (!named.some((other) => same(other, pdf))) named.push(pdf);
+      if (dataset !== undefined && object !== dataset) continue;
+      for (const { paper, pdfs } of this.papersOf(object)) {
+        const named = members.get(paper) ?? [];
+        members.set(paper, named);
+        for (const pdf of pdfs)
+          if (!named.some((other) => same(other, pdf))) named.push(pdf);
+      }
     }
-    return named;
+    return members;
   }
 
   private readings(paper: PaperPath): Reading[] {
@@ -218,6 +220,17 @@ export class PaperModel {
   /** The paper holds nothing at all yet: no reading, no result (decision 9). */
   isUntouched(paper: PaperPath): boolean {
     return !this.points.has(paper) && !this.unclear.has(paper);
+  }
+
+  /** The paper has a result, a removed one included, or a reading that is not dismissed. */
+  holds(paper: PaperPath): boolean {
+    return (
+      this.unclear.has(paper) ||
+      this.readings(paper).some(({ id }) => !this.dismissed.has(id)) ||
+      [...(this.points.get(paper) ?? [])].some(
+        (object) => this.of(object, "result").length > 0,
+      )
+    );
   }
 
   /** The readings that one act of this client has brought for a paper, act by act. */

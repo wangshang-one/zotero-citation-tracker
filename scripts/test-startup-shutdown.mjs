@@ -27,8 +27,9 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture(store, overrides = {}) {
+function fixture(store, overrides = {}, paperEnd = Promise.resolve()) {
   const events = [];
+  const paperEvents = [];
   const fallback = new Proxy(
     {},
     {
@@ -53,6 +54,14 @@ function fixture(store, overrides = {}) {
       createZoteroAbortController: () => new globalThis.AbortController(),
     },
     "./modules/trackerStore/runtime": store,
+    "./modules/paperData/paperPlugin": {
+      startPapers: () => paperEvents.push("start"),
+      async stopPapers() {
+        paperEvents.push("stop");
+        await paperEnd;
+        paperEvents.push("closed");
+      },
+    },
     ...overrides,
   };
   const data = {
@@ -83,32 +92,36 @@ function fixture(store, overrides = {}) {
       },
     },
   }).default;
-  return { hooks, data, events };
+  return { hooks, data, events, paperEvents };
 }
 
-function storeFixture() {
+function storeFixture(paperEnd) {
   const environment = {};
   const started = deferred();
   const released = deferred();
   const calls = [];
-  const f = fixture({
-    productionRuntimeEnvironment() {
-      calls.push("environment");
-      return { environment, dispose: () => calls.push("dispose") };
+  const f = fixture(
+    {
+      productionRuntimeEnvironment() {
+        calls.push("environment");
+        return { environment, dispose: () => calls.push("dispose") };
+      },
+      startTrackerRuntime(input) {
+        calls.push(input);
+        return started.promise;
+      },
+      async stopTrackerRuntime() {
+        // The real stop joins the pending start before closing the store.
+        calls.push("stop");
+        await started.promise;
+        await released.promise;
+        calls.push("closed");
+      },
+      trackerRuntime: () => undefined,
     },
-    startTrackerRuntime(input) {
-      calls.push(input);
-      return started.promise;
-    },
-    async stopTrackerRuntime() {
-      // The real stop joins the pending start before closing the store.
-      calls.push("stop");
-      await started.promise;
-      await released.promise;
-      calls.push("closed");
-    },
-    trackerRuntime: () => undefined,
-  });
+    {},
+    paperEnd,
+  );
   return { ...f, calls, environment, started, released };
 }
 
@@ -147,11 +160,15 @@ function assertPrepared(events) {
   );
 }
 
-test("an inert production start releases the environment and starts nothing else", async () => {
+test("an inert production citation start releases its environment and leaves papers running", async () => {
   const f = storeFixture();
   f.started.resolve({ kind: "inert", reason: "already-started" });
   f.released.resolve();
-  await f.hooks.onStartup();
+  const startup = f.hooks.onStartup();
+  assert.deepEqual(f.paperEvents, ["start"]);
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.events, []);
+  await startup;
   assertPrepared(f.events);
   assert.ok(!f.data.initialized);
   assert.deepEqual(f.calls, [
@@ -161,25 +178,40 @@ test("an inert production start releases the environment and starts nothing else
     "closed",
     "dispose",
   ]);
+  assert.deepEqual(f.paperEvents, ["start"]);
+  await f.hooks.onShutdown();
+  assert.deepEqual(f.paperEvents, ["start", "stop", "closed"]);
 });
 
 // A key that is just being saved goes on after it by itself, and would start again what
 // the stop has ended already. So the settings end first, before anything can wait.
 test("a shutdown ends the settings before it stops or waits for anything", async () => {
-  const f = storeFixture();
+  const paperEnd = deferred();
+  const f = storeFixture(paperEnd.promise);
   f.started.resolve({ kind: "running" });
   f.released.resolve();
   await f.hooks.onStartup();
   f.events.length = 0;
-  const shutdown = f.hooks.onShutdown();
-  assert.equal(f.events[0], "endOpenSettings");
-  await shutdown;
-  assert.ok(f.events.includes("stopOpenAlexHealthMonitoring"));
-  assert.ok(f.events.includes("disposeSavedWorks"));
+  let stopped = false;
+  const shutdown = f.hooks.onShutdown().then(() => (stopped = true));
+  try {
+    assert.equal(f.events[0], "endOpenSettings");
+    assert.deepEqual(f.paperEvents, ["start", "stop"]);
+    await setImmediate();
+    assert.ok(f.events.includes("stopOpenAlexHealthMonitoring"));
+    assert.ok(f.events.includes("disposeSavedWorks"));
+    assert.ok(f.events.includes("unregister"));
+    assert.equal(stopped, false, "shutdown still waits for papers");
+  } finally {
+    paperEnd.resolve();
+    await shutdown;
+  }
+  assert.deepEqual(f.paperEvents, ["start", "stop", "closed"]);
 });
 
 test("shutdown joins pending production store startup and release", async () => {
-  const f = storeFixture();
+  const paperEnd = deferred();
+  const f = storeFixture(paperEnd.promise);
   const startup = f.hooks.onStartup().catch((error) => error);
   await setImmediate();
   assert.deepEqual(f.calls, ["environment", f.environment]);
@@ -187,6 +219,10 @@ test("shutdown joins pending production store startup and release", async () => 
   const shutdown = f.hooks.onShutdown().then(() => (stopped = true));
   await setImmediate();
   assert.deepEqual(f.calls, ["environment", f.environment, "stop"]);
+  assert.deepEqual(f.paperEvents, ["start", "stop"]);
+  paperEnd.resolve();
+  await setImmediate();
+  assert.deepEqual(f.paperEvents, ["start", "stop", "closed"]);
   assert.equal(stopped, false);
   f.started.resolve({ kind: "running" });
   await setImmediate();

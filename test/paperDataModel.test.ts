@@ -308,7 +308,15 @@ describe("Paper data: user acts and heads", function () {
         await append(env, { number: log.at(-1)!.number + 1, entries: heads });
         const reopened = await open(env);
         const port = reopened.readings("Claude");
-        assert.isFalse(await port.mayRead(A, PDF));
+        assert.isFalse(
+          port
+            .members()
+            .some(
+              ({ paper, pdfs }) =>
+                paper === A &&
+                pdfs.some(({ key, md5 }) => key === PDF.key && md5 === PDF.md5),
+            ),
+        );
         assert.deepEqual(
           (await port.papers(dataset)).map(({ paper }) => paper),
           [B],

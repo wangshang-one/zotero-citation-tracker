@@ -27,3 +27,8 @@ pref("trackerSyncAccount", "");
 pref("trackerSyncDeclined", false);
 // The papers with two citation lists of which the user was told after a sign-in.
 pref("trackerTwoListsTold", "");
+// The data of papers and their service for an AI.
+pref("paperData.enabled", false);
+pref("paperData.service", false);
+pref("paperData.port", 23127);
+pref("paperData.keys", "");

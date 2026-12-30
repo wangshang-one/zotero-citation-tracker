@@ -52,6 +52,7 @@ import {
   stopMainWindowUi,
   unregisterMainWindowUi,
 } from "./modules/mainWindowUi";
+import { startPapers, stopPapers } from "./modules/paperData/paperPlugin";
 import { RuntimeLifecycle } from "./modules/runtimeLifecycle";
 import { RelationshipService } from "./modules/relationshipService";
 import { openCenterPaper } from "./modules/referenceCenter";
@@ -1174,6 +1175,7 @@ export async function startRuntime(
 function onStartup(): Promise<void> {
   if (runtimeLifecycle.phase === "running") return Promise.resolve();
   if (startupPromise) return startupPromise;
+  startPapers();
   const pending = startRuntime();
   startupPromise = pending;
   const clearPending = () => {
@@ -1208,6 +1210,15 @@ async function stopRuntime(): Promise<void> {
 }
 
 async function onShutdown(): Promise<void> {
+  const papersEnded = stopPapers();
+  try {
+    await endCitations();
+  } finally {
+    await papersEnded;
+  }
+}
+
+async function endCitations(): Promise<void> {
   // First: a key that is just being saved must not start again what stops here.
   endOpenSettings();
   releaseAllWindowMaterial();
