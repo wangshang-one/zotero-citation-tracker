@@ -202,7 +202,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
 ### `zotero-11`
 
 - **Purpose.** The plugin works on Zotero 11, and only there (`zotero-11-only`).
-- **Built** as 0.28.0 (2026-12-30) by its [design](doc/design/ZOTERO_11_DESIGN.md), with the old stylesheets after an update (R1 of
+- **Published** as 0.28.0 (2026-12-30), by its [design](doc/design/ZOTERO_11_DESIGN.md), with the old stylesheets after an update (R1 of
   `release-0270\findings.md`). The suite and CI run on Zotero 11.0.
 - **Remaining.** The user upgrades both computers on the same day, by the steps they get from the lead: Zotero 11, then Zotero Craft. The
   other plugin in use, Linter for Zotero (zotero-format-metadata, 4.0.8 for Zotero 10), has a version of its own for Zotero 11 (5.0.1;

@@ -7,13 +7,12 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 
 ## Current item
 
-[`zotero-11`](ROADMAP.md#zotero-11): 0.28.0, only for Zotero 11 (the user, 2026-12-29). Critical. Built, reviewed and confirmed on 2026-12-30; design:
-[Zotero 11](doc/design/ZOTERO_11_DESIGN.md) (revision 12). **Next step:** publish 0.28.0 where the releases page does not have it yet
-([checklist](doc/RELEASE_CHECKLIST.md)), then the user upgrades both computers on the same day; both stay on Zotero 10 until they get the steps.
-Then `paper-data` with `ai-access`.
+[`zotero-11`](ROADMAP.md#zotero-11): 0.28.0, only for Zotero 11 (the user, 2026-12-29). Critical. Published on 2026-12-30 and tried with the
+published files; design: [Zotero 11](doc/design/ZOTERO_11_DESIGN.md) (revision 12). **It waits for the user:** they have the steps and upgrade both
+computers on the same day. **Next step meanwhile:** `paper-data` with `ai-access`.
 
 - Records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`: `findings.md` (every finding, review, confirmation and fault), `final-2\` (the final
-  runs), `delivery-*\` (0.27.0 on Zotero 10, the same profile on Zotero 11, the update to 0.28.0, a key saved while Zotero closes).
+  runs), `delivery-*\` and `published\` (0.27.0 on Zotero 10, the same profile on Zotero 11, the update to 0.28.0, a key saved while Zotero closes).
 - Zotero 11.0 for tests, from zotero.org: `%LOCALAPPDATA%\agent-tools\zotero-11.0\Zotero_win-x64\zotero.exe` (`ZOTERO_PLUGIN_ZOTERO_BIN_PATH`), and in
   Ubuntu `~/tools/zotero-11.0`. The installed Zotero stays 10.0.11 until the user upgrades. `D:\zc-z11` is a clone for faults and trials.
 - An unknown group name stops the whole `test:parallel` ("No such test file or group").
@@ -48,7 +47,7 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 ## State of the tree and of the delivery
 
 - The repository starts with one commit of 2026-12-24.
-- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26), 0.24.0 and 0.25.0 (both 2026-12-27), 0.26.0 and 0.27.0 (both 2026-12-29) are published
+- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26), 0.24.0 and 0.25.0 (both 2026-12-27), 0.26.0 and 0.27.0 (both 2026-12-29) and 0.28.0 (2026-12-30) are published
   ([changelog](CHANGELOG.md)). Zotero's own update brings a published version to every computer.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.

@@ -25,6 +25,10 @@ Windows 11, none failed, 3 not run; 315 of the synchronization; 51 of the server
 package in a throwaway profile: Zotero 10.0.11 with 0.27.0 is not offered this version; Zotero 11.0 turns 0.27.0 off, finds this one, installs
 and starts it on the same store, and a key typed while Zotero closes is there at the next start. Not tried: a real library, and the live connection to a real project.
 
+Acceptance after publishing (2026-12-30): Claude Opus 5.6 tried the published files the same way, with made-up papers in a throwaway profile. Zotero 10.0.11
+with 0.27.0 is offered nothing; Zotero 11.0 turns 0.27.0 off, is offered 0.28.0, installs and starts it on the same store, also after a restart, and the key
+typed while Zotero closed is there. The signs and both tones look right.
+
 ## 0.27.0 - 2026-12-29
 
 It needs Zotero 10; 0.28.0 will need Zotero 11. Zotero installs it by itself, or through
