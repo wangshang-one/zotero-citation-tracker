@@ -101,6 +101,6 @@
   gets no native popup machinery and cannot scroll. Either way, use it only for
   lists bounded by an item's actual locations; never enumerate a library with it.
 
-## Shared rules (from agent-config)
+## Shared rules (from agent-craft)
 
-The user's working rules for every model are in the `agent-config` repository beside this one: `../agent-config`, relative to the folder of this file. Before leading work, read its `AGENTS.md` and every file on its read list, in order. If it is not there, use the location in your global instruction file. If you still cannot tell where it is, do not lead, and tell the user.
+The user's working rules for every model are in the `agent-craft` repository beside this one: `../agent-craft`, relative to the folder of this file. Before leading work, read its `AGENTS.md` and every file on its read list, in order. If it is not there, use the location in your global instruction file. If you still cannot tell where it is, do not lead, and tell the user.
