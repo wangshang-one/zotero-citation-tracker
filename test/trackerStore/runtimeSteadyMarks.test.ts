@@ -1,3 +1,5 @@
+import { registerLibraryViewUi } from "../../src/modules/mainWindowUi";
+import { paneOf } from "../libraryTabs";
 import { assert } from "chai";
 import {
   clearCitationCheckDiagnostic,
@@ -7,7 +9,6 @@ import {
 import {
   disposeCollectionTreeCitationBadges,
   initializeCollectionTreeCitationBadges,
-  registerCollectionTreeCitationBadgesForWindow,
 } from "../../src/modules/collectionTreeCitationBadges";
 import * as access from "../../src/modules/trackerStoreAccess";
 import { getString } from "../../src/utils/locale";
@@ -45,9 +46,11 @@ describe("the marks of the collection tree stay", function () {
   it("a start, a tree made anew, a row that fails and a stop during a check: Zotero's own icons come back at once", async function () {
     const { papers, tree, rows, settled, shown, truth } = library;
     const main = Zotero.getMainWindow();
-    const box = main.document.getElementById("zotero-collections-tree")!;
+    const view = paneOf(main).libraryView;
+    const box = view.getElement("zotero-collections-tree")!;
+    const treeID = view.collectionsView.id;
     const drawn = () =>
-      [...box.querySelectorAll('[id^="collection-tree-row-"]')].map((row) => {
+      [...box.querySelectorAll(`[id^="${treeID}-row-"]`)].map((row) => {
         const icon = row.querySelector(".cell-icon") as HTMLElement;
         const { backgroundImage, opacity, position, width, height } =
           main.getComputedStyle(icon)!;
@@ -68,7 +71,7 @@ describe("the marks of the collection tree stay", function () {
     };
     const start = () => {
       initializeCollectionTreeCitationBadges();
-      registerCollectionTreeCitationBadgesForWindow(main);
+      registerLibraryViewUi(paneOf(main).libraryView, main);
     };
     await settled();
     disposeCollectionTreeCitationBadges();
@@ -90,7 +93,7 @@ describe("the marks of the collection tree stay", function () {
 
     // What an icon had before a mark, it has afterwards.
     const icon = box.querySelector(
-      `[id="collection-tree-row-${tree.getRowIndexByID("C" + rows.first.id)}"] .cell-icon`,
+      `[id="${treeID}-row-${tree.getRowIndexByID("C" + rows.first.id)}"] .cell-icon`,
     ) as HTMLElement;
     icon.title = "Zotero's own";
     icon.style.marginInlineStart = "0px";
@@ -106,7 +109,7 @@ describe("the marks of the collection tree stay", function () {
       // The same in the moment that the arrows stay after a check, and an icon
       // that is not one of the expected is left alone.
       const odd = box.querySelector(
-        `[id="collection-tree-row-${tree.getRowIndexByID("C" + rows.other.id)}"] .cell-icon`,
+        `[id="${treeID}-row-${tree.getRowIndexByID("C" + rows.other.id)}"] .cell-icon`,
       ) as HTMLElement;
       odd.classList.replace("icon-collection", "icon-another");
       start();
@@ -125,7 +128,7 @@ describe("the marks of the collection tree stay", function () {
 
       // The tree is made anew: the box stays, the tree in it is another one.
       start();
-      const old = main.document.getElementById("collection-tree")!;
+      const old = view.getElement(treeID)!;
       const anew = old.cloneNode(true) as HTMLElement;
       for (const one of anew.querySelectorAll(".cell-icon"))
         for (const name of one.getAttributeNames())
@@ -184,11 +187,17 @@ describe("the marks of the collection tree stay", function () {
           };
         };
       try {
-        assert.throws(start, "no observer");
+        const logged: unknown[] = [];
+        Zotero.logError = (error) => logged.push(error);
+        start();
+        assert.include(logged.map(String).join(), "no observer");
       } finally {
+        Zotero.logError = logError;
         (main as unknown as { MutationObserver: unknown }).MutationObserver =
           Observer;
       }
+      assert.equal(marks(), 0, "failed view has no partial marks");
+      disposeCollectionTreeCitationBadges();
       clean("after a start that failed");
       start();
       assert.deepEqual(shown(), truth(), "started again");
@@ -204,7 +213,7 @@ describe("the marks of the collection tree stay", function () {
       const rebuilt = access.rebuildTrackerLibraryIndex();
       const said = ({ id }: Zotero.Collection) => {
         const mark = box.querySelector(
-          `[id="collection-tree-row-${tree.getRowIndexByID("C" + id)}"] .cell-icon`,
+          `[id="${treeID}-row-${tree.getRowIndexByID("C" + id)}"] .cell-icon`,
         ) as HTMLElement;
         return [mark.dataset.zoteroCraftScope, mark.title];
       };

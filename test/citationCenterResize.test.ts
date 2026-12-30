@@ -1,3 +1,4 @@
+import { windowAddress } from "../src/modules/windowAddress";
 import { config } from "../package.json";
 import { paneFooterFor } from "../src/modules/paneFooter";
 import { assert } from "chai";
@@ -1843,8 +1844,7 @@ describe("Citation Center native resize", function () {
     const classify = (window: Window) => {
       if (
         !window.closed &&
-        window.document.documentURI ===
-          "chrome://zoterocraft/content/citationCenter.xhtml"
+        window.document.documentURI === windowAddress("citationCenter")
       ) {
         ownedWindows.add(window);
         const listener = classifiers.get(window);

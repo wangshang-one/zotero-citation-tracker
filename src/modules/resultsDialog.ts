@@ -621,10 +621,12 @@ function notReadyAsync(name: string): () => Promise<void> {
 async function openCitationCenterDialog(
   openRequest: CitationCenterOpenRequest,
   {
+    owner,
     sidebarFilter: requestedSidebarFilter,
     newWindow,
     windowKey,
   }: {
+    owner?: Window;
     sidebarFilter?: CitationCenterSidebarFilter;
     newWindow?: boolean;
     windowKey?: string;
@@ -871,7 +873,7 @@ async function openCitationCenterDialog(
       );
     return bridge;
   };
-  const size = centerWindowGeometry();
+  const size = centerWindowGeometry(owner);
   const preferredSidebarRatio = citationCenterSidebarRatio(
     getPref("citationCenterSidebarRatio"),
   );
@@ -3954,6 +3956,7 @@ async function openCitationCenterDialog(
       // native title bar, and sidebar navigation must not retitle the window.
       getString("citation-center-title"),
       size,
+      owner,
     );
     if (!dialog.window) throw new Error("Citation Center: no window handle");
     dialog.window.addEventListener("activate", used);
@@ -3987,6 +3990,7 @@ async function openCitationCenterDialog(
 export async function showCitationCenter(
   options: {
     focusedItem?: Zotero.Item;
+    owner?: Window;
     sidebarFilter?: CitationCenterSidebarFilter;
     refreshFocused?: boolean;
     newWindow?: boolean;
@@ -4015,6 +4019,7 @@ export async function showCitationCenter(
  * Center window that should host the view when it is still open, and the
  * view. */
 export interface CitationCenterReferencesTarget {
+  owner?: Window;
   item?: Zotero.Item;
   remote?: { id?: string; doi?: string | null; title?: string | null };
   windowKey?: string;
@@ -4053,6 +4058,10 @@ export async function openCitationCenterReferences(
       view: target.view ?? "references",
       intent: "activate",
     },
-    { newWindow: target.independent, windowKey: target.windowKey },
+    {
+      owner: target.owner,
+      newWindow: target.independent,
+      windowKey: target.windowKey,
+    },
   );
 }

@@ -1,3 +1,20 @@
+import { SupabaseSyncClient } from "../../src/modules/supabaseSyncClient";
+import {
+  restoreHostedSyncSession,
+  stopHostedSyncSessionRuntime,
+} from "../../src/modules/supabaseRuntime";
+import { contentOf, PAPER_A, damagePages } from "../trackerStoreFixtures";
+import { KeptPrefs } from "../settingsPage";
+import {
+  addLogins,
+  loginsOf,
+  removeLogins,
+  sorted,
+  type Login,
+} from "../logins";
+import { ZoteroOpenAlexCredentialStore } from "../../src/modules/openAlexCredentialStore";
+import { ZoteroSupabaseRefreshTokenStore } from "../../src/modules/supabaseCredentialStore";
+
 /**
  * How the plugin starts (doc/design/ONE_STATE_DESIGN.md): an empty store never stands where
  * the user's data belong. The numbers F1 to F9 are those of the points that the tests were
@@ -826,6 +843,185 @@ describe("the start", function () {
           unsubscribe();
         }
       });
+  });
+
+  it("0.27 profile: the receipt, writer, account, records, queue and protected logins agree after reopening", async function () {
+    this.timeout(30000);
+    const root = PathUtils.join(
+      (Services.dirsvc.get("ProfD", Ci.nsIFile) as nsIFile).parent!.parent!
+        .parent!.path,
+      "test",
+      "fixtures",
+      "store-0.27.0",
+    );
+    const json = PathUtils.join(root, "expected.json");
+    assert.isTrue(
+      await IOUtils.exists(json),
+      "Freeze test/fixtures/store-0.27.0 with make-store-0.27.0 on v0.27.0 and Zotero 10 before running this upgrade.",
+    );
+    const expected = JSON.parse(await IOUtils.readUTF8(json)) as {
+      files: string[];
+      tables: Awaited<ReturnType<typeof contentOf>>;
+      meta: Record<string, string>;
+      decisions: [string, string, boolean][];
+      queue: Record<string, unknown>[];
+
+      prefs: Record<string, string>;
+      logins: [Login, Login];
+    };
+    const at = await place();
+    for (const name of expected.files) {
+      assert.isFalse(
+        name
+          .split("/")
+          .some(
+            (part) =>
+              !part || part === "." || part === ".." || /[\\:]/.test(part),
+          ),
+        "fixture paths are relative",
+      );
+      const parts = name.split("/");
+      const destination = join(at.root, ...parts);
+      await IOUtils.makeDirectory(parent(destination), {
+        createAncestors: true,
+        ignoreExisting: true,
+      });
+      await IOUtils.copy(join(root, ...parts), destination);
+    }
+    const marker = await IOUtils.readUTF8(at.store.deviceMarker);
+    assert.match(marker, UUID);
+    const receipt = await receiptOf(at);
+    assert.equal(receipt.size, 1);
+    assert.isDefined([...receipt.values()][0], "0.27 wrote the receipt");
+    const [alex, sync] = expected.logins;
+    const changed = {
+      ...at,
+      store: {
+        ...at.store,
+        directory: join((await place()).root, "elsewhere", "zotero-craft"),
+      },
+    };
+    await IOUtils.makeDirectory(parent(changed.store.directory));
+    for (let run = 0; run < 2; run++) {
+      assert.deepEqual(await begin(changed).outcome(), cancelled());
+      assert.isFalse(await exists(pathOf(changed.store, "database")));
+      await assertKept(
+        parent(changed.receipt),
+        receipt,
+        "receipt after cancellation",
+      );
+    }
+    assert.deepEqual(
+      await contentOf(await filesOf(at.store.directory)),
+      expected.tables,
+      "before candidate startup",
+    );
+    for (const what of ["missing", "damaged"]) {
+      const sibling = await place(await treeOf(at.root));
+      if (what === "missing")
+        await IOUtils.remove(sibling.store.directory, { recursive: true });
+      else {
+        // A linked store and a good copy would recover automatically.
+        for (const name of ["database", "copy"] as const)
+          await damagePages(pathOf(sibling.store, name));
+      }
+      const frozen = await treeOf(sibling.root);
+      for (let run = 0; run < 2; run++) {
+        const outcome = await begin(sibling).outcome();
+        assert.deepEqual(outcome, cancelled(what));
+        await assertKept(sibling.root, frozen, what);
+      }
+    }
+    const sites = [alex[0], sync[0]];
+    assert.deepEqual(await loginsOf(...sites), []);
+    const settings = new KeptPrefs(expected.prefs);
+    const http = Zotero.HTTP.request;
+    Zotero.HTTP.request = (async () => {
+      throw new Error("offline upgrade fixture");
+    }) as typeof http;
+    const client = SupabaseSyncClient.prototype;
+    const refresh = client.refreshSession;
+    const used: string[] = [];
+    client.refreshSession = async (token) => {
+      used.push(token);
+      return {
+        accessToken: "fixture-access",
+        refreshToken: "fixture-next",
+        userId: JSON.parse(expected.meta.account).id,
+        expiresAt: 4000000000,
+      };
+    };
+    try {
+      await addLogins(alex, sync);
+      for (let run = 0; run < 2; run++) {
+        const next = begin(at);
+        assert.deepEqual(await next.outcome(), RUNNING);
+        const live = await next.runtime();
+        assert.deepEqual(
+          next.deviceIds,
+          [marker],
+          "startup used the frozen writer",
+        );
+        assert.deepEqual(
+          await live.account(),
+          JSON.parse(expected.meta.account),
+        );
+        assert.equal(await live.cursor(), JSON.parse(expected.meta.cursor));
+        assert.deepEqual(
+          JSON.parse(JSON.stringify(await live.outbox(1000000))),
+          expected.queue,
+        );
+        const cards = await live.citations(PAPER_A);
+        if (cards.kind !== "value") throw new Error(cards.kind);
+        assert.deepEqual(
+          cards.value.map((c) => [c.work, c.firstSeen, !c.unread]).sort(),
+          expected.decisions,
+        );
+        assert.deepEqual(cards.value.map((c) => [c.work, c.setAside]).sort(), [
+          ["W1", null],
+          ["W2", "saved"],
+          ["W3", null],
+        ]);
+        await stopTrackerRuntime();
+        assert.deepEqual(
+          await contentOf(await filesOf(at.store.directory)),
+          expected.tables,
+        );
+        assert.equal(await IOUtils.readUTF8(at.store.deviceMarker), marker);
+        await assertKept(parent(at.receipt), receipt, "0.27 receipt");
+      }
+      assert.equal(settings.get("centerWindowSize"), "80");
+      const { openingSize, centerWindowGeometry } =
+        await import("../../src/modules/featureWindowGeometry");
+      const screen = Zotero.getMainWindow().screen;
+      const effective = centerWindowGeometry();
+      assert.deepEqual(effective, openingSize("80", "", screen));
+      assert.notDeepEqual(effective, openingSize("automatic", "", screen));
+      assert.equal(settings.get("supabaseEmail"), sync[2]);
+      assert.equal(settings.get("supabaseProjectUrl"), sync[0]);
+      assert.equal(
+        settings.get("supabasePublishableKey"),
+        "sb_publishable_fixture_upgrade",
+      );
+      assert.equal(await new ZoteroOpenAlexCredentialStore().load(), alex[3]);
+      assert.equal(
+        await new ZoteroSupabaseRefreshTokenStore().load(sync[0], sync[2]),
+        sync[3],
+      );
+      assert.deepEqual(await loginsOf(...sites), sorted([alex, sync]));
+      assert.isTrue(await restoreHostedSyncSession());
+      assert.deepEqual(used, [sync[3]]);
+      assert.deepEqual(
+        await loginsOf(...sites),
+        sorted([alex, [sync[0], sync[1], sync[2], "fixture-next"]]),
+      );
+    } finally {
+      client.refreshSession = refresh;
+      Zotero.HTTP.request = http;
+      await stopHostedSyncSessionRuntime();
+      settings.restore();
+      await removeLogins(...sites);
+    }
   });
 
   describe("F3: receipt and store", function () {

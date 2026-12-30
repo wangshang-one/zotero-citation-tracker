@@ -21,9 +21,9 @@ A local Zotero executable is needed for native tests, not for documentation chec
 
 Decided by the user on 2026-12-29 (`zotero-11-only` in the [roadmap](../../ROADMAP.md)).
 
-- **Up to 0.27.x: Zotero 10 only.** `strict_max_version` in `addon/manifest.json` is `10.0.*`, and all tests run on Zotero 10.
-- **From 0.28.0 on: Zotero 11 only,** `11.0` to `11.*`. The code, the tests and CI move there together in the item
-  `zotero-11`. What only Zotero 10 needs goes; no code asks which of the two is running.
+- **Up to 0.27.x: Zotero 10 only.** `strict_max_version` in `addon/manifest.json` was `10.0.*`, and all tests ran on Zotero 10.
+- **From 0.28.0 on: Zotero 11 only,** `11.0` to `11.*`. The code, the tests and CI run on Zotero 11.0. What only
+  Zotero 10 needed is gone; no code asks which of the two is running. The design: [Zotero 11](../design/ZOTERO_11_DESIGN.md).
 - The data of papers and everything after it are written for Zotero 11 only.
 - A version for Zotero 11 is not offered to a Zotero 10, because the update manifest carries the same range. The last version for
   Zotero 10 stays on the releases page and gets no new functions.

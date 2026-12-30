@@ -1,3 +1,4 @@
+import { windowAddress } from "../src/modules/windowAddress";
 import {
   trackerMonitoringSnapshot,
   setUnreadPublicationBatchHook,
@@ -5,7 +6,7 @@ import {
 } from "../src/modules/trackerStoreAccess";
 import { PaneFooter } from "../src/modules/paneFooter";
 import { assert } from "chai";
-import { config } from "../package.json";
+
 import { CenterCleanup } from "../src/modules/centerCleanup";
 import {
   centerViewMenuLabel,
@@ -53,7 +54,7 @@ import { needWindowManager } from "./windowManager";
  * of its activation, but there is no other program and nothing to look at: that the
  * window really comes before those of other programs is to be seen with a display. */
 
-const URL = `chrome://${config.addonRef}/content/citationCenter.xhtml`;
+const centerAddress = () => windowAddress("citationCenter");
 
 /** The works of a paper have its hundred: W91xx cite or are referenced by W9100. Those
  * from 51 on are its references. */
@@ -272,12 +273,14 @@ describe("One main window", function () {
         mine().every(
           ({ document }) =>
             document.documentURI !== "about:blank" &&
-            (document.documentURI !== URL ||
+            (document.documentURI !== centerAddress() ||
               document.getElementById("citation-center-layout")),
         ),
       "every window has its page",
     );
-    return mine().filter(({ document }) => document.documentURI === URL);
+    return mine().filter(
+      ({ document }) => document.documentURI === centerAddress(),
+    );
   }
   async function only(what = "one window"): Promise<Window> {
     const found = await centers();

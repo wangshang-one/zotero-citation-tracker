@@ -1,3 +1,4 @@
+import { windowAddress } from "./windowAddress";
 import { registerNativeTypography } from "./nativeTypography";
 import { getString } from "../utils/locale";
 import { uiActionErrorMessage } from "./asyncUiAction";
@@ -321,7 +322,7 @@ export async function chooseCitationDestination(
       settled = true;
       resolve(destination);
     };
-    const url = `chrome://${addon.data.config.addonRef}/content/citationDestination.xhtml`;
+    const url = windowAddress("citationDestination");
     // `dependent` declares that this window belongs to the window the user
     // clicked in. Without it the opener is only a JavaScript reference, and
     // closing the chooser can activate the Zotero main window instead of

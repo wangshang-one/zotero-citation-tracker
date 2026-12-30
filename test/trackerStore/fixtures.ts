@@ -1,3 +1,4 @@
+import { windowAddress } from "../../src/modules/windowAddress";
 import { assert } from "chai";
 import { getString } from "../../src/utils/locale";
 import type { showCitationCenter } from "../../src/modules/resultsDialog";
@@ -466,10 +467,7 @@ export async function openCenter(
       if (topic !== "domwindowopened") return;
       const window = subject as Window;
       const loaded = () => {
-        if (
-          window.document.documentURI ===
-          "chrome://zoterocraft/content/citationCenter.xhtml"
-        ) {
+        if (window.document.documentURI === windowAddress("citationCenter")) {
           opened = window;
           window.removeEventListener("load", loaded);
         }
@@ -499,14 +497,22 @@ export async function openCenter(
 export function clickNotice(target: Window, button = 0) {
   const line = target.document.querySelector(".zotero-progress-item-hbox")!;
   const { left, top, width, height } = line.getBoundingClientRect();
-  for (const type of ["mousedown", "mouseup"])
-    target.windowUtils.sendMouseEvent(
-      type,
-      left + width / 2,
-      top + height / 2,
-      button,
-      1,
-      0,
+  for (const type of [
+    "mousedown",
+    "mouseup",
+    ...(button === 0 ? ["click"] : []),
+  ])
+    line.dispatchEvent(
+      new (target as Window & typeof globalThis).MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        view: target,
+        button,
+        buttons: type === "mousedown" ? (button === 0 ? 1 : 2) : 0,
+        clientX: left + width / 2,
+        clientY: top + height / 2,
+        detail: 1,
+      }),
     );
 }
 

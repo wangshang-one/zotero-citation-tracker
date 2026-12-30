@@ -157,17 +157,25 @@ describe("F2 production refresh delivery", function () {
           disconnect() {}
         },
         ZoteroPane: {
-          itemsView: { waitForLoad: async () => undefined },
-          getSortedItems: () => [aItem.id],
-          collectionsView: {
-            waitForLoad: async () => undefined,
-            getRow() {
-              badgeMounted = true;
-              attach();
-              count("badge");
-              return { id: "C" + collection.id };
+          libraryViews: [
+            {
+              loaded: true,
+              getElement: (id: string) => doc.getElementById(id),
+              itemsView: {
+                // As the host: items, unless the caller asks for their ids.
+                getSortedItems: (asIDs?: boolean) => [asIDs ? aItem.id : aItem],
+              },
+              collectionsView: {
+                id: tree.id,
+                getRow() {
+                  badgeMounted = true;
+                  attach();
+                  count("badge");
+                  return { id: "C" + collection.id };
+                },
+              },
             },
-          },
+          ],
         },
       } as unknown as _ZoteroTypes.MainWindow;
       Zotero.getMainWindow = () => mainWindow;

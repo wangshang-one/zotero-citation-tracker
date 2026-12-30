@@ -503,22 +503,20 @@ See [Citation Center design](CITATION_CENTER_DESIGN.md#native-typography).
 
 See [Citation Center design](CITATION_CENTER_DESIGN.md#pane-geometry).
 
-## Zotero 10 native locale workaround
+## Help for a file of Zotero's own language
 
-Four native browser-window button translations are defined in Zotero's
-`browser/browser.ftl`, which `zoteroPane.xhtml` does not load. Their absence
-surfaced as an uncaught undefined rejection during locale registration.
+Four labels of the buttons of a browser window are defined in Zotero's
+`browser/browser.ftl`, which `zoteroPane.xhtml` loads neither in Zotero 10 nor
+in 11.0 (measured on Windows). Registering the languages of a plugin has the
+window translated again, and the missing labels end in an uncaught error
+without a text.
 
-The Windows Zotero 10 compatibility workaround now
-adds the native browser/browser.ftl document link through
-MozXULElement.insertFTLIfNeeded during bootstrap scope loading (before automatic
-plugin locale registration) and onMainWindowLoad. It only targets the main
-window with the affected native controls and no existing resource link. The
-native dependency stays until document closure, including plugin disable, to
-avoid recreating missing translations when plugin locales are unregistered.
-
-The investigation that found this is in
-`artifacts/undefined-startup/DOM_ROOT_CAUSE.md`.
+`addon/bootstrap.js` adds the link to that file with
+`MozXULElement.insertFTLIfNeeded`, while it is loaded (before the languages of
+the plugin are registered) and for each new main window. It does so on Windows
+only, only in a main window that has these buttons, and only where the link is
+missing. The link stays until the window closes, also when the plugin is
+switched off: taking it out would bring the error back.
 
 ## Display terminology
 

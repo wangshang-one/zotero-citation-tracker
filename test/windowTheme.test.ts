@@ -1,3 +1,4 @@
+import { windowAddress } from "../src/modules/windowAddress";
 import { assert } from "chai";
 import { config } from "../package.json";
 import { chooseCitationDestination } from "../src/modules/citationDestination";
@@ -12,7 +13,6 @@ import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
 
 /** Zotero's own choice: 0 is dark, 1 light, 2 what the system has. */
 const ZOTERO_THEME = "browser.theme.toolbar-theme";
-const URL = `chrome://${config.addonRef}/content/`;
 
 /** The theme of the plugin's windows: the user's request of 2026-12-28. */
 describe("The theme of the plugin's windows", function () {
@@ -59,7 +59,7 @@ describe("The theme of the plugin's windows", function () {
     await showCitationCenter({});
     const window = windows.find(
       ({ closed, document }) =>
-        !closed && document.documentURI === `${URL}citationCenter.xhtml`,
+        !closed && document.documentURI === windowAddress("citationCenter"),
     );
     return window!;
   }
@@ -142,7 +142,8 @@ describe("The theme of the plugin's windows", function () {
     const find = () =>
       windows.find(
         ({ closed, document }) =>
-          !closed && document.documentURI === `${URL}citationDestination.xhtml`,
+          !closed &&
+          document.documentURI === windowAddress("citationDestination"),
       );
     await until(find, "the question opens");
     const question = find()!;
@@ -184,7 +185,8 @@ describe("The theme of the plugin's windows", function () {
     }
     for (const choice of ["light", "automatic", "dark"]) {
       menu.value = choice;
-      const { Event } = menu.ownerGlobal as Window & typeof globalThis;
+      const { Event } = menu.ownerDocument!.defaultView as Window &
+        typeof globalThis;
       menu.dispatchEvent(new Event("command", { bubbles: true }));
       assert.equal(prefs.get("centerTheme"), choice);
     }

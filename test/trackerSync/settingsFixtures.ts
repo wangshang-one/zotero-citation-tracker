@@ -5,6 +5,7 @@
  */
 import { assert } from "chai";
 import { registerPreferenceTrackerSyncController } from "../../src/modules/preferenceTrackerSyncController";
+import { fixtureExchange } from "../logins";
 import { ZoteroSupabaseRefreshTokenStore } from "../../src/modules/supabaseCredentialStore";
 import * as supabaseRuntime from "../../src/modules/supabaseRuntime";
 import type {
@@ -43,7 +44,7 @@ import {
 } from "./fixtures";
 import { own } from "./scheduleFixtures";
 
-const PROJECT = "https://project.test";
+export const PROJECT = "https://project.test";
 const KEY = "sb_publishable_for_the_tests_only";
 export const PASSWORD = "correct horse 7391";
 /** The e-mails of the two users. */
@@ -77,6 +78,9 @@ export class Installed {
   auth?: AuthAnswer | "offline";
   /** How often it was asked. */
   asked = 0;
+  readonly refreshInputs: string[] = [];
+  rotate = false;
+  reuseRotation = false;
   /** The claims of the tokens that it gives from now on. */
   claims: object = {};
   /** The saved sessions, by their e-mail. */
@@ -105,22 +109,39 @@ export class Installed {
   static async create({
     rows = {},
     joined = true,
-  }: { rows?: RecordBatch; joined?: boolean } = {}): Promise<Installed> {
+    nativeTokens = false,
+  }: {
+    rows?: RecordBatch;
+    joined?: boolean;
+    nativeTokens?: boolean;
+  } = {}): Promise<Installed> {
     const installed = new Installed(
       await Account.create({ joined }),
       await Account.create(),
       await fixture(rows),
     );
-    installed.install();
+    installed.install(nativeTokens);
     return installed;
   }
 
-  private install(): void {
+  private install(nativeTokens: boolean): void {
     const { clock, f } = this;
     const tokens = ZoteroSupabaseRefreshTokenStore.prototype;
-    const { load, save, remove } = tokens;
+    const { load, save, remove, exchange } = tokens;
     const { request } = Zotero.HTTP;
+    let previousRotation: AuthAnswer | undefined;
     const auth = new AuthService(async (sent) => {
+      if (sent.refresh_token !== undefined)
+        this.refreshInputs.push(sent.refresh_token);
+      if (
+        this.rotate &&
+        new Set(this.refreshInputs).size < this.refreshInputs.length
+      )
+        return this.reuseRotation &&
+          this.refreshInputs.length === 2 &&
+          previousRotation
+          ? previousRotation
+          : refusal("invalid_credentials");
       if (this.auth) return this.auth as AuthAnswer;
       const user = [X, Y].find(
         (email) =>
@@ -131,19 +152,25 @@ export class Installed {
       const account = user === Y ? this.other : this.account;
       const body = {
         access_token: await account.token(this.claims),
-        refresh_token: refreshToken(user),
+        refresh_token: this.rotate ? "replacement-token" : refreshToken(user),
         expires_at: 9_000_000_000,
         user: { id: account.id },
       };
-      return { status: 200, body };
+      const answer = { status: 200, body };
+      if (this.rotate && sent.refresh_token !== undefined)
+        previousRotation = answer;
+      return answer;
     });
-    tokens.load = async (_url, email) => this.saved.get(email) ?? null;
-    tokens.save = async (_url, email, token) => {
-      this.saved.set(email, token);
-    };
-    tokens.remove = async (_url, email) => {
-      this.saved.delete(email);
-    };
+    if (!nativeTokens) {
+      tokens.exchange = fixtureExchange;
+      tokens.load = async (_url, email) => this.saved.get(email) ?? null;
+      tokens.save = async (_url, email, token) => {
+        this.saved.set(email, token);
+      };
+      tokens.remove = async (_url, email) => {
+        this.saved.delete(email);
+      };
+    }
     clock.busy.push(
       () => this.underWay > 0,
       () => !!(trackerRuntime() as { busy?(): unknown } | undefined)?.busy?.(),
@@ -201,7 +228,7 @@ export class Installed {
       server.remove();
       Zotero.HTTP.request = request;
       auth.close();
-      Object.assign(tokens, { load, save, remove });
+      Object.assign(tokens, { load, save, remove, exchange });
     });
   }
 
@@ -221,6 +248,14 @@ export class Installed {
   /** Zotero starts. */
   async start(): Promise<void> {
     await running(this.f);
+  }
+
+  async restartPlugin(): Promise<void> {
+    this.page?.leave();
+    this.page = undefined;
+    await stopTrackerRuntime();
+    await supabaseRuntime.stopHostedSyncSessionRuntime();
+    await this.start();
   }
 
   /** Zotero ends and starts again; the session is only in the saved token. */

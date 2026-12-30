@@ -204,7 +204,48 @@ export interface DatabaseInfo {
 
 export class InvalidDatabaseError extends Error {}
 
-export async function validateDatabase(db: Connection): Promise<DatabaseInfo> {
+// Preserve the original exception for callers and the log. If rollback
+// failed, even a corruption diagnostic cannot justify replacing a file.
+const incompleteChecks = new WeakSet<object>();
+export function rollbackFailed(error: unknown): boolean {
+  return (
+    typeof error === "object" && error !== null && incompleteChecks.has(error)
+  );
+}
+
+// With views present, SQLite in Zotero 11 skips the free list and unowned
+// pages. Only examined copies and rebuilt files enter this transaction.
+async function checkPages(db: Connection): Promise<void> {
+  try {
+    // A cancelled BEGIN may already have acquired the transaction.
+    await db.execute("BEGIN IMMEDIATE");
+    const views = await db.execute(
+      "SELECT name FROM main.sqlite_schema WHERE type='view'",
+    );
+    for (const row of views) {
+      const name = String(row.getResultByIndex(0)).replaceAll('"', '""');
+      await db.execute('DROP VIEW main."' + name + '"');
+    }
+    await checkIntegrity(db);
+  } catch (error) {
+    await rollbackCheck(db, error);
+    throw error;
+  }
+  await rollbackCheck(db);
+}
+
+async function rollbackCheck(db: Connection, first?: unknown): Promise<void> {
+  try {
+    await db.execute("ROLLBACK");
+  } catch (rollback) {
+    const failure = first ?? rollback;
+    if (typeof failure === "object" && failure !== null)
+      incompleteChecks.add(failure);
+    throw failure;
+  }
+}
+
+async function checkIntegrity(db: Connection): Promise<void> {
   const integrity = await scalar<string>(db, "PRAGMA integrity_check(1)");
   const pageError = /error code\s*[=:]\s*(\d+)/i.exec(integrity);
   if (
@@ -212,8 +253,13 @@ export async function validateDatabase(db: Connection): Promise<DatabaseInfo> {
     (pageError && (Number(pageError[1]) & 0xff) === 10)
   )
     throw new DatabaseStatementError(integrity, 10);
+  if (integrity !== "ok")
+    throw new InvalidDatabaseError("Invalid tracker database");
+}
+
+export async function validateDatabase(db: Connection): Promise<DatabaseInfo> {
+  await checkPages(db);
   if (
-    integrity !== "ok" ||
     (await db.execute("PRAGMA foreign_key_check")).length ||
     (await scalar(db, "PRAGMA user_version")) !== SCHEMA_VERSION
   )

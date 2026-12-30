@@ -1,3 +1,17 @@
+import {
+  addLogins,
+  removeLogins,
+  loginsOf,
+  interceptLogin,
+  sorted,
+  type Login,
+} from "../logins";
+import { PROJECT } from "./settingsFixtures";
+import {
+  hostedSyncUser,
+  stopHostedSyncSessionRuntime,
+} from "../../src/modules/supabaseRuntime";
+import { ZoteroSupabaseRefreshTokenStore } from "../../src/modules/supabaseCredentialStore";
 /**
  * C6.3 to C6.5 and C6.10: the user's acts on the settings page, with the real client,
  * store and server. What counts is what the accounts hold afterwards: linking merges
@@ -39,7 +53,310 @@ describe("the settings page on the real client and server", function () {
   let here: Installed;
 
   afterEach(function () {
-    return here.leave();
+    return here?.leave();
+  });
+
+  for (const problem of ["conflict", "unreadable"] as const)
+    it(
+      "settings explain " +
+        problem +
+        " saved sign-ins before contacting the server",
+      async function () {
+        here = await Installed.create({ nativeTokens: true });
+        here.signedInBefore(X);
+        const realm = "Zotero Craft Supabase refresh token";
+        const original: Login = [PROJECT, realm, X, "protected-fixture"];
+        const rows: Login[] =
+          problem === "conflict"
+            ? [original, [PROJECT, realm, X.toUpperCase(), "different-fixture"]]
+            : [original];
+        assert.isEmpty(await loginsOf(PROJECT));
+        await addLogins(...rows);
+        const restore = interceptLogin("searchLoginsAsync", async (run) => {
+          const result = (await run()) as nsILoginInfo[];
+          return problem === "unreadable"
+            ? result.filter((row) => row.origin !== PROJECT)
+            : result;
+        });
+        try {
+          await here.start();
+          const page = await here.open();
+          assert.match(
+            page.line,
+            problem === "conflict"
+              ? /conflict|different|multiple|複数|競合|異な|不一致/i
+              : /unreadable|cannot read|could not read|decrypt|読み|復号/i,
+          );
+          assert.notInclude(page.line, original[3]);
+          assert.equal(here.asked, 0);
+          assert.equal(page.button("signOut"), "shown");
+          await here.click("signOut");
+          if (problem === "conflict") {
+            assert.isEmpty(await loginsOf(PROJECT));
+            assert.equal(page.button("signOut"), "hidden");
+          } else {
+            assert.equal(page.button("signOut"), "shown");
+          }
+          assert.equal(here.asked, 0);
+        } finally {
+          restore();
+          try {
+            if (problem === "unreadable")
+              assert.deepEqual(await loginsOf(PROJECT), sorted(rows));
+          } finally {
+            await removeLogins(PROJECT);
+          }
+        }
+      },
+    );
+
+  it("sign-out identifies an unreadable remainder and leaves only that login", async function () {
+    here = await Installed.create({ nativeTokens: true });
+    here.signedInBefore(X);
+    const realm = "Zotero Craft Supabase refresh token";
+    const hidden: Login = [
+      PROJECT,
+      realm,
+      X.toUpperCase(),
+      "unreadable-remainder",
+    ];
+    assert.isEmpty(await loginsOf(PROJECT));
+    await addLogins([PROJECT, realm, X, here.saved.get(X)!], hidden);
+    const restore = interceptLogin("searchLoginsAsync", async (read) =>
+      ((await read()) as nsILoginInfo[]).filter(
+        (row) => row.password !== hidden[3],
+      ),
+    );
+    try {
+      await here.start();
+      const page = await here.open();
+      assert.equal(page.action, "link");
+      assert.deepEqual(here.refreshInputs, [here.saved.get(X)!]);
+      await here.click("signOut");
+      assert.match(
+        page.line,
+        /unreadable|cannot read|could not read|decrypt|読み|復号/i,
+      );
+      assert.match(page.line, /remain|still|left|残/i);
+      assert.notInclude(page.line, hidden[3]);
+      assert.equal(page.button("signOut"), "shown");
+    } finally {
+      restore();
+      try {
+        assert.deepEqual(await loginsOf(PROJECT), sorted([hidden]));
+      } finally {
+        await removeLogins(PROJECT);
+      }
+    }
+  });
+
+  it("hides Sign Out when there is no saved login or warning", async function () {
+    here = await Installed.create();
+    await here.start();
+    assert.equal((await here.open()).button("signOut"), "hidden");
+  });
+
+  for (const reopen of [false, true])
+    it(`retries a failed sign-out ${reopen ? "after reopening settings" : "on the same page"}`, async function () {
+      here = await Installed.create();
+      await here.start();
+      await here.link();
+      const protectedBefore = [...here.saved];
+      const tokens = ZoteroSupabaseRefreshTokenStore.prototype;
+      const remove = tokens.remove;
+      let calls = 0;
+      tokens.remove = async () => {
+        calls++;
+        throw new Error("fixture removal");
+      };
+      try {
+        await here.click("signOut");
+        assert.equal(calls, 1);
+        assert.deepEqual([...here.saved], protectedBefore);
+        const status = here.page!.line;
+        assert.match(status, /saved|stored|保存/i);
+        assert.match(
+          status,
+          /sign[ -]?(in|out)|credential|login|session|token|ログイン|サイン|認証|トークン/i,
+        );
+        assert.match(
+          status,
+          /remain|still|not (?:be )?(?:removed|deleted)|(?:couldn.t|cannot|could not|failed to) (?:remove|delete|clear)|sign[ -]?out.*fail|残|(?:削除|消去|解除)(?:でき|されていま[せ])/i,
+        );
+        assert.notInclude(status, protectedBefore[0][1]);
+        const timing =
+          /next (?:\w+ )?(?:start|launch|restart)|next time|次回|次の起動|下次|下次启动/i;
+        assert.notMatch(status, timing);
+        assert.equal(here.page!.button("signOut"), "shown");
+        tokens.remove = remove;
+        if (reopen) {
+          const before = here.refreshInputs.slice();
+          const page = await here.open();
+          assert.isNull(hostedSyncUser());
+          assert.deepEqual(here.refreshInputs, before);
+          page.assertLine({ id: "store-sync-failure-sign-out" });
+          assert.notMatch(page.line, timing);
+          assert.equal(page.button("signOut"), "shown");
+          assert.deepEqual([...here.saved], protectedBefore);
+        }
+        await here.click("signOut");
+        assert.isEmpty(here.saved);
+        assert.equal(here.page!.button("signOut"), "hidden");
+      } finally {
+        tokens.remove = remove;
+      }
+    });
+
+  for (const failure of ["search", "change and removal"])
+    for (const outcome of ["refused", "refused with removal blocked", "reused"])
+      it(`restarts with the spent token after failed ${failure}: ${outcome}`, async function () {
+        here = await Installed.create({ nativeTokens: true });
+        const realm = "Zotero Craft Supabase refresh token";
+        const other: Login = [PROJECT, realm, Y, "other-fixture"];
+        assert.isEmpty(await loginsOf(PROJECT));
+        await addLogins(other);
+        const undo: (() => void)[] = [];
+        try {
+          await here.start();
+          await here.link();
+          const token = (await new ZoteroSupabaseRefreshTokenStore().load(
+            PROJECT,
+            X,
+          ))!;
+          assert.isString(token);
+          const original = sorted([other, [PROJECT, realm, X, token]]);
+          assert.deepEqual(await loginsOf(PROJECT), original);
+          here.rotate = true;
+          here.reuseRotation = outcome === "reused";
+          const attempts: string[] = [];
+          // The initial read succeeds. Only the comparison after spending T fails,
+          // not the read of the start after it.
+          let firstStart = true;
+          if (failure === "search")
+            undo.push(
+              interceptLogin("searchLoginsAsync", async (run, args) => {
+                const query = args[0] as { origin: string; httpRealm?: string };
+                if (
+                  query.origin !== PROJECT ||
+                  query.httpRealm !== realm ||
+                  !firstStart ||
+                  here.refreshInputs.length !== 1
+                )
+                  return run();
+                attempts.push("search");
+                throw new Error("fixture search failure");
+              }),
+            );
+          for (const method of [
+            "addLoginAsync",
+            "modifyLoginAsync",
+            "removeLoginAsync",
+          ])
+            undo.push(
+              interceptLogin(method, async (run, args) => {
+                if ((args[0] as nsILoginInfo).origin !== PROJECT) return run();
+                attempts.push(method);
+                if (
+                  here.refreshInputs.length === 1 &&
+                  failure === "change and removal"
+                )
+                  throw new Error("fixture write failure");
+                if (
+                  here.refreshInputs.length === 2 &&
+                  method === "removeLoginAsync" &&
+                  outcome === "refused with removal blocked"
+                )
+                  throw new Error("fixture removal failure");
+                return run();
+              }),
+            );
+          await here.restartPlugin();
+          const page = await here.open();
+          assert.deepEqual(here.refreshInputs, [token]);
+          assert.isNull(hostedSyncUser());
+          assert.deepEqual(await loginsOf(PROJECT), original);
+          if (failure === "search") {
+            assert.include(attempts, "search");
+            assert.isTrue(attempts.every((attempt) => attempt === "search"));
+          } else
+            assert.deepEqual(attempts, [
+              "modifyLoginAsync",
+              "removeLoginAsync",
+            ]);
+          page.assertLine({ id: "store-sync-sign-in-again" });
+          assert.equal(page.action, "sign-in");
+          attempts.length = 0;
+          firstStart = false;
+          await here.restartPlugin();
+          const reopened = await here.open();
+          assert.deepEqual(here.refreshInputs, [token, token]);
+          assert.deepEqual(attempts, [
+            outcome === "reused" ? "modifyLoginAsync" : "removeLoginAsync",
+          ]);
+          if (outcome === "reused") {
+            assert.deepEqual(
+              await loginsOf(PROJECT),
+              sorted([other, [PROJECT, realm, X, "replacement-token"]]),
+            );
+            assert.deepEqual(hostedSyncUser(), {
+              id: here.account.id,
+              email: X,
+            });
+            assert.isNull(reopened.action);
+          } else {
+            assert.deepEqual(
+              await loginsOf(PROJECT),
+              outcome === "refused" ? sorted([other]) : original,
+            );
+            assert.isNull(hostedSyncUser());
+            reopened.assertLine({ id: "store-sync-sign-in-again" });
+            assert.equal(reopened.action, "sign-in");
+          }
+        } finally {
+          for (const restore of undo.reverse()) restore();
+          await stopHostedSyncSessionRuntime();
+          await removeLogins(PROJECT);
+        }
+      });
+
+  it("a spent refresh token whose replacement failed asks for sign-in in settings", async function () {
+    here = await Installed.create();
+    await here.start();
+    await here.link();
+    const tokens = ZoteroSupabaseRefreshTokenStore.prototype;
+    here.rotate = true;
+    const spent = here.saved.get(X)!;
+    assert.isString(spent);
+    const asked = here.asked;
+    const previous = here.refreshInputs.slice();
+    const exchange = tokens.exchange;
+    let attempted = 0;
+    tokens.exchange = async function (...args: Parameters<typeof exchange>) {
+      if (args[3] !== null) {
+        attempted++;
+        throw new Error("fixture storage failure");
+      }
+      return exchange.apply(this, args);
+    };
+    try {
+      await here.restart();
+      const page = await here.open();
+      assert.equal(attempted, 1);
+      assert.equal(here.asked, asked + 1);
+      assert.deepEqual(here.refreshInputs, [...previous, spent]);
+      page.assertLine({ id: "store-sync-sign-in-again" });
+      assert.equal(page.action, "sign-in");
+      const requests = here.requests.slice();
+      const reopened = await here.open();
+      assert.equal(here.asked, asked + 1);
+      assert.deepEqual(here.refreshInputs, [...previous, spent]);
+      assert.equal(attempted, 1);
+      reopened.assertLine({ id: "store-sync-sign-in-again" });
+      assert.equal(reopened.action, "sign-in");
+      assert.deepEqual(here.requests, requests);
+    } finally {
+      tokens.exchange = exchange;
+    }
   });
 
   // C6.4. Faults: a cut that the page does not tell of, or that leaves no button; an act

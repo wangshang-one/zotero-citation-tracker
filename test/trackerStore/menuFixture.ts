@@ -57,49 +57,55 @@ type MenuDefinition = {
 };
 
 type MenuContext = {
+  items?: Zotero.Item[];
+  collectionTreeRows?: { ref?: Zotero.Collection; isCollection(): boolean }[];
   menuElem: HTMLElement;
   setVisible(value: boolean): void;
   setEnabled(value: boolean): void;
 };
 
-export async function registerFixtureItemMenu() {
+type Registration = { definitions: MenuDefinition[]; launched: string[] };
+export async function registerFixtureItemMenu(
+  window = Zotero.getMainWindow(),
+  shared?: Registration,
+) {
   const hooks = await import("../../src/hooks");
-  const definitions: MenuDefinition[] = [];
+  const definitions: MenuDefinition[] = shared?.definitions ?? [];
   const manager = Zotero.MenuManager;
   const register = manager.registerMenu;
   const unregister = manager.unregisterMenu;
-  const getPane = Zotero.getActiveZoteroPane;
   const launch = Zotero.launchURL;
-  const window = Zotero.getMainWindow();
+
   const host = window.document.createElementNS(
     "http://www.w3.org/1999/xhtml",
     "div",
   ) as HTMLElement;
   host.style.cssText = "position:fixed;left:-1000px;width:300px";
-  const launched: string[] = [];
+  const launched: string[] = shared?.launched ?? [];
   let selected: Zotero.Item[] = [];
-  manager.registerMenu = ((definition: MenuDefinition) => {
-    definitions.push(definition);
-    return "fixture-menu-" + definitions.length;
-  }) as typeof register;
-  manager.unregisterMenu = (() => true) as typeof unregister;
-  Zotero.getActiveZoteroPane = (() => ({
-    getSelectedItems: () => selected,
-  })) as unknown as typeof getPane;
-  Zotero.launchURL = (url: string) => {
-    launched.push(url);
-  };
+  let absent = false;
+  let mixed = false;
+  if (!shared) {
+    manager.registerMenu = ((definition: MenuDefinition) => {
+      definitions.push(definition);
+      return "fixture-menu-" + definitions.length;
+    }) as typeof register;
+    manager.unregisterMenu = (() => true) as typeof unregister;
+    Zotero.launchURL = (url: string) => {
+      launched.push(url);
+    };
+  }
   const dispose = () => {
     host.remove();
+    if (shared) return;
     clearUnreadCitationActionIndex();
     hooks.unregisterMenus();
     manager.registerMenu = register;
     manager.unregisterMenu = unregister;
-    Zotero.getActiveZoteroPane = getPane;
     Zotero.launchURL = launch;
   };
   try {
-    hooks.registerMenus();
+    if (!shared) hooks.registerMenus();
     window.document.documentElement!.append(host);
     const entries = definitions.find(
       (menu) => menu.target === "main/library/item",
@@ -126,15 +132,25 @@ export async function registerFixtureItemMenu() {
         "span",
       ) as HTMLElement;
       parent.append(element);
-      const context = {
-        collectionTreeRows,
-        menuElem: element,
-        setVisible: (value: boolean) => {
-          element.hidden = !value;
-        },
-        setEnabled: (value: boolean) => {
-          element.toggleAttribute("disabled", !value);
-        },
+      // The callback is retained with one popup. A later call to select()
+      // changes the next showing, never this popup's command selection.
+      let items = selected;
+      const context = () => {
+        return {
+          items: absent ? undefined : items,
+          collectionTreeRows: absent
+            ? undefined
+            : mixed
+              ? [...(collectionTreeRows ?? []), { isCollection: () => false }]
+              : collectionTreeRows,
+          menuElem: element,
+          setVisible: (value: boolean) => {
+            element.hidden = !value;
+          },
+          setEnabled: (value: boolean) => {
+            element.toggleAttribute("disabled", !value);
+          },
+        };
       };
       return {
         element,
@@ -148,12 +164,81 @@ export async function registerFixtureItemMenu() {
           return !element.hasAttribute("disabled");
         },
         shows: Boolean(definition.onShowing),
-        show(event = new window.Event("popupshowing")) {
-          definition.onShowing!(event, context);
+        show(
+          event = new window.Event("popupshowing"),
+          selection = selected,
+          rows = collectionTreeRows,
+        ) {
+          items = selection;
+          collectionTreeRows = rows;
+          definition.onShowing!(event, context());
         },
-        command() {
-          definition.onCommand!(new window.Event("command"), context);
+        withoutContext() {
+          const event = new window.Event("command");
+          definition.onCommand!(event, {
+            ...context(),
+            items: undefined,
+            collectionTreeRows: undefined,
+          });
+          Reflect.apply(definition.onCommand!, definition, [
+            new window.Event("command"),
+            undefined,
+          ]);
         },
+        command(
+          event = new window.Event("command"),
+          selection = items,
+          rows = collectionTreeRows,
+        ) {
+          const supplied = context();
+          if (!absent) {
+            supplied.items = selection;
+            if (rows && !mixed) supplied.collectionTreeRows = rows;
+          }
+          definition.onCommand!(event, supplied);
+        },
+        deliverBoth(stale: Zotero.Item, staleFirst: boolean) {
+          const event = new window.Event("command");
+          const old = [stale];
+          this.command(event, staleFirst ? old : items);
+          this.command(event, staleFirst ? items : old);
+        },
+      };
+    }
+
+    // Supply the two successive showing contexts to the registered callbacks.
+    // Both openings use the same submenu and the same command element.
+    function commandEntry(
+      kind: "item" | "collection",
+      action: "monitor" | "check" | "stop" = "monitor",
+    ) {
+      const root = definitions.find((d) => d.target === "main/library/" + kind)!
+        .menus![0];
+      const child = entry(
+        kind === "item"
+          ? entries![
+              entries!.indexOf(latest!) +
+                2 +
+                ["check", "monitor", "stop"].indexOf(action)
+            ]
+          : root.menus![action === "stop" ? 3 : 2],
+      );
+      const context = (
+        papers: Zotero.Item[],
+        collections: Zotero.Collection[],
+      ) => ({
+        papers,
+        rows: collections.map((ref) => ({ ref, isCollection: () => true })),
+      });
+      return {
+        show({ papers, rows }: ReturnType<typeof context>) {
+          child.show(undefined, papers, rows);
+          assert.isTrue(child.visible && child.enabled);
+        },
+        tell(event: Event, { papers, rows }: ReturnType<typeof context>) {
+          child.command(event, papers, rows);
+        },
+        context,
       };
     }
 
@@ -165,7 +250,17 @@ export async function registerFixtureItemMenu() {
     return {
       window,
       launched,
+      registration: { definitions, launched },
+      commandEntry,
+      omitSelection() {
+        absent = true;
+      },
+      mixRows() {
+        mixed = true;
+      },
       select(...items: Zotero.Item[]) {
+        absent = false;
+        mixed = false;
         selected = items;
       },
       /** The entries that open the chosen paper on a view, each as shown. */

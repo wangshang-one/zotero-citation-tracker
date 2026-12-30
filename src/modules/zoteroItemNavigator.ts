@@ -1,3 +1,4 @@
+import { libraryPane, loadedView, VIEW_UNLOAD } from "./libraryView";
 import type { ZoteroNavigationDestination } from "./citationNavigation";
 
 export interface ZoteroItemNavigatorAdapter {
@@ -8,8 +9,8 @@ export interface ZoteroItemNavigatorAdapter {
 function createZoteroItemNavigatorAdapter():
   ZoteroItemNavigatorAdapter | undefined {
   const mainWindow = Zotero.getMainWindow();
-  const pane = mainWindow?.ZoteroPane;
-  if (!mainWindow || !pane) return undefined;
+  if (!mainWindow) return undefined;
+  const pane = libraryPane(mainWindow);
 
   return {
     selectDestination: async (destination) => {
@@ -24,48 +25,55 @@ function createZoteroItemNavigatorAdapter():
         )
           return false;
       }
-      if (destination.collectionID === undefined) {
-        const selectItems = pane.selectItems as unknown as (
-          itemIDs: number[],
-          options: { inLibraryRoot: boolean },
-        ) => Promise<boolean | undefined>;
-        return Boolean(
-          await selectItems.call(pane, destination.itemIDs, {
-            inLibraryRoot: true,
-          }),
-        );
-      }
-
-      const collection = Zotero.Collections.get(destination.collectionID);
-      if (
-        !collection ||
-        collection.deleted ||
-        collection.libraryID !== destination.libraryID
-      ) {
-        return false;
-      }
-      const collectionsView = pane.collectionsView;
-      if (!collectionsView) return false;
-      mainWindow.Zotero_Tabs.select("zotero-pane", false, {
-        focusElementID: pane.itemsView ? pane.itemsView.id : undefined,
+      const view = await pane.openLibraryViewForLibrary(destination.libraryID);
+      if (!view || !loadedView(view, mainWindow)) return false;
+      // Zotero can leave the item list's promises pending when its tab closes.
+      let onUnload!: () => void;
+      const unloaded = new Promise<false>((resolve) => {
+        onUnload = () => resolve(false);
+        view.addEventListener(VIEW_UNLOAD, onUnload);
       });
-      if (
-        (await collectionsView.selectCollection(destination.collectionID)) ===
-        false
-      ) {
-        return false;
+      const wait = <T>(work: Promise<T>) => Promise.race([unloaded, work]);
+      try {
+        if (destination.collectionID === undefined) {
+          if (
+            (await wait(
+              view.selectItems(destination.itemIDs, { inLibraryRoot: true }),
+            )) === false
+          )
+            return false;
+        } else {
+          const collection = Zotero.Collections.get(destination.collectionID);
+          if (
+            !collection ||
+            collection.deleted ||
+            collection.libraryID !== destination.libraryID
+          )
+            return false;
+          if (
+            (await wait(
+              view.collectionsView.selectCollection(destination.collectionID),
+            )) === false ||
+            !loadedView(view, mainWindow)
+          )
+            return false;
+          if (
+            (await wait(view.itemsView.waitForLoad())) === false ||
+            !loadedView(view, mainWindow) ||
+            !(await wait(view.itemsView.selectItems(destination.itemIDs)))
+          )
+            return false;
+        }
+        if (!loadedView(view, mainWindow)) return false;
+        mainWindow.Zotero_Tabs.select(view.tabID, false, {
+          focusElementID: view.itemsView.id,
+        });
+      } catch (error) {
+        if (!loadedView(view, mainWindow)) return false;
+        throw error;
+      } finally {
+        view.removeEventListener(VIEW_UNLOAD, onUnload);
       }
-      const itemTreeView = collectionsView.itemTreeView;
-      if (!itemTreeView) return false;
-      await itemTreeView.waitForLoad();
-      const selectedCount = await itemTreeView.selectItems(destination.itemIDs);
-      if (!selectedCount) return false;
-      const itemsViewElement = pane.itemsView
-        ? (mainWindow.document.getElementById(
-            pane.itemsView.id,
-          ) as HTMLElement | null)
-        : undefined;
-      itemsViewElement?.focus();
       return true;
     },
     focusMainWindow: () => {

@@ -1,3 +1,4 @@
+import { SavedLoginError } from "./loginStore";
 import { untilSettingsClose, watchPluginStop } from "./preferencePaneLife";
 import { registerPreferenceMCPController } from "./preferenceMCPController";
 import {
@@ -16,6 +17,7 @@ import {
   type OpenAlexConnectionState,
 } from "./openAlexConnectionState";
 import {
+  openAlexKeyProblem,
   getOpenAlexApiKey,
   setOpenAlexApiKey,
 } from "./openAlexCredentialStore";
@@ -191,20 +193,37 @@ export function registerPrefsScripts(window: Window): void {
     });
   };
 
-  const storeApiKey = async (): Promise<string> => {
-    if (!apiKey) return "";
-    apiKey.value = apiKey.value.trim();
-    const previous = getOpenAlexApiKey();
-    if (previous !== apiKey.value) {
-      await setOpenAlexApiKey(apiKey.value);
+  const keyMessage = (reason: SavedLoginError["reason"] | "save" | "remove") =>
+    showOpenAlexPreferenceStatus(doc, {
+      connection: getString(`pref-openalex-key-${reason}`),
+    });
+
+  const storeApiKey = async (): Promise<string | undefined> => {
+    if (!apiKey || stopped() || ended) return;
+    const value = apiKey.value.trim();
+    apiKey.value = value;
+    let changed;
+    try {
+      changed = await setOpenAlexApiKey(value);
+    } catch (error) {
+      if (!(error instanceof SavedLoginError)) throw error;
+      if (!ended && !stopped())
+        keyMessage(
+          error.reason === "left" ? "left" : value ? "save" : "remove",
+        );
+      return;
+    }
+    if (stopped()) return;
+    if (changed) {
       clearOpenAlexConnectionState();
-      // The key counts from the next start; a stopped plugin begins nothing.
-      if (stopped()) return "";
       scheduleAutomaticCheckAfterConfigurationChange();
       restartOpenAlexHealthMonitoring();
-      updateLastCheck(doc);
+      if (!ended) updateLastCheck(doc);
     }
-    return apiKey.value;
+    if (ended || apiKey.value !== value) return;
+    if (changed || !currentOpenAlexHealth())
+      updateOpenAlexUnverifiedState(value ? "not-checked" : "not-configured");
+    return value;
   };
 
   const checkOpenAlexNow = async (value: string): Promise<void> => {
@@ -231,7 +250,11 @@ export function registerPrefsScripts(window: Window): void {
 
   const initialApiKey = getOpenAlexApiKey();
   const savedOpenAlexState = currentOpenAlexHealth();
-  if (savedOpenAlexState) {
+  const initialProblem = openAlexKeyProblem();
+  if (initialProblem) {
+    keyMessage(initialProblem);
+    if (checkOpenAlex) checkOpenAlex.disabled = !initialApiKey;
+  } else if (savedOpenAlexState) {
     showOpenAlexConnectionState(savedOpenAlexState);
   } else {
     updateOpenAlexUnverifiedState(
@@ -239,6 +262,7 @@ export function registerPrefsScripts(window: Window): void {
     );
   }
   const unsubscribeOpenAlexHealth = subscribeOpenAlexHealth((state) => {
+    if (openAlexKeyProblem()) return;
     if (state) showOpenAlexConnectionState(state);
     else updateOpenAlexUnverifiedState("not-configured");
   });
@@ -266,17 +290,12 @@ export function registerPrefsScripts(window: Window): void {
     );
   });
   apiKey?.addEventListener("change", () => {
-    void runAsyncUiAction(async () => {
-      const previous = getOpenAlexApiKey();
-      const value = await storeApiKey();
-      if (previous !== value) {
-        updateOpenAlexUnverifiedState(value ? "not-checked" : "not-configured");
-      }
-    }, reportPreferenceError);
+    void runAsyncUiAction(storeApiKey, reportPreferenceError);
   });
   checkOpenAlex?.addEventListener("command", () => {
     void runAsyncUiAction(async () => {
       const value = await storeApiKey();
+      if (value === undefined) return;
       if (!value || openAlexChecksInFlight > 0) {
         if (!value) updateOpenAlexUnverifiedState("not-configured");
         return;

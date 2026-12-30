@@ -1,3 +1,6 @@
+import { anotherWindow, tabsOf } from "../libraryTabs";
+import { stateOf } from "../trackerStoreFixtures";
+import { windowAddress } from "../../src/modules/windowAddress";
 import { assert } from "chai";
 import { config } from "../../package.json";
 import {
@@ -223,12 +226,222 @@ describe("S-9 latest-unread item menu reads on demand", function () {
     await runtime.recordCheck(
       check(f.files, PAPER_B, ["W1", "W2", citation("W43", "2096-01-01")]),
     );
+    await until(
+      () =>
+        [PAPER_A, PAPER_B].every(
+          (path) => runtime.projection.summary(path).kind === "value",
+        ),
+      "both counts settled",
+    );
     const itemMenu = await registerFixtureItemMenu();
     menu = itemMenu;
     itemMenu.select(library.items[0]);
     return { f, runtime, itemMenu };
   }
 
+  for (const staleFirst of [true, false])
+    it(
+      "reused unread menu delivers B once with " +
+        (staleFirst ? "stale A first" : "valid B first"),
+      async function () {
+        let store!: TrackerStore;
+        const { itemMenu } = await startDistinctPapers((opened) => {
+          store = opened;
+        });
+        const before = await stateOf(store);
+        const popup = itemMenu.livePopup(true);
+        try {
+          popup.open();
+          await whenLatestMenuSettled();
+          popup.openSubmenu();
+          await whenLatestMenuSettled();
+          popup.close();
+          itemMenu.select(library.items[1]);
+          const current = popup.open();
+          await whenLatestMenuSettled();
+          popup.openSubmenu();
+          await whenLatestMenuSettled();
+          assertMenuEntries(current, "reopened for B", {
+            count: (await store.paper(PAPER_B))!.unreadCount,
+            latest: true,
+          });
+          for (const child of current.children)
+            child.deliverBoth(library.items[0], staleFirst);
+          assert.deepEqual(itemMenu.launched, [
+            "https://doi.org/10.1000/w43",
+            alex("W43"),
+          ]);
+          const win = await openCenter(library.items[1], async () =>
+            current.count.deliverBoth(library.items[0], staleFirst),
+          );
+          await whenUnreadViewSettled(win, "center-sidebar");
+          assert.equal(
+            win.document.documentElement?.getAttribute(
+              "data-citation-selected-key",
+            ),
+            citationStateItemIdentity(
+              library.items[1].libraryID,
+              library.items[1].key,
+            ),
+          );
+          assert.deepEqual(await stateOf(store), before);
+        } finally {
+          popup.close();
+        }
+      },
+    );
+
+  it("the count opens unread papers without acknowledging them", async function () {
+    const { itemMenu, runtime } = await startDistinctPapers();
+    const before = settledValue(
+      runtime.projection.summary(PAPER_A),
+    )!.unreadCount;
+    const beforeB = settledValue(
+      runtime.projection.summary(PAPER_B),
+    )!.unreadCount;
+    assert.isAtLeast(before, 2);
+    assert.isAtLeast(beforeB, 1);
+    const popup = itemMenu.livePopup(true);
+    try {
+      const opening = popup.open();
+      await whenLatestMenuSettled();
+      popup.openSubmenu();
+      const win = await openCenter(library.items[0], async () =>
+        opening.count.command(),
+      );
+      await whenUnreadViewSettled(win, "center-sidebar");
+      assert.equal(
+        win.document
+          .querySelector('[data-citation-center-selected="true"]')
+          ?.getAttribute("data-citation-center-paper-key"),
+        citationStateItemIdentity(
+          library.items[0].libraryID,
+          library.items[0].key,
+        ),
+      );
+      disposeCitationCenter();
+      await whenUnreadViewSettled(undefined, "column");
+      assert.equal(
+        settledValue(runtime.projection.summary(PAPER_A))!.unreadCount,
+        before,
+      );
+      assert.equal(
+        settledValue(runtime.projection.summary(PAPER_B))!.unreadCount,
+        beforeB,
+      );
+    } finally {
+      popup.close();
+    }
+  });
+
+  it("two open menus keep their own papers when A finishes after B", async function () {
+    let raw!: TrackerStore;
+    const { itemMenu, runtime } = await startDistinctPapers((store) => {
+      raw = store;
+    });
+    const before = await stateOf(raw);
+    // Window initialization must see the host's full Library objects.
+    library.restore();
+    const other = await anotherWindow().finally(() => {
+      library = fakeLibrary();
+    });
+    const bMenu = await registerFixtureItemMenu(
+      other as _ZoteroTypes.MainWindow,
+      itemMenu.registration,
+    );
+    assert.strictEqual(bMenu.launched, itemMenu.launched);
+    bMenu.select(library.items[1]);
+    const main = itemMenu.window;
+    assert.notStrictEqual(main.document, other.document);
+    assert.isNotEmpty(tabsOf(other).selectedID);
+    const aCount = settledValue(
+      runtime.projection.summary(PAPER_A),
+    )!.unreadCount;
+    const bCount = settledValue(
+      runtime.projection.summary(PAPER_B),
+    )!.unreadCount;
+    assert.equal(aCount, bCount + 1);
+    const first = itemMenu.livePopup(true);
+    const second = bMenu.livePopup(true);
+    // The store serializes reads. Hold A's reply after it leaves the queue
+    // so B can finish on the real store while A still cannot paint.
+    const releaseA = deferred();
+    const enteredA = deferred();
+    const read = runtime.citations.bind(runtime);
+    runtime.citations = async (path) => {
+      const result = await read(path);
+      if (path === PAPER_A) {
+        enteredA.resolve();
+        await releaseA.promise;
+      }
+      return result;
+    };
+    try {
+      main.focus();
+      await until(() => Zotero.getMainWindow() === main, "A has native focus");
+      const one = first.open();
+      assert.strictEqual(one.count.element.ownerDocument, main.document);
+      first.openSubmenu();
+      await waitForMenuRead(enteredA.promise);
+      other.focus();
+      await until(() => Zotero.getMainWindow() === other, "B has native focus");
+      const two = second.open();
+      assert.strictEqual(two.count.element.ownerDocument, other.document);
+      second.openSubmenu();
+      await until(
+        () =>
+          two.latest.enabled &&
+          two.latest.visible &&
+          two.latest.label === latestLabel() &&
+          two.children[1].enabled &&
+          two.children[1].visible,
+        "B paints independently",
+      );
+      assertMenuEntries(two, "B", { count: bCount, latest: true });
+      releaseA.resolve();
+      await whenLatestMenuSettled();
+      assertMenuEntries(one, "A", { count: aCount, latest: true });
+      assertMenuEntries(two, "still B", { count: bCount, latest: true });
+      assert.strictEqual<unknown>(Zotero.getMainWindow(), other);
+      one.children[1].command();
+      assert.deepEqual(
+        itemMenu.launched,
+        [alex("W41")],
+        "A opens its own work even with B active",
+      );
+      two.children[1].command();
+
+      assert.deepEqual(itemMenu.launched, [alex("W41"), alex("W43")]);
+      first.close();
+      itemMenu.select(library.items[0]);
+      const reopened = first.open();
+      first.openSubmenu();
+      await whenLatestMenuSettled();
+      assertMenuEntries(reopened, "after reopening", {
+        count: aCount,
+        latest: true,
+      });
+      assertMenuEntries(two, "B survives another opening of A", {
+        count: bCount,
+        latest: true,
+      });
+
+      await whenUnreadViewSettled(undefined, "column");
+      assert.deepEqual(await stateOf(raw), before);
+      for (const path of [PAPER_A, PAPER_B])
+        assert.equal(
+          settledValue(runtime.projection.summary(path))!.unreadCount,
+          path === PAPER_A ? aCount : bCount,
+        );
+    } finally {
+      releaseA.resolve();
+      runtime.citations = read;
+      first.close();
+      second.close();
+      bMenu.dispose();
+      other.close();
+    }
+  });
   function waitForMenuRead(entered: Promise<void>) {
     return Promise.race([
       entered,
@@ -437,7 +650,8 @@ describe("S-9 latest-unread item menu reads on demand", function () {
           node;
           node = node.parentElement
         ) {
-          const style = menu!.window.getComputedStyle(node)!;
+          const style =
+            node.ownerDocument!.defaultView!.getComputedStyle(node)!;
           assert.notEqual(
             style.display,
             "none",
@@ -607,14 +821,30 @@ describe("S-9 latest-unread item menu reads on demand", function () {
         ]);
         itemMenu.launched.length = 0;
 
-        // A change of selection by itself cannot make A's command act on B.
-        itemMenu.select(library.items[1]);
         opening.children.forEach((child) => child.command());
-        assert.isTrue(
-          itemMenu.launched.every((url) =>
-            ["https://doi.org/10.1000/w44", alex("W44")].includes(url),
-          ),
-          "a command is scoped to the paper of this opening",
+        assert.isEmpty(itemMenu.launched, "each URL command was consumed");
+
+        popup.close();
+        const fresh = popup.open();
+        await whenLatestMenuSettled();
+        popup.openSubmenu();
+        assertMenuEntries(fresh, "fresh opening for A", {
+          count: count + 1,
+          latest: true,
+        });
+        itemMenu.select(library.items[1]);
+        fresh.children.forEach((child) =>
+          child.command(undefined, [library.items[1]]),
+        );
+        assert.isEmpty(
+          itemMenu.launched,
+          "a command supplied with a different context is stale",
+        );
+        fresh.children.forEach((child) => child.command());
+        assert.deepEqual(
+          itemMenu.launched,
+          ["https://doi.org/10.1000/w44", alex("W44")],
+          "the captured menu is still actionable",
         );
         itemMenu.launched.length = 0;
         itemMenu.select(library.items[0]);
@@ -629,12 +859,12 @@ describe("S-9 latest-unread item menu reads on demand", function () {
           failedCard.release();
           await whenLatestMenuSettled();
           assertMenuEntries(
-            opening,
+            fresh,
             "published with failed cards",
             "cards-unavailable",
             count + 2,
           );
-          opening.children.forEach((child) => child.command());
+          fresh.children.forEach((child) => child.command());
           assert.isEmpty(itemMenu.launched);
           await rebuildTrackerLibraryIndex();
           await whenLatestMenuSettled();
@@ -709,7 +939,7 @@ describe("S-9 latest-unread item menu reads on demand", function () {
         ?.getAttribute("data-citation-center-paper-key");
     win.openDialog = ((...args: Parameters<typeof openDialog>) => {
       const opened = openDialog.apply(win, args) as Window;
-      if (String(args[0]).includes("/citationCenter.xhtml"))
+      if (String(args[0]) === windowAddress("citationCenter"))
         dialogs.push(opened);
       return opened;
     }) as typeof openDialog;
@@ -752,6 +982,14 @@ describe("S-9 latest-unread item menu reads on demand", function () {
       itemMenu.select(library.items[1]);
       freshOpening.count.command();
       freshOpening.children.forEach((child) => child.command());
+      await until(
+        () => dialogs.length === 1 && itemMenu.launched.length === 2,
+        "both captured links and the original count remain operative",
+      );
+      assert.deepEqual(itemMenu.launched, [
+        "https://doi.org/10.1000/w41",
+        alex("W41"),
+      ]);
       await deliverMenuNotice();
       for (const dialog of dialogs) {
         await until(
@@ -1041,7 +1279,8 @@ describe("S-9 latest-unread item menu reads on demand", function () {
 
   it("qualifies a retained value during and after a write and disables it on read failure", async function () {
     const { f, runtime, itemMenu } = await startDistinctPapers();
-    const current = itemMenu.open();
+    const popup = itemMenu.livePopup(true);
+    const current = popup.open();
     await whenLatestMenuSettled();
     assertCurrent(current);
     assert.equal(
@@ -1059,7 +1298,12 @@ describe("S-9 latest-unread item menu reads on demand", function () {
       assert.include(getPaperUnreadCitationAction(library.items[0]), {
         latestAvailability: "updating",
       });
+      await deliverMenuNotice();
+      assertQualified(current.latest, "updating");
     } finally {
+      // Close before publication. Only a still-open menu should reread
+      // automatically when the new summary arrives.
+      popup.close();
       commit.release();
       await write;
       await whenLatestMenuSettled();

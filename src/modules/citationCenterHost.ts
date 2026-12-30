@@ -1,3 +1,4 @@
+import { windowAddress } from "./windowAddress";
 import type { TagElementProps } from "zotero-plugin-toolkit";
 
 import { getPref, setPref } from "../utils/prefs";
@@ -33,9 +34,13 @@ export class CitationCenterHost {
     this.callbacks = callbacks;
   }
 
-  open(title: string, size = centerWindowGeometry()): void {
-    const url = `chrome://${addon.data.config.addonRef}/content/citationCenter.xhtml`;
-    const window = Zotero.getMainWindow().openDialog(
+  open(
+    title: string,
+    size = centerWindowGeometry(),
+    owner: Window = Zotero.getMainWindow(),
+  ): void {
+    const url = windowAddress("citationCenter");
+    const window = owner.openDialog(
       url,
       "",
       // Gecko nsWindowWatcher accepts outer dimensions for a chrome parent.

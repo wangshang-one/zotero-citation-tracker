@@ -385,7 +385,7 @@ describe("Citation destination native dialog", function () {
         const shadow = parseFloat(
           window
             .getComputedStyle(popup)!
-            .getPropertyValue("--panel-shadow-margin"),
+            .getPropertyValue("--panel-box-shadow-margin"),
         );
         const rect = new window.DOMRect(
           outer.x + shadow,

@@ -11,6 +11,7 @@ declare type ZToolkit = ReturnType<
 
 declare const ztoolkit: ZToolkit;
 
+declare const buildTime: string;
 declare const rootURI: string;
 
 declare const addon: import("../src/addon").default;

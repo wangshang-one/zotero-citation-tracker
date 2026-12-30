@@ -1,3 +1,4 @@
+import { windowAddress } from "../../src/modules/windowAddress";
 import { assert } from "chai";
 import * as scheduler from "../../src/modules/automaticCheck";
 import { currentAutomaticCheckPause } from "../../src/modules/automaticCheckPause";
@@ -510,7 +511,7 @@ describe("T4 scheduler", function () {
           // Credential changes release credential pauses, but not rate limits.
           if (entry === "credential-change" || kind === "authentication") {
             await setOpenAlexApiKey("new-test-key", {
-              load: async () => "new-test-key",
+              load: async () => null,
               save: async () => undefined,
               remove: async () => undefined,
             });
@@ -663,7 +664,7 @@ describe("T4 scheduler", function () {
         } else assert.equal(timers.size, 0, "timers.size must equal 0");
         clock += 30000;
         await setOpenAlexApiKey("changed-test-key", {
-          load: async () => "changed-test-key",
+          load: async () => null,
           save: async () => undefined,
           remove: async () => undefined,
         });
@@ -1093,7 +1094,7 @@ describe("T4 scheduler", function () {
       );
 
       await setOpenAlexApiKey("recovered-test-key", {
-        load: async () => "recovered-test-key",
+        load: async () => null,
         save: async () => undefined,
         remove: async () => undefined,
       });
@@ -1287,7 +1288,7 @@ describe("T4 scheduler", function () {
             );
           } else {
             startOpenAlexHealthMonitoring();
-            const url = `chrome://${config.addonRef}/content/citationCenter.xhtml`;
+            const url = windowAddress("citationCenter");
             prefsWindow = Zotero.getMainWindow().openDialog(
               url,
               "",
@@ -1296,7 +1297,7 @@ describe("T4 scheduler", function () {
             await until(
               () =>
                 prefsWindow?.document.documentURI === url &&
-                prefsWindow.document.readyState === "complete",
+                prefsWindow?.document.readyState === "complete",
               "preferences command fixture loads",
             );
             const doc = prefsWindow.document;
@@ -1492,7 +1493,7 @@ describe("T4 scheduler", function () {
     });
 
     async function openCheckNow(withInterval = false) {
-      const url = `chrome://${config.addonRef}/content/citationCenter.xhtml`;
+      const url = windowAddress("citationCenter");
       const win = Zotero.getMainWindow().openDialog(
         url,
         "",
@@ -2328,7 +2329,7 @@ describe("T4 scheduler", function () {
       });
       // Use a real chrome window as the preferences fixture. The native
       // prompt service requires a genuine window as its parent.
-      const url = `chrome://${config.addonRef}/content/citationCenter.xhtml`;
+      const url = windowAddress("citationCenter");
       const window = Zotero.getMainWindow().openDialog(
         url,
         "",

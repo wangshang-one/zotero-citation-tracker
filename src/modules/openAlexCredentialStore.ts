@@ -1,3 +1,9 @@
+import {
+  inCurrentTurn,
+  queueLogin,
+  savedLogins,
+  SavedLoginError,
+} from "./loginStore";
 import { clearPref, getPref } from "../utils/prefs";
 import type { PublicationTicket } from "../utils/publication";
 import { openAlexKeyChanged } from "./automaticCheckPause";
@@ -15,80 +21,78 @@ export interface OpenAlexCredentialStore {
 
 let currentApiKey = "";
 
-// Separate store instances write the same login. A rejection reaches its
-// caller while the next write can proceed.
-let writes = Promise.resolve();
-function writeLogin(action: () => Promise<void>): Promise<void> {
-  const result = writes.then(action);
-  writes = result.catch(() => {});
-  return result;
+let problem: "failed" | "unreadable" | "conflict" | null = null;
+
+export function openAlexKeyProblem() {
+  return problem;
 }
 
+const find = () => savedLogins(OPENALEX_ORIGIN, OPENALEX_REALM);
+
 export class ZoteroOpenAlexCredentialStore implements OpenAlexCredentialStore {
-  async load(): Promise<string | null> {
-    return this.findLogin()?.password ?? null;
+  constructor(private readonly run = queueLogin) {}
+
+  load(): Promise<string | null> {
+    return this.run(async () => (await find()).value());
   }
 
   save(apiKey: string): Promise<void> {
-    return writeLogin(async () => {
-      const manager = getLoginManager();
-      const existing = this.findLogin();
-      const login = createLoginInfo(apiKey.trim());
-      if (existing) {
-        manager.modifyLogin(existing, login);
-      } else await manager.addLoginAsync(login);
-    });
+    return this.run(async () =>
+      (await find()).save(() => createLoginInfo(apiKey)),
+    );
   }
 
   remove(): Promise<void> {
-    return writeLogin(async () => {
-      const manager = getLoginManager();
-      for (const login of manager.findLogins(
-        OPENALEX_ORIGIN,
-        NO_FORM_ACTION_ORIGIN,
-        OPENALEX_REALM,
-      )) {
-        manager.removeLogin(login);
-      }
-    });
-  }
-
-  private findLogin(): nsILoginInfo | null {
-    return (
-      getLoginManager().findLogins(
-        OPENALEX_ORIGIN,
-        NO_FORM_ACTION_ORIGIN,
-        OPENALEX_REALM,
-      )[0] ?? null
-    );
+    return this.run(async () => (await find()).remove());
   }
 }
 
-export async function initializeOpenAlexCredential(
+function keyTurn<T>(
+  store: OpenAlexCredentialStore,
+  action: (access: OpenAlexCredentialStore) => Promise<T>,
+) {
+  return queueLogin(() =>
+    action(
+      store instanceof ZoteroOpenAlexCredentialStore
+        ? new ZoteroOpenAlexCredentialStore(inCurrentTurn)
+        : store,
+    ),
+  );
+}
+
+function rememberProblem(error: unknown) {
+  const reason = error instanceof SavedLoginError ? error.reason : "failed";
+  problem = reason === "left" ? "unreadable" : reason;
+  return new SavedLoginError(reason);
+}
+
+export function initializeOpenAlexCredential(
   store: OpenAlexCredentialStore = new ZoteroOpenAlexCredentialStore(),
-  legacyApiKey = getPref("openAlexApiKey") || "",
+  legacyApiKey?: string,
 ): Promise<string> {
-  let protectedKey = "";
-  try {
-    protectedKey = (await store.load())?.trim() || "";
-  } catch (error) {
-    Zotero.logError(error as Error);
-  }
-  const legacyKey = legacyApiKey.trim();
-  currentApiKey = protectedKey || legacyKey;
-  if (!protectedKey && legacyKey) {
+  return keyTurn(store, async (access) => {
+    const legacy = (legacyApiKey ?? getPref("openAlexApiKey") ?? "").trim();
+    let saved;
     try {
-      await store.save(legacyKey);
-      clearPref("openAlexApiKey");
+      saved = (await access.load())?.trim();
     } catch (error) {
-      // Keep the legacy value for this run and retry migration at the next
-      // startup. Losing the only credential is worse than postponing cleanup.
-      Zotero.logError(error as Error);
+      rememberProblem(error);
+      return currentApiKey;
     }
-  } else if (legacyKey) {
-    clearPref("openAlexApiKey");
-  }
-  return currentApiKey;
+    problem = null;
+    if (!saved && legacy) {
+      try {
+        await access.save(legacy);
+      } catch (error) {
+        // Keep the only key usable and retry migration at the next start.
+        rememberProblem(error);
+        return (currentApiKey = legacy);
+      }
+    }
+    currentApiKey = saved || legacy;
+    if (legacy) clearPref("openAlexApiKey");
+    return currentApiKey;
+  });
 }
 
 export function getOpenAlexApiKey(): string {
@@ -112,25 +116,47 @@ export function openAlexCredentialTicket(
   ];
 }
 
-export async function setOpenAlexApiKey(
+export function setOpenAlexApiKey(
   apiKey: string,
   store: OpenAlexCredentialStore = new ZoteroOpenAlexCredentialStore(),
-): Promise<void> {
+): Promise<boolean> {
   const normalized = apiKey.trim();
-  if (normalized) await store.save(normalized);
-  else await store.remove();
-  const changed = normalized !== currentApiKey;
-  currentApiKey = normalized;
-  if (changed) openAlexKeyChanged();
-  clearPref("openAlexApiKey");
+  return keyTurn(store, async (access) => {
+    const activeChanged = normalized !== currentApiKey;
+    let changed;
+    try {
+      // The manager can differ from memory after migration failed, or
+      // after another store object saved or removed the key.
+      if (access instanceof ZoteroOpenAlexCredentialStore) {
+        const records = await find();
+        changed = records.differs(normalized || null);
+        if (normalized) await records.save(() => createLoginInfo(normalized));
+        else await records.remove();
+      } else {
+        changed = normalized !== ((await access.load()) ?? "");
+        if (normalized) await access.save(normalized);
+        else await access.remove();
+      }
+    } catch (error) {
+      const failure = rememberProblem(error);
+      if (failure.reason === "left") {
+        currentApiKey = "";
+        clearPref("openAlexApiKey");
+        if (activeChanged) openAlexKeyChanged();
+      }
+      throw failure;
+    }
+    currentApiKey = normalized;
+    problem = null;
+    clearPref("openAlexApiKey");
+    if (activeChanged) openAlexKeyChanged();
+    return changed;
+  });
 }
 
 export function clearOpenAlexCredentialCache(): void {
   currentApiKey = "";
-}
-
-function getLoginManager(): nsILoginManager {
-  return Cc["@mozilla.org/login-manager;1"].getService(Ci.nsILoginManager);
+  problem = null;
 }
 
 function createLoginInfo(apiKey: string): nsILoginInfo {

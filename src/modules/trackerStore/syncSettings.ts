@@ -138,7 +138,10 @@ export function syncSettingsView(state: SyncSettingsState): SyncSettingsView {
       failure === "no-functions"
         ? shown
         : "hidden",
-    signOut: signedIn ? shown : "hidden",
+    signOut:
+      signedIn || failure === "sign-out" || failure?.startsWith("login-")
+        ? shown
+        : "hidden",
     conflicts: status.conflicts,
   };
 }

@@ -97,6 +97,9 @@ export function createSyncSchedule(
       connected: () => {
         if (notices === mine) ask();
       },
+      unavailable: () => {
+        if (notices === mine) closeNotices();
+      },
       changed: (revision) => {
         if (notices === mine) askUnlessFailing(revision ?? undefined);
       },

@@ -5,6 +5,7 @@ import {
   disposeCitationCenter,
   showCitationCenter,
 } from "../../src/modules/resultsDialog";
+import { fixtureExchange } from "../logins";
 import { ZoteroSupabaseRefreshTokenStore } from "../../src/modules/supabaseCredentialStore";
 import {
   configureAndSignInHostedSync,
@@ -59,7 +60,7 @@ const SIGNS: Record<RailSyncState, string> = {
 const client = SupabaseSyncClient.prototype;
 const tokens = ZoteroSupabaseRefreshTokenStore.prototype;
 const { signInWithPassword, refreshSession } = client;
-const { load, save, remove } = tokens;
+const { load, save, remove, exchange } = tokens;
 
 const MODE = pref("syncMode");
 
@@ -115,6 +116,7 @@ describe("the state of the synchronization in the rail", function () {
       userId: "made-up-user",
       expiresAt: 9_000_000_000,
     });
+    tokens.exchange = fixtureExchange;
     tokens.load = async () => null;
     tokens.save = tokens.remove = async () => {};
     const ask = (name: string) => () => {
@@ -153,7 +155,7 @@ describe("the state of the synchronization in the rail", function () {
       await signOutHostedSync();
     } finally {
       Object.assign(client, { signInWithPassword, refreshSession });
-      Object.assign(tokens, { load, save, remove });
+      Object.assign(tokens, { load, save, remove, exchange });
       [globals.addon, globals.ztoolkit] = previous;
       library.restore();
       Zotero.Prefs.set(MODE, mode as string, true);
@@ -308,15 +310,16 @@ describe("the state of the synchronization in the rail", function () {
       shows("attention", `${mode}: signed out after it`);
 
       // As after a start of Zotero: a saved session of an account that is not read yet.
-      for (const [email, kind, state] of [
-        ["y@example.com", "network", waiting],
-        ["z@example.com", "authentication", "attention"],
+      for (const [email, kind, status, state] of [
+        ["y@example.com", "network", undefined, waiting],
+        ["z@example.com", "authentication", 400, "attention"],
+        ["w@example.com", "authorization", 403, waiting],
       ] as const) {
         await signIn();
         library.prefs.set(pref("supabaseEmail"), email);
         tokens.load = async () => "saved";
         client.refreshSession = async () => {
-          throw new SupabaseSyncError(kind, "refused on purpose");
+          throw new SupabaseSyncError(kind, "refused on purpose", status);
         };
         await assertRejects(restoreHostedSyncSession);
         tell({ ...DONE, problem: "offline", ended: 2 });

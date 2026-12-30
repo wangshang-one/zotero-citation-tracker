@@ -9,7 +9,7 @@ export interface CollectionSelectionRow {
 }
 
 export function getSelectedCollections(
-  pane: CollectionSelectionPane | null = Zotero.getActiveZoteroPane() as unknown as CollectionSelectionPane | null,
+  pane: CollectionSelectionPane | null,
 ): Zotero.Collection[] {
   if (!pane) return [];
   if (typeof pane.getSelectedCollections === "function") {
@@ -22,9 +22,8 @@ export function getSelectedCollections(
 
 export function getMenuContextCollections(
   rows: CollectionSelectionRow[] | undefined,
-  pane?: CollectionSelectionPane,
 ): Zotero.Collection[] {
-  if (rows === undefined) return getSelectedCollections(pane);
+  if (!rows) return [];
   if (!rows.length || rows.some((row) => !row.isCollection())) return [];
   return rows.map((row) => row.ref);
 }

@@ -95,6 +95,59 @@ describe("tracker runtime startup and ownership", function () {
     await assertOldFiles(f.files);
   });
 
+  for (const state of ["missing", "closed"])
+    it(`cancels recovery with a ${state} window and keeps both files`, async function () {
+      const f = await fixture();
+      await running(f);
+      await stopTrackerRuntime();
+      const paths = (["database", "copy"] as const).map((file) =>
+        pathOf(f.files, file),
+      );
+      for (const path of paths)
+        await withConnection(path, async (db) => {
+          await db.execute("ALTER TABLE papers DROP COLUMN known");
+        });
+      const originals = await Promise.all(
+        paths.map((path) => IOUtils.read(path)),
+      );
+      const globals = globalThis as unknown as Record<string, unknown>;
+      const { addon } = globals;
+      globals.addon = pluginInstance();
+      const prompts = new Prompts(() => 1);
+      const { environment, dispose } = productionRuntimeEnvironment();
+      const main = Zotero.getMainWindow;
+      let answer: string | undefined;
+      let problem: string | undefined;
+      f.environment.choose = async (opening) => {
+        problem = opening.problem;
+        Zotero.getMainWindow = (() =>
+          state === "missing"
+            ? null
+            : { closed: true }) as unknown as typeof main;
+        try {
+          const decision = await environment.choose(opening);
+          answer = decision;
+          return decision;
+        } finally {
+          Zotero.getMainWindow = main;
+        }
+      };
+      try {
+        await inert(f);
+        assert.equal(problem, "damaged");
+        assert.equal(answer, "cancel");
+        assert.isEmpty(prompts.questions);
+        assert.deepEqual(
+          await Promise.all(paths.map((path) => IOUtils.read(path))),
+          originals,
+        );
+      } finally {
+        dispose();
+        prompts.end();
+        globals.addon = addon;
+      }
+    });
+
   it("T2 schema 1 without known requires the damaged-store choice", async function () {
     const f = await fixture();
     await running(f);

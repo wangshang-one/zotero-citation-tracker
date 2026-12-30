@@ -1,3 +1,4 @@
+import { windowAddress } from "../src/modules/windowAddress";
 import { assert } from "chai";
 import { config } from "../package.json";
 import * as geometry from "../src/modules/featureWindowGeometry";
@@ -50,7 +51,7 @@ const screenOf = ([availWidth, availHeight]: readonly [
 const FULL_HD = screenOf(SCREENS[1]);
 const LAPTOP = screenOf(SCREENS[0]);
 
-const URL = `chrome://${config.addonRef}/content/citationCenter.xhtml`;
+const centerAddress = () => windowAddress("citationCenter");
 const ID = `${config.addonRef}-window`;
 
 /** What Mozilla's chrome window says of itself. */
@@ -305,7 +306,8 @@ describe("The size of the main window", function () {
     };
     const centers = () =>
       windows.filter(
-        (window) => !window.closed && window.document.documentURI === URL,
+        (window) =>
+          !window.closed && window.document.documentURI === centerAddress(),
       );
     let screen: Window["screen"];
     /** A paper of its own opens another window; without a DOI it reads nothing. */
@@ -656,7 +658,8 @@ describe("The size of the main window", function () {
       assert.equal(menu().value, "90");
       for (const choice of ["maximized", "80", "automatic"]) {
         menu().value = choice;
-        const { Event } = menu().ownerGlobal as Window & typeof globalThis;
+        const { Event } = menu().ownerDocument!.defaultView as Window &
+          typeof globalThis;
         menu().dispatchEvent(new Event("command", { bubbles: true }));
         assert.equal(prefs.get("centerWindowSize"), choice);
       }

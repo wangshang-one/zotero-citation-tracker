@@ -1,3 +1,4 @@
+import type { LibraryView } from "./libraryView";
 import {
   activeTrackerRuntime,
   ensureTrackerLibraryIndex,
@@ -49,17 +50,9 @@ export const collectionBadgesUnreadView = registerUnreadView({
   ],
   filters: [],
 });
-const ROW_ID_PATTERN = /^collection-tree-row-(\d+)$/;
 
-interface CollectionTreeView {
-  getRow(index: number): { id?: string } | undefined;
-}
-
-interface CollectionTreeWindow extends Window {
-  ZoteroPane?: { collectionsView?: CollectionTreeView };
-}
-
-interface WindowDecoration {
+interface ViewDecoration {
+  win: Window;
   observer: MutationObserver;
   root: HTMLElement;
 }
@@ -71,7 +64,9 @@ let stopChecks: (() => void) | undefined;
  * ended. */
 const checking = new Map<ObjectPath, number>();
 let checkingEnd: ReturnType<typeof setTimeout> | undefined;
-const windowDecorations = new Map<Window, WindowDecoration>();
+const decorations = new Map<LibraryView, ViewDecoration>();
+// A window can outlive its last view, or fail to attach its first one.
+const styledWindows = new Set<Window>();
 
 const SIGNS = {
   checking: "checking-arrows",
@@ -186,8 +181,6 @@ export const COLLECTION_TREE_BADGE_STYLE = `
   `;
 
 function installStyle(doc: Document): void {
-  // One that an earlier version left is not ours.
-  doc.getElementById(STYLE_ID)?.remove();
   const style = doc.createElement("style");
   style.id = STYLE_ID;
   style.textContent = COLLECTION_TREE_BADGE_STYLE;
@@ -215,14 +208,14 @@ function removeBadge(icon: Element | null): void {
 }
 
 function decorateRow(
-  win: CollectionTreeWindow,
+  view: LibraryView,
   row: HTMLElement,
   inputs: StoreInputs,
 ): void {
-  const match = ROW_ID_PATTERN.exec(row.id);
-  const rowIndex = match ? Number(match[1]) : Number.NaN;
-  const treeRow = Number.isFinite(rowIndex)
-    ? win.ZoteroPane?.collectionsView?.getRow(rowIndex)
+  const tree = view.collectionsView;
+  const suffix = row.id.slice(tree.id.length + "-row-".length);
+  const treeRow = /^\d+$/.test(suffix)
+    ? tree.getRow(Number(suffix))
     : undefined;
   const rowID = treeRow?.id;
   const store = rowID ? storeAggregate(rowID, inputs) : undefined;
@@ -531,9 +524,9 @@ const UNREADABLE: StoreInputs = {
   unlisted: new Set(),
 };
 
-function decorateVisibleRows(win: CollectionTreeWindow): void {
-  const decoration = windowDecorations.get(win);
-  if (!decoration) return;
+function decorateVisibleRows(view: LibraryView): void {
+  const decoration = decorations.get(view);
+  if (!decoration || !view.loaded) return;
   let inputs = UNREADABLE;
   try {
     inputs = storeInputs();
@@ -541,10 +534,10 @@ function decorateVisibleRows(win: CollectionTreeWindow): void {
     Zotero.logError(error as Error);
   }
   for (const row of decoration.root.querySelectorAll<HTMLElement>(
-    '[id^="collection-tree-row-"]',
+    `[id^="${view.collectionsView.id}-row-"]`,
   )) {
     try {
-      decorateRow(win, row, inputs);
+      decorateRow(view, row, inputs);
     } catch (error) {
       // The row keeps the icon of Zotero, and the others get theirs.
       Zotero.logError(error as Error);
@@ -553,60 +546,48 @@ function decorateVisibleRows(win: CollectionTreeWindow): void {
   }
 }
 
-/** Called after the main window's native trees have loaded. */
-export function registerCollectionTreeCitationBadgesForWindow(
-  win: Window,
-): void {
-  if (!active || win.closed || windowDecorations.has(win)) return;
-  const collectionWindow = win as CollectionTreeWindow;
-  const tree = win.document.getElementById("collection-tree");
-  if (!tree || !collectionWindow.ZoteroPane?.collectionsView) {
-    throw new Error("The Zotero collection tree is not ready.");
-  }
-  // The box Zotero puts the tree in stays when the tree is made anew.
-  const root = (win.document.getElementById("zotero-collections-tree") ??
-    tree) as HTMLElement;
-
-  // Zotero makes the icon anew with each row it draws. The marks are attributes
-  // and so no news themselves.
-  const observer = new win.MutationObserver(() =>
-    decorateVisibleRows(collectionWindow),
-  );
-  // Known before the first change of the window, so that a start that fails
-  // half-way leaves nothing.
-  windowDecorations.set(win, { observer, root });
+export function registerViewBadges(view: LibraryView, win: Window): void {
+  if (!active || decorations.has(view)) return;
+  const root =
+    view.getElement("zotero-collections-tree") ??
+    view.getElement(view.collectionsView.id);
+  if (!root) throw new Error("The Zotero collection tree is not ready.");
+  // Zotero replaces rows while scrolling. Our own changes are attributes only.
+  const observer = new win.MutationObserver(() => decorateVisibleRows(view));
+  decorations.set(view, { win, observer, root });
   try {
-    installStyle(win.document);
+    styledWindows.add(win);
+    if (!win.document.getElementById(STYLE_ID)) installStyle(win.document);
     observer.observe(root, { childList: true, subtree: true });
-    decorateVisibleRows(collectionWindow);
+    decorateVisibleRows(view);
   } catch (error) {
-    detachCollectionTreeCitationBadges(win);
+    unregisterViewBadges(view, win);
     throw error;
   }
 }
 
-function detachCollectionTreeCitationBadges(win: Window): void {
-  const decoration = windowDecorations.get(win);
-  if (!decoration) return;
-  windowDecorations.delete(win);
+export function unregisterViewBadges(element: Element, win: Window): void {
+  const view = element as LibraryView;
+  const decoration = decorations.get(view);
+  if (!decoration || decoration.win !== win) return;
+  decorations.delete(view);
   decoration.observer.disconnect();
-  win.document.getElementById(STYLE_ID)?.remove();
-  win.document.querySelectorAll(`[${BADGE_ATTRIBUTE}]`).forEach(removeBadge);
+  decoration.root.querySelectorAll(`[${BADGE_ATTRIBUTE}]`).forEach(removeBadge);
 }
 
-export function unregisterCollectionTreeCitationBadgesForWindow(
-  win: Window,
-): void {
-  detachCollectionTreeCitationBadges(win);
+export function removeWindowBadges(win: Window): void {
+  styledWindows.delete(win);
+  for (const [view, decoration] of decorations) {
+    if (decoration.win === win) unregisterViewBadges(view, win);
+  }
+  win.document.getElementById(STYLE_ID)?.remove();
 }
 
 export function refreshCollectionTreeCitationBadges(
   _targets?: readonly import("./citationUiInvalidation").CitationUiChangeTarget[],
 ): void {
   if (!active) return;
-  for (const win of windowDecorations.keys()) {
-    decorateVisibleRows(win as CollectionTreeWindow);
-  }
+  for (const view of decorations.keys()) decorateVisibleRows(view);
 }
 
 /** Takes up a check that begins at once and lets go of one a moment after its
@@ -677,9 +658,9 @@ export function disposeCollectionTreeCitationBadges(): void {
   clearTimeout(checkingEnd);
   checking.clear();
   summariesByPath = undefined;
-  for (const win of [...windowDecorations.keys()]) {
+  for (const win of styledWindows) {
     try {
-      detachCollectionTreeCitationBadges(win);
+      removeWindowBadges(win);
     } catch (error) {
       // The other windows get their icons back all the same.
       Zotero.logError(error as Error);

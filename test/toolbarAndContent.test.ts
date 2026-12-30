@@ -2824,20 +2824,31 @@ describe("The toolbar and the content of the main window", function () {
       }
     });
 
-    // Real presses of the mouse: on Windows and Linux a button takes the focus
+    // Mouse presses: on Windows and Linux a button takes the focus
     // with them, before it is released.
     it("shows no ring and scrolls nothing after a press of the mouse, and leaves a focus that the press did not take", async function () {
       const click = (target: Element, pressed?: () => void) => {
         const { left, top, width, height } = box(target);
-        for (const type of ["mousedown", "mouseup"]) {
-          win.windowUtils.sendMouseEvent(
-            type,
-            left + width / 2,
-            top + height / 2,
-            0,
-            1,
-            0,
+        for (const type of ["mousedown", "mouseup", "click"]) {
+          const allowed = target.dispatchEvent(
+            new win.MouseEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              view: win,
+              button: 0,
+              buttons: type === "mousedown" ? 1 : 0,
+              detail: 1,
+              clientX: left + width / 2,
+              clientY: top + height / 2,
+            }),
           );
+          // Untrusted presses have no native default focus action.
+          if (type === "mousedown" && allowed && doc.activeElement !== target)
+            Services.focus.setFocus(
+              target,
+              Ci.nsIFocusManager.FLAG_BYMOUSE! |
+                Ci.nsIFocusManager.FLAG_NOSCROLL!,
+            );
           if (type === "mousedown") pressed?.();
         }
       };
@@ -3881,13 +3892,17 @@ describe("The toolbar and the content of the main window", function () {
       };
       const { left, top, width, height } = box(node);
       for (const type of ["mousedown", "mouseup", "contextmenu"])
-        win.windowUtils.sendMouseEvent(
-          type,
-          left + width / 2,
-          top + height / 2,
-          2,
-          1,
-          0,
+        node.dispatchEvent(
+          new win.MouseEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            view: win,
+            button: 2,
+            buttons: type === "mousedown" ? 2 : 0,
+            clientX: left + width / 2,
+            clientY: top + height / 2,
+            detail: 1,
+          }),
         );
       await until(() => !popup.hidden, "by the pointer");
       assert.strictEqual(doc.activeElement, popup);

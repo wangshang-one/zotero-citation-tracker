@@ -1,3 +1,4 @@
+import { windowAddress } from "../src/modules/windowAddress";
 import { assert } from "chai";
 import {
   CitationGraphSvg,
@@ -290,8 +291,7 @@ describe("Citation Map SVG in the native document environment", function () {
   for (const attempt of [1, 2, 3, 4])
     it(`uses native manual themes without rebuilding SVG, dragging state or scrolled card actions (window ${attempt})`, async function () {
       this.timeout(20000);
-      const runtime = (Zotero as unknown as { ZoteroCraft: typeof addon })
-        .ZoteroCraft;
+
       const occlusionPref = "widget.windows.window_occlusion_tracking.enabled";
       const hasOcclusion = Services.prefs.getPrefType(occlusionPref) !== 0;
       const hadOcclusion = Services.prefs.prefHasUserValue(occlusionPref);
@@ -299,7 +299,7 @@ describe("Citation Map SVG in the native document environment", function () {
         ? Services.prefs.getBoolPref(occlusionPref)
         : undefined;
       const win = Zotero.getMainWindow().openDialog(
-        `chrome://${runtime.data.config.addonRef}/content/citationCenter.xhtml`,
+        windowAddress("citationCenter"),
         "",
         "chrome,dialog=no,resizable",
       ) as Window;
@@ -909,9 +909,8 @@ describe("Citation Map SVG in the native document environment", function () {
 
   it("measures bounded native rendering and rejects oversized dense graphs without discarding the drawing", async function () {
     this.timeout(20000);
-    const runtime = (Zotero as unknown as { ZoteroCraft: typeof addon })
-      .ZoteroCraft;
-    const url = `chrome://${runtime.data.config.addonRef}/content/citationCenter.xhtml`;
+
+    const url = windowAddress("citationCenter");
     const window = Zotero.getMainWindow().openDialog(
       url,
       "",
@@ -1488,10 +1487,9 @@ describe("Citation Map SVG in the native document environment", function () {
 
   it("marks the Lines mode and preserves each unread work's breath and screen-pixel glow reach", async function () {
     this.timeout(20000);
-    const runtime = (Zotero as unknown as { ZoteroCraft: typeof addon })
-      .ZoteroCraft;
+
     const win = Zotero.getMainWindow().openDialog(
-      `chrome://${runtime.data.config.addonRef}/content/citationCenter.xhtml`,
+      windowAddress("citationCenter"),
       "",
       "chrome,dialog=no,resizable",
     ) as Window;

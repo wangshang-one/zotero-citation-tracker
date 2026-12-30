@@ -1,3 +1,4 @@
+import { paneOf } from "./libraryTabs";
 import { assert } from "chai";
 import { config } from "../package.json";
 import { COLUMN_SIGN } from "../src/modules/trackingColumn";
@@ -20,10 +21,10 @@ const targetErrors = () =>
     .filter(
       (message) =>
         /_resetColumns|this\.tree is undefined/.test(message) ||
-        // The native localization workaround is scoped to Windows Zotero 10.
+        // Check the native labels after removal of the Windows workaround.
         // A generic undefined exception on other hosts needs its own diagnosis.
         (Zotero.isWin &&
-          Zotero.version.startsWith("10.") &&
+          Zotero.version.startsWith("11.") &&
           /uncaught exception: undefined/.test(message)),
     );
 
@@ -81,7 +82,9 @@ describe("Native startup column regression audit", function () {
     const original = Zotero.getMainWindows();
     const main = Zotero.getMainWindow();
     await live.hooks.onMainWindowLoad(main);
+    live.hooks.onLibraryViewLoad(paneOf(main).libraryView, main);
     await live.hooks.onMainWindowLoad(main);
+    live.hooks.onLibraryViewLoad(paneOf(main).libraryView, main);
     let second: _ZoteroTypes.MainWindow | undefined;
     try {
       Zotero.openMainWindow();
@@ -105,10 +108,12 @@ describe("Native startup column regression audit", function () {
         "itemsView",
       ).waitForLoad();
       await live.hooks.onMainWindowLoad(second!);
+      live.hooks.onLibraryViewLoad(paneOf(second!).libraryView, second!);
       await live.hooks.onMainWindowLoad(second!);
+      live.hooks.onLibraryViewLoad(paneOf(second!).libraryView, second!);
       await Zotero.Promise.delay(250);
       assert.deepEqual(columns(), initial);
-      if (Zotero.isWin && Zotero.version.startsWith("10.")) {
+      if (Zotero.isWin && Zotero.version.startsWith("11.")) {
         const nativeMessages = await second!.document.l10n!.formatMessages(
           ["minimize", "maximize", "restore-down", "close"].map((name) => ({
             id: `browser-window-${name}-button`,
@@ -121,6 +126,8 @@ describe("Native startup column regression audit", function () {
       for (const win of Zotero.getMainWindows().filter(
         (win) => !original.includes(win),
       )) {
+        for (const view of paneOf(win).libraryViews)
+          live.hooks.onLibraryViewUnload(view, win);
         await live.hooks.onMainWindowUnload(win);
         win.close();
       }

@@ -1,3 +1,5 @@
+import { until } from "./trackerStore/fixtures";
+import { anotherWindow } from "./libraryTabs";
 /**
  * The connection to Realtime that the notices and the present synchronization share,
  * through the real library. The other end is made up (realtimeServer.ts).
@@ -66,6 +68,93 @@ describe("a table over Realtime", function () {
     await clock.settle();
     clock.restore();
     server.remove();
+  });
+
+  it("reconnects through the surviving main window when the lending window closes", async function () {
+    this.timeout(30000);
+    server.remove();
+    clock.restore();
+    const survivor = Zotero.getMainWindow();
+    const owner = await anotherWindow();
+    const endpoint = loopback();
+    try {
+      assert.strictEqual<unknown>(Zotero.getMainWindow(), owner);
+      create({
+        connection: async () => ({
+          projectUrl: "http://127.0.0.1:" + endpoint.port,
+          publishableKey: "sb_publishable_test",
+          accessToken: "local-fixture",
+        }),
+      });
+      channel.start();
+      await until(() => calls.length === 1, "first native subscription");
+      assert.equal(endpoint.joins.length, 1);
+      assert.strictEqual<unknown>(Zotero.getMainWindow(), owner);
+      owner.close();
+      const deadline = Date.now() + 18000;
+      while (calls.length < 2 && Date.now() < deadline)
+        await Zotero.Promise.delay(35);
+      assert.isTrue(owner.closed);
+      assert.lengthOf(
+        calls,
+        2,
+        "closing the lending window triggers a second subscription",
+      );
+      assert.strictEqual<unknown>(Zotero.getMainWindow(), survivor);
+      assert.lengthOf(endpoint.joins, 2);
+      assert.notStrictEqual(endpoint.joins[0], endpoint.joins[1]);
+      endpoint.change();
+      await until(
+        () => calls.length === 3,
+        "a change through the surviving window",
+      );
+      assert.deepEqual(calls, ["connected", "connected", 121]);
+    } finally {
+      channel.stop();
+      endpoint.stop();
+      if (!owner.closed) owner.close();
+      clock.install(100);
+    }
+  });
+
+  it("subscribes at the next start after the last lending window closed", async function () {
+    const getWindow = Zotero.getMainWindow;
+    const main = getWindow.call(Zotero);
+    // Keep the test runner alive. Only the channel sees the last window unload.
+    const owner = main.document.createDocumentFragment();
+    const lending = {
+      WebSocket: (main as unknown as { WebSocket: unknown }).WebSocket,
+      addEventListener: owner.addEventListener.bind(owner),
+      removeEventListener: owner.removeEventListener.bind(owner),
+    };
+    let unavailable = false;
+    create({
+      status: (_status, reason) => {
+        if (reason === "transport-unavailable") unavailable = true;
+      },
+    });
+    try {
+      Zotero.getMainWindow = (() => lending) as unknown as typeof getWindow;
+      channel.start();
+      await clock.settle();
+      assert.deepEqual(calls, ["connected"]);
+      const first = server.last;
+      Zotero.getMainWindow = (() => undefined) as unknown as typeof getWindow;
+      owner.dispatchEvent(new main.Event("unload"));
+      await clock.pass(20 * SECOND);
+      assert.isTrue(unavailable, "the retry found no window");
+      assert.lengthOf(server.sockets, 1);
+      assert.deepEqual(calls, ["connected"]);
+      Zotero.getMainWindow = getWindow;
+      channel.start();
+      await clock.settle();
+      assert.notStrictEqual(server.last, first);
+      first.change(...revision("120"));
+      server.last.change(...revision("121"));
+      assert.deepEqual(calls, ["connected", "connected", 121]);
+    } finally {
+      Zotero.getMainWindow = getWindow;
+    }
   });
 
   // Faults: a subscription to other rows, or as nobody; a revision that stays text or
@@ -314,3 +403,156 @@ describe("a table over Realtime", function () {
     assert.equal(tries, 2, "not wanted");
   });
 });
+
+// Only the offline service is synthetic. The browser owns the client, all
+// frames, and the timing of the disconnect when its window is destroyed.
+function loopback() {
+  const server = Cc["@mozilla.org/network/server-socket;1"].createInstance(
+    Ci.nsIServerSocket,
+  );
+  server.init(-1, true, 4);
+  const sockets: nsISocketTransport[] = [];
+  const joins: nsISocketTransport[] = [];
+  let change: () => void = () => {
+    throw new Error("no subscription");
+  };
+  server.asyncListen({
+    onStopListening() {},
+    onSocketAccepted(_, transport) {
+      sockets.push(transport);
+      const input = transport.openInputStream(0, 0, 0).QueryInterface!(
+        Ci.nsIAsyncInputStream,
+      );
+      const output = transport.openOutputStream(0, 0, 0);
+      const stream = Cc["@mozilla.org/scriptableinputstream;1"].createInstance(
+        Ci.nsIScriptableInputStream,
+      );
+      stream.init(input);
+      let data = "",
+        handshake = false;
+      const send = (text: string) => {
+        const bytes =
+          String.fromCharCode(
+            129,
+            ...(text.length < 126
+              ? [text.length]
+              : [126, text.length >> 8, text.length & 255]),
+          ) + text;
+        assert.equal(output.write(bytes, bytes.length), bytes.length);
+      };
+      const handle = (text: string) => {
+        const [join, ref, topic, event, payload] = JSON.parse(text) as [
+          string,
+          string,
+          string,
+          string,
+          { config: { postgres_changes: Record<string, string>[] } },
+        ];
+        const changes =
+          event === "phx_join"
+            ? payload.config.postgres_changes.map((row) => ({ ...row, id: 1 }))
+            : [];
+        if (event === "phx_join") {
+          joins.push(transport);
+          change = () => {
+            send(
+              JSON.stringify([
+                null,
+                null,
+                topic,
+                "postgres_changes",
+                {
+                  ids: [1],
+                  data: {
+                    schema: "public",
+                    table: TABLE,
+                    type: "UPDATE",
+                    columns: [{ name: "revision", type: "int8" }],
+                    record: { revision: 121 },
+                    old_record: {},
+                    errors: null,
+                  },
+                },
+              ]),
+            );
+          };
+        }
+        send(
+          JSON.stringify([
+            join,
+            ref,
+            topic,
+            "phx_reply",
+            { status: "ok", response: { postgres_changes: changes } },
+          ]),
+        );
+      };
+      const read = () => {
+        let available;
+        try {
+          available = input.available();
+        } catch {
+          return;
+        }
+        if (!available) return;
+        data += stream.readBytes(available);
+        if (!handshake && data.includes("\r\n\r\n")) {
+          const key = /Sec-WebSocket-Key:\s*(\S+)/i.exec(data)![1];
+          const hash = Cc["@mozilla.org/security/hash;1"].createInstance(
+            Ci.nsICryptoHash,
+          );
+          hash.initWithString("sha1");
+          const bytes = new TextEncoder().encode(
+            key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11",
+          );
+          hash.update(bytes, bytes.length);
+          const answer =
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " +
+            hash.finish(true) +
+            "\r\n\r\n";
+          output.write(answer, answer.length);
+          handshake = true;
+          data = data.slice(data.indexOf("\r\n\r\n") + 4);
+        }
+        while (handshake && data.length >= 6) {
+          const size = data.charCodeAt(1) & 127;
+          const start = size === 126 ? 4 : 2;
+          const length =
+            start === 4 ? data.charCodeAt(2) * 256 + data.charCodeAt(3) : size;
+          if (data.length < start + 4 + length) break;
+          const opcode = data.charCodeAt(0) & 15;
+          const text = Array.from(
+            data.slice(start + 4, start + 4 + length),
+            (ch, i) =>
+              String.fromCharCode(
+                ch.charCodeAt(0) ^ data.charCodeAt(start + (i % 4)),
+              ),
+          ).join("");
+          data = data.slice(start + 4 + length);
+          if (opcode === 1) handle(text);
+        }
+        input.asyncWait(
+          { onInputStreamReady: read },
+          0,
+          0,
+          Services.tm.mainThread,
+        );
+      };
+      input.asyncWait(
+        { onInputStreamReady: read },
+        0,
+        0,
+        Services.tm.mainThread,
+      );
+    },
+  });
+  return {
+    port: server.port,
+    joins,
+    change: () => change(),
+    stop() {
+      server.close();
+      for (const socket of sockets) socket.close(Cr.NS_BINDING_ABORTED);
+    },
+  };
+}

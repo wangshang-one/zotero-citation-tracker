@@ -1,3 +1,9 @@
+import {
+  registerLibraryViewUi,
+  unregisterLibraryViewUi,
+} from "../../src/modules/mainWindowUi";
+import { type LibraryTab } from "../libraryTabs";
+import { windowAddress } from "../../src/modules/windowAddress";
 import { assert } from "chai";
 import { config } from "../../package.json";
 import { getString } from "../../src/utils/locale";
@@ -25,8 +31,6 @@ import {
 import {
   initializeCollectionTreeCitationBadges,
   refreshCollectionTreeCitationBadges,
-  registerCollectionTreeCitationBadgesForWindow,
-  unregisterCollectionTreeCitationBadgesForWindow,
   disposeCollectionTreeCitationBadges,
 } from "../../src/modules/collectionTreeCitationBadges";
 import * as access from "../../src/modules/trackerStoreAccess";
@@ -670,7 +674,21 @@ function observePaint(
         return;
       const content = generatedStyle.content;
       if (!content || content === "none" || content === "normal") return;
-      if (content !== '""' && content !== "''")
+      // menuFixture renders the same label we collect from the entry below.
+      const fixtureLabel =
+        options.nativeLabel &&
+        el === element &&
+        el.matches("[data-fixture-item-menu] span[label]") &&
+        pseudo === "::before" &&
+        content === "attr(label)";
+      // Gecko's place for the text of a picture without one; the picture of a menu
+      // entry is counted below.
+      const pictureText =
+        el.localName === "img" &&
+        el.classList.contains("menu-icon") &&
+        pseudo === "::before" &&
+        content === "-moz-alt-content";
+      if (!fixtureLabel && !pictureText && content !== '""' && content !== "''")
         region.push(pseudo + ":" + content);
       // Empty generated text can still paint a CSS dot, ring or background.
       const graphic = cssGraphicToken(generatedStyle, style, pseudo);
@@ -747,9 +765,33 @@ function observePaint(
           }
         }
       } else if (el.localName === "img") {
-        const src = el.getAttribute("src");
-        assert.isTrue(Boolean(src), "visible image has a source");
-        addGraphic(el, region, "img:" + src);
+        // Zotero 11 gives the picture of a menu entry to srcset, as its one source.
+        const srcset = el.getAttribute("srcset");
+        if (srcset !== null) {
+          assert.isFalse(el.hasAttribute("src"), "one source for a picture");
+          assert.match(srcset, /^[^\s,]+$/, "one source for a picture");
+        }
+        const src = el.getAttribute("src") ?? srcset;
+        // Only Gecko’s empty native menu icon. An image painted by CSS still counts.
+        const nativeMenu = el.closest("menuitem,menu");
+        if (
+          src === null &&
+          !el.hasAttribute("srcset") &&
+          el.classList.contains("menu-icon") &&
+          nativeMenu?.namespaceURI === XUL_NS &&
+          ["normal", "none"].includes(style.content) &&
+          style.backgroundImage === "none" &&
+          !nativeMenu.hasAttribute("image")
+        ) {
+          assert.isEmpty(el.children);
+          assert.isEmpty(el.textContent);
+        } else {
+          assert.isTrue(
+            Boolean(src),
+            `visible image has a source: ${el.outerHTML} in ${el.parentElement?.localName} (${style.content}, ${style.backgroundImage})`,
+          );
+          addGraphic(el, region, "img:" + src);
+        }
       } else {
         assert.notEqual(
           style.display,
@@ -893,6 +935,11 @@ function mapGraphic(graphic: CollectedGraphic): MapGraphic {
   if (pseudo && element.classList.contains("map-corner-place"))
     return { slot: "map-corner-plate", token };
   if (pseudo) return fixed;
+  if (element.matches("img.menu-icon")) {
+    const entry = element.closest("[data-map-layout] menuitem");
+    if (entry)
+      return { slot: `layout:${entry.getAttribute("value")}:${token}`, token };
+  }
   const kind = element.parentElement?.getAttribute("data-map-mark");
   if (kind) return { slot: "map-mark:" + kind, token };
   const role = [...element.classList].find((name) =>
@@ -1044,6 +1091,11 @@ function expectedMapArtwork(
     // Between the three groups of the Lines menu.
     "menuseparator",
     "menuseparator",
+    // Zotero 11 exposes one picture inside each layout entry.
+    ...["rings", "free"].map(
+      (layout) =>
+        `layout:${layout}:img:chrome://zoterocraft/content/icons/map-${layout}.svg`,
+    ),
     // The mark of each chosen entry: the layout, the years, the three groups.
     ...Array.from({ length: Zotero.isWin ? 5 : 0 }, () => chosenEntryMark),
     ...["fit", "maximize"].map(
@@ -2616,7 +2668,7 @@ describe("T1-T3 unread generation contract", function () {
             const loaded = () => {
               if (
                 candidate.document.documentURI ===
-                "chrome://zoterocraft/content/citationCenter.xhtml"
+                windowAddress("citationCenter")
               )
                 win = candidate;
             };
@@ -3190,16 +3242,39 @@ describe("T1-T3 unread generation contract", function () {
           MutationObserver: host.MutationObserver,
           ZoteroPane: {
             collectionsView: {
+              id: tree.id,
               getRow: (index: number) => ({ id: `C${collectionIDs[index]}` }),
               waitForLoad: () => Promise.resolve(),
             },
           },
         } as unknown as Window;
+        // Faultable rows of the paint oracle need a live document with
+        // synthetic identities rather than Zotero's virtualized row recycling.
+        const view = Object.assign(doc.createElement("section"), {
+          ...(window as _ZoteroTypes.MainWindow).ZoteroPane,
+          tabID: "matrix",
+          loaded: true,
+          getElement: (id: string) => doc.getElementById(id),
+        });
+        tree.before(view);
+        view.append(tree);
+        Object.assign((window as _ZoteroTypes.MainWindow).ZoteroPane, {
+          libraryViews: [view],
+          libraryView: view,
+        });
+        const attach = () =>
+          registerLibraryViewUi(
+            view as unknown as LibraryTab,
+            window as _ZoteroTypes.MainWindow,
+          );
         try {
           initializeCollectionTreeCitationBadges();
-          await registerCollectionTreeCitationBadgesForWindow(window);
+          attach();
         } catch (error) {
-          unregisterCollectionTreeCitationBadgesForWindow(window);
+          unregisterLibraryViewUi(
+            view as unknown as LibraryTab,
+            window as _ZoteroTypes.MainWindow,
+          );
           frame.remove();
           throw error;
         }
@@ -3209,7 +3284,10 @@ describe("T1-T3 unread generation contract", function () {
           select() {},
           filter() {},
           dispose() {
-            unregisterCollectionTreeCitationBadgesForWindow(window);
+            unregisterLibraryViewUi(
+              view as unknown as LibraryTab,
+              window as _ZoteroTypes.MainWindow,
+            );
             frame.remove();
           },
           settled() {
@@ -3304,7 +3382,11 @@ describe("T1-T3 unread generation contract", function () {
         const itemMenu = await registerFixtureItemMenu();
         const { window: menuWindow } = itemMenu;
         const papers = [PAPER_A, PAPER_B];
-        type Opening = ReturnType<typeof itemMenu.open>;
+        // Zotero 11 scopes redraws and commands to the owning popup. Keep
+        // a separate live popup per paper so sampling B cannot close A.
+        const popupFor = () => itemMenu.livePopup(true);
+        const popups = new Map(papers.map((path) => [path, popupFor()]));
+        type Opening = ReturnType<ReturnType<typeof popupFor>["open"]>;
         const openings = new Map<string, Opening>();
         let selected = PAPER_A;
         let revision = access.trackerStoreRevision();
@@ -3312,17 +3394,24 @@ describe("T1-T3 unread generation contract", function () {
           itemMenu.select(library.items[path === PAPER_A ? 0 : 1]);
         const open = (path: ObjectPath) => {
           if (revision !== access.trackerStoreRevision()) {
+            for (const popup of popups.values()) popup.close();
             openings.clear();
             revision = access.trackerStoreRevision();
           }
           select(path);
-          const opening = itemMenu.open();
+          const opening = popups.get(path)!.open();
           openings.set(path, opening);
           return opening;
         };
-        const paint = (entry: Opening["latest"]): Paint => {
+        const paint = (
+          entry: Opening["latest"],
+          separate: Element[] = [],
+        ): Paint => {
           if (!entry.visible) return emptyPaint();
-          return observePaint(entry.element, menuWindow, { nativeLabel: true });
+          return observePaint(entry.element, menuWindow, {
+            nativeLabel: true,
+            separate,
+          });
         };
         function observeOpening(
           path: ObjectPath,
@@ -3338,12 +3427,16 @@ describe("T1-T3 unread generation contract", function () {
             value: countPaint.content.length ? countPaint.content : undefined,
           };
           itemMenu.launched.length = 0;
-          const latestPaint = paint(latest);
+          // Each child is painted and exercised below, once per observation.
+          const latestPaint = paint(
+            latest,
+            children.map((entry) => entry.element),
+          );
           const labels = [...latestPaint.content];
           let childEnabled = false;
           if (latest.visible) {
+            popups.get(path)!.openSubmenu();
             for (const child of children) {
-              child.show();
               if (child.visible) {
                 const childPaint = paint(child);
                 labels.push(...childPaint.content);
@@ -3386,6 +3479,7 @@ describe("T1-T3 unread generation contract", function () {
           },
           hide() {
             settledObservation = undefined;
+            for (const popup of popups.values()) popup.close();
             openings.clear();
           },
           select(path) {
@@ -3398,7 +3492,10 @@ describe("T1-T3 unread generation contract", function () {
             const entry = openings.get(path)?.latest;
             return entry && { visible: entry.visible, enabled: entry.enabled };
           },
-          dispose: itemMenu.dispose,
+          dispose() {
+            for (const popup of popups.values()) popup.close();
+            itemMenu.dispose();
+          },
           async settled() {
             const fields: ObservedField[] = [];
             const observedRevision = access.trackerStoreRevision();

@@ -1,0 +1,291 @@
+{
+  "files": [
+    "data/zotero-craft/changes.log",
+    "data/zotero-craft/previous.sqlite",
+    "data/zotero-craft/state.sqlite",
+    "data/zotero-craft/state.sqlite-wal",
+    "device/Zotero Craft/device-id",
+    "profile/zotero-craft-store.json"
+  ],
+  "tables": {
+    "collections": [
+      "'users/7/collections/CCCC3333', '{\"stamp\":{\"sequence\":1797768000000,\"writer\":1},\"value\":true}'",
+      "'users/7/collections/DDDD4444', '{\"stamp\":{\"sequence\":1797768000000,\"writer\":1},\"value\":false}'"
+    ],
+    "meta": [
+      "'account', '{\"id\":\"a0000000-0000-4000-8000-000000000001\",\"documentId\":\"d0000000-0000-4000-8000-000000000001\"}'",
+      "'clock', '1797768060002'",
+      "'counter', '7'",
+      "'cursor', '\"730\"'",
+      "'date', '2026-12-20T12:01:00.000Z'",
+      "'store', 'e2d239fe-1b4f-4d99-8121-fc5439ba3c1c'",
+      "'versionRule', '2'"
+    ],
+    "outbox": [
+      "1, '7d291294-7d49-4fce-865f-5bf4b1a4a0af', '{\"whole\":true}'",
+      "2, 'e207ec4a-5dae-4d8e-94b2-be268c06e24d', '{\"collections\":[{\"path\":\"users/7/collections/CCCC3333\",\"monitored\":{\"value\":true,\"stamp\":{\"sequence\":1797768000000,\"writer\":\"5b5e6224-6bf3-4a7b-a18d-9810b2a84680\"}}},{\"path\":\"users/7/collections/DDDD4444\",\"monitored\":{\"value\":false,\"stamp\":{\"sequence\":1797768000000,\"writer\":\"5b5e6224-6bf3-4a7b-a18d-9810b2a84680\"}}}],\"papers\":[{\"path\":\"users/7/items/AAAA1111\",\"monitored\":{\"value\":true,\"stamp\":{\"sequence\":1797768000000,\"writer\":\"5b5e6224-6bf3-4a7b-a18d-9810b2a84680\"}}},{\"path\":\"users/7/items/BBBB2222\",\"monitored\":{\"value\":true,\"stamp\":{\"sequence\":1797768000000,\"writer\":\"5b5e6224-6bf3-4a7b-a18d-9810b2a84680\"}}}],\"relationships\":[],\"works\":[]}'",
+      "3, '12256eaa-cbf8-4f4a-8db6-5bddb1e0fa5e', '{\"collections\":[],\"papers\":[{\"path\":\"users/7/items/AAAA1111\",\"startedAt\":\"2026-12-20T12:00:00.000Z\",\"lastCheck\":{\"value\":{\"at\":\"2026-12-20T12:00:00.000Z\",\"totalCount\":0,\"missing\":[]},\"stamp\":{\"sequence\":1797768000001,\"writer\":\"5b5e6224-6bf3-4a7b-a18d-9810b2a84680\"}},\"seed\":\"W9001\"}],\"relationships\":[],\"works\":[]}'",
+      "4, '2319e375-ed0d-4e5e-964a-ba169e0be094', '{\"collections\":[],\"papers\":[{\"path\":\"users/7/items/AAAA1111\",\"lastCheck\":{\"value\":{\"at\":\"2026-12-20T12:01:00.000Z\",\"totalCount\":3,\"missing\":[]},\"stamp\":{\"sequence\":1797768060000,\"writer\":\"5b5e6224-6bf3-4a7b-a18d-9810b2a84680\"}},\"seed\":\"W9001\"}],\"relationships\":[{\"paper\":\"users/7/items/AAAA1111\",\"work\":\"W1\",\"firstSeen\":\"2026-12-20T12:01:00.000Z\",\"alert\":false},{\"paper\":\"users/7/items/AAAA1111\",\"work\":\"W2\",\"firstSeen\":\"2026-12-20T12:01:00.000Z\",\"alert\":false},{\"paper\":\"users/7/items/AAAA1111\",\"work\":\"W3\",\"firstSeen\":\"2026-12-20T12:01:00.000Z\",\"alert\":false}],\"works\":[{\"id\":\"W2\",\"facts\":{\"value\":{\"title\":\"Broadband squeezed light in silicon nitride waveguides\",\"firstAuthor\":\"Jane Smith\",\"publicationDate\":\"2096-12-01\",\"sourceId\":\"S102\",\"sourceName\":\"Optica\",\"doi\":\"10.1000/saved-upgrade\"},\"stamp\":{\"sequence\":1797768060000,\"writer\":\"5b5e6224-6bf3-4a7b-a18d-9810b2a84680\"}}}]}'",
+      "5, '8959b268-e44d-43dd-a43c-223ef8c69274', '{\"collections\":[],\"papers\":[],\"relationships\":[],\"works\":[{\"id\":\"W2\",\"mark\":{\"value\":true,\"stamp\":{\"sequence\":1,\"writer\":\"00000000-0000-1000-8000-000000000000\"}}}]}'",
+      "6, 'c3f25b6c-7eb4-4919-a0ea-c24c03649017', '{\"collections\":[],\"papers\":[],\"relationships\":[],\"works\":[{\"id\":\"W1\",\"mark\":{\"value\":true,\"stamp\":{\"sequence\":1797768060001,\"writer\":\"5b5e6224-6bf3-4a7b-a18d-9810b2a84680\"}}}]}'",
+      "7, '05011234-ffc7-47bd-a006-19ca40e230d8', '{\"collections\":[],\"papers\":[{\"path\":\"users/7/items/BBBB2222\",\"monitored\":{\"value\":false,\"stamp\":{\"sequence\":1797768060002,\"writer\":\"5b5e6224-6bf3-4a7b-a18d-9810b2a84680\"}}}],\"relationships\":[],\"works\":[]}'"
+    ],
+    "papers": [
+      "1, 'users/7/items/AAAA1111', '{\"stamp\":{\"sequence\":1797768000000,\"writer\":1},\"value\":true}', 'W9001', '2026-12-20T12:00:00.000Z', '{\"stamp\":{\"sequence\":1797768060000,\"writer\":1},\"value\":{\"at\":\"2026-12-20T12:01:00.000Z\",\"missing\":[],\"totalCount\":3}}', NULL, 1, 3",
+      "2, 'users/7/items/BBBB2222', '{\"stamp\":{\"sequence\":1797768060002,\"writer\":1},\"value\":false}', NULL, NULL, NULL, NULL, 0, 0"
+    ],
+    "relationships": [
+      "1, 1, '2026-12-20T12:01:00.000Z', 0",
+      "1, 2, '2026-12-20T12:01:00.000Z', 0",
+      "1, 3, '2026-12-20T12:01:00.000Z', 0"
+    ],
+    "works": [
+      "1, 'W1', '{\"stamp\":{\"sequence\":1797768060001,\"writer\":1},\"value\":true}', NULL, NULL",
+      "2, 'W2', '{\"stamp\":{\"sequence\":1,\"writer\":2},\"value\":true}', '{\"stamp\":{\"sequence\":1797768060000,\"writer\":1},\"value\":{\"doi\":\"10.1000/saved-upgrade\",\"firstAuthor\":\"Jane Smith\",\"publicationDate\":\"2096-12-01\",\"sourceId\":\"S102\",\"sourceName\":\"Optica\",\"title\":\"Broadband squeezed light in silicon nitride waveguides\"}}', 'broadband squeezed light in silicon nitride waveguides'",
+      "3, 'W3', NULL, NULL, NULL"
+    ],
+    "writers": [
+      "1, '5b5e6224-6bf3-4a7b-a18d-9810b2a84680'",
+      "2, '00000000-0000-1000-8000-000000000000'"
+    ]
+  },
+  "meta": {
+    "account": "{\"id\":\"a0000000-0000-4000-8000-000000000001\",\"documentId\":\"d0000000-0000-4000-8000-000000000001\"}",
+    "clock": "1797768060002",
+    "counter": "7",
+    "cursor": "\"730\"",
+    "date": "2026-12-20T12:01:00.000Z",
+    "store": "e2d239fe-1b4f-4d99-8121-fc5439ba3c1c",
+    "versionRule": "2"
+  },
+  "decisions": [
+    ["W1", "2026-12-20T12:01:00.000Z", true],
+    ["W2", "2026-12-20T12:01:00.000Z", true],
+    ["W3", "2026-12-20T12:01:00.000Z", false]
+  ],
+  "queue": [
+    {
+      "operationId": "7d291294-7d49-4fce-865f-5bf4b1a4a0af",
+      "whole": true
+    },
+    {
+      "operationId": "e207ec4a-5dae-4d8e-94b2-be268c06e24d",
+      "batch": {
+        "collections": [
+          {
+            "path": "users/7/collections/CCCC3333",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 1797768000000,
+                "writer": "5b5e6224-6bf3-4a7b-a18d-9810b2a84680"
+              }
+            }
+          },
+          {
+            "path": "users/7/collections/DDDD4444",
+            "monitored": {
+              "value": false,
+              "stamp": {
+                "sequence": 1797768000000,
+                "writer": "5b5e6224-6bf3-4a7b-a18d-9810b2a84680"
+              }
+            }
+          }
+        ],
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 1797768000000,
+                "writer": "5b5e6224-6bf3-4a7b-a18d-9810b2a84680"
+              }
+            }
+          },
+          {
+            "path": "users/7/items/BBBB2222",
+            "monitored": {
+              "value": true,
+              "stamp": {
+                "sequence": 1797768000000,
+                "writer": "5b5e6224-6bf3-4a7b-a18d-9810b2a84680"
+              }
+            }
+          }
+        ],
+        "relationships": [],
+        "works": []
+      }
+    },
+    {
+      "operationId": "12256eaa-cbf8-4f4a-8db6-5bddb1e0fa5e",
+      "batch": {
+        "collections": [],
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "startedAt": "2026-12-20T12:00:00.000Z",
+            "lastCheck": {
+              "value": {
+                "at": "2026-12-20T12:00:00.000Z",
+                "totalCount": 0,
+                "missing": []
+              },
+              "stamp": {
+                "sequence": 1797768000001,
+                "writer": "5b5e6224-6bf3-4a7b-a18d-9810b2a84680"
+              }
+            },
+            "seed": "W9001"
+          }
+        ],
+        "relationships": [],
+        "works": []
+      }
+    },
+    {
+      "operationId": "2319e375-ed0d-4e5e-964a-ba169e0be094",
+      "batch": {
+        "collections": [],
+        "papers": [
+          {
+            "path": "users/7/items/AAAA1111",
+            "lastCheck": {
+              "value": {
+                "at": "2026-12-20T12:01:00.000Z",
+                "totalCount": 3,
+                "missing": []
+              },
+              "stamp": {
+                "sequence": 1797768060000,
+                "writer": "5b5e6224-6bf3-4a7b-a18d-9810b2a84680"
+              }
+            },
+            "seed": "W9001"
+          }
+        ],
+        "relationships": [
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W1",
+            "firstSeen": "2026-12-20T12:01:00.000Z",
+            "alert": false
+          },
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W2",
+            "firstSeen": "2026-12-20T12:01:00.000Z",
+            "alert": false
+          },
+          {
+            "paper": "users/7/items/AAAA1111",
+            "work": "W3",
+            "firstSeen": "2026-12-20T12:01:00.000Z",
+            "alert": false
+          }
+        ],
+        "works": [
+          {
+            "id": "W2",
+            "facts": {
+              "value": {
+                "title": "Broadband squeezed light in silicon nitride waveguides",
+                "firstAuthor": "Jane Smith",
+                "publicationDate": "2096-12-01",
+                "sourceId": "S102",
+                "sourceName": "Optica",
+                "doi": "10.1000/saved-upgrade"
+              },
+              "stamp": {
+                "sequence": 1797768060000,
+                "writer": "5b5e6224-6bf3-4a7b-a18d-9810b2a84680"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "operationId": "8959b268-e44d-43dd-a43c-223ef8c69274",
+      "batch": {
+        "collections": [],
+        "papers": [],
+        "relationships": [],
+        "works": [
+          {
+            "id": "W2",
+            "mark": {
+              "value": true,
+              "stamp": {
+                "sequence": 1,
+                "writer": "00000000-0000-1000-8000-000000000000"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "operationId": "c3f25b6c-7eb4-4919-a0ea-c24c03649017",
+      "batch": {
+        "collections": [],
+        "papers": [],
+        "relationships": [],
+        "works": [
+          {
+            "id": "W1",
+            "mark": {
+              "value": true,
+              "stamp": {
+                "sequence": 1797768060001,
+                "writer": "5b5e6224-6bf3-4a7b-a18d-9810b2a84680"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "operationId": "05011234-ffc7-47bd-a006-19ca40e230d8",
+      "batch": {
+        "collections": [],
+        "papers": [
+          {
+            "path": "users/7/items/BBBB2222",
+            "monitored": {
+              "value": false,
+              "stamp": {
+                "sequence": 1797768060002,
+                "writer": "5b5e6224-6bf3-4a7b-a18d-9810b2a84680"
+              }
+            }
+          }
+        ],
+        "relationships": [],
+        "works": []
+      }
+    }
+  ],
+  "prefs": {
+    "centerWindowSize": "80",
+    "supabaseProjectUrl": "https://upgrade.example.invalid",
+    "supabaseEmail": "upgrade@example.invalid",
+    "supabasePublishableKey": "sb_publishable_fixture_upgrade"
+  },
+  "logins": [
+    [
+      "https://api.openalex.org",
+      "Zotero Craft OpenAlex API key",
+      "OpenAlex",
+      "protect-upgrade-fixture"
+    ],
+    [
+      "https://upgrade.example.invalid",
+      "Zotero Craft Supabase refresh token",
+      "upgrade@example.invalid",
+      "rotate-upgrade-fixture"
+    ]
+  ]
+}

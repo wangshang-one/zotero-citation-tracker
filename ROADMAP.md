@@ -201,30 +201,15 @@ The packages inside stage 2 and the places of all other items are the lead's.
 
 ### `zotero-11`
 
-- **Purpose.** The plugin works on Zotero 11, and only there (`zotero-11-only`). Zotero 11.0
-  became the stable release on 2026-12-22. The manifest allows up to `10.0.*`, so Zotero
-  11 refuses the plugin, and CI runs 10.0.11, the newest stable release it allows.
-- **Remaining.** The suite and CI run on Zotero 11. Check the code that assumes one
-  main window with one library view
-  ([Zotero 11 for developers](https://www.zotero.org/support/dev/zotero_11_for_developers)).
-  Settle the damage check of the local store: on 11.0-beta.15 (SQLite 3.53.2)
-  `PRAGMA integrity_check` no longer reports a wrong count of free pages, which it reports
-  on 10.0.11 (SQLite 3.49.2), and six tests failed for this and no other reason. Check
-  that the data directory still carries the plugin's folder. Zotero 11 reads and writes
-  saved logins only asynchronously and `findLogins` throws, so the OpenAlex key
-  (`openAlexCredentialStore.ts`) and the saved sign-in (`supabaseCredentialStore.ts`) need
-  the new way. An attribute such as `hidden` counts by being
-  there, `hidden="false"` included; the same holds for `disabled` and `checked`. The icon of a menu
-  entry is an `<html:img>` (`--menuitem-icon`), `CheckboxStateChange` is gone, the built-in objects are
-  frozen, and `loadSubScript` has another form. Zotero 11 stands on Firefox 153, Zotero 10 on 140. Then the manifest allows
-  `11.0` to `11.*`, not lower and not higher.
-- **With it:** after an update in a running Zotero the window kept the old stylesheets until the second restart (the user's computer,
-  0.26.0 to 0.27.0, 2026-12-29). An update shows the new window at once, with a test. Records: `release-0270\findings.md`, R1.
-- **On the day of the upgrade** the user gets the steps for both computers. The other plugin in use, Linter for
-  Zotero (zotero-format-metadata, 4.0.8 for Zotero 10), has a version of its own for Zotero 11 (5.0.1; read on 2026-12-29).
+- **Purpose.** The plugin works on Zotero 11, and only there (`zotero-11-only`).
+- **Built** as 0.28.0 (2026-12-30) by its [design](doc/design/ZOTERO_11_DESIGN.md), with the old stylesheets after an update (R1 of
+  `release-0270\findings.md`). The suite and CI run on Zotero 11.0.
+- **Remaining.** The user upgrades both computers on the same day, by the steps they get from the lead: Zotero 11, then Zotero Craft. The
+  other plugin in use, Linter for Zotero (zotero-format-metadata, 4.0.8 for Zotero 10), has a version of its own for Zotero 11 (5.0.1;
+  read on 2026-12-29).
 - **Order** (the user, 2026-12-29). After 0.27.0, before `paper-data`, so that the data of papers are written for
   Zotero 11 at once.
-- **Ends when** CI passes on Zotero 11 and the user works with it on both computers.
+- **Ends when** the user works with it on both computers.
 - **Function:** support.
 
 ### `map-acceptance`
@@ -376,6 +361,16 @@ The packages inside stage 2 and the places of all other items are the lead's.
   when a preprint is replaced by the published version.
 - **Ends when** such a paper gets the list of its new work, or the user is told what to do.
 - **Function:** support.
+
+### `sign-in-safety`
+
+- **Purpose.** Three cases end in a new sign-in for the synchronization although none is needed: signing in anew removes the saved
+  sign-in before the new one has succeeded; a token that could not be saved is not saved later; settings and saved sign-in are not
+  written as one. Found on 2026-12-30 by the design of `zotero-11` ([design](doc/design/ZOTERO_11_DESIGN.md), section 3), which
+  neither causes nor widens them.
+- **Order.** After `doi-corrected`. No data are lost, and the user can sign in again.
+- **Ends when** each of the three is covered by a test and keeps a usable sign-in.
+- **Function:** edge.
 
 ### `center-decomposition`
 

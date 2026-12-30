@@ -1,5 +1,20 @@
+import { settledValue } from "./fixtures";
+import { showItemInZotero } from "../../src/modules/zoteroItemNavigator";
+import {
+  anotherWindow,
+  paneOf,
+  tabsOf,
+  type LibraryTab,
+  type LibraryPane,
+  type LibraryTabs,
+} from "../libraryTabs";
+import { refreshMonitoringIndicators } from "../../src/modules/monitoringRefresh";
+import { windowAddress } from "../../src/modules/windowAddress";
 import { chooseView } from "../centerToolbar";
 import {
+  registerLibraryViewUi,
+  unregisterLibraryViewUi,
+  unregisterMainWindowUi,
   startMainWindowUi,
   stopMainWindowUi,
 } from "../../src/modules/mainWindowUi";
@@ -50,8 +65,6 @@ import {
 import {
   disposeCollectionTreeCitationBadges,
   initializeCollectionTreeCitationBadges,
-  registerCollectionTreeCitationBadgesForWindow,
-  unregisterCollectionTreeCitationBadgesForWindow,
 } from "../../src/modules/collectionTreeCitationBadges";
 import {
   getEffectiveMonitoredItems,
@@ -107,11 +120,17 @@ import {
   emptyFixture,
   fakeCitingService,
   holdCoordinatorTurn,
+  pause,
   reminderBadges,
   running,
   until,
 } from "./fixtures";
-import { observeCommandAlerts, registerFixtureItemMenu } from "./menuFixture";
+import { openNativeMenu, type NativeMenu } from "../nativeMenu";
+import {
+  observeCommandAlerts,
+  registerFixtureItemMenu,
+  whenLatestMenuSettled,
+} from "./menuFixture";
 import { day, supported } from "./records";
 
 const turn = () =>
@@ -292,16 +311,33 @@ async function badgeRows(
   const pane = {
     itemsView: { waitForLoad: async () => {} },
     collectionsView: {
+      id: tree.id,
       getRow: (index: number) => ({ id: ids[index] }),
       waitForLoad: async () => {},
     },
   };
+  // A single artificial view lets the failure cases throw during row lookup,
+  // column registration or observer creation. The multi-tab test uses real trees.
+  const view = Object.assign(doc.createElement("section"), {
+    ...pane,
+    loaded: true,
+    tabID: "test",
+    getElement: (id: string) => doc.getElementById(id),
+  });
+  tree.before(view);
+  view.append(tree);
   const win = {
     document: doc,
     MutationObserver: host.MutationObserver,
     closed: false,
-    ZoteroPane: pane,
+    ZoteroPane: { ...pane, libraryViews: [view], libraryView: view },
   } as unknown as Window;
+
+  const attach = () =>
+    registerLibraryViewUi(
+      view as unknown as LibraryTab,
+      win as _ZoteroTypes.MainWindow,
+    );
   try {
     beside?.(tree);
     if (arrival) {
@@ -313,7 +349,7 @@ async function badgeRows(
           setTimeout(() => tree.append(doc.createElement("div")), 0);
           throw new Error("one collection redraw fixture");
         };
-      } else Object.assign(win, { ZoteroPane: {} });
+      } else Object.assign(win, { ZoteroPane: { libraryViews: [] } });
       // Only the fixture is opening. Leave the running plugin's native column alone.
       Zotero.getMainWindows = () => [win as _ZoteroTypes.MainWindow];
       manager.registerColumn = () => {
@@ -332,20 +368,24 @@ async function badgeRows(
       };
       startMainWindowUi();
       Zotero.getMainWindows = getMainWindows;
-      if (arrival !== "draw")
-        await new Promise((resolve) => setTimeout(resolve, 20));
+
       const style = () =>
         doc.getElementById("zotero-craft-status-column-style");
-      if (arrival !== "draw")
-        assert.isNull(style(), "no style before the trees");
+      assert.exists(style(), "the stylesheet belongs to the window");
       if (arrival === "closed") {
+        unregisterMainWindowUi(win as _ZoteroTypes.MainWindow);
         Object.assign(win, { closed: true });
         await new Promise((resolve) => setTimeout(resolve, 100));
         assert.isNull(style());
         assert.isEmpty(errors);
         assert.isNull(doc.getElementById("zotero-craft-collection-tree-style"));
       } else {
-        if (arrival !== "draw") Object.assign(win, { ZoteroPane: pane });
+        if (arrival !== "draw") {
+          Object.assign(win, {
+            ZoteroPane: { ...pane, libraryViews: [view], libraryView: view },
+          });
+          attach();
+        }
         await until(
           () =>
             Boolean(
@@ -365,7 +405,7 @@ async function badgeRows(
               : [],
         );
       }
-    } else await registerCollectionTreeCitationBadgesForWindow(win);
+    } else attach();
     // Whatever answers the marks has answered them.
     if (beside) await new Promise((resolve) => setTimeout(resolve, 50));
     await mounted?.(tree);
@@ -380,11 +420,15 @@ async function badgeRows(
     if (arrival) {
       Zotero.getMainWindows = getMainWindows;
       Zotero.logError = logError;
-      await stopMainWindowUi();
+      stopMainWindowUi();
       unregisterTrackingColumn();
       manager.registerColumn = registerColumn;
       manager.unregisterColumn = unregisterColumn;
-    } else unregisterCollectionTreeCitationBadgesForWindow(win);
+    } else
+      unregisterLibraryViewUi(
+        view as unknown as LibraryTab,
+        win as _ZoteroTypes.MainWindow,
+      );
     frame.remove();
   }
 }
@@ -587,7 +631,7 @@ describe("F1 native monitored-set property", function () {
 
   async function seed(
     path: ObjectPath,
-    unread: number,
+    unread: number | string[],
     seed = "W9001",
     recent = false,
   ) {
@@ -610,11 +654,10 @@ describe("F1 native monitored-set property", function () {
     await check(recent ? new Date(Date.now() - 60000).toISOString() : day(1), [
       "W1",
     ]);
-    if (unread)
-      await check(day(2), [
-        "W1",
-        ...Array.from({ length: unread }, (_, i) => "W" + (i + 2)),
-      ]);
+    const citations = Array.isArray(unread)
+      ? unread
+      : Array.from({ length: unread }, (_, i) => "W" + (i + 2));
+    if (citations.length) await check(day(2), ["W1", ...citations]);
   }
 
   function subscribe() {
@@ -684,8 +727,7 @@ describe("F1 native monitored-set property", function () {
         const candidate = subject as Window;
         const ready = () => {
           if (
-            candidate.document.documentURI ===
-            "chrome://zoterocraft/content/citationCenter.xhtml"
+            candidate.document.documentURI === windowAddress("citationCenter")
           ) {
             center = candidate;
             loaded.resolve();
@@ -1441,6 +1483,1621 @@ describe("F1 native monitored-set property", function () {
     }
   });
 
+  it("stops monitoring the original paper after its tab closes while the window stays open", async function () {
+    runtime = await running(f);
+    await newAnchor();
+    subscribe();
+    const owner = Zotero.getMainWindow();
+    const pane = paneOf(owner),
+      tabs = tabsOf(owner);
+    const initial = tabs.selectedID;
+    pane.newLibraryTab();
+    const id = tabs.selectedID;
+    let disposed = false;
+    const menu = await registerFixtureItemMenu(owner);
+    try {
+      const origin = await pane.waitForLibraryView(id);
+      await waitForRows(origin);
+      await origin.selectItems([anchor!.id], { inLibraryRoot: true });
+      menu.select(anchor!);
+      const action = menu.paperAction("stop");
+      assert.isTrue(action.visible && action.enabled);
+      tabs.select(initial);
+      tabs.close(id);
+      disposed = true;
+      await until(() => !pane.libraryViews.includes(origin), "origin closed");
+      assert.isFalse(owner.closed);
+      action.command();
+      await until(
+        () => !getEffectiveMonitoredItems().some((p) => p.id === anchor!.id),
+        "the original paper leaves the monitored set",
+      );
+      await whenUnreadViewSettled(undefined, "column");
+      assert.isFalse(
+        getEffectiveMonitoredItems().some((p) => p.id === anchor!.id),
+      );
+    } finally {
+      menu.dispose();
+      tabs.select(initial);
+      if (!disposed) tabs.close(id);
+    }
+  });
+
+  it("a note-only window installs its style without polling and takes in a later library", async function () {
+    this.timeout(30000);
+    runtime = await running(f);
+    subscribe();
+    const note = new Zotero.Item("note");
+    note.setNote("A note with no library tab");
+    await note.saveTx();
+    let win: Window | undefined;
+    const original = Zotero.getMainWindows;
+    const schedule = globalThis.setTimeout;
+    const column = Zotero.ItemTreeManager;
+    const register = column.registerColumn;
+    const unregister = column.unregisterColumn;
+    const polls: number[] = [];
+    let installs = 0;
+    try {
+      win = await anotherWindow();
+      const pane = paneOf(win);
+      const tabs = tabsOf(win);
+      const openNote = pane as LibraryPane & {
+        openNote(
+          id: number,
+          options: { openInWindow: boolean },
+        ): Promise<unknown>;
+      };
+      await openNote.openNote(note.id, { openInWindow: false });
+      await until(
+        () => !pane.libraryViews.some((v) => v.tabID === tabs.selectedID),
+        "note selected",
+      );
+      for (const v of pane.libraryViews) tabs.close(v.tabID);
+      await until(() => pane.libraryViews.length === 0, "no library");
+      assert.isFalse(win.closed);
+      Zotero.getMainWindows = () => [win as _ZoteroTypes.MainWindow];
+      column.registerColumn = () => {
+        installs++;
+        return "note-window-fixture";
+      };
+      column.unregisterColumn = () => true;
+      globalThis.setTimeout = new Proxy(schedule, {
+        apply(target, owner, args) {
+          polls.push(Number(args[1] ?? 0));
+          return Reflect.apply(target, owner, args);
+        },
+      });
+      try {
+        startMainWindowUi();
+        startMainWindowUi();
+      } finally {
+        globalThis.setTimeout = schedule;
+        Zotero.getMainWindows = original;
+      }
+      assert.isEmpty(polls, "no timeout for creating the trees");
+      assert.equal(installs, 1);
+      assert.exists(
+        win.document.getElementById("zotero-craft-status-column-style"),
+      );
+      pane.newLibraryTab();
+      const live = await pane.waitForLibraryView(tabs.selectedID);
+      assert.isTrue(live.loaded);
+      registerLibraryViewUi(live, win as _ZoteroTypes.MainWindow);
+      assert.equal(installs, 1);
+      stopMainWindowUi();
+      assert.isNull(
+        win.document.getElementById("zotero-craft-status-column-style"),
+      );
+
+      registerLibraryViewUi(live, win as _ZoteroTypes.MainWindow);
+      assert.isNull(
+        win.document.getElementById("zotero-craft-status-column-style"),
+        "a late opening cannot revive a stopped instance",
+      );
+    } finally {
+      globalThis.setTimeout = schedule;
+      Zotero.getMainWindows = original;
+      stopMainWindowUi();
+      unregisterTrackingColumn();
+      column.registerColumn = register;
+      column.unregisterColumn = unregister;
+      win?.close();
+      await note.eraseTx();
+    }
+  });
+
+  // The installed plugin and this test bundle load separate copies of hooks.
+  // Keep the test runtime's commands alone under the program's IDs.
+  async function withProgramMenus(
+    run: () => Promise<void>,
+    fill?: "item" | "collection",
+  ) {
+    const hooks = await import("../../src/hooks");
+    const manager = Zotero.MenuManager;
+    type Options = Parameters<typeof manager.registerMenu>[0];
+    const internal = (
+      manager as unknown as {
+        _menuManager: { getCustomMenuOptions(target: string): Options[] };
+      }
+    )._menuManager;
+    const previous: Options[] = [];
+    let filler: string | undefined;
+    const registered = (kind: string) =>
+      internal
+        .getCustomMenuOptions("main/library/" + kind)
+        .filter((option) => option.pluginID === config.addonID);
+    try {
+      for (const kind of ["item", "collection"]) {
+        for (const option of registered(kind)) {
+          const menuID = "zotero-craft-" + kind + "-menu";
+          const id = Zotero.getMainWindow().CSS.escape(
+            config.addonID + "-" + menuID,
+          );
+          if (option.menuID !== id) continue;
+          manager.unregisterMenu(id);
+          previous.push({ ...option, menuID });
+        }
+      }
+      if (fill) {
+        // Zotero sorts by registration key before it groups the overflow.
+        const id = manager.registerMenu({
+          pluginID: config.addonID,
+          menuID: "aaa-fill-" + fill,
+          target: "main/library/" + fill,
+          menus: Array.from({ length: 80 }, (_, index) => ({
+            menuType: "menuitem",
+            onShowing: (_event: Event, context: { menuElem: Element }) =>
+              context.menuElem.setAttribute("label", "Room " + index),
+          })),
+        } as unknown as Options);
+        assert.isString(id);
+        filler = id as string;
+      }
+      hooks.registerMenus();
+      await run();
+    } finally {
+      hooks.unregisterMenus();
+      if (filler) manager.unregisterMenu(filler);
+      for (const option of previous) manager.registerMenu(option);
+    }
+  }
+
+  async function waitForRows(view: LibraryTab) {
+    await view.collectionsView.waitForLoad();
+    await until(() => {
+      const root = view.collectionsView.getRowIndexByID(
+        "L" + anchor!.libraryID,
+      );
+      return typeof root === "number" && root >= 0;
+    }, "the tree of the new tab has its rows");
+    await view.itemsView.waitForLoad();
+  }
+
+  const craft = () => pluginInstance()!.data.config.addonName;
+  const monitorPapersLabel = () =>
+    getString("menu-monitor-papers", { args: { count: 2 } });
+
+  for (const change of ["monitor", "stop", "open", "check", "unread"] as const)
+    it(
+      "keeps " +
+        change +
+        " in the originating window after focus and tab change",
+      async function () {
+        this.timeout(30000);
+        const openedStore = f.environment.onStoreOpened!;
+        const submitted: string[][] = [];
+        const checks: string[] = [];
+        f.environment.onStoreOpened = (store) => {
+          openedStore(store);
+          const record = store.recordCheck.bind(store);
+          store.recordCheck = async (check) => {
+            checks.push(check.paper);
+            return record(check);
+          };
+          const write = store.write.bind(store);
+          store.write = async (change) => {
+            if (change.papers) submitted.push(change.papers.map((p) => p.path));
+            return write(change);
+          };
+        };
+        runtime = await running(f);
+        await newAnchor();
+        const other = await newPaper(
+          anchor!.libraryID,
+          "ABCD2345",
+          "10.1000/second-menu",
+        );
+        await other.item.saveTx();
+        const a = papers.find((p) => p.key === anchor!.key)!;
+        const pair = change === "monitor" || change === "stop";
+        const extra = pair
+          ? await newPaper(anchor!.libraryID, "ABCD2346", "10.1000/paired-menu")
+          : undefined;
+        if (extra) await extra.item.saveTx();
+        const selected = extra ? [anchor!, extra.item] : [anchor!];
+        const paths = extra ? [a.path, extra.path] : [a.path];
+        await runtime.write({
+          papers: [
+            ...paths.map((path) => ({ path, monitored: change !== "monitor" })),
+            { path: other.path, monitored: change !== "monitor" },
+          ],
+        });
+        subscribe();
+        await whenUnreadViewSettled(undefined, "column");
+        const owner = Zotero.getMainWindow();
+        const tabs = tabsOf(owner);
+        const pane = paneOf(owner);
+        const initial = tabs.selectedID;
+        pane.newLibraryTab();
+        const id = tabs.selectedID;
+        const opened: Window[] = [];
+        const original = owner.openDialog;
+
+        if (change === "unread") {
+          // Read state follows the citing work across papers. A has W2.
+          await seed(other.path, ["W3"], "W9002");
+        }
+        const requested: string[] = [];
+        const restore = await fakeCitingService(f, (seed) => {
+          requested.push(seed);
+          return [citingWork("W1"), citingWork("W2"), citingWork("W3")];
+        });
+        if (change === "check")
+          await runtime.write({
+            papers: [
+              {
+                path: other.path,
+                coverage: supported(
+                  String(other.item.getField("DOI")),
+                  "W9002",
+                  day(2),
+                ),
+              },
+            ],
+          });
+        if (change === "open") {
+          // A local answer for the offline test. Opening the real Center must not contact the service.
+          const instance = pluginInstance()!;
+          globals.addon = {
+            ...instance,
+            data: {
+              ...instance.data,
+              relationships: new RelationshipService(
+                new OpenAlexRelationshipReader(async () => ({
+                  results: [],
+                  meta: { count: 0, next_cursor: null },
+                })),
+              ),
+            },
+          };
+        }
+        await whenUnreadViewSettled(undefined, "column");
+        let second: Window | undefined;
+        const launch = Zotero.launchURL;
+        const urls: string[] = [];
+        await withProgramMenus(async () => {
+          let menu: NativeMenu | undefined;
+          try {
+            const origin = await pane.waitForLibraryView(id);
+            await waitForRows(origin);
+            if (change === "unread")
+              Zotero.launchURL = (url) => {
+                urls.push(url);
+              };
+            const ids = selected.map((p) => p.id);
+            await origin.selectItems(ids, { inLibraryRoot: true });
+            assert.sameMembers(
+              origin.itemsView.getSelectedItems().map((p) => p.id),
+              ids,
+            );
+            if (change === "unread")
+              assert.equal((await store.paper(a.path))!.unreadCount, 1);
+            menu = await openNativeMenu(owner, "item");
+            owner.openDialog = ((...args: Parameters<typeof original>) => {
+              const child = original.apply(owner, args);
+              if (String(args[0]) === windowAddress("citationCenter"))
+                opened.push(child as Window);
+              return child;
+            }) as typeof original;
+            await origin.selectItems([other.item.id], { inLibraryRoot: true });
+            assert.deepEqual(
+              origin.itemsView.getSelectedItems().map((p) => p.id),
+              [other.item.id],
+            );
+            await menu.expand(craft());
+            if (change === "unread") {
+              await whenLatestMenuSettled();
+              await menu.expand(getString("menu-most-recent-unread-citation"));
+              await whenLatestMenuSettled();
+            }
+            tabs.select(initial);
+            second = await anotherWindow();
+            await paneOf(second).libraryView.selectItems([other.item.id], {
+              inLibraryRoot: true,
+            });
+            assert.deepEqual(
+              paneOf(second)
+                .libraryView.itemsView.getSelectedItems()
+                .map((p) => p.id),
+              [other.item.id],
+            );
+            assert.strictEqual<unknown>(
+              Zotero.getActiveZoteroPane(),
+              paneOf(second),
+            );
+
+            submitted.length = 0;
+            checks.length = 0;
+            const label =
+              change === "unread"
+                ? getString("action-official-page")
+                : change === "open"
+                  ? getString("menu-open-references-view")
+                  : change === "check"
+                    ? getString("menu-refresh-paper")
+                    : change === "monitor"
+                      ? monitorPapersLabel()
+                      : getString("menu-stop-monitor-papers", {
+                          args: { count: 2 },
+                        });
+            await menu.choose(label);
+            if (change === "unread") {
+              await turn();
+              assert.deepEqual(urls, ["https://doi.org/10.1000/w2"]);
+              assert.equal((await store.paper(a.path))!.unreadCount, 1);
+              assert.equal((await store.paper(other.path))!.unreadCount, 1);
+            } else if (change === "check") {
+              await until(
+                () => requested.length > 0,
+                "the selected check reached its offline endpoint",
+              );
+              await until(() => {
+                const read = runtime.projection.summary(a.path);
+                return read.kind === "value" && read.value?.unreadCount === 2;
+              }, "the check is committed to A");
+              await whenUnreadViewSettled(undefined, "column");
+              assert.deepEqual(requested, ["W9001"]);
+              assert.deepEqual(checks, [a.path]);
+              const records = await readSummaries();
+              assert.equal(
+                records.find((row) => row.path === a.path)!.unreadCount,
+                2,
+              );
+              assert.equal(
+                records.find((row) => row.path === other.path)!.unreadCount,
+                0,
+              );
+            } else if (change === "open") {
+              await until(
+                () =>
+                  opened[0]?.document.documentElement?.getAttribute(
+                    "data-citation-selected-key",
+                  ) ===
+                  anchor!.libraryID + ":" + anchor!.key,
+                "A opens over its owner",
+              );
+              assert.lengthOf(opened, 1);
+            } else {
+              const has = (paper: Zotero.Item) =>
+                getEffectiveMonitoredItems().some((p) => p.id === paper.id);
+              await until(
+                () => selected.every((p) => has(p) === (change === "monitor")),
+                "A changes",
+              );
+              await whenUnreadViewSettled(undefined, "column");
+              assert.equal(has(other.item), change === "stop");
+              const records = await readSummaries();
+              const monitored = (path: string) =>
+                records.find((row) => row.path === path)?.monitored;
+              for (const path of paths)
+                assert.equal(monitored(path), change === "monitor");
+              assert.equal(monitored(other.path), change === "stop");
+              assert.lengthOf(submitted, 1);
+              assert.sameMembers(submitted[0], paths);
+            }
+          } finally {
+            restore();
+            Zotero.launchURL = launch;
+            owner.openDialog = original;
+            await menu?.close();
+            disposeCitationCenter();
+            second?.close();
+            tabs.select(initial);
+            tabs.close(id);
+            await other.item.eraseTx();
+            await extra?.item.eraseTx();
+          }
+        });
+      },
+    );
+
+  for (const exit of [
+    "focus",
+    "tab",
+    "tab accepted",
+    "window",
+    "early tab",
+    "duplicate",
+  ] as const)
+    it(
+      exit === "duplicate"
+        ? "two availability callbacks for one event start one lookup"
+        : "availability reply after owner " + exit + " change",
+      async function () {
+        this.timeout(30000);
+        const accept = exit === "tab accepted";
+        const instance = pluginInstance()!;
+        const reads: unknown[] = [];
+        globals.addon = {
+          ...instance,
+          data: {
+            ...instance.data,
+            relationships: new RelationshipService(
+              new OpenAlexRelationshipReader(async (query) => {
+                reads.push(query);
+                if (query.kind === "work")
+                  return {
+                    id: "W9876",
+                    title: "Paper A",
+                    doi: "https://doi.org/10.1000/held-availability",
+                    cited_by_count: 1,
+                  };
+                if (query.kind === "citing")
+                  return {
+                    results: [
+                      {
+                        id: "W9877",
+                        title: "Paper citing A",
+                        referenced_works: ["W9876"],
+                      },
+                    ],
+                    meta: { count: 1, next_cursor: null },
+                  };
+                return { results: [] };
+              }),
+            ),
+          },
+        };
+        const checks: ObjectPath[] = [];
+        const observe = f.environment.onStoreOpened!;
+        f.environment.onStoreOpened = (opened) => {
+          observe(opened);
+          const record = opened.recordCheck.bind(opened);
+          opened.recordCheck = async (check) => {
+            checks.push(check.paper);
+            return record(check);
+          };
+        };
+        runtime = await running(f);
+        await newAnchor();
+        checks.length = 0;
+        const a = await newPaper(
+          anchor!.libraryID,
+          "ABCR2356",
+          "10.1000/held-availability",
+        );
+        await a.item.saveTx();
+        await runtime.write({
+          papers: [
+            {
+              path: a.path,
+              monitored: false,
+              coverage: {
+                source: "openalex",
+                identifier: String(a.item.getField("DOI")),
+                status: "temporarily-unavailable",
+                reason: "openalex-not-found",
+                assessedAt: new Date().toISOString(),
+                nextRecheckAt: new Date(Date.now() + 86400000).toISOString(),
+              },
+            },
+          ],
+        });
+        subscribe();
+        await whenUnreadViewSettled(undefined, "column");
+        const main = Zotero.getMainWindow();
+        const owner = await anotherWindow();
+        const tabs = tabsOf(owner);
+        const pane = paneOf(owner);
+        const initial = tabs.selectedID;
+        pane.newLibraryTab();
+        const id = tabs.selectedID;
+        const lookedUp: string[] = [];
+        const requested: string[] = [];
+        const restore = await fakeCitingService(
+          f,
+          (seed) => {
+            requested.push(seed);
+            return [citingWork("W1")];
+          },
+          (doi) => {
+            lookedUp.push(doi);
+            return "W9876";
+          },
+        );
+        const request = Zotero.HTTP.request;
+        const started = deferred(),
+          resume = deferred(),
+          returned = deferred();
+        const asked: unknown[][] = [];
+        const dialogs: Window[] = [];
+        const original = owner.openDialog;
+        const opened: Window[] = [];
+        const observer = {
+          observe(subject: unknown, topic: string) {
+            if (topic !== "domwindowopened") return;
+            const child = subject as Window;
+            child.addEventListener(
+              "load",
+              () => {
+                if (
+                  child.document.documentURI === windowAddress("citationCenter")
+                )
+                  dialogs.push(child);
+              },
+              { once: true },
+            );
+          },
+        };
+        const alerts = observeCommandAlerts();
+        const prompts = Services.prompt;
+        const service = Services as unknown as { prompt: typeof prompts };
+        const run = async () => {
+          let menu: NativeMenu | undefined;
+          let fixture:
+            Awaited<ReturnType<typeof registerFixtureItemMenu>> | undefined;
+          let calls = 0;
+          try {
+            Services.ww.registerNotification(observer);
+            if (accept)
+              owner.openDialog = ((...args: Parameters<typeof original>) => {
+                const child = original.apply(owner, args);
+                if (String(args[0]) === windowAddress("citationCenter"))
+                  opened.push(child as Window);
+                return child;
+              }) as typeof original;
+            const view = await pane.waitForLibraryView(id);
+            await waitForRows(view);
+            await view.selectItems([a.item.id], { inLibraryRoot: true });
+            assert.deepEqual(
+              view.itemsView.getSelectedItems().map((p) => p.id),
+              [a.item.id],
+            );
+            const target = papers.find((p) => p.key === anchor!.key)!.path;
+            await until(
+              () => runtime.projection.summary(target).kind === "value",
+              "B settled before opening",
+            );
+            await until(
+              () => runtime.projection.summary(a.path).kind === "value",
+              "A settled before opening",
+            );
+            assert.equal(
+              settledValue(runtime.projection.summary(a.path))?.coverage
+                ?.status,
+              "temporarily-unavailable",
+            );
+            const before = structuredClone(
+              settledValue(runtime.projection.summary(target)),
+            );
+
+            if (exit === "duplicate")
+              fixture = await registerFixtureItemMenu(
+                owner as _ZoteroTypes.MainWindow,
+              );
+            else menu = await openNativeMenu(owner, "item");
+            const callback = fixture?.commandEntry("item", "check");
+            const selection = callback?.context([a.item], []);
+            if (callback && selection) callback.show(selection);
+            Zotero.HTTP.request = (async (
+              ...args: Parameters<typeof request>
+            ) => {
+              if (!fromPlugin(String(args[1])))
+                return request.apply(Zotero.HTTP, args);
+              calls++;
+              started.resolve();
+              await resume.promise;
+              try {
+                return await request.apply(Zotero.HTTP, args);
+              } finally {
+                returned.resolve();
+              }
+            }) as typeof request;
+            service.prompt = new Proxy(
+              {},
+              {
+                get(_, name) {
+                  const target = prompts;
+                  if (name === "confirmEx" || name === "alert")
+                    return (...args: unknown[]) => {
+                      asked.push([name, ...args]);
+                      return accept ? 0 : 1;
+                    };
+                  const member = Reflect.get(target, name, target);
+                  return typeof member === "function"
+                    ? member.bind(target)
+                    : member;
+                },
+              },
+            ) as typeof prompts;
+            // The owning view remains live but now selects B, as does the foreground window.
+            await view.selectItems([anchor!.id], { inLibraryRoot: true });
+            if (exit === "early tab") {
+              tabs.select(initial);
+              await pane.waitForLibraryView(initial);
+              assert.equal(tabs.selectedID, initial);
+            }
+            await menu?.expand(craft());
+            main.focus();
+            await paneOf(main).libraryView.selectItems([anchor!.id], {
+              inLibraryRoot: true,
+            });
+            await until(
+              () => Object.is(Zotero.getActiveZoteroPane(), paneOf(main)),
+              "B owns focus before delivery",
+            );
+            assert.deepEqual(
+              view.itemsView.getSelectedItems().map((p) => p.id),
+              [anchor!.id],
+            );
+            assert.equal(
+              paneOf(main).libraryView.itemsView.getSelectedItems()[0]?.id,
+              anchor!.id,
+            );
+            if (callback && selection) {
+              const event = new owner.Event("command");
+              callback.tell(event, selection);
+              callback.tell(event, selection);
+            } else await menu!.choose(getString("menu-recheck-availability"));
+            await until(() => calls > 0, "availability lookup started");
+            await started.promise;
+            assert.isEmpty(asked);
+            if (exit === "window") {
+              owner.close();
+              await until(() => owner.closed, "owner gone");
+            } else {
+              tabs.select(initial);
+              if (exit === "tab" || accept || exit === "early tab") {
+                tabs.close(id);
+                await until(
+                  () => !pane.libraryViews.includes(view),
+                  "owning tab gone",
+                );
+              }
+            }
+            main.focus();
+            await paneOf(main).libraryView.selectItems([anchor!.id], {
+              inLibraryRoot: true,
+            });
+            await until(
+              () => Object.is(Zotero.getActiveZoteroPane(), paneOf(main)),
+              "B active at reply",
+            );
+            assert.deepEqual(
+              paneOf(main)
+                .libraryView.itemsView.getSelectedItems()
+                .map((item) => item.id),
+              [anchor!.id],
+            );
+            assert.isEmpty(requested);
+            assert.isEmpty(checks);
+            assert.isEmpty(dialogs);
+            if (accept) assert.isEmpty(reads);
+            resume.resolve();
+            await Promise.race([
+              returned.promise,
+              until(() => false, "held lookup did not return"),
+            ]);
+            await until(() => {
+              const read = runtime.projection.summary(a.path);
+              return (
+                read.kind === "value" &&
+                read.value?.coverage?.status === "supported"
+              );
+            }, "A's answer published");
+            await whenUnreadViewSettled(undefined, "column");
+            await Zotero.Promise.delay(150);
+            assert.equal(calls, 1, "one lookup for one command event");
+            assert.deepEqual(lookedUp, ["10.1000/held-availability"]);
+            assert.isEmpty(alerts.messages);
+            assert.deepEqual(
+              settledValue(runtime.projection.summary(target)),
+              before,
+            );
+            const stored = await readSummaries();
+            assert.deepEqual(
+              stored.find((p) => p.path === target),
+              before,
+            );
+            assert.equal(
+              stored.find((p) => p.path === a.path)?.coverage?.identifier,
+              "10.1000/held-availability",
+            );
+            assert.equal(
+              stored.find((p) => p.path === a.path)?.coverage?.status,
+              "supported",
+            );
+            assert.equal(
+              stored.find((p) => p.path === a.path)?.monitored,
+              false,
+            );
+            const live = exit !== "window";
+            assert.lengthOf(asked, live ? 1 : 0);
+            if (live) {
+              const [method, parent, , message, flags, yes, no] = asked[0];
+              assert.equal(method, "confirmEx");
+              assert.strictEqual(parent, owner);
+              assert.include(String(message), "10.1000/held-availability");
+              assert.include(
+                String(message),
+                getString("citation-availability-check-question"),
+              );
+              assert.equal(
+                Number(flags) & 0xffff,
+                (prompts.BUTTON_POS_0! | prompts.BUTTON_POS_1!) *
+                  prompts.BUTTON_TITLE_IS_STRING!,
+              );
+              assert.equal(yes, getString("action-check-now"));
+              assert.equal(no, getString("action-not-now"));
+            }
+            if (accept) {
+              await until(
+                () =>
+                  dialogs[0]?.document.documentElement?.getAttribute(
+                    "data-citation-selected-key",
+                  ) ===
+                  a.item.libraryID + ":" + a.item.key,
+                "Craft opens on A",
+              );
+              assert.strictEqual(
+                opened[0],
+                dialogs[0],
+                "menu window opens Craft",
+              );
+              await until(
+                () =>
+                  Boolean(
+                    dialogs[0].document
+                      .querySelector(
+                        '[data-citation-result-entry-id$="/W9877"]',
+                      )
+                      ?.textContent?.includes("Paper citing A"),
+                  ),
+                "A's citing work is shown",
+              );
+              await whenUnreadViewSettled(undefined, "column");
+              assert.deepEqual(reads, [
+                {
+                  kind: "work",
+                  target: { kind: "doi", value: "10.1000/held-availability" },
+                  profile: "metadata",
+                },
+                {
+                  kind: "citing",
+                  id: "W9876",
+                  cursor: "*",
+                  profile: "references",
+                },
+              ]);
+              assert.deepEqual(
+                settledValue(runtime.projection.summary(target)),
+                before,
+              );
+            }
+            await until(() => !alerts.opening, "command windows loaded");
+            assert.lengthOf(dialogs, accept ? 1 : 0);
+            assert.isEmpty(requested);
+            assert.isEmpty(checks);
+            assert.isEmpty(alerts.messages);
+            assert.deepEqual(
+              (await readSummaries()).find((p) => p.path === target),
+              before,
+            );
+          } finally {
+            resume.resolve();
+            Services.ww.unregisterNotification(observer);
+            if (accept) owner.openDialog = original;
+            disposeCitationCenter();
+            service.prompt = prompts;
+            alerts.dispose();
+            fixture?.dispose();
+            if (!owner.closed) await menu?.close();
+            restore();
+            if (!owner.closed) owner.close();
+            await a.item.eraseTx();
+          }
+        };
+        if (exit === "duplicate") await run();
+        else await withProgramMenus(run);
+      },
+    );
+
+  for (const action of ["monitor", "stop"] as const)
+    it(
+      "native collection menu keeps its original rows for " + action,
+      async function () {
+        this.timeout(30000);
+        const writes: unknown[] = [];
+        const observe = f.environment.onStoreOpened!;
+        f.environment.onStoreOpened = (store) => {
+          observe(store);
+          const save = store.write.bind(store);
+          store.write = async (change) => {
+            if (change.collections) writes.push(change);
+            return save(change);
+          };
+        };
+        runtime = await running(f);
+        await newAnchor();
+        const a = await newScope(anchor!.libraryID, "ABCK4532");
+        const b = await newScope(anchor!.libraryID, "ABCK4533");
+        await a.collection.saveTx();
+        await b.collection.saveTx();
+        const owner = Zotero.getMainWindow();
+        const tabs = tabsOf(owner);
+        const pane = paneOf(owner);
+        const previous = tabs.selectedID;
+
+        const multi = action === "stop";
+        const extra = multi
+          ? await newScope(anchor!.libraryID, "ABCK4534")
+          : undefined;
+        if (extra) await extra.collection.saveTx();
+        const extraB = multi
+          ? b
+          : await newScope(anchor!.libraryID, "ABCK4537");
+        if (!multi) await extraB.collection.saveTx();
+        const targets = extra ? [a, extra] : [a];
+        const untouched = multi ? [b] : [b, extraB];
+        await withProgramMenus(async () => {
+          let menu: NativeMenu | undefined;
+          let other: Window | undefined;
+          pane.newLibraryTab();
+          const id = tabs.selectedID;
+          try {
+            const initial = action === "stop";
+            await runtime.write({
+              collections: [...targets, ...untouched].map(({ path }) => ({
+                path,
+                monitored: initial,
+              })),
+            });
+            subscribe();
+            await whenUnreadViewSettled(undefined, "column");
+            const view = await pane.waitForLibraryView(id);
+            const tree = view.collectionsView as typeof view.collectionsView & {
+              restoreSelection(ids: string[]): Promise<unknown>;
+              getSelectedCollections(asIDs: true): number[];
+            };
+            await waitForRows(view);
+            await tree.selectCollection(extraB.collection.id);
+            const row = tree.getRowIndexByID("C" + a.collection.id);
+            assert.isAtLeast(row, 0);
+            if (multi) {
+              await tree.restoreSelection(
+                targets.map((s) => "C" + s.collection.id),
+              );
+              assert.sameMembers(
+                tree.getSelectedCollections(true),
+                targets.map((s) => s.collection.id),
+              );
+            }
+            menu = await openNativeMenu(
+              owner,
+              "collection",
+              multi ? undefined : row,
+            );
+            if (!multi) {
+              assert.equal(
+                tree.getSelectedCollection()?.id,
+                extraB.collection.id,
+              );
+            }
+            await tree.selectCollection(b.collection.id);
+            assert.equal(tree.getSelectedCollection()?.id, b.collection.id);
+            await menu.expand(craft());
+            tabs.select(previous);
+            other = await anotherWindow();
+            const otherView = paneOf(other).libraryView;
+            await waitForRows(otherView);
+            await otherView.collectionsView.selectCollection(b.collection.id);
+            await until(
+              () => Object.is(Zotero.getActiveZoteroPane(), paneOf(other!)),
+              "B collection has focus",
+            );
+            writes.length = 0;
+            await menu.choose(
+              getString(
+                multi
+                  ? "menu-stop-monitor-collections"
+                  : "menu-monitor-collection",
+                { args: { count: targets.length } },
+              ),
+            );
+            const stored = () => {
+              const read = runtime.projection.collections();
+              return read.kind === "value"
+                ? read.value
+                    .filter((row) => row.monitored)
+                    .map((row) => row.path)
+                : undefined;
+            };
+            await until(
+              () =>
+                targets.every(
+                  (target) => stored()?.includes(target.path) === !initial,
+                ),
+              "A persisted",
+            );
+            await whenUnreadViewSettled(undefined, "column");
+            assert.equal(stored()?.includes(b.path), initial, "B unchanged");
+            const saved = await store.collections();
+            for (const scope of [...targets, ...untouched])
+              assert.equal(
+                saved.find((row) => row.path === scope.path)?.monitored,
+                targets.includes(scope) ? !initial : initial,
+              );
+            assert.lengthOf(writes, 1, "one stored decision per event");
+            assert.sameDeepMembers(
+              (writes[0] as { collections: unknown[] }).collections,
+              targets.map(({ path }) => ({ path, monitored: !initial })),
+            );
+          } finally {
+            other?.close();
+            tabs.select(previous);
+            await menu?.close();
+            tabs.close(id);
+            if (!multi) await extraB.collection.eraseTx();
+            await extra?.collection.eraseTx();
+            await b.collection.eraseTx();
+            await a.collection.eraseTx();
+          }
+        });
+      },
+    );
+
+  for (const kind of ["item", "collection"] as const)
+    for (const choice of ["dismiss", "reopen", "group"] as const)
+      it(
+        "native " +
+          kind +
+          (choice === "group"
+            ? " in Zotero’s overflow group chooses A once after selection moves to B"
+            : choice === "reopen"
+              ? " chooses B once immediately after dismissing A"
+              : " dismisses A without a choice"),
+        async function () {
+          this.timeout(30000);
+          const writes: string[][] = [];
+          const observe = f.environment.onStoreOpened!;
+          f.environment.onStoreOpened = (opened) => {
+            observe(opened);
+            const save = opened.write.bind(opened);
+            opened.write = async (change) => {
+              const rows = kind === "item" ? change.papers : change.collections;
+              if (rows) writes.push(rows.map((row) => row.path));
+              return save(change);
+            };
+          };
+          runtime = await running(f);
+          const owner = Zotero.getMainWindow();
+          const view = paneOf(owner).libraryView;
+          const library = Zotero.Libraries.userLibraryID;
+          const pair: {
+            object: Zotero.Item | Zotero.Collection;
+            path: ObjectPath;
+          }[] = [];
+          try {
+            for (const key of ["ABCK4535", "ABCK4536"]) {
+              const made =
+                kind === "item"
+                  ? await newPaper(library, key, "10.1000/" + key)
+                  : await newScope(library, key);
+              const object = "item" in made ? made.item : made.collection;
+              await object.saveTx();
+              pair.push({ object, path: made.path });
+            }
+            const [a, b] = pair;
+            const initial = pair.map(({ path }) => ({
+              path,
+              monitored: false,
+            }));
+            await runtime.write(
+              kind === "item" ? { papers: initial } : { collections: initial },
+            );
+            subscribe();
+            await whenUnreadViewSettled(undefined, "column");
+            const select = async (id: number) => {
+              if (kind === "item") {
+                await view.selectItems([id], { inLibraryRoot: true });
+                assert.deepEqual(
+                  view.itemsView.getSelectedItems().map((p) => p.id),
+                  [id],
+                );
+              } else {
+                await view.collectionsView.selectCollection(id);
+                assert.equal(
+                  view.collectionsView.getSelectedCollection()?.id,
+                  id,
+                );
+              }
+            };
+            await withProgramMenus(
+              async () => {
+                await select(a.object.id);
+                writes.length = 0;
+                const first = await openNativeMenu(owner, kind);
+                try {
+                  if (choice === "group") {
+                    assert.notInclude(
+                      first.labels(),
+                      craft(),
+                      "Craft is inside the group",
+                    );
+                    await select(b.object.id);
+                  }
+                  await first.expand(craft());
+                  const label =
+                    kind === "item"
+                      ? getString("menu-monitor-paper")
+                      : getString("menu-monitor-collection");
+                  assert.lengthOf(
+                    first.labels().filter((text) => text === label),
+                    1,
+                    "one usable entry " + label,
+                  );
+                  if (choice === "group") {
+                    await first.choose(label);
+                    await until(
+                      () => writes.length > 0,
+                      "A submitted from the group",
+                    );
+                  } else await first.close();
+                  if (choice === "reopen") {
+                    await select(b.object.id);
+                    const next = await openNativeMenu(owner, kind);
+                    try {
+                      await next.expand(craft());
+                      await next.choose(label);
+                    } finally {
+                      await next.close();
+                    }
+                    await until(() => writes.length > 0, "B submitted");
+                  }
+                  await whenUnreadViewSettled(undefined, "column");
+                  const saved =
+                    kind === "item"
+                      ? await readSummaries()
+                      : await store.collections();
+                  const chosen =
+                    choice === "group"
+                      ? a
+                      : choice === "reopen"
+                        ? b
+                        : undefined;
+                  for (const row of pair)
+                    assert.equal(
+                      saved.find((s) => s.path === row.path)?.monitored,
+                      row === chosen,
+                    );
+                  assert.deepEqual(writes, chosen ? [[chosen.path]] : []);
+                } finally {
+                  await first.close();
+                }
+              },
+              choice === "group" ? kind : undefined,
+            );
+            if (choice !== "dismiss") {
+              await stopTrackerRuntime();
+              runtime = await running(f);
+              const reopened =
+                kind === "item"
+                  ? await store.summaries()
+                  : await store.collections();
+              assert.deepEqual(
+                reopened.map(({ path, monitored }) => [path, monitored]).sort(),
+                [
+                  [a.path, choice === "group"],
+                  [b.path, choice === "reopen"],
+                ].sort(),
+                "only the chosen one is monitored after closing and reopening the store",
+              );
+            }
+          } finally {
+            for (const { object } of pair) await object.eraseTx();
+          }
+        },
+      );
+
+  for (const kind of ["item", "collection"] as const)
+    it(`native Monitor skips a ${kind} trashed while queued and keeps its companion after reopening`, async function () {
+      runtime = await running(f);
+      const owner = Zotero.getMainWindow();
+      const view = paneOf(owner).libraryView;
+      const library = Zotero.Libraries.userLibraryID;
+      const targets: (Zotero.Item | Zotero.Collection)[] = [];
+      const paths: string[] = [];
+      try {
+        for (const key of ["ABCK4542", "ABCK4543"]) {
+          const made =
+            kind === "item"
+              ? await newPaper(library, key, "10.1000/" + key)
+              : await newScope(library, key);
+          const target = "item" in made ? made.item : made.collection;
+          await target.saveTx();
+          targets.push(target);
+          paths.push(made.path);
+        }
+        subscribe();
+        await whenUnreadViewSettled(undefined, "column");
+        await withProgramMenus(async () => {
+          const ids = targets.map((target) => target.id);
+          if (kind === "item") {
+            await view.selectItems(ids, { inLibraryRoot: true });
+            assert.sameMembers(
+              view.itemsView.getSelectedItems().map((item) => item.id),
+              ids,
+            );
+          } else {
+            const tree = view.collectionsView as typeof view.collectionsView & {
+              restoreSelection(ids: string[]): Promise<unknown>;
+              getSelectedCollections(asIDs: true): number[];
+            };
+            await tree.restoreSelection(ids.map((id) => "C" + id));
+            assert.sameMembers(tree.getSelectedCollections(true), ids);
+          }
+          const menu = await openNativeMenu(owner, kind);
+          try {
+            await menu.expand(craft());
+            const held = pause(f, "before-commit");
+            const write = runtime.write.bind(runtime);
+            // Keep the store busy with an unrelated rule of the other kind.
+            const root = Zotero.URI.getLibraryPath(library);
+            const first = write(
+              kind === "item"
+                ? {
+                    collections: [
+                      { path: root + "/collections/ABCK4544", monitored: true },
+                    ],
+                  }
+                : {
+                    papers: [
+                      { path: root + "/items/ABCK4544", monitored: true },
+                    ],
+                  },
+            );
+            let command: Promise<void> | undefined;
+            try {
+              await held.entered;
+              runtime.write = (change) => {
+                const result = write(change);
+                if ("decide" in change) command = result;
+                return result;
+              };
+              await menu.choose(
+                kind === "item"
+                  ? monitorPapersLabel()
+                  : getString("menu-monitor-collections", {
+                      args: { count: 2 },
+                    }),
+              );
+              await until(() => !!command, "native Monitor queued");
+              targets[0].deleted = true;
+              await targets[0].saveTx();
+            } finally {
+              runtime.write = write;
+              held.release();
+              await first;
+            }
+            await command;
+          } finally {
+            await menu.close();
+          }
+        });
+        // Every row: also "not monitored" for the deleted one would be a decision.
+        const rules = async () =>
+          (kind === "item"
+            ? await store.summaries()
+            : await store.collections()
+          ).map((row) => [row.path, row.monitored]);
+        const expected = [[paths[1], true]];
+        assert.deepEqual(await rules(), expected);
+        await stopTrackerRuntime();
+        runtime = await running(f);
+        assert.deepEqual(await rules(), expected, "after reopening");
+      } finally {
+        for (const target of targets) await target.eraseTx();
+      }
+    });
+
+  for (const closeAt of [
+    "never",
+    "opening",
+    "collection",
+    "load",
+    "selection",
+  ]) {
+    it(`shows two papers in their collection, closing at ${closeAt}`, async function () {
+      this.timeout(45000);
+      runtime = await running(f);
+      await newAnchor();
+      const { collection } = await newScope(anchor!.libraryID, "ABCK5555");
+      await collection.saveTx();
+      anchor!.addToCollection(collection.id);
+      await anchor!.saveTx();
+      const { item } = await newPaper(
+        anchor!.libraryID,
+        "ABCDE555",
+        "10.1000/navigation",
+      );
+      item.setCollections([collection.id]);
+      await item.saveTx();
+      const destination = {
+        libraryID: collection.libraryID,
+        libraryName: "My Library",
+        collectionID: collection.id,
+        itemIDs: [anchor!.id, item.id],
+        label: collection.name,
+      };
+      const main = Zotero.getMainWindow();
+      const pane = paneOf(main);
+      const tabs = tabsOf(main);
+      const initial = tabs.selectedID;
+      const original = pane.libraryView;
+      const selected = () =>
+        original.itemsView.getSelectedItems().map((p) => p.id);
+      const before = selected();
+      const prior = original.collectionsView.getSelectedCollection()?.id;
+      const open = pane.openLibraryViewForLibrary;
+      pane.newLibraryTab();
+      const tab = tabs.selectedID;
+      let closed = false;
+      try {
+        const view = await pane.waitForLibraryView(tab);
+        await waitForRows(view);
+        await view.selectItems([anchor!.id], { inLibraryRoot: true });
+        view.itemsView.selection.clearSelection();
+        tabs.select(initial);
+        const close = () => {
+          tabs.close(tab);
+          closed = true;
+        };
+        pane.openLibraryViewForLibrary = async (id) => {
+          assert.equal(id, destination.libraryID);
+          tabs.select(tab);
+          const chosen = await open.call(pane, id);
+          assert.strictEqual(chosen, view);
+          tabs.select(initial);
+          if (closeAt === "opening") close();
+          return chosen;
+        };
+        const items = view.itemsView as LibraryTab["itemsView"] & {
+          id: string;
+          selectItems(ids: number[]): Promise<unknown>;
+        };
+        const tree = view.collectionsView;
+        const choose = tree.selectCollection;
+        const wait = items.waitForLoad;
+        const select = items.selectItems;
+        if (closeAt === "collection") {
+          tree.selectCollection = async (id) => {
+            const loading = choose.call(tree, id);
+            close();
+            return loading;
+          };
+        }
+        if (closeAt === "load") {
+          tree.selectCollection = async (id) => {
+            const result = await choose.call(tree, id);
+            // Arm only after the tree's own waits have finished.
+            items.waitForLoad = async () => {
+              const loading = wait.call(items);
+              close();
+              return loading;
+            };
+            return result;
+          };
+        }
+        if (closeAt === "selection") {
+          items.selectItems = async (ids) => {
+            const selecting = select.call(items, ids);
+            close();
+            return selecting;
+          };
+        }
+        try {
+          assert.equal(
+            await showItemInZotero(destination),
+            closeAt === "never",
+          );
+          assert.equal(closed, closeAt !== "never");
+          assert.equal(tabs.selectedID, closed ? initial : tab);
+          assert.equal(
+            original.collectionsView.getSelectedCollection()?.id,
+            prior,
+          );
+          assert.deepEqual(selected(), before);
+          if (!closed) {
+            assert.equal(
+              view.collectionsView.getSelectedCollection()?.id,
+              collection.id,
+            );
+            assert.sameMembers(
+              items.getSelectedItems().map((p) => p.id),
+              destination.itemIDs,
+            );
+            await until(() => {
+              const list =
+                view.getElement(items.id) ??
+                main.document.getElementById(items.id);
+              return !!list && list.contains(main.document.activeElement);
+            }, "keyboard focus in the selected tab's item list");
+          }
+        } finally {
+          if (!closed) {
+            tree.selectCollection = choose;
+            items.waitForLoad = wait;
+            items.selectItems = select;
+          }
+        }
+      } finally {
+        pane.openLibraryViewForLibrary = open;
+        tabs.select(initial);
+        if (!closed) tabs.close(tab);
+        await item.eraseTx();
+        await collection.eraseTx();
+      }
+    });
+  }
+
+  it("uses the returned library, and stops if that view closes while opening", async function () {
+    runtime = await running(f);
+    await newAnchor();
+    const main = Zotero.getMainWindow();
+    const pane = paneOf(main);
+    const tabs = tabsOf(main);
+    const initial = tabs.selectedID;
+    const destination = {
+      libraryID: anchor!.libraryID,
+      libraryName: "My Library",
+      itemIDs: [anchor!.id],
+      label: "Selected fixture",
+    };
+    const open = pane.openLibraryViewForLibrary;
+    const gates = new Set<string>();
+    try {
+      for (const close of ["never", "opening", "selection"]) {
+        pane.newLibraryTab();
+        const tab = tabs.selectedID;
+        gates.add(tab);
+        const view = await pane.waitForLibraryView(tab);
+        await waitForRows(view);
+        await view.selectItems([anchor!.id], { inLibraryRoot: true });
+        view.itemsView.selection.clearSelection();
+        assert.isEmpty(view.itemsView.getSelectedItems());
+        let used = false;
+        tabs.select(initial);
+        const retire = () => {
+          tabs.close(tab);
+          gates.delete(tab);
+        };
+        const select = view.selectItems;
+        if (close === "selection")
+          view.selectItems = async (ids, options) => {
+            const selecting = select.call(view, ids, options);
+            retire();
+            return selecting;
+          };
+        // Force a focus switch after the host has chosen its real view.
+        pane.openLibraryViewForLibrary = async (id) => {
+          tabs.select(tab);
+          used = true;
+          const chosen = await open.call(pane, id);
+          assert.strictEqual(chosen, view);
+          tabs.select(initial);
+          if (close === "opening") retire();
+          return chosen;
+        };
+        assert.equal(await showItemInZotero(destination), close === "never");
+        assert.equal(gates.has(tab), close === "never");
+        assert.isTrue(
+          used,
+          "the command asked the host for a live library view",
+        );
+        assert.equal(tabs.selectedID, close === "never" ? tab : initial);
+        if (close === "never")
+          assert.deepEqual(
+            view.itemsView.getSelectedItems().map((item) => item.id),
+            [anchor!.id],
+          );
+      }
+    } finally {
+      pane.openLibraryViewForLibrary = open;
+      tabs.select(initial);
+      for (const id of gates) tabs.close(id);
+    }
+  });
+
+  it("decides the rows per real library tab, releases them on unload and refreshes both", async function () {
+    this.timeout(45000);
+    runtime = await running(f);
+    await newAnchor();
+    const firstScope = await newScope(anchor!.libraryID, "ABCK2222");
+    await firstScope.collection.saveTx();
+    anchor!.addToCollection(firstScope.collection.id);
+    await anchor!.saveTx();
+    const id = collectionRow(firstScope.collection);
+    const other = await newScope(anchor!.libraryID, "ABCK3333");
+    await other.collection.saveTx();
+    const second = await newPaper(
+      anchor!.libraryID,
+      "ABCDE234",
+      "10.1000/second-tab",
+    );
+    second.item.setCollections([other.collection.id]);
+    await second.item.saveTx();
+    await runtime.write({
+      collections: [{ path: other.path, monitored: true }],
+    });
+    subscribe();
+    const main = Zotero.getMainWindow();
+    const pane = main.ZoteroPane as unknown as LibraryPane;
+    const tabs = main.Zotero_Tabs as unknown as LibraryTabs;
+    const original = tabs.selectedID;
+    const created: string[] = [];
+    const add = async () => {
+      pane.newLibraryTab();
+      created.push(tabs.selectedID);
+      const view = await pane.waitForLibraryView(tabs.selectedID);
+      await waitForRows(view);
+      return view;
+    };
+    const seen = new Set<number>();
+    const observer = Zotero.Notifier.registerObserver(
+      {
+        notify(event, type, ids) {
+          if (event === "refresh" && type === "item")
+            for (const value of ids) seen.add(Number(value));
+        },
+      },
+      ["item"],
+    );
+    const badge = "[data-zotero-craft-collection-badge]";
+    const row = (view: LibraryTab, key: string) =>
+      view.querySelector(
+        '[id="' +
+          view.collectionsView.id +
+          "-row-" +
+          view.collectionsView.getRowIndexByID(key) +
+          '"]',
+      );
+    // The test bundle has its own projection. Let the installed
+    // bootstrap deliver the host events to the matching test hooks.
+    const installed = pluginInstance()!.hooks as unknown as Record<
+      string,
+      unknown
+    >;
+    const testHooks = await import("../../src/hooks");
+    const previousHooks = {
+      onLibraryViewLoad: installed.onLibraryViewLoad,
+      onLibraryViewUnload: installed.onLibraryViewUnload,
+    };
+    Object.assign(installed, {
+      onLibraryViewLoad: testHooks.onLibraryViewLoad,
+      onLibraryViewUnload: testHooks.onLibraryViewUnload,
+    });
+    try {
+      const discarded = await add();
+      const first = await add();
+      await first.collectionsView.selectCollection(Number(id.slice(1)));
+      const next = await add();
+      await next.collectionsView.selectCollection(other.collection.id);
+      assert.notEqual(first.tabID, next.tabID);
+      assert.notEqual(first.collectionsView.id, next.collectionsView.id);
+      await whenUnreadViewSettled(undefined, "collection-badges");
+      stopMainWindowUi();
+      const windows = Zotero.getMainWindows;
+      let discardedDuringStart = false;
+      const column = Zotero.ItemTreeManager;
+      const install = column.registerColumn;
+      const trigger = () => {
+        if (discardedDuringStart) return;
+        discardedDuringStart = true;
+        tabs.unload(discarded.tabID);
+      };
+      // Notification and enumeration overlap during bootstrap. Use a real tab
+      // and force the host to unload it within the synchronous startup call.
+      Zotero.getMainWindows = () => {
+        const list = windows.call(Zotero);
+        trigger();
+        return list;
+      };
+      column.registerColumn = (...args) => {
+        trigger();
+        return install.apply(column, args);
+      };
+      try {
+        startMainWindowUi();
+      } finally {
+        Zotero.getMainWindows = windows;
+        column.registerColumn = install;
+      }
+      assert.isTrue(discardedDuringStart);
+      await until(
+        () => !discarded.loaded || !pane.libraryViews.includes(discarded),
+        "unloaded during enumeration",
+      );
+      assert.isNull(discarded.querySelector(badge));
+
+      const verify = async (
+        view: LibraryTab,
+        key: string,
+        label: string | null,
+      ) => {
+        await until(
+          () =>
+            row(view, key)?.querySelector(badge)?.getAttribute("aria-label") ===
+            label,
+          key + " in " + view.tabID,
+        );
+        assert.lengthOf(row(view, key)!.querySelectorAll(badge), 1);
+      };
+      await verify(
+        next,
+        collectionRow(other.collection),
+        badgeName(true, 1, 0),
+      );
+      tabs.select(first.tabID);
+      await verify(first, id, badgeName(false, 1, 1));
+      seen.clear();
+      await refreshMonitoringIndicators();
+      assert.includeMembers([...seen], [anchor!.id, second.item.id]);
+      const nextID = next.tabID;
+      tabs.unload(nextID);
+      await until(
+        () => !next.loaded || !pane.libraryViews.includes(next),
+        "native unload",
+      );
+      assert.isNull(
+        next.querySelector(badge),
+        "native unload released the badge",
+      );
+
+      registerLibraryViewUi(next, main);
+      assert.isNull(next.querySelector(badge), "stale callback");
+      // Zotero takes the old content away later. A tab loaded before that gets
+      // into the content that goes, and Zotero's own list fails.
+      await until(() => !next.isConnected, "the old content has gone");
+      tabs.select(nextID);
+      const again = await pane.waitForLibraryView(nextID);
+      await waitForRows(again);
+      assert.notStrictEqual(again, next);
+
+      await verify(
+        again,
+        collectionRow(other.collection),
+        badgeName(true, 1, 0),
+      );
+      stopMainWindowUi();
+      for (const view of [first, next, again])
+        assert.isNull(view.querySelector(badge));
+      assert.isNull(
+        main.document.getElementById("zotero-craft-status-column-style"),
+      );
+    } finally {
+      Object.assign(installed, previousHooks);
+      stopMainWindowUi();
+      unregisterTrackingColumn();
+      Zotero.Notifier.unregisterObserver(observer);
+      tabs.select(original);
+      for (const tab of created) tabs.close(tab);
+      await second.item.eraseTx();
+      await other.collection.eraseTx();
+      await firstScope.collection.eraseTx();
+    }
+  });
+
   /** The row of a collection that holds the monitored anchor. */
   async function anchorRow() {
     await newAnchor();
@@ -2083,7 +3740,7 @@ describe("F1 native monitored-set property", function () {
   }
 
   async function settingsWindow() {
-    const url = `chrome://${config.addonRef}/content/citationCenter.xhtml`;
+    const url = windowAddress("citationCenter");
     const win = Zotero.getMainWindow().openDialog(
       url,
       "",

@@ -44,7 +44,7 @@ export class SettingsPage {
 
   private constructor(private readonly host: Element) {
     this.events = new (
-      host.ownerGlobal as Window & typeof globalThis
+      host.ownerDocument!.defaultView as Window & typeof globalThis
     ).EventTarget();
   }
 
@@ -98,7 +98,7 @@ export class SettingsPage {
       addEventListener: events.addEventListener.bind(events),
       removeEventListener: events.removeEventListener.bind(events),
     };
-    return new Proxy(this.host.ownerGlobal as Window, {
+    return new Proxy(this.host.ownerDocument!.defaultView as Window, {
       get: (target, name) => {
         if (name === "closed") return this.closed;
         if (name in own) return own[name];
@@ -115,7 +115,8 @@ export class SettingsPage {
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    const { Event } = this.host.ownerGlobal as Window & typeof globalThis;
+    const { Event } = this.host.ownerDocument!.defaultView as Window &
+      typeof globalThis;
     this.events.dispatchEvent(new Event("unload"));
     this.host.remove();
   }
@@ -123,7 +124,8 @@ export class SettingsPage {
   /** The user comes back to the page from another one of the settings: what Zotero's
    * preferences.js sends to the element of the page, and to nothing around it. */
   showAgain(): void {
-    const { Event } = this.host.ownerGlobal as Window & typeof globalThis;
+    const { Event } = this.host.ownerDocument!.defaultView as Window &
+      typeof globalThis;
     this.host
       .querySelector(`.${config.addonRef}-preferences`)!
       .dispatchEvent(new Event("showing"));
@@ -243,7 +245,8 @@ export class SettingsPage {
   }
 
   private command(element: Element): void {
-    const { Event } = this.host.ownerGlobal as Window & typeof globalThis;
+    const { Event } = this.host.ownerDocument!.defaultView as Window &
+      typeof globalThis;
     element.dispatchEvent(new Event("command", { bubbles: true }));
   }
 
@@ -261,7 +264,8 @@ export class SettingsPage {
   }
 
   fill(fields: Partial<Fields>): void {
-    const { Event } = this.host.ownerGlobal as Window & typeof globalThis;
+    const { Event } = this.host.ownerDocument!.defaultView as Window &
+      typeof globalThis;
     for (const [name, value] of Object.entries(fields)) {
       const id = FIELDS[name as keyof Fields];
       assert.isTrue(this.visible(id), `the field ${name} is shown`);

@@ -1,3 +1,4 @@
+import { windowAddress } from "../src/modules/windowAddress";
 import { assert } from "chai";
 import { config } from "../package.json";
 import hooks from "../src/hooks";
@@ -35,7 +36,7 @@ const BACKDROP = "widget.windows.mica.toplevel-backdrop";
 const POPUPS = "widget.windows.mica.popups";
 const REDUCED = "ui.prefersReducedTransparency";
 const THEME = "browser.theme.toolbar-theme";
-const URL = `chrome://${config.addonRef}/content/citationCenter.xhtml`;
+const centerAddress = () => windowAddress("citationCenter");
 
 type Rgba = [number, number, number, number];
 
@@ -132,7 +133,7 @@ describe("Language of the main window", function () {
       ).find(
         (window) =>
           !known.has(window as never) &&
-          window.document.documentURI === URL &&
+          window.document.documentURI === centerAddress() &&
           Boolean(window.document.querySelector("[data-center-refresh]")),
       );
       return Boolean(center);
@@ -282,7 +283,7 @@ describe("Language of the main window", function () {
             windows.push(window);
             await until(
               () =>
-                window.document.documentURI === URL &&
+                window.document.documentURI === centerAddress() &&
                 Boolean(window.document.getElementById("shell")),
               "a window of ours",
             );
@@ -489,7 +490,7 @@ describe("Language of the main window", function () {
           ground: css(root).backgroundColor,
           appearance,
           fontSize,
-          panel: css(popup).getPropertyValue("--panel-background"),
+          panel: css(popup).getPropertyValue("--panel-background-color"),
           item: [padding, borderRadius, color, minHeight],
           popups: main.matchMedia("(-moz-windows-mica-popups)")!.matches,
         };
@@ -979,7 +980,7 @@ describe("Language of the main window", function () {
       });
       return {
         appearance: css(popup).appearance,
-        panel: css(popup).getPropertyValue("--panel-background"),
+        panel: css(popup).getPropertyValue("--panel-background-color"),
         corner: css(popup).getPropertyValue("--panel-border-radius"),
         chosen: chosen!,
         pointed: pointed!,

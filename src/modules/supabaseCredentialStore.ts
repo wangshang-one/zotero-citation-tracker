@@ -1,3 +1,4 @@
+import { queueLogin, savedLogins } from "./loginStore";
 import type { SupabaseRefreshTokenStore } from "./supabaseSession";
 
 const REFRESH_TOKEN_REALM = "Zotero Craft Supabase refresh token";
@@ -7,56 +8,58 @@ const REFRESH_TOKEN_REALM = "Zotero Craft Supabase refresh token";
 const NO_FORM_ACTION_ORIGIN = null as unknown as string;
 
 export class ZoteroSupabaseRefreshTokenStore implements SupabaseRefreshTokenStore {
-  async load(projectUrl: string, email: string): Promise<string | null> {
-    const login = this.findLogin(projectUrl, email);
-    return login?.password ?? null;
+  constructor(private readonly run = queueLogin) {}
+
+  load(projectUrl: string, email: string): Promise<string | null> {
+    return this.run(async () => (await find(projectUrl, email)).value());
   }
 
-  async save(
+  save(projectUrl: string, email: string, token: string): Promise<void> {
+    return this.run(async () => {
+      const records = await find(projectUrl, email);
+      await records.save(() =>
+        createLoginInfo(
+          normalizeOrigin(projectUrl),
+          normalizeEmail(email),
+          token,
+        ),
+      );
+    });
+  }
+
+  remove(projectUrl: string, email: string): Promise<void> {
+    return this.run(async () => (await find(projectUrl, email)).remove());
+  }
+
+  exchange(
     projectUrl: string,
     email: string,
-    refreshToken: string,
-  ): Promise<void> {
-    const origin = normalizeOrigin(projectUrl);
-    const normalizedEmail = normalizeEmail(email);
-    const manager = getLoginManager();
-    const existing = this.findLogin(projectUrl, normalizedEmail);
-    const login = createLoginInfo(origin, normalizedEmail, refreshToken);
-    if (existing) {
-      manager.modifyLogin(existing, login);
-    } else await manager.addLoginAsync(login);
-  }
-
-  async remove(projectUrl: string, email: string): Promise<void> {
-    const origin = normalizeOrigin(projectUrl);
-    const normalizedEmail = normalizeEmail(email);
-    const manager = getLoginManager();
-    for (const login of manager.findLogins(
-      origin,
-      NO_FORM_ACTION_ORIGIN,
-      REFRESH_TOKEN_REALM,
-    )) {
-      if (login.username.trim().toLowerCase() === normalizedEmail) {
-        manager.removeLogin(login);
-      }
-    }
-  }
-
-  private findLogin(projectUrl: string, email: string): nsILoginInfo | null {
-    const origin = normalizeOrigin(projectUrl);
-    const normalizedEmail = normalizeEmail(email);
-    return (
-      getLoginManager()
-        .findLogins(origin, NO_FORM_ACTION_ORIGIN, REFRESH_TOKEN_REALM)
-        .find(
-          (login) => login.username.trim().toLowerCase() === normalizedEmail,
-        ) ?? null
-    );
+    used: string,
+    next: string | null,
+  ): Promise<boolean> {
+    return this.run(async () => {
+      const records = await find(projectUrl, email);
+      if (records.value() !== used) return false;
+      if (next === null) await records.remove();
+      else
+        await records.save(() =>
+          createLoginInfo(
+            normalizeOrigin(projectUrl),
+            normalizeEmail(email),
+            next,
+          ),
+        );
+      return true;
+    });
   }
 }
 
-function getLoginManager(): nsILoginManager {
-  return Cc["@mozilla.org/login-manager;1"].getService(Ci.nsILoginManager);
+function find(projectUrl: string, email: string) {
+  return savedLogins(
+    normalizeOrigin(projectUrl),
+    REFRESH_TOKEN_REALM,
+    normalizeEmail(email),
+  );
 }
 
 function createLoginInfo(

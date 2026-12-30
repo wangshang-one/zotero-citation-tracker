@@ -88,6 +88,8 @@ import type { StoreSync } from "./syncContract";
 export interface NoticeHandlers {
   /** The subscription stands, for the first time or again. */
   connected(): void;
+  /** No window can supply a socket. The channel has stopped retrying. */
+  unavailable(): void;
   /** The account has this revision now. Null: a message without a usable one. */
   changed(revision: number | null): void;
 }

@@ -1,3 +1,4 @@
+import { fixtureExchange } from "./logins";
 import { assert } from "chai";
 import {
   SupabaseSessionManager,
@@ -71,7 +72,11 @@ describe("SupabaseSessionManager", function () {
       "changed account identity",
     );
     assert.isFalse(manager.isSignedIn);
-    assert.isFalse(store.tokens.has(key(EMAIL)));
+    assert.equal(
+      store.tokens.get(key(EMAIL)),
+      "refresh",
+      "a different account is no refusal",
+    );
   });
 
   it("persists only the refresh token after password sign-in", async function () {
@@ -181,7 +186,7 @@ describe("SupabaseSessionManager", function () {
     client.refreshError = new SupabaseSyncError(
       "authentication",
       "Invalid refresh token.",
-      401,
+      400,
     );
     const manager = new SupabaseSessionManager(PROJECT_URL, client, store);
 
@@ -216,6 +221,7 @@ describe("SupabaseSessionManager", function () {
   describe("with the answers of the auth service", function () {
     let request: typeof Zotero.HTTP.request;
     let service: AuthService;
+    let submitted: string[];
     let answer: AuthAnswer;
     let store: MemoryTokenStore;
     let manager: SupabaseSessionManager;
@@ -230,7 +236,11 @@ describe("SupabaseSessionManager", function () {
           user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
         },
       };
-      service = new AuthService(() => answer);
+      submitted = [];
+      service = new AuthService((sent) => {
+        if (sent.refresh_token) submitted.push(sent.refresh_token);
+        return answer;
+      });
       ({ request } = Zotero.HTTP);
       // Only the address changes: the options are those of the plugin.
       Zotero.HTTP.request = ((method, url, options) =>
@@ -261,6 +271,39 @@ describe("SupabaseSessionManager", function () {
 
     // Fault: a session that is over and is kept, because the service says so with 400 and
     // not with 401. Every later start then fails, and nobody is told to sign in again.
+    for (const status of [401, 403, 400, 422])
+      for (const phase of ["restore", "refresh"]) {
+        it(`${phase} after HTTP ${status} handles the saved token according to the refusal`, async function () {
+          const good = answer;
+          const renew = () =>
+            phase === "restore"
+              ? manager.restore(EMAIL)
+              : manager.getAccessToken(true);
+          store.tokens.set(key(EMAIL), "refresh");
+          if (phase === "refresh") await manager.signIn(EMAIL, "password");
+          answer = { status, body: { code: status, msg: "Denied" } };
+          assert.instanceOf(
+            await renew().catch((e: unknown) => e),
+            SupabaseSyncError,
+          );
+          assert.deepEqual(submitted, ["refresh"]);
+          if (status === 400 || status === 422) {
+            assert.isFalse(store.tokens.has(key(EMAIL)));
+            assert.isFalse(manager.isSignedIn);
+            return;
+          }
+          assert.equal(store.tokens.get(key(EMAIL)), "refresh");
+          answer = {
+            status: 200,
+            body: { ...good.body, refresh_token: "rotated" },
+          };
+          await renew();
+          assert.deepEqual(submitted, ["refresh", "refresh"]);
+          assert.isTrue(manager.isSignedIn);
+          assert.equal(store.tokens.get(key(EMAIL)), "rotated");
+        });
+      }
+
     for (const [name, refused] of REFUSED)
       it(`ends a session that is refused: ${name}`, async function () {
         for (const renew of [
@@ -442,6 +485,7 @@ class MemoryTokenStore implements SupabaseRefreshTokenStore {
     this.tokens.set(`${projectUrl}|${email}`, refreshToken);
   }
 
+  exchange = fixtureExchange;
   async remove(projectUrl: string, email: string): Promise<void> {
     this.tokens.delete(`${projectUrl}|${email}`);
   }

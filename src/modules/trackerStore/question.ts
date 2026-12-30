@@ -13,6 +13,7 @@ export function askUser(
   [first, second, third]: [first: string, second: string, third?: string],
   window: Window = Zotero.getMainWindow(),
 ): number {
+  if (!window || window.closed) return 1;
   const prompt = Services.prompt;
   const string = prompt.BUTTON_TITLE_IS_STRING!;
   const [shown, last] = first ? [first, third ?? ""] : [third ?? "", ""];

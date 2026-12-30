@@ -27,6 +27,7 @@ import {
   ACCOUNT,
   COLLECTION_A,
   COLLECTION_B,
+  committedWal,
   DATABASE_DAMAGE,
   JOURNAL,
   LOCAL_LIBRARY,
@@ -38,7 +39,7 @@ import {
   PAPER_B,
   PREPRINT,
   START,
-  WRONG_FREE_PAGES,
+  PAGE_FAULTS,
   addSharedMemory,
   answerOfRestore,
   asideOf,
@@ -79,6 +80,7 @@ import {
   putDatabaseBack,
   readDatabase,
   readLog,
+  assertSound,
   recordsOf,
   restore,
   sameBytes,
@@ -986,7 +988,7 @@ function withEntry(records: RecordBatch, entry: LogEntry): RecordBatch {
 
 /* ------------------------------------------------- 4. a bad new copy --- */
 
-const NEW_COPY_DAMAGE = ["overwritten pages", WRONG_FREE_PAGES, "no store ID"];
+const NEW_COPY_DAMAGE = ["overwritten pages", ...PAGE_FAULTS, "no store ID"];
 
 /** Damages the new copy after it is made and before the store looks at it. */
 function damageNewCopy(
@@ -1003,7 +1005,9 @@ function damageNewCopy(
     ) {
       // First: the damage may open a connection of its own.
       state.done = true;
-      await DATABASE_DAMAGE[damage](path);
+      if (PAGE_FAULTS.some((kind) => kind === damage))
+        await committedWal(path, damage);
+      else await DATABASE_DAMAGE[damage](path);
     }
     return undefined;
   };
@@ -1087,9 +1091,22 @@ async function assertOldCopyCounts(
   await assertNothingLeftOver(env.directory, new Map(), "after the failure");
   await damagePages(pathOf(env, "database"));
   await IOUtils.remove(walOf(env), { ignoreAbsent: true });
-  const choice = expectChoice(await open(env), "damaged");
-  assert.isTrue(offered(choice).complete, "everything can be restored");
-  assert.deepEqual(await stateOf((await restore(choice)).store), all);
+  const { header, entries } = await readLog(env);
+  const counter = header.base + entries.length;
+  const opening = await open(env);
+  const recover = async () => {
+    const choice = expectChoice(opening, "damaged");
+    assert.isTrue(offered(choice).complete, "everything can be restored");
+    return (await restore(choice)).store;
+  };
+  const store = all.account ? expectOpen(opening).store : await recover();
+  assert.deepEqual(await stateOf(store), all);
+  await store.close();
+  await assertSound(env, counter);
+  const reopened = await openStore(env);
+  assert.deepEqual(await stateOf(reopened), all);
+  await reopened.close();
+  await assertSound(env, counter);
 }
 
 /** A linked store with a library to move. Its log has the marks on W1 and W2,
@@ -1814,7 +1831,7 @@ describe("tracker store durability", function () {
   describe("a bad new copy", function () {
     for (const damage of NEW_COPY_DAMAGE) {
       it(`with ${damage} never replaces the old one in renewCopy`, async function () {
-        const env = await closedStore();
+        const env = await closedStore(PAGE_FAULTS.some((k) => k === damage));
         const store = await openStore(env);
         await store.mark({ paper: PAPER_A, work: "W2", read: true });
         const all = await stateOf(store);
@@ -1832,7 +1849,9 @@ describe("tracker store durability", function () {
       });
 
       it(`with ${damage} never replaces the old one during an opening`, async function () {
-        const { env, all } = await killedBeforeCommit(false);
+        const { env, all } = await killedBeforeCommit(
+          PAGE_FAULTS.some((k) => k === damage),
+        );
         const before = await filesOf(env.directory);
         await observing(async (seen) => {
           const damaged = damageNewCopy(env, seen, damage);

@@ -1,3 +1,5 @@
+import { libraryPane } from "./libraryView";
+
 export interface MonitoringTargetReference {
   libraryID: number;
   key: string;
@@ -12,9 +14,10 @@ async function refreshAllVisibleMonitoringIndicators(): Promise<void> {
   const itemIDs = new Set<number>();
   for (const window of Zotero.getMainWindows()) {
     try {
-      if (!window.ZoteroPane.itemsView) continue;
-      for (const itemID of window.ZoteroPane.getSortedItems(true)) {
-        itemIDs.add(itemID);
+      for (const view of libraryPane(window)?.libraryViews ?? []) {
+        if (!view.loaded) continue;
+        for (const itemID of view.itemsView.getSortedItems(true))
+          itemIDs.add(itemID);
       }
     } catch (error) {
       // A Zotero window can close while an asynchronous sync is applying.

@@ -1,3 +1,4 @@
+import { loginsSettled, SavedLoginError } from "./loginStore";
 import { SyncOperationCancelledError } from "./syncOperation";
 import { getPref, setPref } from "../utils/prefs";
 import { ZoteroSupabaseRefreshTokenStore } from "./supabaseCredentialStore";
@@ -12,8 +13,9 @@ interface HostedSyncRuntime {
 let runtime: HostedSyncRuntime | undefined;
 let sessionEpoch = 0;
 let transitioning = false;
-/** The user has signed out, or a sign-in in place of the session did not succeed. */
-let signedOut = false;
+let stopping: Promise<void> | undefined;
+/** Keep a failed removal available for retry when settings reopen. */
+let signedOut: boolean | SavedLoginError = false;
 let sessionMutationQueue: Promise<void> = Promise.resolve();
 
 function invalidateSession(): number {
@@ -38,6 +40,7 @@ function changeSession(
   action: (epoch: number) => Promise<void>,
   supersedable = true,
 ): Promise<void> {
+  if (stopping) return Promise.reject(new SyncOperationCancelledError());
   const epoch = invalidateSession();
   transitioning = true;
   const operation = sessionMutationQueue.then(async () => {
@@ -46,10 +49,13 @@ function changeSession(
     }
     await action(epoch);
   });
-  sessionMutationQueue = operation.then(
-    () => undefined,
-    () => undefined,
-  );
+  // Capture the old requests before sign-out clears them. The button need
+  // only wait for removal, but shutdown must wait for their replies too.
+  sessionMutationQueue = Promise.allSettled([
+    operation,
+    restorePromise,
+    runtime?.session.settled(),
+  ]).then(() => undefined);
   notifyHostedSyncSessionState();
   return operation.finally(() => {
     if (epoch === sessionEpoch) {
@@ -144,11 +150,33 @@ export function hostedSyncUser(): { id: string; email: string } | null {
     : null;
 }
 
-/** Nobody is signed in and no saved session is left: only a sign-in helps. A session
+/** Nobody is signed in and no usable session is left: only a sign-in helps. A session
  * that waits for its server is not meant, nor one that was not looked for yet. */
 export function hostedSyncSignedOut(): boolean {
   const session = runtime?.session;
-  return !session?.isSignedIn && (signedOut || session?.isSignedOut === true);
+  return !session?.isSignedIn && (!!signedOut || session?.isSignedOut === true);
+}
+
+async function endSession(
+  config: ReturnType<typeof configuration>,
+): Promise<void> {
+  runtime?.session.invalidate();
+  signedOut = true;
+  runtime = undefined;
+  restorePromise = undefined;
+  if (!config.projectUrl || !config.email) return;
+  try {
+    await new ZoteroSupabaseRefreshTokenStore().remove(
+      config.projectUrl,
+      config.email,
+    );
+  } catch (error) {
+    signedOut =
+      error instanceof SavedLoginError
+        ? error
+        : new SavedLoginError("failed", true);
+    throw signedOut;
+  }
 }
 
 export async function configureAndSignInHostedSync(
@@ -165,11 +193,20 @@ export async function configureAndSignInHostedSync(
       client,
       new ZoteroSupabaseRefreshTokenStore(),
     );
-    const previous = runtime;
-    signedOut = true;
-    runtime = undefined;
-    restorePromise = undefined;
-    await previous?.session.signOut();
+    const previous = configuration();
+    try {
+      await endSession(previous);
+    } catch (error) {
+      // Saving for this same login can still replace a spent token that
+      // could not be removed. A failed search still stops the operation.
+      if (
+        !(error instanceof SavedLoginError) ||
+        (!error.writing && error.reason !== "left") ||
+        previous.email !== normalizedEmail ||
+        new URL(previous.projectUrl).origin !== new URL(projectUrl).origin
+      )
+        throw error;
+    }
     if (epoch !== sessionEpoch) throw new SyncOperationCancelledError();
     await session.signIn(normalizedEmail, password);
     if (epoch !== sessionEpoch) {
@@ -192,9 +229,11 @@ export async function configureAndSignInHostedSync(
 export async function restoreHostedSyncSession(): Promise<boolean> {
   if (!hostedAccountIsConfigured()) return false;
   const current = configuredRuntime();
+  if (signedOut instanceof SavedLoginError) throw signedOut;
   const epoch = sessionEpoch;
   if (current.session.isSignedIn) return true;
   if (!restorePromise) {
+    signedOut = false;
     const pending = current.session
       .restore(configuration().email)
       .then((restored) => {
@@ -215,23 +254,34 @@ export async function restoreHostedSyncSession(): Promise<boolean> {
 }
 
 export async function signOutHostedSync(): Promise<void> {
-  return changeSession(async () => {
-    const current = runtime;
-    signedOut = true;
-    runtime = undefined;
-    restorePromise = undefined;
-    await current?.session.signOut();
-  }, false);
+  const config = configuration();
+  return changeSession(() => endSession(config), false);
 }
 
-/** Invalidate pending authentication without deleting a valid saved session. */
-export async function stopHostedSyncSessionRuntime(): Promise<void> {
-  const epoch = invalidateSession();
+/** Let a refresh finish storing its replacement before the next instance
+ * can restore. The order of reads, writes and sign-out is unchanged. */
+export function stopHostedSyncSessionRuntime(
+  // Block new restores until the synchronizer has also stopped making requests.
+  until: Promise<void> = Promise.resolve(),
+): Promise<void> {
+  if (stopping) return stopping;
+  invalidateSession();
   transitioning = true;
   const restoring = restorePromise;
-  await sessionMutationQueue;
-  await restoring?.catch(() => undefined);
-  if (epoch === sessionEpoch) transitioning = false;
+  const session = runtime?.session;
+  stopping = (async () => {
+    await sessionMutationQueue;
+    await restoring?.catch(() => undefined);
+    await session?.settled();
+    await until;
+    await loginsSettled();
+    runtime = undefined;
+    restorePromise = undefined;
+    signedOut = false;
+    transitioning = false;
+    stopping = undefined;
+  })();
+  return stopping;
 }
 
 export async function hostedRealtimeConnection(forceRefresh = false): Promise<{
@@ -252,7 +302,15 @@ export async function hostedRealtimeConnection(forceRefresh = false): Promise<{
       );
     }
   }
-  const accessToken = await current.session.getAccessToken(forceRefresh);
+  assertRuntimeCurrent(current, epoch);
+  let accessToken: string;
+  try {
+    accessToken = await current.session.getAccessToken(forceRefresh);
+  } catch (error) {
+    if (!current.session.isSignedIn && runtime === current)
+      notifyHostedSyncSessionState();
+    throw error;
+  }
   assertRuntimeCurrent(current, epoch);
   const session = current.session.currentSession;
   if (!session) {

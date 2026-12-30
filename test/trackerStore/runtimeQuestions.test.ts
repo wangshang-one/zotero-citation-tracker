@@ -209,6 +209,28 @@ describe("the questions of the plugin in Zotero's own window", function () {
     };
   };
 
+  for (const state of ["missing", "closed"]) {
+    it(`cancels without a prompt when the window is ${state}`, async function () {
+      const main = Zotero.getMainWindow;
+      const closed = { closed: true } as Window;
+      Zotero.getMainWindow = (() =>
+        state === "missing" ? null : closed) as typeof main;
+      try {
+        assert.equal(await answered(recovery(true), []), "cancel");
+        const user = new User([]);
+        try {
+          assert.equal(askUser("Continue?", ["Yes", cancel()], closed), 1);
+          assert.isEmpty(user.saw);
+          assert.isEmpty(user.problems);
+        } finally {
+          user.end();
+        }
+      } finally {
+        Zotero.getMainWindow = main;
+      }
+    });
+  }
+
   const QUESTIONS: [name: string, question: () => Question][] = [
     [
       "a damaged store that can be restored",

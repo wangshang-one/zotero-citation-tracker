@@ -6,16 +6,18 @@
  * menus keep the system's look. */
 @namespace url("http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul");
 
+@namespace html url("http://www.w3.org/1999/xhtml");
+
 @media (-moz-platform: windows) and (not (forced-colors)) {
   menupopup {
     appearance: none;
-    --panel-background: var(--ct-overlay-solid);
-    --panel-color: var(--ct-text);
+    --panel-background-color: var(--ct-overlay-solid);
+    --panel-text-color: var(--ct-text);
     --panel-border-color: var(--ct-line);
     --panel-border-radius: var(--ct-corner-surface);
     --panel-padding: 4px;
-    --panel-shadow-margin: 14px;
-    --panel-shadow: var(--ct-menu-shadow);
+    --panel-box-shadow-margin: 14px;
+    --panel-box-shadow: var(--ct-menu-shadow);
     --panel-separator-color: var(--ct-line);
     --menuitem-border-radius: var(--ct-corner-control);
     --menuitem-padding: 0 16px 0 8px;
@@ -31,7 +33,7 @@
   }
   /* Zotero indents the entries of a selector on Windows for its own mark. */
   menupopup > :is(menu, menuitem),
-  menulist > menupopup > menuitem[selected="true"] {
+  menulist > menupopup > menuitem[selected] {
     padding-inline-start: 8px !important;
   }
   /* Only the heading of a group is bold; colour, size and place are those of its
@@ -42,18 +44,18 @@
   menupopup > menuseparator {
     padding: 4px 8px;
   }
-  menupopup > :is(menu, menuitem)[disabled="true"] {
+  menupopup > :is(menu, menuitem)[disabled] {
     color: var(--ct-disabled-text);
   }
   menupopup > :is(menu, menuitem)[_moz-menuactive] {
     background-color: var(--ct-pointer);
   }
-  menupopup > :is(menu, menuitem)[_moz-menuactive]:not([disabled="true"]) {
+  menupopup > :is(menu, menuitem)[_moz-menuactive]:not([disabled]) {
     color: var(--ct-text);
   }
   /* A menu of choices keeps a column for the mark of the chosen one. */
   :is(menulist > menupopup, menupopup:has(> [type="radio"], > [checked]))
-    > :is(menu, menuitem)::before {
+    > :is(menu, menuitem, menucaption)::before {
     content: "";
     flex: none;
     width: 16px;
@@ -62,19 +64,19 @@
     -moz-context-properties: fill;
     fill: currentColor;
   }
-  menupopup > menuitem[checked="true"]:not([disabled="true"]),
-  menulist > menupopup > menuitem[selected="true"]:not([disabled="true"]) {
+  menupopup > menuitem[checked]:not([disabled]),
+  menulist > menupopup > menuitem[selected]:not([disabled]) {
     color: var(--ct-text) !important;
     font-weight: 400;
   }
-  menupopup > menuitem[checked="true"]::before,
-  menulist > menupopup > menuitem[selected="true"]::before {
+  menupopup > menuitem[checked]::before,
+  menulist > menupopup > menuitem[selected]::before {
     background: url("chrome://zotero/skin/win/menu-radio.svg") center / 16px
       no-repeat;
     fill: var(--ct-teal);
   }
   /* The toolkit and Zotero draw their marks where an entry has its symbol. */
-  menupopup > menuitem:not([image]) > .menu-icon {
+  menupopup > menuitem:not([image]) html|img.menu-icon {
     display: none !important;
   }
 }
@@ -86,13 +88,13 @@
     appearance: auto;
     --ct-text-secondary: var(--ct-glass-secondary);
     --ct-teal: var(--ct-glass-teal);
-    --panel-background: color-mix(
+    --panel-background-color: color-mix(
       in srgb,
       var(--ct-glass) var(--ct-menu-tint),
       transparent
     ) !important;
     --panel-border-color: transparent;
-    --panel-shadow: none;
-    --panel-shadow-margin: 0px;
+    --panel-box-shadow: none;
+    --panel-box-shadow-margin: 0px;
   }
 }

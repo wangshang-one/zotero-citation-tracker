@@ -1,3 +1,4 @@
+import { windowAddress } from "../../src/modules/windowAddress";
 import { shownView } from "../centerToolbar";
 import { assert } from "chai";
 import {
@@ -65,7 +66,10 @@ describe("a click on the notice of new citations", function () {
   const windowsOf = (page: string) =>
     opened.filter(
       (window) =>
-        !window.closed && window.document.documentURI.endsWith(`/${page}`),
+        !window.closed &&
+        (page === "citationCenter.xhtml"
+          ? window.document.documentURI === windowAddress("citationCenter")
+          : window.document.documentURI.endsWith(`/${page}`)),
     );
   const centers = () => windowsOf("citationCenter.xhtml");
   const line = (notice?: Window) =>

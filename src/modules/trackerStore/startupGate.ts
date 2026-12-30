@@ -12,6 +12,7 @@ import {
   configure,
   connect,
   InvalidDatabaseError,
+  rollbackFailed,
   scalar,
   SCHEMA_VERSION,
   Sqlite,
@@ -115,10 +116,12 @@ async function examine<T>(
   try {
     return { kind: "valid", value: await read() };
   } catch (error) {
-    if (error instanceof NativeCloseError || stopReason(error)) throw error;
+    const incomplete = rollbackFailed(error);
+    if (!incomplete && (error instanceof NativeCloseError || stopReason(error)))
+      throw error;
     // The question or the message about it names no cause.
     Zotero.logError(error as Error);
-    return { kind: damaged(error) ? "damaged" : "unreadable" };
+    return { kind: !incomplete && damaged(error) ? "damaged" : "unreadable" };
   }
 }
 

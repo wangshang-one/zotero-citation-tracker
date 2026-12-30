@@ -3910,7 +3910,6 @@ describe("real tracker-store user actions", function () {
     const hooks = await import("../../src/hooks");
     const register = Zotero.MenuManager.registerMenu;
     const unregister = Zotero.MenuManager.unregisterMenu;
-    const selected = Zotero.getActiveZoteroPane;
     const path = Zotero.URI.getLibraryPath;
     const main = Zotero.getMainWindow;
     const log = Zotero.logError;
@@ -3949,9 +3948,6 @@ describe("real tracker-store user actions", function () {
       key: "CCCC3333",
       title: "Unresolved",
     });
-    Zotero.getActiveZoteroPane = (() => ({
-      getSelectedItems: () => [unresolved],
-    })) as unknown as typeof selected;
     Zotero.URI.getLibraryPath = ((id: number) => {
       if (id === 99) throw new Error("No library path");
       return path(id);
@@ -3964,11 +3960,17 @@ describe("real tracker-store user actions", function () {
       type Menu = {
         menus?: Menu[];
         onShowing?: (event: unknown, context: unknown) => void;
-        onCommand?: () => void;
+        onCommand?: (event: Event, context: unknown) => void;
       };
       const menu = (menus[0] as unknown as Menu).menus![0].menus!;
-      const elem = main().document.createElement("span");
-      const context = { menuElem: elem, setVisible() {}, setEnabled() {} };
+      const elem = main.call(Zotero).document.createElement("span");
+      const context = {
+        items: [unresolved],
+        collectionTreeRows: [],
+        menuElem: elem,
+        setVisible() {},
+        setEnabled() {},
+      };
       const start = menu.find((entry) => {
         elem.removeAttribute("label");
         entry.onShowing?.({}, context);
@@ -3981,7 +3983,12 @@ describe("real tracker-store user actions", function () {
       errors.length = 0;
       notices.length = 0;
       successNotices.length = 0;
-      start!.onCommand!();
+      start!.onCommand!(
+        new elem.ownerDocument!.defaultView!.Event("command", {
+          bubbles: true,
+        }),
+        context,
+      );
       await until(
         () => notices.length > 0 || errors.length > 0,
         "command reports its outcome",
@@ -4008,7 +4015,6 @@ describe("real tracker-store user actions", function () {
       globals.ztoolkit = toolkit;
       Zotero.MenuManager.registerMenu = register;
       Zotero.MenuManager.unregisterMenu = unregister;
-      Zotero.getActiveZoteroPane = selected;
       Zotero.URI.getLibraryPath = path;
       Zotero.getMainWindow = main;
       Zotero.logError = log;
@@ -4595,7 +4601,6 @@ describe("real tracker-store user actions", function () {
         };
         const register = Zotero.MenuManager.registerMenu;
         const unregister = Zotero.MenuManager.unregisterMenu;
-        const selected = Zotero.getActiveZoteroPane;
         const main = Zotero.getMainWindow;
         const log = Zotero.logError;
         const errors: unknown[] = [];
@@ -4621,9 +4626,6 @@ describe("real tracker-store user actions", function () {
           return "test-menu-" + registered.length;
         }) as typeof register;
         Zotero.MenuManager.unregisterMenu = (() => true) as typeof unregister;
-        Zotero.getActiveZoteroPane = (() => ({
-          getSelectedItems: () => [library.items[0]],
-        })) as unknown as typeof selected;
         Zotero.logError = ((error: unknown) => {
           errors.push(error);
         }) as typeof log;
@@ -4636,11 +4638,17 @@ describe("real tracker-store user actions", function () {
           type Menu = {
             menus?: Menu[];
             onShowing?: (event: unknown, context: unknown) => void;
-            onCommand?: () => void;
+            onCommand?: (event: Event, context: unknown) => void;
           };
           const menu = (registered[0] as Menu).menus![0].menus!;
-          const elem = main().document.createElement("span");
-          const context = { menuElem: elem, setVisible() {}, setEnabled() {} };
+          const elem = main.call(Zotero).document.createElement("span");
+          const context = {
+            items: [library.items[0]],
+            collectionTreeRows: [],
+            menuElem: elem,
+            setVisible() {},
+            setEnabled() {},
+          };
           const stop = menu.find((entry) => {
             elem.removeAttribute("label");
             entry.onShowing?.({}, context);
@@ -4657,7 +4665,12 @@ describe("real tracker-store user actions", function () {
           );
           try {
             errors.length = 0;
-            stop!.onCommand!();
+            stop!.onCommand!(
+              new elem.ownerDocument!.defaultView!.Event("command", {
+                bubbles: true,
+              }),
+              context,
+            );
             await waitForGate(gate.entered);
             assert.isEmpty(notices, "no optimistic success notification");
             if (!failure)
@@ -4713,7 +4726,6 @@ describe("real tracker-store user actions", function () {
           globals.ztoolkit = toolkit;
           Zotero.MenuManager.registerMenu = register;
           Zotero.MenuManager.unregisterMenu = unregister;
-          Zotero.getActiveZoteroPane = selected;
           Zotero.getMainWindow = main;
           Zotero.logError = log;
         }

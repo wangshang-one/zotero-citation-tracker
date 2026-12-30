@@ -8,6 +8,7 @@ import { config } from "../../package.json";
 import hooks, { startRuntime } from "../../src/hooks";
 import { ZoteroOpenAlexCredentialStore } from "../../src/modules/openAlexCredentialStore";
 import { registerPrefsScripts } from "../../src/modules/preferenceScript";
+import { fixtureExchange } from "../logins";
 import { ZoteroSupabaseRefreshTokenStore } from "../../src/modules/supabaseCredentialStore";
 import {
   configureAndSignInHostedSync,
@@ -329,7 +330,7 @@ describe("what a start of the plugin offers", function () {
       const client = SupabaseSyncClient.prototype;
       const { signInWithPassword } = client;
       const tokens = ZoteroSupabaseRefreshTokenStore.prototype;
-      const { load, save, remove } = tokens;
+      const { load, save, remove, exchange } = tokens;
       const { request } = Zotero.HTTP;
       const asked: string[] = [];
       client.signInWithPassword = async () => ({
@@ -338,6 +339,7 @@ describe("what a start of the plugin offers", function () {
         userId: Y.id,
         expiresAt: 9_000_000_000,
       });
+      tokens.exchange = fixtureExchange;
       tokens.load = async () => null;
       tokens.save = tokens.remove = async () => {};
       Zotero.HTTP.request = (async (_method: string, url: string) => {
@@ -388,7 +390,7 @@ describe("what a start of the plugin offers", function () {
         await signOutHostedSync();
         Zotero.HTTP.request = request;
         client.signInWithPassword = signInWithPassword;
-        Object.assign(tokens, { load, save, remove });
+        Object.assign(tokens, { load, save, remove, exchange });
       }
     });
   });

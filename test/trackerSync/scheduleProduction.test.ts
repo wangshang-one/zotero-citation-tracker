@@ -15,6 +15,7 @@ import {
   clearOpenAlexCredentialCache,
   initializeOpenAlexCredential,
 } from "../../src/modules/openAlexCredentialStore";
+import { fixtureExchange } from "../logins";
 import { ZoteroSupabaseRefreshTokenStore } from "../../src/modules/supabaseCredentialStore";
 import {
   configureAndSignInHostedSync,
@@ -66,7 +67,8 @@ const get = (key: string) =>
   Zotero.Prefs.get(nameOf(key), true) as string | undefined;
 
 const { refreshSession, signInWithPassword } = SupabaseSyncClient.prototype;
-const { load, save, remove } = ZoteroSupabaseRefreshTokenStore.prototype;
+const { load, save, remove, exchange } =
+  ZoteroSupabaseRefreshTokenStore.prototype;
 const { request } = Zotero.HTTP;
 const { sync: port } = (
   JSON.parse(Services.env.get("SYNC_TEST_SERVICES") || "{}") as {
@@ -116,8 +118,12 @@ describe("C11 the synchronization as the plugin runs it", function () {
     SupabaseSyncClient.prototype.signInWithPassword = async (email) =>
       session(email === OTHER ? other : account);
     Object.assign(ZoteroSupabaseRefreshTokenStore.prototype, {
+      exchange: fixtureExchange,
       load: async () => saved,
-      save: async () => {},
+      // Without it a second refresh finds another token and ends the session.
+      save: async (_: string, __: string, token: string) => {
+        saved = token;
+      },
       remove: async () => {},
     });
     await signOutHostedSync();
@@ -173,6 +179,7 @@ describe("C11 the synchronization as the plugin runs it", function () {
         signInWithPassword,
       });
       Object.assign(ZoteroSupabaseRefreshTokenStore.prototype, {
+        exchange,
         load,
         save,
         remove,
@@ -258,6 +265,44 @@ describe("C11 the synchronization as the plugin runs it", function () {
   // Faults: any wire that is not connected: the time after the start, the table and
   // event of the notices, the revision of a message, the signal of a write, the
   // switch in the settings, the sign-out, the end.
+  it("subscribes on the next sync after the socket owner closes with no other window", async function () {
+    const tracker = await startLinked();
+    const { getMainWindow } = Zotero;
+    const main = Zotero.getMainWindow();
+    // A disposable event target borrows the fixture socket without unloading the runner.
+    const owner = main.document.createDocumentFragment();
+    Object.assign(owner, {
+      WebSocket: (main as unknown as typeof globalThis).WebSocket,
+    });
+    try {
+      Zotero.getMainWindow = (() => owner) as unknown as typeof getMainWindow;
+      await clock.pass(10 * SECOND);
+      const first = server.last;
+      assert.lengthOf(first.joined, 1);
+      Zotero.getMainWindow = (() => null) as unknown as typeof getMainWindow;
+      owner.dispatchEvent(new main.Event("unload"));
+      await clock.pass(30 * SECOND);
+      assert.equal(first.readyState, 3);
+      assert.lengthOf(server.sockets, 1);
+      Zotero.getMainWindow = getMainWindow;
+      await account.push(foreign(1));
+      await tracker.schedule.syncNow();
+      await clock.settle();
+      assert.isTrue(await holds(1));
+      assert.notStrictEqual(server.last, first);
+      assert.lengthOf(server.last.joined, 1);
+      const { revision } = await account.push(foreign(2));
+      server.last.change(
+        { revision: String(revision), user_id: account.id },
+        { revision: "int8", user_id: "uuid" },
+      );
+      await clock.settle();
+      assert.isTrue(await holds(2), "the new subscription receives changes");
+    } finally {
+      Zotero.getMainWindow = getMainWindow;
+    }
+  });
+
   it("runs by itself, by its notices, by the user's writes and by the settings", async function () {
     await startLinked();
     await account.push(foreign(1));
@@ -317,9 +362,9 @@ describe("C11 the synchronization as the plugin runs it", function () {
     await clock.pass(60 * MINUTES);
     assert.isEmpty(requests, "signed out");
 
-    saved = "saved";
-    await trackerSync()!.restoreSession();
-    await clock.settle();
+    // The session has already established that no token remains. Only a
+    // new sign-in can supply credentials after an explicit sign-out.
+    await signIn(prefs.supabaseEmail);
     assert.include(await arrived(account), own(3), "signed in again");
 
     await stopTrackerRuntime();
@@ -355,16 +400,22 @@ describe("C11 the synchronization as the plugin runs it", function () {
 
   // Fault: a computer that starts without a connection tells its user to sign in, or
   // the other way round; a session that cannot be restored ends the retries.
-  for (const [kind, problem] of [
-    ["network", "offline"],
-    ["authentication", "signed-out"],
+  for (const [kind, problem, status] of [
+    ["network", "offline", undefined],
+    ["authentication", "signed-out", 400],
   ] as const)
     it(`tells "${problem}" when the session cannot be restored, and goes on`, async function () {
       const tracker = await startLinked();
-      failure = new SupabaseSyncError(kind, "No session");
+      failure = new SupabaseSyncError(kind, "No session", status);
       await clock.pass(10 * SECOND);
       assert.equal(tracker.sync.status.problem, problem);
       failure = undefined;
+      if (kind === "authentication") {
+        const attempts = restored;
+        await clock.pass(5 * SECOND);
+        assert.equal(restored, attempts, "the rejected token stays spent");
+        await signIn(prefs.supabaseEmail);
+      }
       await monitor(1);
       await clock.pass(5 * SECOND);
       assert.isNull(tracker.sync.status.problem);

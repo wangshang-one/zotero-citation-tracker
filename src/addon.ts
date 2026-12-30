@@ -7,6 +7,7 @@ import type { RelationshipService } from "./modules/relationshipService";
 class Addon {
   public data: {
     alive: boolean;
+    buildTime: string;
     config: typeof config;
     // Env type, see build.js
     env: "development" | "production" | "test";
@@ -30,6 +31,7 @@ class Addon {
   constructor() {
     this.data = {
       alive: true,
+      buildTime,
       config,
       env: __env__,
       initialized: false,

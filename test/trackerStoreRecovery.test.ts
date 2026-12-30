@@ -1,3 +1,14 @@
+import {
+  placeRebuilt,
+  scratchCopy,
+} from "../src/modules/trackerStore/recovery";
+import {
+  connect as examine,
+  validateDatabase,
+  InvalidDatabaseError,
+  scalar,
+} from "../src/modules/trackerStore/database";
+import { DatabaseStatementError } from "../src/modules/trackerStore/boundedConnection";
 import { assert } from "chai";
 import {
   STORE_FILES,
@@ -29,7 +40,9 @@ import {
   START,
   UNRELATED,
   UUID,
-  WRONG_FREE_PAGES,
+  damageFreeList,
+  committedWal,
+  PAGE_FAULTS,
   addSharedMemory,
   answerOfRestore,
   answerOfStartEmpty,
@@ -175,7 +188,10 @@ const DAMAGE_BELOW_THE_HEADER: [
   what: string,
   damage: (path: string) => Promise<void>,
 ][] = [
-  [WRONG_FREE_PAGES, DATABASE_DAMAGE[WRONG_FREE_PAGES]],
+  ...PAGE_FAULTS.map((kind): [string, typeof damagePages] => [
+    kind,
+    DATABASE_DAMAGE[kind],
+  ]),
   ["no store ID", DATABASE_DAMAGE["no store ID"]],
   [
     "every page overwritten behind the first 64 KiB",
@@ -593,6 +609,385 @@ describe("tracker store recovery", function () {
   this.timeout(180_000);
 
   afterEach(cleanUp);
+
+  for (const kind of PAGE_FAULTS) {
+    it(
+      "refuses " + kind + " in the rebuilt file before setting anything aside",
+      async function () {
+        const { env, states } = await history(true);
+        const db = pathOf(env, "database");
+        const old = await filesOf(env.directory);
+        const { header, entries } = await readLog(env);
+        const counter = header.base + entries.length;
+        const scratch = await scratchCopy(env, db);
+        try {
+          const sound = await examine(scratch);
+          let info;
+          try {
+            info = await validateDatabase(sound);
+          } finally {
+            await sound.close();
+          }
+          await committedWal(scratch, kind);
+          const rebuilt = await examine(scratch);
+          const failed = await placeRebuilt(env, {
+            path: scratch,
+            db: rebuilt,
+            info,
+          }).then(
+            async (placed) => {
+              await placed.close();
+              return undefined;
+            },
+            (error: unknown) => error,
+          );
+          assert.instanceOf(failed, InvalidDatabaseError);
+          await IOUtils.remove(scratch, { ignoreAbsent: true });
+          await IOUtils.remove(scratch + "-wal", { ignoreAbsent: true });
+          await IOUtils.remove(scratch + "-shm", { ignoreAbsent: true });
+          await assertUndecided(env.directory, old);
+          const live = await openStore(env);
+          assert.deepEqual(await stateOf(live), states[3]);
+          await live.close();
+          await assertSound(env, counter);
+          await assertSettled(env, await openStore(env), states[3]);
+        } finally {
+          await IOUtils.remove(scratch, { ignoreAbsent: true });
+          await IOUtils.remove(scratch + "-wal", { ignoreAbsent: true });
+          await IOUtils.remove(scratch + "-shm", { ignoreAbsent: true });
+        }
+      },
+    );
+    for (const linked of [false, true])
+      for (const file of ["database", "copy", "both"] as const)
+        it(
+          "rejects " +
+            kind +
+            " in " +
+            file +
+            " beside committed WAL rows, linked=" +
+            linked,
+          async function () {
+            const { env, states } = await history(linked);
+            const db = pathOf(env, "database");
+            const copy = pathOf(env, "copy");
+            // Consolidate first so that the log cannot supply a missing WAL.
+            const source = await openStore(env);
+            await closeIntoOneFile(env, source);
+            const original = await filesOf(env.directory);
+            const counter = (await readLog(env)).header.base;
+            // Retain a real log entry even when neither file is usable. This
+            // collection change cannot recreate any decision or earlier outbox row.
+            if (file === "both") {
+              const later = await openStore(env);
+              await later.write({
+                collections: [{ path: COLLECTION_B, monitored: true }],
+              });
+              await closeIntoOneFile(env, later);
+              await IOUtils.write(db, original.get(DATABASE)!);
+            }
+            for (const path of [db, copy])
+              await committedWal(
+                path,
+                file === "both" || path === pathOf(env, file) ? kind : "",
+              );
+            const settled = async (store: TrackerStore) => {
+              assert.deepEqual(await stateOf(store), states[3]);
+              await store.close();
+              await assertSound(env, counter);
+              const again = await openStore(env, { expectExisting: true });
+              await assertSettled(env, again, states[3]);
+            };
+            const evidence = await filesOf(env.directory);
+            const opening = await open(env, { expectExisting: true });
+            if (file === "copy") {
+              const live = expectOpen(opening).store;
+              await assertKept(env.directory, evidence.get(COPY)!, "bad copy");
+              await assertKept(
+                env.directory,
+                evidence.get(COPY + "-wal")!,
+                "bad copy WAL",
+              );
+              await settled(live);
+              return;
+            }
+            if (linked && file === "database") {
+              const live = expectOpen(opening).store;
+              await assertDisplaced(
+                env.directory,
+                evidence.get(DATABASE)!,
+                evidence.get(DATABASE + "-wal"),
+              );
+              await settled(live);
+              return;
+            }
+            const choice = expectChoice(opening, "damaged");
+            assert.equal(offered(choice).complete, file !== "both");
+            await assertUndecided(env.directory, evidence);
+            if (file === "both") {
+              await cancel(choice);
+              await assertUndecided(env.directory, evidence);
+              await cancel(
+                expectChoice(
+                  await open(env, { expectExisting: true }),
+                  "damaged",
+                ),
+              );
+              await assertUndecided(env.directory, evidence);
+            } else {
+              const result = await restore(choice);
+              await assertKept(
+                env.directory,
+                evidence.get(DATABASE)!,
+                "database",
+              );
+              await assertKept(
+                env.directory,
+                evidence.get(DATABASE + "-wal")!,
+                "displaced WAL",
+              );
+              assert.isEmpty((await readLog(env)).entries);
+              await settled(result.store);
+            }
+          },
+        );
+  }
+
+  it("linked opening treats a failed rollback after damage as unreadable and retains the damage report", async function () {
+    await checkOpeningFault("rollback");
+  });
+
+  it("corruption during DROP VIEW is damage and leaves the originals intact", async function () {
+    await checkOpeningFault("corruption");
+  });
+
+  it("I/O during DROP VIEW is unreadable and leaves the originals intact", async function () {
+    await checkOpeningFault("drop I/O");
+  });
+
+  async function checkOpeningFault(
+    fault: "rollback" | "corruption" | "drop I/O",
+  ) {
+    const { env, states } = await history(fault === "rollback");
+    if (fault === "rollback")
+      await damageFreeList(pathOf(env, "database"), PAGE_FAULTS[0]);
+    const before = await filesOf(env.directory);
+    const services = Services as unknown as {
+      storage: typeof Services.storage;
+    };
+    const storage = services.storage;
+    const log = Zotero.logError;
+    const reports: string[] = [];
+    let checked = false,
+      failed = false;
+    const attach = (native: mozIStorageAsyncConnection) =>
+      // An empty target: the host's own members cannot be replaced on a proxy.
+      new Proxy({} as mozIStorageAsyncConnection, {
+        get(_target, name) {
+          if (name === "createAsyncStatement")
+            return (sql: string) => {
+              if (fault !== "rollback" && !failed && /DROP\s+VIEW/i.test(sql)) {
+                checked = failed = true;
+                if (fault === "drop I/O")
+                  throw new DatabaseStatementError("disk I/O error", 10);
+                throw new DatabaseStatementError(
+                  "database disk image is malformed",
+                  11,
+                );
+              }
+              if (/integrity_check/i.test(sql)) checked = true;
+              if (checked && !failed && /^ROLLBACK/i.test(sql)) {
+                failed = true;
+                throw new DatabaseStatementError("fixture rollback I/O", 10);
+              }
+              return native.createAsyncStatement(sql);
+            };
+          const member = Reflect.get(native, name, native);
+          return typeof member === "function" ? member.bind(native) : member;
+        },
+      });
+    // Only the first examination gets the device failure. The integrity
+    // result is SQLite's own, from the damaged database on disk.
+    // Sqlite.sys.mjs requires a native connection at the wrapping boundary.
+    // Keep the proxy for the bounded statements, including ROLLBACK.
+    const nativeOf = new WeakMap<
+      mozIStorageAsyncConnection,
+      mozIStorageAsyncConnection
+    >();
+    const { Sqlite } = ChromeUtils.importESModule(
+      "resource://gre/modules/Sqlite.sys.mjs",
+    ) as unknown as {
+      Sqlite: {
+        wrapStorageConnection(options: {
+          connection: mozIStorageAsyncConnection;
+        }): Promise<unknown>;
+      };
+    };
+    const wrap = Sqlite.wrapStorageConnection;
+    Sqlite.wrapStorageConnection = ({ connection }) =>
+      wrap.call(Sqlite, {
+        connection: nativeOf.get(connection) ?? connection,
+      });
+    const openNative = storage.openAsyncDatabase.bind(storage);
+    services.storage = {
+      openAsyncDatabase: (...args: Parameters<typeof openNative>) => {
+        const callback = args[3] as (status: number, value: unknown) => void;
+        if (
+          (args[0] as unknown as nsIFile).path.startsWith(env.directory) &&
+          !checked
+        ) {
+          args[3] = ((status: number, value: nsISupports) => {
+            if (!Components.isSuccessCode(status))
+              return callback(status, value);
+            const native = value.QueryInterface!(Ci.mozIStorageAsyncConnection);
+            const proxy = attach(native);
+            nativeOf.set(proxy, native);
+            callback(status, { QueryInterface: () => proxy });
+          }) as (typeof args)[3];
+        }
+        return openNative(...args);
+      },
+    } as typeof storage;
+    Zotero.logError = (error) => {
+      let reason: unknown = error;
+      const visited = new Set<unknown>();
+      while (reason && !visited.has(reason)) {
+        visited.add(reason);
+        reports.push(String(reason));
+        reason = (reason as Error).cause;
+      }
+    };
+    try {
+      const choice = expectChoice(
+        await open(env, { expectExisting: true }),
+        fault === "corruption" ? "damaged" : "unreadable",
+      );
+      await cancel(choice);
+    } finally {
+      Sqlite.wrapStorageConnection = wrap;
+      services.storage = storage;
+      Zotero.logError = log;
+    }
+    assert.isTrue(failed);
+    if (fault !== "rollback") {
+      await assertUndecided(env.directory, before);
+      await assertSettled(env, await openStore(env), states[3]);
+      return;
+    }
+    assert.match(
+      reports.join(" "),
+      /freelist|free list|free pages|InvalidDatabaseError|Invalid tracker database/i,
+      "the integrity error, not only the failure to roll back",
+    );
+    await assertUndecided(env.directory, before);
+    const reopened = expectOpen(await open(env, { expectExisting: true }));
+    assert.include(reopened.recovered, { changes: 3, complete: true });
+    await assertDisplaced(
+      env.directory,
+      before.get(DATABASE)!,
+      before.get(DATABASE + "-wal"),
+    );
+    await assertSettled(env, reopened.store, states[3]);
+  }
+
+  for (const fault of [
+    "empty",
+    "free",
+    "drop",
+    "quoted view",
+    "check",
+    "rollback",
+    "check and rollback",
+    "cancel",
+    "damage",
+  ]) {
+    it("validation restores the same connection: " + fault, async function () {
+      const env = await environment();
+      const store = await openStore(env);
+      await closeIntoOneFile(env, store);
+      const path = pathOf(env, "database");
+      if (fault === "damage") await DATABASE_DAMAGE[PAGE_FAULTS[2]](path);
+      const db = await examine(path);
+      try {
+        if (fault === "free") {
+          await db.execute("CREATE TABLE unused(data)");
+          await db.execute("INSERT INTO unused VALUES(zeroblob(131072))");
+          await db.execute("DROP TABLE unused");
+          assert.isAbove(await scalar<number>(db, "PRAGMA freelist_count"), 0);
+        }
+        const views = async () =>
+          (
+            await db.execute(
+              "SELECT name,sql FROM sqlite_schema WHERE type='view' ORDER BY name",
+            )
+          ).map((row) => [row.getResultByIndex(0), row.getResultByIndex(1)]);
+        if (fault === "quoted view")
+          await db.execute('CREATE VIEW "a ""quoted"" view" AS SELECT 1');
+        const before = await views();
+        assert.lengthOf(before, fault === "quoted view" ? 5 : 4);
+        const execute = db.execute.bind(db);
+        let transaction = false;
+        let dropped = 0,
+          checked = false,
+          rolled = false;
+        const io = new DatabaseStatementError("disk I/O error", 10);
+        const interrupted = new DatabaseStatementError("interrupted", 9);
+        const rollback = new DatabaseStatementError("rollback I/O", 10);
+        // A real connection. Inject errors at statement boundaries because the
+        // sandbox cannot pull a disk at a chosen instant.
+        db.execute = async (sql, ...args) => {
+          if (/BEGIN\s+IMMEDIATE/i.test(sql)) transaction = true;
+          if (/DROP\s+VIEW/i.test(sql))
+            assert.isTrue(
+              transaction,
+              "the check and schema changes share one writer",
+            );
+          if (/DROP\s+VIEW/i.test(sql) && ++dropped === 2 && fault === "drop")
+            throw io;
+          if (/integrity_check/i.test(sql)) {
+            checked = true;
+            assert.isTrue(transaction);
+            assert.isEmpty(await views());
+            if (fault.includes("check")) throw io;
+            if (fault === "cancel") throw interrupted;
+          }
+          if (/^ROLLBACK/i.test(sql)) {
+            rolled = true;
+            if (fault.includes("rollback")) throw rollback;
+          }
+          return execute(sql, ...args);
+        };
+        const result = await validateDatabase(db).catch((e: unknown) => e);
+        assert.isTrue(rolled, "explicit rollback before close");
+        if (fault !== "drop") assert.isTrue(checked);
+        if (fault === "damage") assert.instanceOf(result, InvalidDatabaseError);
+        else if (["empty", "free", "quoted view"].includes(fault))
+          assert.equal((result as { counter: number }).counter, 0);
+        else
+          assert.strictEqual(
+            result,
+            fault === "cancel"
+              ? interrupted
+              : fault === "rollback"
+                ? rollback
+                : io,
+          );
+        if (!fault.includes("rollback")) {
+          assert.deepEqual(await views(), before);
+          await execute("BEGIN IMMEDIATE");
+          await execute("ROLLBACK");
+        }
+      } finally {
+        await db.close();
+      }
+      await withConnection(path, async (c) => {
+        assert.lengthOf(
+          await c.execute("SELECT name FROM sqlite_schema WHERE type='view'"),
+          fault === "quoted view" ? 5 : 4,
+        );
+      });
+    });
+  }
 
   describe("a kill or a failure at every step of a change", function () {
     /** A store with rows in the copy and one acknowledged change in the log. */
@@ -1996,7 +2391,7 @@ describe("tracker store recovery", function () {
       assert.notInclude(JSON.stringify(after.outbox), LOCAL_LIBRARY);
     });
 
-    for (const kind of [WRONG_FREE_PAGES, "no store ID"])
+    for (const kind of [...PAGE_FAULTS, "no store ID"])
       it(`of a database that still answers every query (${kind}) brings none of its unproven rows back`, async function () {
         for (const linked of [false, true]) {
           const { env } = await history(linked);
@@ -2034,7 +2429,7 @@ describe("tracker store recovery", function () {
           await DATABASE_DAMAGE[kind](pathOf(env, "database"));
           const damaged = await filesOf(env.directory);
           const answered = await contentOf(damaged);
-          if (kind === WRONG_FREE_PAGES) {
+          if (kind !== "no store ID") {
             assert.notDeepEqual(await integrityOf(damaged), ["ok"]);
             assert.deepEqual(answered, content, "every row can be read");
           } else

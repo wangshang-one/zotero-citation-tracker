@@ -1,3 +1,4 @@
+import { windowAddress } from "../../src/modules/windowAddress";
 import { assert } from "chai";
 import {
   disposeCitationCenter,
@@ -83,7 +84,7 @@ describe("the list and the Map stay while single items change", function () {
           "load",
           () => {
             if (
-              !candidate.document.documentURI.endsWith("/citationCenter.xhtml")
+              candidate.document.documentURI !== windowAddress("citationCenter")
             )
               return;
             opened = candidate;

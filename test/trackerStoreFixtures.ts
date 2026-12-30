@@ -847,8 +847,17 @@ export async function integrityOf(
 ): Promise<string[]> {
   const answer: string[] = [];
   await withConnection(await databaseAside(files), async (connection) => {
+    await connection.execute("BEGIN IMMEDIATE");
+    // Independent oracle on a disposable copy. SQLite 11 skips pages with views.
+    for (const row of await connection.execute(
+      "SELECT name FROM sqlite_schema WHERE type='view'",
+    )) {
+      const name = String(row.getResultByIndex(0)).replaceAll('"', '""');
+      await connection.execute('DROP VIEW "' + name + '"');
+    }
     for (const row of await connection.execute("PRAGMA integrity_check"))
       answer.push(String(row.getResultByIndex(0)));
+    await connection.execute("ROLLBACK");
   });
   return answer;
 }
@@ -1235,6 +1244,16 @@ export async function assertSound(
         "SELECT value FROM meta WHERE key = 'store'",
       );
       ids.push(String(id[0]?.getResultByIndex(0)));
+      if (counter !== undefined) {
+        const rows = await connection.execute(
+          "SELECT value FROM meta WHERE key='counter'",
+        );
+        assert.equal(
+          Number(rows[0]?.getResultByIndex(0)),
+          counter,
+          file + " counter",
+        );
+      }
       found.push(await tablesOf(connection));
     });
   const { header, entries } = await readLog(env);
@@ -1309,6 +1328,117 @@ export async function assertLasts(
  */
 export const WRONG_FREE_PAGES = "a wrong count of free pages";
 
+export const PAGE_FAULTS = [
+  WRONG_FREE_PAGES,
+  "one too few free pages",
+  "an unowned page",
+  "a trunk on the schema page",
+] as const;
+// Make a real free list even on the smallest copy. The fixture connection
+// closes before we edit bytes so it cannot repair or obscure our change.
+export async function damageFreeList(
+  path: string,
+  kind: string,
+  prepare = true,
+) {
+  if (prepare)
+    await withConnection(path, async (db) => {
+      await db.execute("CREATE TABLE spare(data BLOB)");
+      await db.execute("INSERT INTO spare VALUES(zeroblob(131072))");
+      await db.execute("DROP TABLE spare");
+      await db.execute("PRAGMA wal_checkpoint(TRUNCATE)");
+    });
+  if (!kind) return;
+  await rewrite(path, (bytes) => {
+    const header = new DataView(bytes.buffer, bytes.byteOffset);
+    const free = header.getUint32(36);
+    assert.isAbove(free, 0);
+    if (kind === PAGE_FAULTS[3]) header.setUint32(32, 1);
+    else if (kind === PAGE_FAULTS[2]) {
+      header.setUint32(32, 0);
+      header.setUint32(36, 0);
+    } else header.setUint32(36, free + (kind === WRONG_FREE_PAGES ? 7 : -1));
+    return bytes;
+  });
+}
+
+/** Keep a real, committed decision, its count and the pending operation
+ * exclusively in WAL frames. Save the main file before restoring the rows
+ * so SQLite never sees the damaged free list while building the fixture. */
+export async function committedWal(path: string, fault: string) {
+  const twin = PathUtils.join(await temporaryFolder(), "twin.sqlite");
+  await IOUtils.copy(path, twin);
+  await damageFreeList(twin, "");
+  await withConnection(twin, async (c) => {
+    const run = (sql: string) => c.execute(sql);
+    await run("PRAGMA journal_mode=WAL");
+    await run("PRAGMA wal_autocheckpoint=0");
+    await run(
+      "CREATE TEMP TABLE pending AS SELECT * FROM outbox ORDER BY id DESC LIMIT 1",
+    );
+    await run(
+      "CREATE TEMP TABLE decision AS SELECT id,mark FROM works WHERE json_extract(mark,'$.value')=1 ORDER BY id DESC LIMIT 1",
+    );
+    await run(
+      "CREATE TEMP TABLE saved AS SELECT key,value FROM meta WHERE key='counter'",
+    );
+    for (const table of ["decision", "saved"])
+      assert.lengthOf(await run("SELECT * FROM " + table), 1, table);
+    if (
+      (
+        await run("SELECT value FROM meta WHERE key='account'")
+      )[0].getResultByIndex(0) !== "null"
+    )
+      assert.lengthOf(await run("SELECT * FROM pending"), 1);
+    await run("BEGIN IMMEDIATE");
+    // A deletion could rebalance the b-tree and introduce a new page-one
+    // frame, masking the fault. Change the payload in place instead.
+    await run(
+      "UPDATE outbox SET payload='{}' WHERE id IN (SELECT id FROM pending)",
+    );
+    await run(
+      "UPDATE works SET mark=NULL WHERE id IN (SELECT id FROM decision)",
+    );
+    await run(
+      "UPDATE papers SET unread=unread+1 WHERE id IN (SELECT paper FROM relationships JOIN decision ON work=decision.id WHERE alert=1)",
+    );
+    await run(
+      "UPDATE meta SET value=CAST(value-1 AS TEXT) WHERE key='counter'",
+    );
+    await run("COMMIT");
+    const checkpoint = await run("PRAGMA wal_checkpoint(TRUNCATE)");
+    assert.equal(
+      checkpoint[0].getResultByIndex(0),
+      0,
+      "the baseline is fully checkpointed",
+    );
+    await IOUtils.write(path, await IOUtils.read(twin));
+    await IOUtils.remove(path + "-wal", { ignoreAbsent: true });
+    await IOUtils.remove(path + "-shm", { ignoreAbsent: true });
+    if (fault) await damageFreeList(path, fault, false);
+    await run("BEGIN IMMEDIATE");
+    await run(
+      "UPDATE outbox SET payload=(SELECT payload FROM pending) WHERE id IN (SELECT id FROM pending)",
+    );
+    await run(
+      "UPDATE works SET mark=(SELECT mark FROM decision) WHERE id IN (SELECT id FROM decision)",
+    );
+    await run(
+      "UPDATE papers SET unread=unread-1 WHERE id IN (SELECT paper FROM relationships JOIN decision ON work=decision.id WHERE alert=1)",
+    );
+    await run(
+      "UPDATE meta SET value=(SELECT value FROM saved) WHERE key='counter'",
+    );
+    await run("COMMIT");
+    const wal = await IOUtils.read(twin + "-wal");
+    const header = new DataView(wal.buffer, wal.byteOffset);
+    assert.isAbove(wal.length, 32);
+    for (let i = 32; i < wal.length; i += 24 + header.getUint32(8))
+      assert.notEqual(header.getUint32(i), 1, "header damage remains visible");
+    await IOUtils.write(path + "-wal", wal);
+  });
+}
+
 /** Ways to damage a closed database, or the copy. */
 export const DATABASE_DAMAGE: Record<string, (path: string) => Promise<void>> =
   {
@@ -1319,12 +1449,12 @@ export const DATABASE_DAMAGE: Record<string, (path: string) => Promise<void>> =
     "a cut file": (path) =>
       rewrite(path, (bytes) => bytes.slice(0, Math.floor(bytes.length / 2))),
     "no content": (path) => rewrite(path, () => new Uint8Array(0)),
-    [WRONG_FREE_PAGES]: (path) =>
-      rewrite(path, (bytes) => {
-        const view = new DataView(bytes.buffer, bytes.byteOffset);
-        view.setUint32(36, view.getUint32(36) + 7);
-        return bytes;
-      }),
+    ...Object.fromEntries(
+      PAGE_FAULTS.map((kind) => [
+        kind,
+        (path: string) => damageFreeList(path, kind),
+      ]),
+    ),
     "no store ID": (path) =>
       withConnection(path, async (connection) => {
         await connection.execute("DELETE FROM meta WHERE key = 'store'");
@@ -1709,18 +1839,22 @@ const deviceError = (path: unknown): DOMException =>
   );
 
 function failingConnection(connection: object, refusal: Refusal): object {
-  return new Proxy(connection, {
-    get: (target, name) => {
-      const value = Reflect.get(target, name) as unknown;
-      if (typeof value !== "function") return value;
-      if (/^execute/.test(String(name)))
-        return async () => {
-          refusal.met = true;
-          throw refusal.statement;
-        };
-      return (value as AnyCall).bind(target);
+  return new Proxy(
+    {},
+    {
+      get: (_, name) => {
+        const target = connection;
+        const value = Reflect.get(target, name) as unknown;
+        if (typeof value !== "function") return value;
+        if (/^execute/.test(String(name)))
+          return async () => {
+            refusal.met = true;
+            throw refusal.statement;
+          };
+        return (value as AnyCall).bind(target);
+      },
     },
-  });
+  );
 }
 
 /** Puts the refusals between the store and Zotero's two ways to a file. */

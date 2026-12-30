@@ -93,11 +93,13 @@ export function closingSize(
   });
 }
 
-export function centerWindowGeometry(): WindowSize {
+export function centerWindowGeometry(
+  owner: Window = Zotero.getMainWindow(),
+): WindowSize {
   return openingSize(
     getPref("centerWindowSize"),
     getPref("centerWindowLast"),
-    Zotero.getMainWindow().screen,
+    owner.screen,
   );
 }
 

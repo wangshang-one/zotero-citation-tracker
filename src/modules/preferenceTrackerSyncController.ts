@@ -8,6 +8,7 @@ import type { FluentMessageId } from "../../typings/i10n";
 import { getString, joinSentences } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 import { untilSettingsClose } from "./preferencePaneLife";
+import { SavedLoginError } from "./loginStore";
 import * as supabaseRuntime from "./supabaseRuntime";
 import { SupabaseSyncError } from "./supabaseSyncTypes";
 import type { ObjectPath, StoreAccount } from "./trackerStore/contract";
@@ -43,6 +44,7 @@ const isRefusedSignIn = (error: unknown) =>
   (error.kind === "authentication" || error.kind === "authorization");
 
 function failureOf(error: unknown): SyncSettingsFailure {
+  if (error instanceof SavedLoginError) return `login-${error.reason}`;
   const { databaseCode, kind, problem } = (error ?? {}) as Partial<
     SupabaseSyncError & { problem: unknown }
   >;
@@ -224,7 +226,7 @@ export function registerPreferenceTrackerSyncController(
   /** One act of the user, which `links` the store or not. It goes on to its end without
    * the window. */
   async function act(run: () => Promise<void>, links = false): Promise<void> {
-    if (acting) return;
+    if (closed || acting) return;
     acting = true;
     failure = null;
     copied = false;
@@ -234,7 +236,12 @@ export function registerPreferenceTrackerSyncController(
       await run();
     } catch (error) {
       Zotero.logError(error as Error);
-      refused = failureOf(error);
+      refused =
+        run === signOut &&
+        error instanceof SavedLoginError &&
+        error.reason === "failed"
+          ? "sign-out"
+          : failureOf(error);
     }
     await readAccount();
     acting = false;
@@ -323,16 +330,17 @@ export function registerPreferenceTrackerSyncController(
     render();
   }
 
+  const signOut = () => {
+    session = "ready";
+    return options.session.signOutHostedSync();
+  };
   const onClick = (name: string, listener: () => void) =>
     button(name).addEventListener("command", listener);
   onClick("store-sync-action", () => action && acts[action]());
   onClick("store-sync-now", () => void act(synchronize));
   onClick("store-sync-again", () => void act(link));
   onClick("store-sync-copy-sql", () => void copySetup());
-  onClick(
-    "supabase-sign-out",
-    () => void act(() => options.session.signOutHostedSync()),
-  );
+  onClick("supabase-sign-out", () => void act(signOut));
   mode.addEventListener("command", () => {
     setPref("syncMode", mode.value === "automatic" ? "automatic" : "manual");
     render();
@@ -371,7 +379,10 @@ export function registerPreferenceTrackerSyncController(
       session = "ready";
     } catch (error) {
       Zotero.logError(error as Error);
-      session = isRefusedSignIn(error) ? "ready" : "unreachable";
+      if (error instanceof SavedLoginError) {
+        failure = error.writing ? "sign-out" : failureOf(error);
+        session = "ready";
+      } else session = isRefusedSignIn(error) ? "ready" : "unreachable";
     }
     render();
   }

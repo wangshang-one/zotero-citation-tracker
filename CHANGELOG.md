@@ -6,6 +6,20 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **Zotero 11 only.** This version runs on Zotero 11.0 to 11.x and no longer on Zotero 10; 0.27.0 is the last one for Zotero 10. Update Zotero
+  first, then the plugin. Monitoring data, settings, the saved OpenAlex key and the sign-in stay as they are.
+- **It works in every library tab and window of Zotero 11.** Signs of the collections, the Citation Status column and the menus belong to the tab
+  they stand in, and a command changes the papers its menu was opened for, also when another tab or window has come to the front meanwhile.
+- **Saved key and sign-in** go through the new login store of Zotero 11. When no usable one can be read, or two different ones are there, the
+  settings say so and nothing is overwritten.
+- **An update shows its new look at once.** After an update in a running Zotero the window kept the old signs until a second restart (0.27.0).
+- The check for a damaged store finds on Zotero 11 what it found on Zotero 10. The new SQLite of Zotero 11 leaves part of it out when a database has views.
+
+Validation: On 2026-12-30, with Zotero 11.0 and made-up papers in isolated profiles: 2,988 tests of the window, the settings and the store on
+Windows 11, none failed, 3 not run; 315 of the synchronization; 51 of the server on PostgreSQL 17; 1,796 on Ubuntu, none failed. The update was tried with the built
+package in a throwaway profile: Zotero 10.0.11 with 0.27.0 is not offered this version; Zotero 11.0 turns 0.27.0 off, finds this one, installs
+and starts it on the same store, and a key typed while Zotero closes is there at the next start. Not tried: a real library, and the live connection to a real project.
+
 ## 0.27.0 - 2026-12-29
 
 It needs Zotero 10; 0.28.0 will need Zotero 11. Zotero installs it by itself, or through

@@ -47,13 +47,13 @@ Zotero items.
 
 ## Install
 
-| Version of the plugin      | Runs on        |
-| -------------------------- | -------------- |
-| 0.27.x and earlier         | Zotero 10 only |
-| 0.28.0 and later (planned) | Zotero 11 only |
+| Version of the plugin | Runs on        |
+| --------------------- | -------------- |
+| 0.27.x and earlier    | Zotero 10 only |
+| 0.28.0 and later      | Zotero 11 only |
 
-Stay on Zotero 10 until 0.28.0 is published: Zotero 11 turns the earlier versions off. Then update Zotero and the plugin together,
-on all your computers. The data stay as they are.
+Zotero 11 turns the earlier versions off, and Zotero 10 is not offered 0.28.0. Update Zotero first and then the plugin, on all your
+computers on the same day. The data, settings and sign-ins stay as they are.
 
 Until version 0.25.0 the plugin was called Zotero Citation Tracker. If you still use that one, go over with
 [0.26.0](https://github.com/wangshang-one/zotero-craft/releases/tag/v0.26.0) first: it is the only version that takes over its data, settings and sign-ins.

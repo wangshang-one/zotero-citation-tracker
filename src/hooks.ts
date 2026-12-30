@@ -25,6 +25,7 @@ import { registerPrefsScripts } from "./modules/preferenceScript";
 import { cleanupObsoleteRuntimePreferences } from "./modules/runtimePreferenceCleanup";
 import { getString, initLocale } from "./utils/locale";
 import { createNotification } from "./utils/notification";
+import { loginsSettled } from "./modules/loginStore";
 import { stopHostedSyncSessionRuntime } from "./modules/supabaseRuntime";
 import {
   disposeLocalCitationLibraryIndex,
@@ -44,10 +45,8 @@ import {
   subscribeToReliableCitationUiChanges,
 } from "./modules/citationUiInvalidation";
 import {
-  disposeCollectionTreeCitationBadges,
-  initializeCollectionTreeCitationBadges,
-} from "./modules/collectionTreeCitationBadges";
-import {
+  registerLibraryViewUi,
+  unregisterLibraryViewUi,
   registerMainWindowUi,
   startMainWindowUi,
   stopMainWindowUi,
@@ -136,13 +135,14 @@ interface UnreadMenuEntryKind {
   command(
     item: Zotero.Item,
     action: PaperUnreadCitationAction,
+    owner: Window,
   ): (() => void) | undefined;
 }
 
 /** One opening of the item menu, or of its part with the unread entries. */
 interface UnreadMenuOpening {
   item: Zotero.Item | undefined;
-  popup: EventTarget | null;
+  popup: EventTarget;
   entries: Set<UnreadMenuEntry>;
   ended: boolean;
   /** Draws every entry again, unless the opening is over. */
@@ -163,11 +163,11 @@ interface UnreadMenuEntry {
   revision: number;
 }
 
-let unreadMenuOpening: UnreadMenuOpening | undefined;
+const openUnreadMenus = new Set<UnreadMenuOpening>();
+const latestOpening = new WeakMap<EventTarget, UnreadMenuOpening>();
 /** What each menu element shows. Zotero uses the elements again at the next
  * opening, which replaces the entry. */
 const unreadMenuEntries = new WeakMap<Element, UnreadMenuEntry>();
-const handledMenuCommands = new WeakSet<Event>();
 
 const latestUnreadName = () => getString("menu-most-recent-unread-citation");
 
@@ -175,12 +175,13 @@ const UNREAD_MENU_ENTRIES = {
   separator: { command: () => () => undefined },
   count: {
     label: (count) => getString("menu-view-new-citations", { args: { count } }),
-    command: (item) =>
+    command: (item, _action, owner) =>
       item.deleted
         ? undefined
         : () =>
             void runAsyncUiAction(() =>
               showCitationCenter({
+                owner,
                 focusedItem: item,
                 unread: true,
                 view: "citations",
@@ -215,9 +216,9 @@ function launchCommand(url: string | null | undefined) {
 
 function beginUnreadMenuOpening(
   item: Zotero.Item | undefined,
-  popup: EventTarget | null,
+  popup: EventTarget,
 ): UnreadMenuOpening {
-  unreadMenuOpening?.end();
+  latestOpening.get(popup)?.end();
   const hidden = (event: Event) => {
     // The submenu's own popup also reports here.
     if (event.target === popup) opening.end();
@@ -228,9 +229,7 @@ function beginUnreadMenuOpening(
     entries: new Set(),
     ended: false,
     redraw(read = true) {
-      // Without a popup the end is not known: the opening counts while its
-      // paper is selected.
-      if (opening.ended || (!popup && selectedPaper() !== item)) return;
+      if (opening.ended) return;
       for (const entry of opening.entries) {
         try {
           drawUnreadMenuEntry(entry, read);
@@ -241,17 +240,16 @@ function beginUnreadMenuOpening(
     },
     end() {
       unsubscribe();
-      if (!popup) return;
+      openUnreadMenus.delete(opening);
       opening.ended = true;
       popup.removeEventListener("popuphidden", hidden);
     },
   };
-  popup?.addEventListener("popuphidden", hidden);
-  // An opening that may be over follows each change, but reads no more cards.
-  const unsubscribe = subscribeTrackerAvailability(() =>
-    opening.redraw(Boolean(popup)),
-  );
-  return (unreadMenuOpening = opening);
+  popup.addEventListener("popuphidden", hidden);
+  const unsubscribe = subscribeTrackerAvailability(() => opening.redraw());
+  latestOpening.set(popup, opening);
+  openUnreadMenus.add(opening);
+  return opening;
 }
 
 /** Shows an unread entry in its opening, which begins with the first of them
@@ -261,20 +259,25 @@ function showUnreadMenuEntry(
   event: Event,
   context: _ZoteroTypes.MenuManager.BaseMenuContext,
 ): void {
-  const item = selectedPaper();
-  const popup = event.target ?? null;
+  const item = singlePaper(papers(context));
   const elem = context.menuElem;
-  let opening = unreadMenuOpening;
+  // The links live one popup below the latest citation. Their parent
+  // opening continues to own redraws until that popup closes.
+  const popup =
+    (kind.submenu &&
+      elem.closest("menupopup")?.parentElement?.closest("menupopup")) ||
+    elem.closest("menupopup") ||
+    event.target ||
+    elem.parentElement ||
+    elem;
+  let opening = latestOpening.get(popup);
   if (
     !opening ||
     opening.ended ||
-    (kind.submenu
-      ? !opening.popup && opening.item !== item
-      : opening.popup !== popup ||
-        opening.item !== item ||
-        unreadMenuEntries.get(elem)?.opening === opening)
+    opening.item !== item ||
+    (!kind.submenu && unreadMenuEntries.get(elem)?.opening === opening)
   )
-    opening = beginUnreadMenuOpening(item, kind.submenu ? null : popup);
+    opening = beginUnreadMenuOpening(item, popup);
   const earlier = unreadMenuEntries.get(elem);
   if (earlier) earlier.opening.entries.delete(earlier);
   const entry: UnreadMenuEntry = {
@@ -316,7 +319,7 @@ function drawUnreadMenuEntry(entry: UnreadMenuEntry, read = true): void {
     availability = action?.latestAvailability ?? "current";
   const command =
     item && action && (kind.cards ? !zero : count)
-      ? kind.command(item, action)
+      ? kind.command(item, action, elem.ownerDocument!.defaultView!)
       : undefined;
   const current = availability === "current";
   const covered = kind.submenu && !entry.valued && Boolean(command);
@@ -359,57 +362,121 @@ function drawUnreadMenuEntry(entry: UnreadMenuEntry, read = true): void {
   context.setEnabled(Boolean(entry.command));
 }
 
-/**
- * Runs what the entry shows. Zotero can leave the command listener of an
- * earlier opening on the element for a moment, so one activation can arrive
- * twice; and it arrives after the menu has closed. The one chosen paper may be
- * another by then, or in the bin: then nothing runs.
- */
-function runUnreadMenuCommand(
-  event: Event,
-  context: _ZoteroTypes.MenuManager.BaseMenuContext,
-): void {
-  if (handledMenuCommands.has(event)) return;
-  handledMenuCommands.add(event);
-  const entry = unreadMenuEntries.get(context.menuElem);
-  const item = entry?.opening.item;
+// Zotero delivers the command after popuphidden. Closing stops redraws,
+// while another showing invalidates the previous commands as well.
+function runUnreadMenuCommand(_event: Event, context: MenuContext): void {
+  const elem = context?.menuElem;
+  if (!registeredMenuIDs.length) return;
+  const entry = elem && unreadMenuEntries.get(elem);
+  if (!entry?.command || entry.revision !== trackerStoreRevision()) return;
+  const { opening } = entry;
   if (
-    item &&
-    !item.deleted &&
-    item === selectedPaper() &&
-    entry.revision === trackerStoreRevision()
+    !opening.item ||
+    opening.item !== singlePaper(papers(context)) ||
+    latestOpening.get(opening.popup) !== opening ||
+    elem.ownerDocument?.defaultView?.closed
   )
-    entry.command?.();
+    return;
+  unreadMenuEntries.delete(elem);
+  entry.command();
 }
 
-/** The Open Zotero Craft entry, the same in the item and the collection
- * menu: one label, and the window opens on its Citations View. */
-function openCenterMenuItem() {
+type MenuContext = _ZoteroTypes.MenuManager.BaseMenuContext;
+function papers(context: MenuContext): Zotero.Item[] {
+  return (
+    (context as { items?: Zotero.Item[] }).items?.filter((item) =>
+      item.isRegularItem(),
+    ) ?? []
+  );
+}
+
+function collectionRows(context: MenuContext) {
+  return (context as { collectionTreeRows?: CollectionSelectionRow[] })
+    .collectionTreeRows;
+}
+
+function collections(context: MenuContext): Zotero.Collection[] {
+  return getMenuContextCollections(collectionRows(context));
+}
+
+function singlePaper(items: Zotero.Item[]): Zotero.Item | undefined {
+  return items.length === 1 && !items[0].deleted ? items[0] : undefined;
+}
+
+// The host keeps the items and rows of a showing, even if its tab changes.
+// A previous listener can still run first. Only the matching delivery uses
+// up the opening, and only the objects saved by onShowing reach the action.
+function menuCommand<T extends Zotero.Item | Zotero.Collection>(
+  selection: (context: MenuContext) => T[],
+  show: (context: MenuContext, targets: T[]) => void,
+  run: (targets: T[], owner: Window) => Promise<unknown>,
+) {
+  const openings = new WeakMap<
+    Element,
+    { targets: T[]; rows?: CollectionSelectionRow[] }
+  >();
   return {
     menuType: "menuitem" as const,
-    onShowing: (
-      _event: unknown,
-      context: _ZoteroTypes.MenuManager.BaseMenuContext,
-    ) => setMenuLabel(context, getString("menu-open-center")),
-    onCommand: () =>
-      void runAsyncUiAction(() => showCitationCenter({ view: "citations" })),
+    onShowing(_event: Event, context: MenuContext) {
+      const targets = selection(context);
+      const available = targets.filter((target) => !target.deleted);
+      openings.delete(context.menuElem);
+      context.setEnabled(true);
+      show(context, available);
+      if (!available.length) context.setEnabled(false);
+      else if (!context.menuElem.hasAttribute("disabled"))
+        openings.set(context.menuElem, {
+          targets,
+          rows:
+            selection === collections
+              ? collectionRows(context)?.slice()
+              : undefined,
+        });
+    },
+    onCommand(_event: Event, context: MenuContext) {
+      const elem = context?.menuElem;
+      if (!registeredMenuIDs.length) return;
+      const opening = elem && openings.get(elem);
+      if (!opening) return;
+      const { targets: opened, rows } = opening;
+      if (rows) {
+        const supplied = collectionRows(context);
+        if (
+          rows.length !== supplied?.length ||
+          rows.some((row, i) => row !== supplied[i])
+        )
+          return;
+      }
+      const given = selection(context);
+      if (
+        given.length !== opened.length ||
+        opened.some((target, i) => target !== given[i])
+      )
+        return;
+      const targets = opened.filter((target) => !target.deleted);
+      const owner = elem.ownerDocument?.defaultView;
+      if (!targets.length || !owner || owner.closed) return;
+      openings.delete(elem);
+      void runAsyncUiAction(() => run(targets, owner));
+    },
   };
 }
 
-function selectedPapers(): Zotero.Item[] {
-  const items = Zotero.getActiveZoteroPane()?.getSelectedItems() ?? [];
-  return items.filter((item) => item.isRegularItem());
+function openCenterMenuItem<T extends Zotero.Item | Zotero.Collection>(
+  selection: (context: MenuContext) => T[],
+) {
+  return menuCommand(
+    selection,
+    (context) => setMenuLabel(context, getString("menu-open-center")),
+    (_, owner) => showCitationCenter({ owner, view: "citations" }),
+  );
 }
 
-function selectedPaper(): Zotero.Item | undefined {
-  const items = selectedPapers();
-  return items.length === 1 ? items[0] : undefined;
-}
-
-/** The one chosen paper that a window can open on this view. */
-function openablePaper(choice: CenterViewChoice): Zotero.Item | undefined {
-  const item = selectedPaper();
-  if (!item || item.deleted) return undefined;
+function openablePaper(
+  choice: CenterViewChoice,
+  items: Zotero.Item[],
+): Zotero.Item | undefined {
+  const item = singlePaper(items);
   return !centerViewNeedsDoi(choice) || localPaperMapDoi(item)
     ? item
     : undefined;
@@ -444,36 +511,24 @@ function hasVisiblePaperSpecificAction(items: Zotero.Item[]): boolean {
   return items.length === 1 || hasPaperMonitoringMenuAction(items);
 }
 
-function recheckSelectedPaperCitations(): Promise<void> {
-  const item = selectedPaper();
-  if (!item) return Promise.resolve();
+function checkPaper(item: Zotero.Item, owner: Window): Promise<void> {
   return showCitationCenter({
+    owner,
     focusedItem: item,
     refreshFocused: true,
     view: "citations",
   });
 }
 
-function mainPromptWindow(): mozIDOMWindowProxy {
-  return Zotero.getMainWindow() as unknown as mozIDOMWindowProxy;
-}
-
-function showCitationAvailabilityMessage(message: string): void {
-  Services.prompt.alert(
-    mainPromptWindow(),
-    addon.data.config.addonName,
-    message,
-  );
-}
-
-function confirmCitationCheckNow(doi: string): boolean {
+function confirmCitationCheckNow(doi: string, owner: Window): boolean {
+  if (owner.closed) return false;
   const buttonFlags =
     (Services.prompt.BUTTON_POS_0! * Services.prompt.BUTTON_TITLE_IS_STRING!) |
     (Services.prompt.BUTTON_POS_1! * Services.prompt.BUTTON_TITLE_IS_STRING!) |
     Services.prompt.BUTTON_POS_1_IS_SECONDARY!;
   return (
     Services.prompt.confirmEx(
-      mainPromptWindow(),
+      owner as unknown as mozIDOMWindowProxy,
       addon.data.config.addonName,
       `${getString("citation-availability-found", {
         args: { doi },
@@ -488,27 +543,34 @@ function confirmCitationCheckNow(doi: string): boolean {
   );
 }
 
-async function recheckSelectedPaperAvailability(): Promise<void> {
-  const item = selectedPaper();
-  if (!item) return;
+async function recheckAvailability(
+  item: Zotero.Item,
+  owner: Window,
+): Promise<void> {
   await askAvailability(item, {
-    running: () => !["stopping", "stopped"].includes(runtimeLifecycle.phase),
-    tell: showCitationAvailabilityMessage,
-    ask: confirmCitationCheckNow,
-    check: (paper) =>
-      showCitationCenter({
-        focusedItem: paper,
-        refreshFocused: true,
-        view: "citations",
-      }),
+    running: () =>
+      !item.deleted &&
+      !["stopping", "stopped"].includes(runtimeLifecycle.phase),
+    tell: (message) => {
+      if (!owner.closed)
+        Services.prompt.alert(
+          owner as unknown as mozIDOMWindowProxy,
+          addon.data.config.addonName,
+          message,
+        );
+    },
+    ask: (doi) => confirmCitationCheckNow(doi, owner),
+    check: async (paper) => {
+      if (!owner.closed) await checkPaper(paper, owner);
+    },
   });
 }
 
-function selectedPaperNeedsAvailabilityRecheck(item: Zotero.Item): boolean {
+function paperNeedsAvailabilityRecheck(item: Zotero.Item): boolean {
   return getCitationAvailability(item).kind === "not-found";
 }
 
-function selectedPaperNeedsAvailabilityLookup(item: Zotero.Item): boolean {
+function paperNeedsAvailabilityLookup(item: Zotero.Item): boolean {
   const availability = getCitationAvailability(item);
   return (
     availability.kind === "unverified" || availability.kind === "not-found"
@@ -519,17 +581,6 @@ function showMonitoringStatus(text: string): void {
   createNotification(addon.data.config.addonName, 2800)
     .createLine({ text, type: "success" })
     .show();
-}
-
-function contextCollections(
-  context: _ZoteroTypes.MenuManager.LibraryMenuContext,
-): Zotero.Collection[] {
-  const rows = (
-    context as _ZoteroTypes.MenuManager.LibraryMenuContext & {
-      collectionTreeRows?: CollectionSelectionRow[];
-    }
-  ).collectionTreeRows;
-  return getMenuContextCollections(rows);
 }
 
 function collectionMenuLabel(
@@ -577,7 +628,7 @@ export function registerMenus(): void {
           icon: MENU_ICON,
           onShowing: (_event, context) => {
             setMenuLabel(context, addon.data.config.addonName);
-            context.setVisible(selectedPapers().length > 0);
+            context.setVisible(papers(context).some((item) => !item.deleted));
           },
           menus: [
             // Opening: the four views in the order the Center's own View
@@ -586,33 +637,30 @@ export function registerMenus(): void {
             // into different orders). They open one paper; with several
             // chosen they say so. A graph needs the paper's own DOI; a list
             // does not.
-            ...CENTER_VIEW_CHOICES.map((choice) => ({
-              menuType: "menuitem" as const,
-              onShowing: (
-                _event: Event,
-                context: _ZoteroTypes.MenuManager.MenuContext,
-              ) => {
-                setMenuLabel(context, centerViewMenuLabel(choice));
-                const enabled = Boolean(openablePaper(choice));
-                context.setEnabled(enabled);
-                const reason = enabled
-                  ? ""
-                  : selectedPapers().length > 1
-                    ? getString("menu-select-one-paper")
-                    : centerViewNeedsDoi(choice)
-                      ? getString("map-requires-doi")
-                      : "";
-                if (reason)
-                  context.menuElem.setAttribute("tooltiptext", reason);
-                else context.menuElem.removeAttribute("tooltiptext");
-              },
-              // The choice of papers may be another one by now.
-              onCommand: () =>
-                void runAsyncUiAction(async () => {
-                  const item = openablePaper(choice);
-                  if (item) openCenterPaper(item, choice);
-                }),
-            })),
+            ...CENTER_VIEW_CHOICES.map((choice) =>
+              menuCommand(
+                papers,
+                (context, items) => {
+                  setMenuLabel(context, centerViewMenuLabel(choice));
+                  const enabled = Boolean(openablePaper(choice, items));
+                  context.setEnabled(enabled);
+                  const reason = enabled
+                    ? ""
+                    : items.length > 1
+                      ? getString("menu-select-one-paper")
+                      : centerViewNeedsDoi(choice)
+                        ? getString("map-requires-doi")
+                        : "";
+                  if (reason)
+                    context.menuElem.setAttribute("tooltiptext", reason);
+                  else context.menuElem.removeAttribute("tooltiptext");
+                },
+                async (items, owner) => {
+                  const item = openablePaper(choice, items);
+                  if (item) openCenterPaper(item, choice, owner);
+                },
+              ),
+            ),
             {
               menuType: "separator",
               onShowing: (event, context) =>
@@ -648,13 +696,13 @@ export function registerMenus(): void {
               menuType: "separator",
               onShowing: (_event, context) =>
                 context.setVisible(
-                  hasVisiblePaperSpecificAction(selectedPapers()),
+                  hasVisiblePaperSpecificAction(papers(context)),
                 ),
             },
-            {
-              menuType: "menuitem",
-              onShowing: (_event, context) => {
-                const item = selectedPaper();
+            menuCommand(
+              papers,
+              (context, items) => {
+                const item = singlePaper(items);
                 context.setVisible(Boolean(item));
                 if (!item) return;
                 const availability = getCitationAvailability(item);
@@ -676,7 +724,7 @@ export function registerMenus(): void {
                   context.setEnabled(false);
                 } else {
                   const needsAvailabilityRecheck =
-                    selectedPaperNeedsAvailabilityRecheck(item);
+                    paperNeedsAvailabilityRecheck(item);
                   const menuState = paperCitationMenuState(
                     paperMonitoringSource(item),
                   );
@@ -695,18 +743,18 @@ export function registerMenus(): void {
                   context.setEnabled(true);
                 }
               },
-              onCommand: () =>
-                void runAsyncUiAction(() => {
-                  const item = selectedPaper();
-                  return item && selectedPaperNeedsAvailabilityLookup(item)
-                    ? recheckSelectedPaperAvailability()
-                    : recheckSelectedPaperCitations();
-                }),
-            },
-            {
-              menuType: "menuitem",
-              onShowing: (_event, context) => {
-                const items = selectedPapers();
+              async (items, owner) => {
+                const item = singlePaper(items);
+                if (!item) return;
+                return paperNeedsAvailabilityLookup(item)
+                  ? recheckAvailability(item, owner)
+                  : checkPaper(item, owner);
+              },
+            ),
+
+            menuCommand(
+              papers,
+              (context, items) => {
                 const singleAction =
                   items.length === 1
                     ? paperCitationMenuState(paperMonitoringSource(items[0]))
@@ -737,30 +785,28 @@ export function registerMenus(): void {
                 // papers are in it.
                 context.setEnabled(!trackerMonitoringSnapshot().pending);
               },
-              onCommand: () =>
-                void runAsyncUiAction(async () => {
-                  await monitorPapers(selectedPapers(), (items, covered) =>
-                    showMonitoringStatus(
-                      items.length === 1
-                        ? getString(
-                            covered.has(items[0])
-                              ? "monitor-status-paper-independent-started"
-                              : "monitor-status-paper-started",
-                            {
-                              args: { title: items[0].getDisplayTitle() },
-                            },
-                          )
-                        : getString("monitor-status-papers-started", {
-                            args: { count: items.length },
-                          }),
-                    ),
-                  );
-                }),
-            },
-            {
-              menuType: "menuitem",
-              onShowing: (_event, context) => {
-                const items = selectedPapers();
+              async (targets) => {
+                await monitorPapers(targets, (items, covered) =>
+                  showMonitoringStatus(
+                    items.length === 1
+                      ? getString(
+                          covered.has(items[0])
+                            ? "monitor-status-paper-independent-started"
+                            : "monitor-status-paper-started",
+                          {
+                            args: { title: items[0].getDisplayTitle() },
+                          },
+                        )
+                      : getString("monitor-status-papers-started", {
+                          args: { count: items.length },
+                        }),
+                  ),
+                );
+              },
+            ),
+            menuCommand(
+              papers,
+              (context, items) => {
                 const singleAction =
                   items.length === 1
                     ? paperCitationMenuState(paperMonitoringSource(items[0]))
@@ -784,31 +830,30 @@ export function registerMenus(): void {
                     : items.some(isPaperMonitored),
                 );
               },
-              onCommand: () =>
-                void runAsyncUiAction(async () => {
-                  await unmonitorPapers(selectedPapers(), (items, covered) =>
-                    showMonitoringStatus(
-                      items.length === 1
-                        ? getString(
-                            covered.has(items[0])
-                              ? "monitor-status-paper-independent-stopped"
-                              : "monitor-status-paper-stopped",
-                            {
-                              args: { title: items[0].getDisplayTitle() },
-                            },
-                          )
-                        : getString("monitor-status-papers-stopped", {
-                            args: {
-                              count: items.length,
-                              covered: covered.size,
-                            },
-                          }),
-                    ),
-                  );
-                }),
-            },
+              async (targets) => {
+                await unmonitorPapers(targets, (items, covered) =>
+                  showMonitoringStatus(
+                    items.length === 1
+                      ? getString(
+                          covered.has(items[0])
+                            ? "monitor-status-paper-independent-stopped"
+                            : "monitor-status-paper-stopped",
+                          {
+                            args: { title: items[0].getDisplayTitle() },
+                          },
+                        )
+                      : getString("monitor-status-papers-stopped", {
+                          args: {
+                            count: items.length,
+                            covered: covered.size,
+                          },
+                        }),
+                  ),
+                );
+              },
+            ),
             { menuType: "separator" },
-            openCenterMenuItem(),
+            openCenterMenuItem(papers),
           ],
         },
       ],
@@ -828,20 +873,15 @@ export function registerMenus(): void {
           onShowing: (_event, context) => {
             setMenuLabel(context, addon.data.config.addonName);
             context.setVisible(
-              contextCollections(
-                context as _ZoteroTypes.MenuManager.LibraryMenuContext,
-              ).length > 0,
+              collections(context).some((collection) => !collection.deleted),
             );
           },
           menus: [
-            openCenterMenuItem(),
+            openCenterMenuItem(collections),
             { menuType: "separator" },
-            {
-              menuType: "menuitem",
-              onShowing: (_event, context) => {
-                const collections = contextCollections(
-                  context as _ZoteroTypes.MenuManager.LibraryMenuContext,
-                );
+            menuCommand(
+              collections,
+              (context, collections) => {
                 setMenuLabel(
                   context,
                   collectionMenuLabel(
@@ -856,22 +896,14 @@ export function registerMenus(): void {
                   ),
                 );
               },
-              onCommand: (_event, context) =>
-                void runAsyncUiAction(async () => {
-                  await monitorCollections(
-                    contextCollections(
-                      context as _ZoteroTypes.MenuManager.LibraryMenuContext,
-                    ),
-                    (changed) => showCollectionMonitoringStatus(changed, true),
-                  );
-                }),
-            },
-            {
-              menuType: "menuitem",
-              onShowing: (_event, context) => {
-                const collections = contextCollections(
-                  context as _ZoteroTypes.MenuManager.LibraryMenuContext,
-                );
+              (targets) =>
+                monitorCollections(targets, (changed) =>
+                  showCollectionMonitoringStatus(changed, true),
+                ),
+            ),
+            menuCommand(
+              collections,
+              (context, collections) => {
                 setMenuLabel(
                   context,
                   collectionMenuLabel(
@@ -882,16 +914,11 @@ export function registerMenus(): void {
                 );
                 context.setVisible(collections.some(isCollectionMonitored));
               },
-              onCommand: (_event, context) =>
-                void runAsyncUiAction(async () => {
-                  await unmonitorCollections(
-                    contextCollections(
-                      context as _ZoteroTypes.MenuManager.LibraryMenuContext,
-                    ),
-                    (changed) => showCollectionMonitoringStatus(changed, false),
-                  );
-                }),
-            },
+              (targets) =>
+                unmonitorCollections(targets, (changed) =>
+                  showCollectionMonitoringStatus(changed, false),
+                ),
+            ),
           ],
         },
       ],
@@ -914,8 +941,7 @@ export function registerMenus(): void {
 }
 
 export function unregisterMenus(): void {
-  unreadMenuOpening?.end();
-  unreadMenuOpening = undefined;
+  for (const opening of openUnreadMenus) opening.end();
   const menuIDs = registeredMenuIDs.splice(0).reverse();
   for (const menuID of menuIDs) {
     try {
@@ -1031,7 +1057,10 @@ export async function startRuntime(
       !(await startTrackerStore(generation, environment))
     )
       return await stopInert();
-    runtimeLifecycle.addCleanup(clearOpenAlexCredentialCache);
+    runtimeLifecycle.addCleanup(async () => {
+      await loginsSettled();
+      clearOpenAlexCredentialCache();
+    });
     runtimeLifecycle.addCleanup(clearOpenAlexRequestAdmission);
     await initializeOpenAlexCredential();
     runtimeLifecycle.checkpoint(generation);
@@ -1106,10 +1135,6 @@ export async function startRuntime(
       unsubscribeCitationUiChanges?.();
       unsubscribeCitationUiChanges = undefined;
     });
-    startOptionalSubsystem(
-      initializeCollectionTreeCitationBadges,
-      disposeCollectionTreeCitationBadges,
-    );
     runtimeLifecycle.addCleanup(unregisterTrackingColumn);
     runtimeLifecycle.addCleanup(stopMainWindowUi);
     startMainWindowUi();
@@ -1140,11 +1165,7 @@ export async function startRuntime(
       );
     }
   } catch (error) {
-    const stoppingSession = stopHostedSyncSessionRuntime();
-    await runtimeLifecycle.stop((cleanupError) =>
-      Zotero.logError(cleanupError as Error),
-    );
-    await stoppingSession;
+    await stopRuntime();
     addon.data.initialized = false;
     throw error;
   }
@@ -1163,15 +1184,27 @@ function onStartup(): Promise<void> {
 }
 
 function onPrefsEvent(type: string, data: { window: Window }): void {
-  if (type === "load") registerPrefsScripts(data.window);
+  if (
+    type === "load" &&
+    (runtimeLifecycle.phase === "starting" ||
+      runtimeLifecycle.phase === "running")
+  )
+    registerPrefsScripts(data.window);
 }
 
-function onMainWindowLoad(win: _ZoteroTypes.MainWindow): void {
-  registerMainWindowUi(win);
+export function onLibraryViewLoad(view: Element, win: Window): void {
+  registerLibraryViewUi(view, win);
 }
 
-function onMainWindowUnload(win: Window): Promise<void> {
-  return unregisterMainWindowUi(win);
+export function onLibraryViewUnload(view: Element, win: Window): void {
+  unregisterLibraryViewUi(view, win);
+}
+
+async function stopRuntime(): Promise<void> {
+  const stopped = runtimeLifecycle.stop((error) =>
+    Zotero.logError(error as Error),
+  );
+  await Promise.all([stopped, stopHostedSyncSessionRuntime(stopped)]);
 }
 
 async function onShutdown(): Promise<void> {
@@ -1181,9 +1214,7 @@ async function onShutdown(): Promise<void> {
   stopTrackerReadRuntime?.();
   stopTrackerReadRuntime = undefined;
   if (!addon.data.alive) return;
-  const stoppingSession = stopHostedSyncSessionRuntime();
-  await runtimeLifecycle.stop((error) => Zotero.logError(error as Error));
-  await stoppingSession;
+  await stopRuntime();
   startupPromise = undefined;
   addon.data.ztoolkit.unregisterAll();
   addon.data.initialized = false;
@@ -1195,7 +1226,9 @@ async function onShutdown(): Promise<void> {
 export default {
   onStartup,
   onShutdown,
-  onMainWindowLoad,
-  onMainWindowUnload,
+  onMainWindowLoad: registerMainWindowUi,
+  onMainWindowUnload: unregisterMainWindowUi,
+  onLibraryViewLoad,
+  onLibraryViewUnload,
   onPrefsEvent,
 };

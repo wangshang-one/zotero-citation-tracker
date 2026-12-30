@@ -1,40 +1,31 @@
 # Zotero Craft handoff
 
-Updated 2026-12-29. Only the current item and its next step. What comes later, the
+Updated 2026-12-30. Only the current item and its next step. What comes later, the
 decisions of the user and the open acceptances are in [the roadmap](ROADMAP.md). Commit ids
 from before 2026-12-24 belong to the history before the repository was started anew; it is
 kept on the user's computer (`publication\` and `history-rewrite\` of the records).
 
 ## Current item
 
-[`zotero-11`](ROADMAP.md#zotero-11): 0.28.0, only for Zotero 11 (the user, 2026-12-29). Nothing is changed in the code yet. Records in
-`%LOCALAPPDATA%\agent-records\zotero-craft\`:
+[`zotero-11`](ROADMAP.md#zotero-11): 0.28.0, only for Zotero 11 (the user, 2026-12-29). Critical. Built, reviewed and confirmed on 2026-12-30; design:
+[Zotero 11](doc/design/ZOTERO_11_DESIGN.md) (revision 12). **Next step:** publish 0.28.0 where the releases page does not have it yet
+([checklist](doc/RELEASE_CHECKLIST.md)), then the user upgrades both computers on the same day; both stay on Zotero 10 until they get the steps.
+Then `paper-data` with `ai-access`.
 
-- `zotero-11\first-look.md` (what the official notes change), `zotero-11\first-run-parallel.txt` (the tests of 0.27.0 on Zotero 11.0, in the clone `D:\zc-z11`
-  with only the highest version in the manifest raised).
-- Zotero 11.0 for tests, from zotero.org: `%LOCALAPPDATA%\agent-tools\zotero-11.0\Zotero_win-x64\zotero.exe` (`ZOTERO_PLUGIN_ZOTERO_BIN_PATH`). The
-  installed Zotero stays 10.0.11 until the user upgrades; both computers stay on Zotero 10 until they get the steps.
-- **Goes into the same version:** R1 of `release-0270\findings.md`. After an update in a running Zotero the window had the new program with the old
-  stylesheets, and only the second restart changed that (the user's computer, 2026-12-29). `release-0270\acceptance-0270.md`: reproduced, and what heals it.
+- Records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`: `findings.md` (every finding, review, confirmation and fault), `final-1\` (the final
+  runs), `delivery-*\` (0.27.0 on Zotero 10, the same profile on Zotero 11, the update to 0.28.0, a key saved while Zotero closes).
+- Zotero 11.0 for tests, from zotero.org: `%LOCALAPPDATA%\agent-tools\zotero-11.0\Zotero_win-x64\zotero.exe` (`ZOTERO_PLUGIN_ZOTERO_BIN_PATH`), and in
+  Ubuntu `~/tools/zotero-11.0`. The installed Zotero stays 10.0.11 until the user upgrades. `D:\zc-z11` is a clone for faults and trials.
+- An unknown group name stops the whole `test:parallel` ("No such test file or group").
 
-**0.27.0 is published** (2026-12-29) and in use on the user's computer: signs shown, synchronized. The item of the reminders and signs has left the roadmap with it.
+Families, 2026-12-30 08:25: Claude usable (week 92 %, reset 2027-01-02 09:00; Fable not, 96 %); Codex usable (7d 36 %, reset 2027-01-05 08:32).
 
-**Under way** (2026-12-29 23:50): the blind first round with Codex Astra and Codex Sol (`zotero-11\brief-first.md`, `lead-first-answer.md`); then the
-integrated design, its confirmation, the critical tests before the code. Its core: the saved sign-in and key (`openAlexCredentialStore.ts`,
-`supabaseCredentialStore.ts`), because a key that cannot be read or is overwritten is lost to the user. The first run on Zotero 11.0: 2513 passed, 293 failed;
-nearly all are stand-ins of the tests that Zotero 11 no longer bears (causes in the brief).
-
-Families, 2026-12-29 23:16: Claude usable (session 6 %, week 89 %, reset 2027-01-02 09:00; Fable not, 96 %, same reset); Codex usable (7d 22 %, reset 2027-01-05 08:32).
-
-- **CI** of e536656 and 38b8561: a group failed because its test page was opened twice in one Zotero. Cause: Zotero can start a plugin twice that is
-  installed while it starts, and the scaffold installs the plugin of the tests that way. `startTestsOnce` in `zotero-plugin.config.ts` lets it start
-  the tests once.
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.
 - `runtimeSteadyMarks` "the old tree is back" failed once beside many other runs (2026-12-29) and passed alone (17 of 17).
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`; since 2026-12-28
   without Chinese fonts, as the runner of GitHub has none), and `test:parallel` on Windows.
-- **After these** (the user, 2026-12-29): `zotero-11` (from then on Zotero 11 only), `paper-data` with `ai-access`, `doi-corrected`.
+- **After this** (the user, 2026-12-29): `paper-data` with `ai-access`, `doi-corrected`; then `sign-in-safety`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
   `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it. The old
   decisions are in the table `zotero_craft_old_decisions`, which stays.
@@ -90,12 +81,9 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 - `stage1-local-store\` (`package1` to `package3`): design, findings and measurements of the
   store. `linux-path\record.md`: opening on Linux.
 
-Families (2026-12-28, 22:35): Claude usable (week 71 %, Fable 93 %, reset 2027-01-02 09:00; paid usage off);
-Codex usable (7d 17 %, reset 2027-01-04 09:29; no credits).
-
 ## Waits for the user
 
 Nothing holds up the present work. Each open point is described in its item of the
 roadmap: the rest of the look of the Map (`map-acceptance`),
 the look at the rest in Zotero (`desktop-acceptance`), and the upgrade to Zotero 11
-(`zotero-11`): both computers on the same day, once the plugin for it is ready.
+(`zotero-11`): both computers on the same day, with the steps from the lead.

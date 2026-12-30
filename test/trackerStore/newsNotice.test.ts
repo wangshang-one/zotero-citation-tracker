@@ -1,3 +1,4 @@
+import { windowAddress } from "../../src/modules/windowAddress";
 /**
  * What the notice says after an automatic check: only what this check found first and
  * what is still unread when the notice comes. Which works it speaks of shows in the paper
@@ -104,8 +105,6 @@ const work = (id: WorkId, publicationDate = RECENT) => ({
 const SEEDS = ["W9001", "W9002", "W9003"];
 const ONE = "1 newly found citing work for 1 paper. Click to view.";
 
-const CENTER = "/citationCenter.xhtml";
-
 const globals = globalThis as { addon?: unknown; ztoolkit?: unknown };
 let previous: typeof globals;
 let stopHearing: (() => void) | undefined;
@@ -182,7 +181,10 @@ async function opensOn(at: number): Promise<string> {
   let key: string | null | undefined;
   await eventually(() => {
     for (const window of opened)
-      if (!window.closed && window.document.documentURI.endsWith(CENTER))
+      if (
+        !window.closed &&
+        window.document.documentURI === windowAddress("citationCenter")
+      )
         // A window that is still loading has no element yet.
         key ??= window.document.documentElement?.getAttribute(
           "data-citation-selected-key",

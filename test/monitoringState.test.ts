@@ -76,6 +76,12 @@ describe("monitoring state", function () {
     const unsubscribe = subscribeToCitationUiChanges(({ kind }) => {
       changes.push({ kind, monitored: isPaperDirectlyMonitored(item) });
     });
+    // The command looks the paper up again; this one stands in no library.
+    const lookUp = Zotero.Items.getByLibraryAndKey;
+    Zotero.Items.getByLibraryAndKey = ((libraryID: number, key: string) =>
+      libraryID === item.libraryID && key === item.key
+        ? item
+        : lookUp.call(Zotero.Items, libraryID, key)) as typeof lookUp;
     try {
       assert.equal(await setPapersMonitored([item], true), 1);
       assert.isTrue(isPaperDirectlyMonitored(item));
@@ -89,6 +95,7 @@ describe("monitoring state", function () {
         [{ kind: "monitoring", monitored: true }],
       );
     } finally {
+      Zotero.Items.getByLibraryAndKey = lookUp;
       unsubscribe();
     }
   });

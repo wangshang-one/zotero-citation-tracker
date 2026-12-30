@@ -6,8 +6,9 @@ import type { CenterViewChoice } from "./citationCenterView";
 export function openCenterPaper(
   item: Zotero.Item,
   view: CenterViewChoice,
+  owner?: Window,
 ): void {
-  void openCitationCenterReferences({ item, view }).catch((error) =>
+  void openCitationCenterReferences({ item, view, owner }).catch((error) =>
     Zotero.logError(error as Error),
   );
 }

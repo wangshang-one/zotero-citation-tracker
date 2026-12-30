@@ -36,6 +36,7 @@ import {
 import { ZoteroOpenAlexCredentialStore } from "../../src/modules/openAlexCredentialStore";
 import { pluginInstance } from "../pluginInstance";
 import { getString } from "../../src/utils/locale";
+import { stopTrackerRuntime } from "../../src/modules/trackerStore/runtime";
 import { whenUnreadViewSettled } from "../../src/modules/trackerStoreAccess";
 import { registerFixtureItemMenu } from "./menuFixture";
 
@@ -110,6 +111,219 @@ describe("store-mode commands", function () {
   const confirmCitations = (item: Zotero.Item, seed: string) =>
     recordCitationCoverageSuccess(item, seed);
 
+  for (const kind of ["item", "collection"] as const)
+    for (const order of ["AB", "BA", "late A", "BB", "stop twice"] as const)
+      it(kind + " callback after reopening: " + order, async function () {
+        const f = await fixture({});
+        const changes: StoreChange[] = [];
+        const observe = f.environment.onStoreOpened;
+        let raw!: TrackerStore;
+        f.environment.onStoreOpened = (store) => {
+          observe?.(store);
+          raw = store;
+          const save = store.write.bind(store);
+          store.write = async (change) => {
+            if (change.collections || change.papers) changes.push(change);
+            return save(change);
+          };
+        };
+        const runtime = await running(f);
+        const path = kind === "item" ? PAPER_B : "users/7/collections/DDDD4444";
+        const stopping = order === "stop twice";
+        if (stopping) {
+          const initial = [{ path, monitored: true }];
+          await runtime.write(
+            kind === "item" ? { papers: initial } : { collections: initial },
+          );
+        }
+        const lookup = Zotero.Collections.getByLibraryAndKey;
+        const collections = ["CCCC3333", "DDDD4444"].map(
+          (key, index) =>
+            ({
+              libraryID: 1,
+              key,
+              id: 211 + index,
+              name: key,
+              getChildItems: () => [],
+            }) as unknown as Zotero.Collection,
+        );
+        Zotero.Collections.getByLibraryAndKey = ((id: number, key: string) =>
+          collections.find((c) => c.key === key && c.libraryID === id) ||
+          false) as typeof lookup;
+        const menu = await registerFixtureItemMenu();
+        try {
+          await whenUnreadViewSettled(undefined, "column");
+          const callback = menu.commandEntry(
+            kind,
+            stopping ? "stop" : "monitor",
+          );
+          const context = (index: number) =>
+            kind === "item"
+              ? callback.context([library.items[index]], [])
+              : callback.context([], [collections[index]]);
+          const a = context(0),
+            b = context(1);
+          changes.length = 0;
+          if (!stopping) callback.show(a);
+          callback.show(b);
+          const event = new menu.window.Event("command");
+          if (order === "late A") {
+            callback.tell(event, a);
+            await whenUnreadViewSettled(undefined, "column");
+            assert.isEmpty(changes);
+            assert.isEmpty(await raw.summaries());
+            assert.isEmpty(await raw.collections());
+            callback.tell(new menu.window.Event("command"), b);
+          } else {
+            for (const source of stopping ? "BB" : order)
+              callback.tell(event, source === "A" ? a : b);
+          }
+          await until(() => changes.length > 0, "B's command was submitted");
+          await whenUnreadViewSettled(undefined, "column");
+          const saved = async () => {
+            const rows =
+              kind === "item" ? await raw.summaries() : await raw.collections();
+            return rows.map((row) => [row.path, row.monitored]);
+          };
+          assert.deepEqual(await saved(), [[path, !stopping]]);
+          assert.lengthOf(changes, 1);
+          assert.deepEqual(
+            kind === "item" ? changes[0].papers : changes[0].collections,
+            [{ path, monitored: !stopping }],
+          );
+          const before = raw;
+          await stopTrackerRuntime();
+          await running(f);
+          assert.notStrictEqual(raw, before);
+          assert.deepEqual(
+            await saved(),
+            [[path, !stopping]],
+            "after closing and reopening the store",
+          );
+        } finally {
+          menu.dispose();
+          Zotero.Collections.getByLibraryAndKey = lookup;
+        }
+      });
+
+  for (const removal of ["trashed", "erased"]) {
+    it(`leaves a paper ${removal} while queued out of Monitor and keeps the other`, async function () {
+      const f = await fixture({});
+      let store!: TrackerStore;
+      f.environment.onStoreOpened = (opened) => (store = opened);
+      const runtime = await running(f);
+      const selected = library.items.slice();
+      const held = pause(f, "before-commit");
+      const first = runtime.write({
+        collections: [{ path: COLLECTION_A, monitored: true }],
+      });
+      let queued!: Promise<number>;
+      try {
+        await Promise.race([
+          held.entered,
+          first.then(() => assert.fail("the store must still be busy")),
+        ]);
+        queued = setPapersMonitored(selected, true);
+        void queued.catch(() => undefined);
+        if (removal === "trashed") selected[1].deleted = true;
+        else library.items.splice(1, 1);
+      } finally {
+        held.release();
+        await first;
+      }
+      assert.equal(await queued, 1);
+      assert.deepEqual(
+        (await store.summaries()).map(({ path, monitored }) => [
+          path,
+          monitored,
+        ]),
+        [[PAPER_A, true]],
+      );
+    });
+
+    it(`leaves a collection ${removal} while queued out of Monitor and keeps the other`, async function () {
+      const f = await fixture({});
+      let store!: TrackerStore;
+      f.environment.onStoreOpened = (opened) => (store = opened);
+      const runtime = await running(f);
+      const selected = ["CCCC3333", "DDDD4444"].map((key, index) => ({
+        libraryID: 1,
+        key,
+        id: 211 + index,
+        deleted: false,
+        name: key,
+        getChildItems: () => [] as number[],
+      }));
+      const available = new Map(selected.map((c) => [c.key, c]));
+      const lookup = Zotero.Collections.getByLibraryAndKey;
+      Zotero.Collections.getByLibraryAndKey = ((id: number, key: string) =>
+        (id === 1 && available.get(key)) || false) as unknown as typeof lookup;
+      const held = pause(f, "before-commit");
+      const first = runtime.write({
+        papers: [{ path: PAPER_A, monitored: true }],
+      });
+      try {
+        let queued!: Promise<number>;
+        try {
+          await Promise.race([
+            held.entered,
+            first.then(() => assert.fail("the store must still be busy")),
+          ]);
+          queued = setCollectionsMonitored(
+            selected as unknown as Zotero.Collection[],
+            true,
+          );
+          void queued.catch(() => undefined);
+          if (removal === "trashed") selected[1].deleted = true;
+          else available.delete(selected[1].key);
+        } finally {
+          held.release();
+          await first;
+        }
+        assert.equal(await queued, 1);
+        assert.deepEqual(
+          (await store.collections()).map(({ path, monitored }) => [
+            path,
+            monitored,
+          ]),
+          [[COLLECTION_A, true]],
+        );
+      } finally {
+        Zotero.Collections.getByLibraryAndKey = lookup;
+      }
+    });
+  }
+
+  it("keeps a mixed collection selection from using the active collection", async function () {
+    await running(await fixture({}));
+    const menu = await registerFixtureItemMenu();
+    const collection = {
+      key: "CCCC3333",
+      libraryID: 1,
+      id: 211,
+      name: "A",
+      getChildItems: () => [],
+    } as unknown as Zotero.Collection;
+    const lookup = Zotero.Collections.getByLibraryAndKey;
+    Zotero.Collections.getByLibraryAndKey = (() => collection) as typeof lookup;
+    try {
+      const valid = menu.collectionAction("monitor", [collection]);
+      assert.isTrue(
+        valid.visible && valid.enabled,
+        "the collection alone admits a command",
+      );
+      menu.mixRows();
+      const mixed = menu.collectionAction("monitor", [collection]);
+      assert.isFalse(mixed.visible && mixed.enabled);
+      mixed.command();
+      await Zotero.Promise.delay(100);
+      assert.isEmpty(getMonitoredCollectionRefs());
+    } finally {
+      Zotero.Collections.getByLibraryAndKey = lookup;
+      menu.dispose();
+    }
+  });
+
   it("a menu entry that opens a paper needs exactly one, when the menu shows and when the command runs", async function () {
     await running(await fixture());
     initializeLocalCitationLibraryIndex();
@@ -146,7 +360,7 @@ describe("store-mode commands", function () {
       // Shown for one paper, and chosen when there are two.
       const entries = menu.openActions(CENTER_VIEW_CHOICES);
       menu.select(one!, other!);
-      for (const entry of entries) entry.command();
+      for (const entry of entries) entry.command(undefined, [one!, other!]);
       await Zotero.Promise.delay(300);
       assert.isEmpty(opened, "nothing opens");
       menu.select(other!);
@@ -240,13 +454,23 @@ describe("store-mode commands", function () {
         ["in the bin meanwhile", () => (menu.select(one), bin(one, true))],
       ] as const) {
         change();
-        for (const command of commands) command.command();
+        for (const command of commands)
+          command.command(
+            undefined,
+            what === "a note"
+              ? [note]
+              : what === "nothing"
+                ? []
+                : what === "several"
+                  ? [one, other]
+                  : [one],
+          );
         await Zotero.Promise.delay(100);
         assert.equal(opened.length, 0, what);
         bin(one, false);
       }
       menu.select(other);
-      unread.command();
+      unread.command(undefined, [other]);
       await Zotero.Promise.delay(100);
       assert.equal(
         opened.length,
@@ -293,6 +517,17 @@ describe("store-mode commands", function () {
       });
       await runtime.write(change(false));
       const commit = pause(f, "before-commit");
+      const lookup = Zotero.Collections.getByLibraryAndKey;
+      const collection = {
+        libraryID: 1,
+        key: "CCCC3333",
+        deleted: false,
+      } as Zotero.Collection;
+      if (target === "collections")
+        Zotero.Collections.getByLibraryAndKey = ((id: number, key: string) =>
+          id === 1 && key === collection.key
+            ? collection
+            : false) as typeof lookup;
       const monitor = runtime.write(change(true));
       let unmonitor: Promise<number> | undefined;
       try {
@@ -300,14 +535,12 @@ describe("store-mode commands", function () {
         unmonitor =
           target === "papers"
             ? setPapersMonitored(library.items, false)
-            : setCollectionsMonitored(
-                [{ libraryID: 1, key: "CCCC3333" } as Zotero.Collection],
-                false,
-              );
+            : setCollectionsMonitored([collection], false);
         void unmonitor.catch(() => undefined);
       } finally {
         commit.release();
         await Promise.allSettled([monitor, unmonitor]);
+        Zotero.Collections.getByLibraryAndKey = lookup;
       }
       await monitor;
       await unmonitor;
@@ -325,6 +558,41 @@ describe("store-mode commands", function () {
       );
     });
   }
+
+  it("a missing or empty selection and a deleted paper cannot admit a monitor command", async function () {
+    await running(await fixture({}));
+    const menu = await registerFixtureItemMenu();
+    try {
+      const one = library.items[0]!;
+      for (const what of ["missing", "empty", "deleted"]) {
+        menu.select(one);
+        const command = menu.paperAction("monitor");
+        assert.isTrue(command.enabled);
+        if (what === "empty") menu.select();
+        if (what === "missing") menu.omitSelection();
+        if (what === "deleted") (one as { deleted: boolean }).deleted = true;
+        command.command(undefined, what === "empty" ? [] : [one]);
+        if (what === "missing") command.withoutContext();
+        const shown = menu.paperAction("monitor");
+        assert.isFalse(shown.visible && shown.enabled, what);
+      }
+      await Zotero.Promise.delay(100);
+      assert.isEmpty(getMonitoredPaperRefs());
+
+      (one as { deleted: boolean }).deleted = false;
+      menu.select(one);
+      const valid = menu.paperAction("monitor");
+      assert.isTrue(valid.visible && valid.enabled);
+      valid.command();
+      await until(
+        () => getMonitoredPaperRefs().some((ref) => ref.key === one.key),
+        "the paper alone suffices without a tab in the context",
+      );
+    } finally {
+      (library.items[0] as { deleted: boolean }).deleted = false;
+      menu.dispose();
+    }
+  });
 
   for (const surface of ["papers", "collections"] as const) {
     for (const last of ["stop", "monitor"] as const) {

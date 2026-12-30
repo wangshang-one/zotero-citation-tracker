@@ -85,6 +85,9 @@ function notices(handlers: NoticeHandlers): { stop(): void } {
     connection: hostedRealtimeConnection,
     message: (payload) => handlers.changed(noticedRevision(payload)),
     connected: handlers.connected,
+    status: (_, failure) => {
+      if (failure === "transport-unavailable") handlers.unavailable();
+    },
     wanted: automatic,
   });
   channel.start();

@@ -1,3 +1,8 @@
+import {
+  registerLibraryViewUi,
+  unregisterLibraryViewUi,
+} from "../../src/modules/mainWindowUi";
+import { paneOf } from "../libraryTabs";
 import { assert } from "chai";
 import { config } from "../../package.json";
 import {
@@ -8,8 +13,6 @@ import * as access from "../../src/modules/trackerStoreAccess";
 import {
   disposeCollectionTreeCitationBadges,
   initializeCollectionTreeCitationBadges,
-  registerCollectionTreeCitationBadgesForWindow,
-  unregisterCollectionTreeCitationBadgesForWindow,
 } from "../../src/modules/collectionTreeCitationBadges";
 import {
   startMonitoringProjection,
@@ -71,6 +74,8 @@ export async function steadyLibrary() {
     false | undefined
   >;
   if (!tree) throw new Error("Zotero's collection tree is unavailable");
+  const view = paneOf(main).libraryView;
+  instance.hooks.onLibraryViewUnload(view, main);
   await instance.hooks.onMainWindowUnload(main);
   await tree.waitForLoad();
 
@@ -201,10 +206,10 @@ export async function steadyLibrary() {
   // It tells open windows of changed items, some time after the change.
   initializeLocalCitationLibraryIndex();
   initializeCollectionTreeCitationBadges();
-  await registerCollectionTreeCitationBadgesForWindow(main);
+  await registerLibraryViewUi(paneOf(main).libraryView, main);
   await tree.expandLibrary(user, true);
 
-  const ownRoot = main.document.getElementById("collection-tree")!;
+  const ownRoot = view.getElement(view.collectionsView.id)!;
 
   /** What the rows of the fixture must say, from Zotero's own objects alone. */
   function truth(): Marks {
@@ -253,7 +258,7 @@ export async function steadyLibrary() {
   function shown(treeRoot: Element = ownRoot): Marks {
     const marks: Marks = {};
     for (const row of treeRoot.querySelectorAll(
-      '[id^="collection-tree-row-"]',
+      `[id^="${view.collectionsView.id}-row-"]`,
     )) {
       const id = tree.getRow(Number(row.id.split("-").at(-1)))?.id;
       const one = Object.values(rows).find((known) => "C" + known.id === id);
@@ -357,7 +362,7 @@ export async function steadyLibrary() {
   }
 
   async function dispose() {
-    unregisterCollectionTreeCitationBadgesForWindow(main);
+    unregisterLibraryViewUi(paneOf(main).libraryView, main);
     disposeCollectionTreeCitationBadges();
     stopMonitoringProjection();
     disposeLocalCitationLibraryIndex();
@@ -375,6 +380,7 @@ export async function steadyLibrary() {
       })(),
     ]);
     instance.hooks.onMainWindowLoad(main);
+    instance.hooks.onLibraryViewLoad(view, main);
     for (const restore of preferences) restore();
     [globals.addon, globals.ztoolkit] = previous;
     for (const result of results)

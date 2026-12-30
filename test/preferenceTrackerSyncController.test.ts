@@ -1,3 +1,18 @@
+import {
+  gate,
+  interceptLogin,
+  loginsOf,
+  removeLogins,
+  addLogins,
+  sorted,
+  type Login,
+} from "./logins";
+import { loginsSettled } from "../src/modules/loginStore";
+import {
+  initializeOpenAlexCredential,
+  openAlexKeyProblem,
+  ZoteroOpenAlexCredentialStore,
+} from "../src/modules/openAlexCredentialStore";
 /**
  * The page of the synchronization on the plugin's own XHTML. The client, the session and
  * the clipboard are made up here, so that a case can hold an act at any moment;
@@ -1104,6 +1119,184 @@ describe("the page of the synchronization", function () {
     assert.equal(plugin.listeners, 0);
   });
 
+  it("settings captures A B A before the middle modification ends and leaves A on disk", async function () {
+    const site = "https://api.openalex.org";
+    const keyA = "settings-queue-A";
+    const keyB = "settings-queue-B";
+    const manager = new ZoteroOpenAlexCredentialStore();
+    assert.isEmpty(await loginsOf(site));
+    await setOpenAlexApiKey(keyA);
+    let writes = 0;
+    const slow = gate();
+    const release = interceptLogin("modifyLoginAsync", async (run) => {
+      if (++writes === 1) await slow.hold();
+      return run();
+    });
+    try {
+      page = await SettingsPage.open(registerPrefsScripts);
+      await settle();
+      const field = page.element<HTMLInputElement>("api-key");
+      const type = (key: string) => {
+        field.value = key;
+        field.dispatchEvent(
+          new field.ownerDocument!.defaultView!.Event("change", {
+            bubbles: true,
+          }),
+        );
+      };
+      assert.equal(field.value, keyA);
+      type(keyB);
+      try {
+        await slow.entered;
+        type(keyA);
+        assert.equal(getOpenAlexApiKey(), keyA);
+        assert.equal(writes, 1, "the second write waits for the first");
+      } finally {
+        slow.release();
+      }
+      await loginsSettled();
+      assert.equal(writes, 2);
+      assert.equal(field.value, keyA);
+      assert.equal(getOpenAlexApiKey(), keyA);
+      assert.equal(await manager.load(), keyA);
+      assert.isNull(openAlexKeyProblem());
+    } finally {
+      slow.release();
+      release();
+      await loginsSettled();
+      await setOpenAlexApiKey("");
+    }
+  });
+
+  it("the settings report both the unreadable key and the unreadable remainder after removal", async function () {
+    const site = "https://api.openalex.org",
+      realm = "Zotero Craft OpenAlex API key";
+    const hidden: Login = [site, realm, "locked", "fixture-locked"];
+    const manager = new ZoteroOpenAlexCredentialStore();
+    assert.isEmpty(await loginsOf(site));
+    await addLogins(hidden);
+    const release = interceptLogin("searchLoginsAsync", async (run) =>
+      ((await run()) as nsILoginInfo[]).filter((r) => r.username !== hidden[2]),
+    );
+    try {
+      await initializeOpenAlexCredential(manager, "").catch(() => undefined);
+      page = await SettingsPage.open(registerPrefsScripts);
+      await settle();
+      const line = () => {
+        assert.isTrue(page.visible("openalex-status-value"));
+        const text = page.element("openalex-status-value").textContent?.trim();
+        assert.isNotEmpty(text);
+        return text;
+      };
+      const problem = line();
+      assert.match(
+        problem!,
+        /read|decrypt|読み|復号/i,
+        "the message reports an unreadable record",
+      );
+      const field = page.element<HTMLInputElement>("api-key");
+      const type = async (value: string) => {
+        field.value = value;
+        field.dispatchEvent(
+          new field.ownerDocument!.defaultView!.Event("change", {
+            bubbles: true,
+          }),
+        );
+        await loginsSettled();
+        await settle();
+      };
+      await type("fixture-visible");
+      assert.lengthOf(await loginsOf(site), 2);
+      await type("");
+      assert.notEqual(
+        line(),
+        problem,
+        "the user learns that removal was partial",
+      );
+      assert.match(line()!, /remain|left|残|削除でき/i);
+      assert.deepEqual(await loginsOf(site), sorted([hidden]));
+    } finally {
+      release();
+      await removeLogins(site);
+    }
+  });
+
+  it("settings distinguishes a conflict from an empty key and retries the same explicit correction", async function () {
+    const site = "https://api.openalex.org";
+    const realm = "Zotero Craft OpenAlex API key";
+    const entries: Login[] = [
+      [site, realm, "before", "before-conflict-fixture"],
+      [site, realm, "another", "another-conflict-fixture"],
+    ];
+    const key = "replacement-conflict-fixture";
+    const watcher = watchForSecrets();
+    const manager = new ZoteroOpenAlexCredentialStore();
+    assert.isEmpty(await loginsOf(site));
+    let release: (() => void) | undefined;
+    try {
+      await addLogins(...entries);
+      await initializeOpenAlexCredential(manager, "").catch(() => undefined);
+      assert.equal(openAlexKeyProblem(), "conflict");
+      page = await SettingsPage.open(registerPrefsScripts);
+      await settle();
+      const field = page.element<HTMLInputElement>("api-key");
+      assert.isEmpty(field.value);
+      const notice = () => {
+        assert.isTrue(page.visible("openalex-status-value"));
+        const line = page.element("openalex-status-value").textContent?.trim();
+        assert.isNotEmpty(line);
+        return line;
+      };
+      const conflict = notice();
+      assert.match(
+        conflict!,
+        /conflict|different|multiple|複数|競合|異な|不一致/i,
+        "the status names conflicting entries",
+      );
+      const change = () => {
+        field.value = key;
+        field.dispatchEvent(
+          new field.ownerDocument!.defaultView!.Event("change", {
+            bubbles: true,
+          }),
+        );
+      };
+      const failing = interceptLogin("searchLoginsAsync", async () => {
+        throw new Error(key);
+      });
+      release = failing;
+      change();
+      await loginsSettled();
+      await settle();
+      assert.isEmpty(getOpenAlexApiKey());
+      assert.equal(field.value, key, "the value can be retried");
+      assert.isNotNull(openAlexKeyProblem());
+      assert.notEqual(
+        notice(),
+        conflict,
+        "failed save replaces the conflict message",
+      );
+      assert.match(notice()!, /sav|writ|store|保存|書き込/i);
+      failing();
+      release = undefined;
+      assert.lengthOf(await loginsOf(site), 2);
+      change();
+      await loginsSettled();
+      await settle();
+      assert.equal(getOpenAlexApiKey(), key);
+      assert.equal(await manager.load(), key);
+      assert.lengthOf(await loginsOf(site), 1);
+      assert.isNull(openAlexKeyProblem());
+      for (const secret of [...entries.map((entry) => entry[3]), key])
+        assert.deepEqual(watcher.holds(secret), []);
+    } finally {
+      release?.();
+      watcher.end();
+      await loginsSettled();
+      await removeLogins(site);
+    }
+  });
+
   // Fault: a stopped plugin whose page still writes settings, or whose page goes on after
   // the key is saved: it asks OpenAlex and starts what the stop has ended.
   for (const closedFirst of [false, true])
@@ -1124,7 +1317,9 @@ describe("the page of the synchronization", function () {
           const field = page.element<HTMLInputElement>("api-key");
           const check = page.element("check-openalex-connection");
           field.value = "a-key-of-this-test";
-          check.dispatchEvent(new (check.ownerGlobal as any).Event("command"));
+          check.dispatchEvent(
+            new (check.ownerDocument!.defaultView as any).Event("command"),
+          );
           if (closedFirst) page.close();
           assert.notEqual(getOpenAlexApiKey(), "a-key-of-this-test", "saving");
           endOpenSettings();
@@ -1169,7 +1364,9 @@ describe("the page of the synchronization", function () {
     assert.isTrue(page.visible("check-recovery-status"));
     const mode = page.element<HTMLElement & { value: string }>("check-mode");
     mode.value = "manual";
-    mode.dispatchEvent(new (mode.ownerGlobal as any).Event("command"));
+    mode.dispatchEvent(
+      new (mode.ownerDocument!.defaultView as any).Event("command"),
+    );
     assert.isFalse(page.visible("check-recovery-status"));
   });
 });

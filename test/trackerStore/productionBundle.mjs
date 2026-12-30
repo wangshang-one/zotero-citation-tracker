@@ -12,7 +12,7 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { after, test } from "node:test";
 import AdmZip from "adm-zip";
@@ -97,4 +97,31 @@ test("without a name it checks what the build has packed", () => {
   accepted(check([], tree));
   copyFileSync(copyWith({ [setup]: null }), join(packed, "other.xpi"));
   refused(check([], tree), setup);
+});
+
+test("the package and its update agree on Zotero 11 and the installed identity", () => {
+  const manifest = JSON.parse(new AdmZip(artifact).readAsText("manifest.json"));
+  const id = "zotero-craft@wangshang-one";
+  const packed = manifest.applications.zotero;
+  assert.equal(packed.id, id);
+  assert.equal(
+    packed.update_url,
+    "https://github.com/wangshang-one/zotero-craft/releases/download/release/update.json",
+  );
+  const updates = JSON.parse(
+    readFileSync(join(dirname(artifact), "update.json"), "utf8"),
+  ).addons[id].updates;
+  const update = updates.find((entry) => entry.version === manifest.version);
+  assert.ok(update);
+  assert.equal(
+    update.update_link,
+    packed.update_url.replace(
+      "/release/update.json",
+      "/v" + manifest.version + "/zotero-craft.xpi",
+    ),
+  );
+  for (const limits of [packed, update.applications.zotero]) {
+    assert.equal(limits.strict_min_version, "11.0");
+    assert.equal(limits.strict_max_version, "11.*");
+  }
 });

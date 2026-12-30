@@ -44,12 +44,20 @@ class TransportUnavailableError extends Error {
   }
 }
 
-function zoteroWebSocketTransport(): WebSocketLikeConstructor {
+function zoteroWebSocketTransport(onUnload: () => void) {
   const mainWindow = Zotero.getMainWindow() as
     (Window & { WebSocket?: WebSocketLikeConstructor }) | undefined;
-  const transport = mainWindow?.WebSocket;
-  if (typeof transport === "function") return transport;
-  throw new TransportUnavailableError();
+  if (
+    !mainWindow ||
+    mainWindow.closed ||
+    typeof mainWindow.WebSocket !== "function"
+  )
+    throw new TransportUnavailableError();
+  mainWindow.addEventListener("unload", onUnload, { once: true });
+  return {
+    WebSocket: mainWindow.WebSocket,
+    release: () => mainWindow.removeEventListener("unload", onUnload),
+  };
 }
 
 /** In place of the connection that the library still wants to make for one that was
@@ -65,6 +73,7 @@ export function createRealtimeChannel(
   let version = 0;
   let client: RealtimeClient | undefined;
   let channel: RealtimeChannel | undefined;
+  let transport: ReturnType<typeof zoteroWebSocketTransport> | undefined;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   /** Runs while the present connection has not lasted yet. */
   let youngTimer: ReturnType<typeof setTimeout> | undefined;
@@ -82,6 +91,8 @@ export function createRealtimeChannel(
 
   function disposeConnection(): void {
     clearYoungTimer();
+    transport?.release();
+    transport = undefined;
     const [oldChannel, oldClient] = [channel, client];
     channel = undefined;
     client = undefined;
@@ -108,7 +119,16 @@ export function createRealtimeChannel(
     try {
       const connection = await options.connection(renew);
       if (mine !== version) return;
-      const Transport = zoteroWebSocketTransport();
+      // Zotero can destroy a window's socket without a close event. Retire
+      // the client too, so the next attempt borrows from a surviving window.
+      transport = zoteroWebSocketTransport(() => {
+        if (mine !== version) return;
+        const next = ++version;
+        clearReconnectTimer();
+        disposeConnection();
+        options.status?.("disconnected");
+        scheduleReconnect(next);
+      });
       const opened = new RealtimeClient(
         `${connection.projectUrl.replace(/\/$/, "")}/realtime/v1`,
         {
@@ -116,8 +136,8 @@ export function createRealtimeChannel(
           // Bundled modules execute in Zotero's privileged sandbox, where the
           // SDK cannot reliably discover a DOM WebSocket from globalThis.
           transport: function (address: string, protocols?: string[]) {
-            return mine === version
-              ? new Transport(address, protocols)
+            return mine === version && transport
+              ? new transport.WebSocket(address, protocols)
               : closedSocket();
           } as unknown as WebSocketLikeConstructor,
           worker: false,
@@ -191,6 +211,8 @@ export function createRealtimeChannel(
       });
     } catch (error) {
       if (mine !== version) return;
+      const next = ++version;
+      disposeConnection();
       const noTransport = error instanceof TransportUnavailableError;
       options.status?.(
         "error",
@@ -198,7 +220,7 @@ export function createRealtimeChannel(
       );
       logged(error);
       if (!noTransport && shouldRetryRealtimeConnection(error))
-        scheduleReconnect(mine);
+        scheduleReconnect(next);
     }
   }
 

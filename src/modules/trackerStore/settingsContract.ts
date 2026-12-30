@@ -46,7 +46,7 @@
  * - `no-account`: that papers without a Zotero account stay here, only while Zotero has
  *   none; asked at each change of the page and whenever the user comes back to it.
  * What concerns the account stands together below the fields: `merge`, `action`, Sign Out,
- * which is hidden while nobody is signed in, and `copy-sql`. `now` stands beside the choice
+ * also offered for a saved login warning, and `copy-sql`. `now` stands beside the choice
  * of `syncMode`, the line below both, and `again` below what it is about.
  * `merge` and what changes with the state is put there as text, so that it can be read at
  * once. No text of an error is shown.
@@ -78,7 +78,16 @@ export interface SignedInUser {
  * linked afterwards to the account that the act named.
  */
 export type SyncSettingsFailure =
-  "sign-in" | "address" | "no-functions" | "no-answer" | "other";
+  | "sign-in"
+  | "address"
+  | "no-functions"
+  | "no-answer"
+  | "other"
+  | "login-conflict"
+  | "login-unreadable"
+  | "login-failed"
+  | "login-left"
+  | "sign-out";
 
 export interface SyncSettingsState {
   /** There is a client: the runtime runs with its synchronization. */

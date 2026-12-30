@@ -1,3 +1,5 @@
+import { queueLogin, inCurrentTurn, SavedLoginError } from "./loginStore";
+import { ZoteroSupabaseRefreshTokenStore } from "./supabaseCredentialStore";
 import {
   SupabaseSyncError,
   type SupabaseSyncSession,
@@ -15,7 +17,21 @@ export interface SupabaseRefreshTokenStore {
   load(projectUrl: string, email: string): Promise<string | null>;
   save(projectUrl: string, email: string, refreshToken: string): Promise<void>;
   remove(projectUrl: string, email: string): Promise<void>;
+  exchange(
+    projectUrl: string,
+    email: string,
+    used: string,
+    next: string | null,
+  ): Promise<boolean>;
 }
+
+// A session can also be backed by raw records. The caller holds the login
+// queue across the comparison, the write and publication in memory.
+type TokenRecords = Pick<
+  SupabaseRefreshTokenStore,
+  "load" | "save" | "remove"
+> &
+  Partial<Pick<SupabaseRefreshTokenStore, "exchange">>;
 
 export interface SupabaseSessionManagerOptions {
   now?: () => number;
@@ -31,14 +47,14 @@ export class SupabaseSessionManager {
   private email: string | null = null;
   private session: SupabaseSyncSession | null = null;
   private refreshPromise: Promise<SupabaseSyncSession> | null = null;
-  private noneSaved = false;
+  private needsSignIn = false;
   private operationVersion = 0;
-  private credentialQueue: Promise<void> = Promise.resolve();
+  private readonly credentials: TokenRecords;
 
   constructor(
     projectUrl: string,
     private readonly client: SupabaseAuthClient,
-    private readonly tokenStore: SupabaseRefreshTokenStore,
+    tokenStore: TokenRecords,
     options: SupabaseSessionManagerOptions = {},
   ) {
     const url = new URL(projectUrl);
@@ -46,6 +62,10 @@ export class SupabaseSessionManager {
       throw new Error("The Supabase project URL must use HTTPS.");
     }
     this.projectUrl = url.origin;
+    this.credentials =
+      tokenStore instanceof ZoteroSupabaseRefreshTokenStore
+        ? new ZoteroSupabaseRefreshTokenStore(inCurrentTurn)
+        : tokenStore;
     this.now = options.now ?? Date.now;
     this.refreshSkewMs = options.refreshSkewMs ?? DEFAULT_REFRESH_SKEW_MS;
   }
@@ -58,10 +78,9 @@ export class SupabaseSessionManager {
     return this.session !== null;
   }
 
-  /** Nobody is signed in and it is known that no saved session is left, unlike one
-   * that could not be restored because the server did not answer. */
+  /** A spent or refused token is unusable even if Zotero could not remove it. */
   get isSignedOut(): boolean {
-    return !this.isSignedIn && this.noneSaved;
+    return !this.isSignedIn && this.needsSignIn;
   }
 
   async signIn(email: string, password: string): Promise<void> {
@@ -74,53 +93,43 @@ export class SupabaseSessionManager {
       normalizedEmail,
       password,
     );
-    this.assertCurrentOperation(operationVersion);
-    await this.saveCredentials(
-      normalizedEmail,
-      session.refreshToken,
-      operationVersion,
-    );
-    this.assertCurrentOperation(operationVersion);
-    this.email = normalizedEmail;
-    this.session = session;
+    await queueLogin(async () => {
+      this.assertCurrentOperation(operationVersion);
+      await this.credentials.save(
+        this.projectUrl,
+        normalizedEmail,
+        session.refreshToken,
+      );
+      this.assertCurrentOperation(operationVersion);
+      this.needsSignIn = false;
+      this.session = session;
+    });
   }
 
   async restore(email: string): Promise<boolean> {
-    const normalizedEmail = normalizeEmail(email);
-    const operationVersion = ++this.operationVersion;
-    this.email = normalizedEmail;
+    const normalized = normalizeEmail(email);
+    // If even deletion of a spent token failed, another automatic restore
+    // must not send it again. A new sign-in installs a new session.
+    if (this.email === normalized && this.isSignedOut) return false;
+    if (this.email === normalized && this.refreshPromise) {
+      await this.refreshPromise;
+      return true;
+    }
+    const version = ++this.operationVersion;
+    this.email = normalized;
     this.session = null;
     this.refreshPromise = null;
-    const refreshToken = await this.tokenStore.load(
-      this.projectUrl,
-      normalizedEmail,
-    );
-    this.assertCurrentOperation(operationVersion);
-    this.noneSaved = !refreshToken;
-    if (!refreshToken) {
-      this.email = null;
-      this.session = null;
-      return false;
-    }
-
-    try {
-      const session = await this.client.refreshSession(refreshToken);
-      this.assertCurrentOperation(operationVersion);
-      await this.saveCredentials(
-        normalizedEmail,
-        session.refreshToken,
-        operationVersion,
-      );
-      this.assertCurrentOperation(operationVersion);
-      this.email = normalizedEmail;
-      this.session = session;
-      return true;
-    } catch (error) {
-      if (isRejectedCredentialError(error)) {
-        await this.clearStoredCredentials(normalizedEmail, operationVersion);
-      }
-      throw error;
-    }
+    const token = await queueLogin(async () => {
+      this.assertCurrentOperation(version);
+      const saved = await this.credentials.load(this.projectUrl, normalized);
+      this.assertCurrentOperation(version);
+      this.needsSignIn = !saved;
+      return saved;
+    });
+    this.assertCurrentOperation(version);
+    if (!token) return false;
+    await this.refresh(normalized, token);
+    return true;
   }
 
   async getAccessToken(forceRefresh = false): Promise<string> {
@@ -136,34 +145,34 @@ export class SupabaseSessionManager {
     ) {
       return this.session.accessToken;
     }
-    return (await this.refresh()).accessToken;
+    return (await this.refresh(this.email, this.session.refreshToken))
+      .accessToken;
+  }
+
+  invalidate(): void {
+    ++this.operationVersion;
+    this.needsSignIn = true;
+    this.email = null;
+    this.session = null;
+    this.refreshPromise = null;
   }
 
   async signOut(): Promise<void> {
     const email = this.email;
-    ++this.operationVersion;
-    this.noneSaved = true;
-    this.email = null;
-    this.session = null;
-    this.refreshPromise = null;
-    if (email) {
-      await this.queueCredentialChange(() =>
-        this.tokenStore.remove(this.projectUrl, email),
-      );
-    }
+    this.invalidate();
+    if (email)
+      await queueLogin(() => this.credentials.remove(this.projectUrl, email));
   }
 
-  private refresh(): Promise<SupabaseSyncSession> {
-    if (this.refreshPromise) {
-      return this.refreshPromise;
-    }
-    const email = this.email;
-    const refreshToken = this.session?.refreshToken;
-    if (!email || !refreshToken) {
-      return Promise.reject(
-        new SupabaseSyncError("authentication", "No session can be refreshed."),
-      );
-    }
+  async settled(): Promise<void> {
+    await this.refreshPromise?.catch(() => undefined);
+  }
+
+  private refresh(
+    email: string,
+    refreshToken: string,
+  ): Promise<SupabaseSyncSession> {
+    if (this.refreshPromise) return this.refreshPromise;
     const operationVersion = this.operationVersion;
     const refreshPromise = this.refreshSession(
       email,
@@ -180,65 +189,93 @@ export class SupabaseSessionManager {
     return refreshPromise;
   }
 
+  private async exchange(
+    email: string,
+    used: string,
+    next: string | null,
+  ): Promise<boolean> {
+    const store = this.credentials;
+    if (store.exchange)
+      return store.exchange(this.projectUrl, email, used, next);
+    if ((await store.load(this.projectUrl, email)) !== used) return false;
+    if (next === null) await store.remove(this.projectUrl, email);
+    else await store.save(this.projectUrl, email, next);
+    return true;
+  }
+
   private async refreshSession(
     email: string,
     refreshToken: string,
     operationVersion: number,
   ): Promise<SupabaseSyncSession> {
+    let session: SupabaseSyncSession;
     try {
-      const session = await this.client.refreshSession(refreshToken);
+      session = await this.client.refreshSession(refreshToken);
+    } catch (error) {
+      if (!(error instanceof SupabaseSyncError)) throw error;
+      // A key or gateway denial says nothing about the refresh token. Let
+      // sync and Realtime retry as for other temporary service failures.
+      if (error.status === 401 || error.status === 403)
+        throw new SupabaseSyncError(
+          "server",
+          "The refresh request was denied.",
+          error.status,
+        );
+      if (error.status === 400 || error.status === 422) {
+        await queueLogin(async () => {
+          this.assertCurrentOperation(operationVersion);
+          this.session = null;
+          // Only a mismatch means another saved token can be tried. A
+          // failed cleanup must not hide the server's refusal.
+          const removed = await this.exchange(email, refreshToken, null).catch(
+            () => undefined,
+          );
+          this.assertCurrentOperation(operationVersion);
+          this.needsSignIn = removed !== false;
+        });
+      }
+      throw error;
+    }
+
+    return queueLogin(async () => {
       this.assertCurrentOperation(operationVersion);
       if (this.session && session.userId !== this.session.userId) {
+        this.session = null;
         throw new SupabaseSyncError(
           "authentication",
           "The refreshed session changed account identity.",
         );
       }
-      await this.saveCredentials(email, session.refreshToken, operationVersion);
+
+      const exchange = (next: string | null) =>
+        this.exchange(email, refreshToken, next);
+      let saved;
+      try {
+        saved = await exchange(session.refreshToken);
+      } catch (error) {
+        this.assertCurrentOperation(operationVersion);
+        this.session = null;
+        this.needsSignIn = true;
+        // A successful refresh spent T. Even the cleanup must not remove
+        // another instance's newer sign-in.
+        // An inconclusive read is never authority to delete anything.
+        if (!(error instanceof SavedLoginError) || error.writing)
+          await exchange(null).catch(() => false);
+        throw new SupabaseSyncError(
+          "authentication",
+          "Sign in again. The refreshed session could not be saved.",
+        );
+      }
       this.assertCurrentOperation(operationVersion);
+      if (!saved) {
+        this.session = null;
+        throw new SupabaseSyncError(
+          "authentication",
+          "The saved session changed while refreshing.",
+        );
+      }
       this.session = session;
       return session;
-    } catch (error) {
-      if (isRejectedCredentialError(error)) {
-        await this.clearStoredCredentials(email, operationVersion);
-      }
-      throw error;
-    }
-  }
-
-  private async clearStoredCredentials(
-    email: string,
-    operationVersion: number,
-  ): Promise<void> {
-    if (operationVersion !== this.operationVersion) {
-      return;
-    }
-    ++this.operationVersion;
-    this.noneSaved = true;
-    this.email = null;
-    this.session = null;
-    await this.queueCredentialChange(() =>
-      this.tokenStore.remove(this.projectUrl, email),
-    ).catch(() => undefined);
-  }
-
-  private queueCredentialChange(action: () => Promise<void>): Promise<void> {
-    const pending = this.credentialQueue.then(action);
-    this.credentialQueue = pending.then(
-      () => undefined,
-      () => undefined,
-    );
-    return pending;
-  }
-
-  private saveCredentials(
-    email: string,
-    token: string,
-    version: number,
-  ): Promise<void> {
-    return this.queueCredentialChange(async () => {
-      this.assertCurrentOperation(version);
-      await this.tokenStore.save(this.projectUrl, email, token);
     });
   }
 
@@ -258,11 +295,4 @@ function normalizeEmail(email: string): string {
     throw new Error("An email address is required.");
   }
   return normalized;
-}
-
-function isRejectedCredentialError(error: unknown): boolean {
-  return (
-    error instanceof SupabaseSyncError &&
-    (error.kind === "authentication" || error.kind === "authorization")
-  );
 }

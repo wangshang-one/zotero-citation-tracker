@@ -217,7 +217,11 @@ async function setStorePapersMonitored(
         rules: ReadonlySet<ObjectPath>,
       ) => path !== undefined && rules.has(path);
       change = paperChange(
-        selected,
+        selected.filter(({ libraryID, key }) => {
+          // An erased item can still report deleted=false on the menu's object.
+          const item = Zotero.Items.getByLibraryAndKey(libraryID, key);
+          return item && !item.deleted;
+        }),
         monitored,
         (item) => isRule(trackerItemPath(item.libraryID, item.key), papers),
         collections.size
@@ -241,21 +245,27 @@ async function setStoreCollectionsMonitored<
 >(
   collections: readonly T[],
   monitored: boolean,
-  skipUnresolved = false,
+  removingReferences = false,
 ): Promise<T[]> {
   const targets = storeTargets(
     collections,
     trackerCollectionPath,
-    skipUnresolved,
+    removingReferences,
   );
   let changed: T[] = [];
   if (!targets.size) return changed;
   await requireTrackerRuntime().write({
     papers: [],
     decide: ({ collections: rules }) => {
-      const change = [...targets].filter(
-        ([path]) => rules.has(path) !== monitored,
-      );
+      const change = [...targets].filter(([path, { libraryID, key }]) => {
+        if (rules.has(path) === monitored) return false;
+        if (removingReferences) return true;
+        const collection = Zotero.Collections.getByLibraryAndKey(
+          libraryID,
+          key,
+        );
+        return collection && !collection.deleted;
+      });
       changed = change.map(([, collection]) => collection);
       return { collections: change.map(([path]) => ({ path, monitored })) };
     },

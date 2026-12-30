@@ -1,3 +1,4 @@
+import { windowAddress } from "../src/modules/windowAddress";
 import { assert } from "chai";
 import { config } from "../package.json";
 import { RAIL_SYNC_STATES } from "../src/modules/centerRail";
@@ -16,13 +17,14 @@ import { clearPref, getPref, setPref } from "../src/utils/prefs";
 import { pluginInstance } from "./pluginInstance";
 import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
 import { forgetWindowSize } from "./settingsPage";
+import { anotherWindow } from "./libraryTabs";
 
 /** The rail of the real window: rules 2, 3, 5, 7 and 13 of
  * doc/design/MAIN_WINDOW_DESIGN.md. What it says of a running synchronization is in
  * test/trackerStore/runtimeRail.test.ts. */
 
 const FONT_SIZE = "extensions.zotero.fontSize";
-const URL = `chrome://${config.addonRef}/content/citationCenter.xhtml`;
+const centerAddress = () => windowAddress("citationCenter");
 const ENTRIES = ["citations", "data", "sync", "settings"] as const;
 
 async function until(ready: () => boolean, what: string): Promise<void> {
@@ -74,16 +76,17 @@ describe("The rail of the main window", function () {
     internal.openPreferences = openPreferences;
     disposeCitationCenter();
     Services.prefs.clearUserPref(FONT_SIZE);
+    clearPref("centerWindowSize");
     clearPref("citationCenterSidebarRatio");
     clearPref("citationCenterSidebarWidth");
   });
 
-  async function openCenter(): Promise<Window> {
+  async function openCenter(owner?: Window): Promise<Window> {
     // One that was closed a moment ago may still be told of.
     const known = new Set([
       ...Services.wm.getEnumerator("zoterocraft:citation-center"),
     ]);
-    await showCitationCenter();
+    await showCitationCenter({ owner });
     let center: Window | undefined;
     await until(() => {
       center = (
@@ -93,7 +96,7 @@ describe("The rail of the main window", function () {
       ).find(
         (window) =>
           !known.has(window as never) &&
-          window.document.documentURI === URL &&
+          window.document.documentURI === centerAddress() &&
           Boolean(window.document.querySelector("[data-center-refresh]")),
       );
       return Boolean(center);
@@ -321,6 +324,52 @@ describe("The rail of the main window", function () {
     // Zotero says nothing when the selector finds nothing.
     assert.match(opened[1].scrollTo!, /^#/);
     assert.include(page, `id="${opened[1].scrollTo!.slice(1)}"`);
+  });
+
+  it("opens the Center over the requesting window at that screen's size", async function () {
+    setPref("centerWindowSize", "80");
+    const owner = Zotero.getMainWindow();
+    const front = await anotherWindow();
+    const width = front.screen.availWidth + 1200;
+    const height = front.screen.availHeight + 800;
+    let features = "";
+    const original = owner.openDialog;
+    const screen = Object.getOwnPropertyDescriptor(owner, "screen");
+    try {
+      await until(
+        () => Zotero.getMainWindow() === front,
+        "second window in front",
+      );
+      // Simulate a larger monitor to the left. Gecko resolves centerscreen
+      // relative to the chrome parent even on a single-display test host.
+      Object.defineProperty(owner, "screen", {
+        configurable: true,
+        value: {
+          availWidth: width,
+          availHeight: height,
+          availLeft: -width,
+          availTop: 100,
+        },
+      });
+      owner.openDialog = ((...args: Parameters<typeof original>) => {
+        features = String(args[2]);
+        return original.apply(owner, args);
+      }) as typeof original;
+      await openCenter(owner);
+      const options = features.split(",");
+      assert.include(options, "centerscreen");
+      assert.notMatch(features, /(?:^|,)(?:left|top|screenX|screenY)=/i);
+      assert.include(options, "outerWidth=" + Math.round(width * 0.8));
+      assert.include(options, "outerHeight=" + Math.round(height * 0.8));
+    } finally {
+      owner.openDialog = original;
+      if (screen) Object.defineProperty(owner, "screen", screen);
+      else Reflect.deleteProperty(owner, "screen");
+      // Zotero 11.0 crashes when a main window closes within the first 150 ms of a
+      // window that has just opened (measured 2026-12-30).
+      await Zotero.Promise.delay(500);
+      front.close();
+    }
   });
 
   it("leaves list and content their least widths, whatever 0.24.0 has stored", async function () {

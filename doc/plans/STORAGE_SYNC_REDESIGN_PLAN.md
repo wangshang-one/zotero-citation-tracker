@@ -476,9 +476,9 @@ link, and lock the fields while somebody is signed in. The first link merges thi
 computer's data into the account, which cannot be taken back, and sets synchronization to
 automatic directly before it, so that a Zotero that ends meanwhile goes on by itself.
 While the store is linked a sign-in never links; another account is linked only after a
-question that names both. A session that the project refuses (HTTP 400, 401, 403 or 422 to
-a request for a token) is over, and the user signs in again; a failure that passes (409,
-429, 5xx, no connection) keeps it. A computer whose v2 synchronization was set up and
+question that names both. A session that the project refuses (HTTP 400 or 422 to
+a request for a token) is over, and the user signs in again; a failure that passes (401
+and 403, which answer the project key, 409, 429, 5xx, no connection) keeps it. A computer whose v2 synchronization was set up and
 whose store is not linked is asked about it once per start, until the user links or
 declines. Leaving an account without another one is not offered: signing out stops
 everything. A lost computer is shut out by the password and the sessions of the project.
