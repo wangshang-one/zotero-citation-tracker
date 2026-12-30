@@ -23,6 +23,10 @@ Windows 11, none failed, 2 not run; three groups failed beside another test run 
 and of Paper Info were looked at in both tones and languages. The synchronization is not touched and its tests were not run.
 Not tried: a real library, and the maximized window on a second screen.
 
+Acceptance after publishing (2026-12-30): Claude Opus 5.6 tried the published files with made-up papers in throwaway profiles of Zotero 11.0. 0.28.0 is
+offered 0.29.0, installs and starts it on the same store, also after a restart, and a key typed while Zotero closes is there at the next start. The hash in the
+update manifest is that of the published file.
+
 ## 0.28.0 - 2026-12-30
 
 It needs Zotero 11. In Zotero 10 no update is offered; after the step to Zotero 11 the plugin is off until it is updated, through

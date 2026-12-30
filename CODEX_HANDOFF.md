@@ -27,7 +27,7 @@ Families, 2026-12-30 11:45, both on new accounts: Claude usable (week 1 %, reset
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.
 - `runtimeSteadyMarks` "the old tree is back" failed once beside many other runs (2026-12-29) and passed alone (17 of 17).
-- **Window size 100% and the new layout of the results** (the user, 2026-12-30) are in 0.29.0, whose release the user ordered on 2026-12-30. Records:
+- **Window size 100% and the new layout of the results** (the user, 2026-12-30) are published in 0.29.0 (2026-12-30, on the user's word) and tried with the published files (`release-0290\`). Records:
   `window-size\`, `result-card\` (pictures there). Tests of the window that look only at the
   moment of opening miss what Gecko does right after `load`; look again a while later.
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`; since 2026-12-28
@@ -55,7 +55,7 @@ scanner is not. Alone it runs at its limit; beside another suite take `--jobs 16
 ## State of the tree and of the delivery
 
 - The repository starts with one commit of 2026-12-24.
-- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26), 0.24.0 and 0.25.0 (both 2026-12-27), 0.26.0 and 0.27.0 (both 2026-12-29) and 0.28.0 (2026-12-30) are published
+- The repository is public; 0.21.0 (2026-12-24), 0.22.0 and 0.23.0 (both 2026-12-26), 0.24.0 and 0.25.0 (both 2026-12-27), 0.26.0 and 0.27.0 (both 2026-12-29) and 0.28.0 and 0.29.0 (both 2026-12-30) are published
   ([changelog](CHANGELOG.md)). Zotero's own update brings a published version to every computer.
 - `D:\GitHub\zotero-citation-tracker-linuxfix` is an old clone and not needed any more. Its
   address was taken out, so that nothing can be pushed from it.
