@@ -15,13 +15,12 @@ with `src/modules/paperData/contract.ts`; it names the five packages under "Orde
 (`src/modules/paperData/paperPlugin.ts`), but both settings (`paperData.enabled`, `paperData.service`) are off and nothing in the plugin
 switches them on. Findings and confirmations: `paper-data\findings.md`, `package-1\` and `package-2\` of the records.
 
-**Next step:** test 10 of the design with the user: Claude Code and Codex submit values, correct a fault and submit again, in the isolated trial
-Zotero with invented papers. It needs the user's yes for the tools of the service, the submitting one included; the first yes covered only
-reading. Everything is ready: `package-2\clients\` (`trial.ps1 -Clients codex-client.ps1`, `brief.md`, `mcp.json`).
-**Then package 3,** the view "Data". The first pictures are drawn and wait for the user: `package-3\pictures\`, with what is to be decided in
-`package-3\README.md` (an opened row in place, which the lead recommends, or an area at the side; the columns shown at first). What the package has to
-bring besides stands on the [roadmap](ROADMAP.md#paper-data).
-Package 3 is not delivered before test 10 has passed.
+**Test 10 has passed** (2026-12-31): Codex and Claude Code read, submitted, corrected a fault and submitted again, each in an isolated Zotero with
+invented papers. Records: `package-2\test10-codex\`, `package-2\test10-claude-2\` (`test10-claude\` ran in plan mode and submitted nothing, a mistake
+of the start). What both found unclear in the guide or the answers is in `package-3\README.md`.
+**Next step: package 3,** the view "Data": its design, then critical tests for the acts that save. The user has chosen the card over the table, in frosted
+glass like the card of a work in the Map (picture `package-3\pictures\5-card-*.png`). What the package has to bring besides stands on the
+[roadmap](ROADMAP.md#paper-data).
 The user has named the papers for the trial of package 5 (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`).
 
 - Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).

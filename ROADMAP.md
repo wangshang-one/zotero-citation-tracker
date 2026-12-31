@@ -304,9 +304,10 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **State.** Designed anew for Zotero 11 on 2026-12-30 and confirmed by Codex Sol and Astra: [the design](doc/design/PAPER_DATA_DESIGN.md), with five
   packages in order. The first two, the store with its checks and the service for the AI, are built (2026-12-31). Both settings are off, and
   nothing in the plugin switches them on yet.
-- **Before package 3 is delivered** (it gives the window in which the part is switched on): test 10 of the design with Claude Code and
-  Codex themselves, together with the user, because both let a tool that writes run only with the user's yes. Codex has read the
-  guide, the lists and every page (2026-12-31).
+- **Test 10 of the design has passed** (2026-12-31, isolated Zotero, invented papers; the user allowed all tools of the service for it): Codex and
+  Claude Code each read both papers, were told the fault of a wrong unit, submitted correctly and made no second result by submitting again.
+- **The view "Data"** (the user, 2026-12-31): a result opens as a card over the table, not in place and not at the side, so that nothing moves and
+  there is room to show and to act. The card is frosted glass like that of a work in the Map.
 - **With package 3:** the settings refuse the port 0, for which Zotero would take a port of its own that no client knows. The window says
   that an act that was answered as failed can be there after the next opening.
 - **Before the start in the daily Zotero:** a paper keeps its place in the datasets when the user signs in to Zotero, which changes the path of the
