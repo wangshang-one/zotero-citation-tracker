@@ -503,3 +503,227 @@ tracker-sync-notice = Open the settings and start synchronization there: this co
 tracker-sync-notice-settings = Open Settings
 tracker-sync-notice-later = Later
 tracker-sync-notice-never = Not on This Computer
+
+zoterocraft-data-view-datasets = Datasets
+zoterocraft-data-view-dataset-counts =
+    { $papers ->
+        [one] { $papers } paper
+       *[other] { $papers } papers
+    } · { $results ->
+        [one] { $results } result
+       *[other] { $results } results
+    }
+zoterocraft-data-view-dataset-name = Dataset name
+zoterocraft-data-view-point-name = Result name
+zoterocraft-data-view-new-dataset = New dataset…
+zoterocraft-data-view-choose-dataset = Choose a dataset to see its papers and results.
+zoterocraft-data-view-view-table = Table
+zoterocraft-data-view-view-chart = Chart
+zoterocraft-data-view-show-all = All
+zoterocraft-data-view-show-all-count = All { $count }
+zoterocraft-data-view-show-look = To look at
+zoterocraft-data-view-show-look-count = To look at { $count }
+zoterocraft-data-view-columns = Columns…
+zoterocraft-data-view-empty-column = No values yet
+zoterocraft-data-view-drafts = Drafts
+zoterocraft-data-view-no-drafts = There are no unsaved edits.
+zoterocraft-data-view-add-papers = Add papers…
+zoterocraft-data-view-allowed = What the AI may read
+zoterocraft-data-view-source-collection = From a Zotero collection
+zoterocraft-data-view-source-selected = From the selection in Zotero
+zoterocraft-data-view-no-selection = Select one or more papers in Zotero and try again.
+zoterocraft-data-view-getting-papers = Finding papers and their PDFs…
+zoterocraft-data-view-no-source-papers = There are no papers in this source.
+zoterocraft-data-view-source-unavailable = The papers could not be listed. Choose a source and try again.
+zoterocraft-data-view-collections-unavailable = Zotero collections are unavailable.
+zoterocraft-data-view-no-collections = There are no collections in Zotero.
+zoterocraft-data-view-allowed-empty = This dataset has no papers with reading permissions to review.
+zoterocraft-data-view-allowed-unavailable = Reading permissions for this dataset could not be listed. Try again.
+zoterocraft-data-view-grant = Claude and Codex can see the titles, authors and results of all papers in this dataset and read the text of the PDFs you tick. Unticked papers keep their current permissions. Permissions from other datasets still apply.
+zoterocraft-data-view-proposal-new = New to this dataset
+zoterocraft-data-view-proposal-in = Already in this dataset
+zoterocraft-data-view-proposal-out = Previously taken out
+zoterocraft-data-view-duplicate-grant = A copy already has data. AI readings go to that copy. You can enter a result here by hand.
+zoterocraft-data-view-changed-pdf = The PDF has changed. Tick it to allow reading this file.
+zoterocraft-data-view-changed-pdf-disabled = The PDF has changed.
+zoterocraft-data-view-unreadable-pdf = This PDF could not be read.
+zoterocraft-data-view-unreadable-grant = If this paper stays ticked, accepting withdraws any reading permission this dataset currently gives for this file.
+zoterocraft-data-view-accept = Accept
+zoterocraft-data-view-cancel = Cancel
+zoterocraft-data-view-state = State
+zoterocraft-data-view-paper = Paper
+zoterocraft-data-view-unknown-paper = Paper details unavailable
+zoterocraft-data-view-unknown-field = Unknown field
+zoterocraft-data-view-unread-value = Not looked for yet
+zoterocraft-data-view-unreported-value = The paper does not report it
+zoterocraft-data-view-state-checked = Checked
+zoterocraft-data-view-state-not-checked = Not checked
+zoterocraft-data-view-state-doubtful = In doubt
+zoterocraft-data-view-state-to-read = Waiting to be read
+zoterocraft-data-view-state-nothing = No laser result
+zoterocraft-data-view-state-none-left = No results in this dataset
+zoterocraft-data-view-state-results = Has results
+zoterocraft-data-view-state-gone = No longer in Zotero
+zoterocraft-data-view-state-result-removed = This result was removed.
+zoterocraft-data-view-state-result-unavailable = This result is unavailable.
+zoterocraft-data-view-answer-for-result = { $subject }: { $text }
+zoterocraft-data-view-grants-stay = The AI's permissions for this paper stay as they are.
+zoterocraft-data-view-grants-stay-file = The AI's permissions for this paper stay as they are. If a PDF that is already allowed becomes available again, the AI can read that version.
+zoterocraft-data-view-state-duplicate = Duplicate paper
+zoterocraft-data-view-state-locked = Locked by data this version cannot read
+zoterocraft-data-view-state-waiting = New reading to review
+zoterocraft-data-view-state-conflict = Conflicting results
+zoterocraft-data-view-other-outside = The other copy is outside this dataset.
+zoterocraft-data-view-other-paper = Show the other copy
+zoterocraft-data-view-unsaved = Unsaved edits
+zoterocraft-data-view-by-hand = Enter a result by hand
+zoterocraft-data-view-previous = Previous result
+zoterocraft-data-view-next = Next result
+zoterocraft-data-view-close = Close
+zoterocraft-data-view-renew = Show the present state
+zoterocraft-data-view-stale = This paper has changed since you opened this result.
+zoterocraft-data-view-reading-gone = The new reading used in this draft is no longer available. Use “Undo this edit” on each value taken from it before saving.
+zoterocraft-data-view-check = Mark row as checked
+zoterocraft-data-view-review-row = Check…
+zoterocraft-data-view-correct = Correct…
+zoterocraft-data-view-save = Save
+zoterocraft-data-view-give-up = Discard edits
+zoterocraft-data-view-take-out = Take out of this dataset
+zoterocraft-data-view-remove = Remove result
+zoterocraft-data-view-ask-remove = Remove this result from every dataset? The AI cannot add this same result again.
+zoterocraft-data-view-yes = Yes
+zoterocraft-data-view-no = No
+zoterocraft-data-view-page = Page { $page }
+zoterocraft-data-view-not-reported = Not reported
+zoterocraft-data-view-take-back = Undo this edit
+zoterocraft-data-view-undo-place = Undo source change
+zoterocraft-data-view-current-value = Now: { $value }
+zoterocraft-data-view-current-value-empty = No value is saved for this field.
+zoterocraft-data-view-draft-blocks-remove = Save or discard your edits before removing this result.
+zoterocraft-data-view-earlier-place = Source of the earlier value
+zoterocraft-data-view-confirm-place = Confirm this source
+zoterocraft-data-view-remove-place = Remove this source
+zoterocraft-data-view-place-confirmed = Source confirmed
+zoterocraft-data-view-place-removed = Source removed from draft
+zoterocraft-data-view-take-fields = Use ticked fields
+zoterocraft-data-view-doubt-not-on-page = The value could not be found on the cited page.
+zoterocraft-data-view-doubt-other-quantity = The value appears beside a different quantity on the cited page.
+zoterocraft-data-view-doubt-from-figure = The value was read from a figure and needs checking.
+zoterocraft-data-view-doubt-page-without-text = The cited page has no readable text to check.
+zoterocraft-data-view-doubt-outside-limits = The value is outside the expected range for this quantity.
+zoterocraft-data-view-doubt-contradiction = This value and another value in the result cannot both be right.
+zoterocraft-data-view-doubt-unread-pages = Some pages could not be read, so there may still be a laser result.
+zoterocraft-data-view-fault-bad-number = Enter a number or a range from low to high.
+zoterocraft-data-view-fault-comma = Use a decimal point instead of a comma.
+zoterocraft-data-view-fault-no-unit = Add the unit shown in the paper.
+zoterocraft-data-view-fault-other-unit = Use a unit for this quantity and the same unit at both ends of a range.
+zoterocraft-data-view-fault-unknown-choice = Enter one of the choices for this field.
+zoterocraft-data-view-fault-too-long = Shorten this entry before saving.
+zoterocraft-data-view-fault-unknown-field = This field is no longer available.
+zoterocraft-data-view-nothing-to-look = There are no papers to look at.
+zoterocraft-data-view-take = Add as a separate result
+zoterocraft-data-view-dismiss = Dismiss
+zoterocraft-data-view-dismiss-run-by = Dismiss readings from { $client } · { $run }…
+zoterocraft-data-view-ask-run =
+    { $count ->
+        [one] Dismiss the { $count } reading shown for this run?
+       *[other] Dismiss the { $count } readings shown for this run?
+    }
+zoterocraft-data-view-keep = Keep this result
+zoterocraft-data-view-keep-removed = Keep the result removed
+zoterocraft-data-view-taken-out = Taken out of this dataset
+zoterocraft-data-view-put-back = Put back
+zoterocraft-data-view-answer-saved = Saved.
+zoterocraft-data-view-answer-changed = The data changed. Review the current data before trying again.
+zoterocraft-data-view-answer-not-ready = A new result needs a name, at least one value, and a paper title from Zotero. If you are editing a result, check the values and any new readings you used.
+zoterocraft-data-view-answer-draft = This result has a draft. Save or discard the edits first.
+zoterocraft-data-view-answer-refused = The data could not accept this change.
+zoterocraft-data-view-answer-not-now = The data are temporarily unavailable. Try again when they are open.
+zoterocraft-data-view-answer-failed = Saving was interrupted.
+zoterocraft-data-view-place-opened = The PDF opened at this page.
+zoterocraft-data-view-place-other-file = The PDF has changed. Check the source in the current file.
+zoterocraft-data-view-place-missing = The PDF is missing or no longer belongs to this paper.
+zoterocraft-data-view-place-unknown = Zotero could not confirm that the PDF opened.
+zoterocraft-data-view-loading = Opening the data…
+zoterocraft-data-view-result-counts =
+    { $total ->
+        [one] { $total } result
+       *[other] { $total } results
+    } · { $checked } checked · { $not-checked } not checked · { $doubtful } in doubt
+zoterocraft-data-view-service-running = AI service on · Port { $port }
+zoterocraft-data-view-service-off = AI service off
+zoterocraft-data-view-service-port-in-use = The AI service stopped because its port is in use.
+zoterocraft-data-view-service-failed = The AI service could not start.
+zoterocraft-data-view-written-again =
+    { $count ->
+        [one] Restored { $count } missing change to the history.
+       *[other] Restored { $count } missing changes to the history.
+    } No action is needed.
+zoterocraft-data-view-database-recovered = The data were restored from the history.
+zoterocraft-data-view-unfinished = An unfinished change was found when opening the data.
+zoterocraft-data-view-may-be-lost = The last change may be missing.
+zoterocraft-data-view-unrecognized-entries =
+    { $count ->
+        [one] This version could not read { $count } record.
+       *[other] This version could not read { $count } records.
+    }
+zoterocraft-data-view-stop-locked = The data are already open elsewhere.
+zoterocraft-data-view-stop-damaged = The data could not be recovered from their files.
+zoterocraft-data-view-stop-newer = These data need a newer version of Zotero Craft.
+zoterocraft-data-view-stop-no-access = Zotero Craft could not read or write the data files.
+zoterocraft-data-view-stop-disk-full = The disk is full.
+zoterocraft-data-view-may-have-saved = The last change may already be there after opening again. Review the data before repeating it.
+zoterocraft-data-view-open-again = Open again
+zoterocraft-data-view-drawing-failed = The Data view could not be displayed.
+zoterocraft-data-view-action-unavailable = The Data view could not complete this action.
+zoterocraft-data-view-name-required = Enter a name for the dataset.
+zoterocraft-data-view-take-fields-unavailable = Choose fields from one waiting reading. Undo any fields taken from a different reading first.
+zoterocraft-data-view-field-operation-mode = Operation mode
+zoterocraft-data-view-field-geometry = Geometry
+zoterocraft-data-view-field-gain-medium = Gain medium
+zoterocraft-data-view-field-architecture = Architecture
+zoterocraft-data-view-field-wavelength = Laser wavelength
+zoterocraft-data-view-field-output-power = Average output power
+zoterocraft-data-view-field-incident-pump-power = Incident pump power
+zoterocraft-data-view-field-absorbed-pump-power = Absorbed pump power
+zoterocraft-data-view-field-threshold-power = Threshold
+zoterocraft-data-view-field-slope-efficiency-incident = Slope efficiency, incident pump power
+zoterocraft-data-view-field-slope-efficiency-absorbed = Slope efficiency, absorbed pump power
+zoterocraft-data-view-field-slope-efficiency = Slope efficiency, basis not stated
+zoterocraft-data-view-field-optical-efficiency-incident = Optical efficiency, incident pump power
+zoterocraft-data-view-field-optical-efficiency-absorbed = Optical efficiency, absorbed pump power
+zoterocraft-data-view-field-optical-efficiency = Optical efficiency, basis not stated
+zoterocraft-data-view-field-pulse-duration = Pulse duration
+zoterocraft-data-view-field-repetition-rate = Repetition rate
+zoterocraft-data-view-field-pulse-energy = Pulse energy
+zoterocraft-data-view-field-peak-power = Peak power
+zoterocraft-data-view-field-pulse-shape = Pulse shape
+zoterocraft-data-view-field-beam-quality = Beam quality M²
+zoterocraft-data-view-position = { $position } of { $total }
+
+zoterocraft-data-view-dataset-review-count = { $count } to look at
+zoterocraft-data-view-dataset-nothing-to-look = Nothing to look at
+zoterocraft-data-view-empty-choice = Not filled in
+zoterocraft-data-view-open-page = Open page { $page }
+zoterocraft-data-view-pdf-number = PDF { $number }
+zoterocraft-data-view-figure = Figure { $number }
+zoterocraft-data-view-table-part = Table { $number }
+zoterocraft-data-view-other-values = Other values in this row: { $values }
+zoterocraft-data-view-read-again-by = { $client } read this paper again.
+zoterocraft-data-view-reading-runs = Reading runs
+zoterocraft-data-view-review-remove = Remove…
+zoterocraft-data-view-choice-cw = CW
+zoterocraft-data-view-choice-q-switched = Q-switched
+zoterocraft-data-view-choice-mode-locked = Mode-locked
+zoterocraft-data-view-choice-gain-switched = Gain-switched
+zoterocraft-data-view-choice-other = Other
+zoterocraft-data-view-choice-waveguide = Waveguide
+zoterocraft-data-view-choice-bulk = Bulk
+zoterocraft-data-view-choice-thin-disk = Thin disk
+zoterocraft-data-view-choice-slab = Slab
+zoterocraft-data-view-choice-single-crystal-fibre = Single-crystal fibre
+zoterocraft-data-view-choice-fibre = Fibre
+zoterocraft-data-view-choice-oscillator = Oscillator
+zoterocraft-data-view-choice-amplifier = Amplifier
+zoterocraft-data-view-choice-gaussian = Gaussian
+zoterocraft-data-view-choice-sech2 = Sech²

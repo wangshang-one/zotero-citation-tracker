@@ -14,6 +14,13 @@ export const RAIL_SYNC_STATES = [
   "off",
 ] as const;
 export type RailSyncState = (typeof RAIL_SYNC_STATES)[number];
+export type CenterPart = "citations" | "data";
+const rails = new WeakMap<Element, CenterRail>();
+
+export function centerRailIn(document: Document): CenterRail | undefined {
+  const element = document.getElementById("citation-center-rail");
+  return element ? rails.get(element) : undefined;
+}
 
 const syncText = (state: RailSyncState) =>
   `center-rail-sync-${state}` as FluentMessageId;
@@ -26,25 +33,33 @@ const syncText = (state: RailSyncState) =>
 export class CenterRail {
   readonly element: HTMLElement;
   private readonly sync: HTMLButtonElement;
+  private readonly citations: HTMLButtonElement;
+  private readonly data: HTMLButtonElement;
+  private readonly hint: HTMLElement;
+  private readonly choices = new Set<(part: CenterPart) => void>();
 
   constructor(private readonly document: Document) {
     this.element = this.html("nav", "cc-rail");
     this.element.id = "citation-center-rail";
     this.element.setAttribute("aria-label", getString("center-rail-label"));
 
-    const citations = this.entry("citations", [
+    rails.set(this.element, this);
+    const citations = (this.citations = this.entry("citations", [
       getString("center-rail-citations"),
-    ]);
+    ]));
     citations.setAttribute("aria-current", "page");
 
     // Not `disabled`: the keys reach it and a screen reader reads its hint.
-    const data = this.entry("data", [getString("center-rail-data")]);
-    data.setAttribute("aria-disabled", "true");
-    const hint = this.html("div", "cc-rail-hint");
+    const data = (this.data = this.entry("data", [
+      getString("center-rail-data"),
+    ]));
+    const hint = (this.hint = this.html("div", "cc-rail-hint"));
     hint.id = "citation-center-rail-data-hint";
     hint.setAttribute("role", "tooltip");
     hint.textContent = getString("center-rail-data-later");
-    data.setAttribute("aria-describedby", hint.id);
+    this.allowData(false);
+    citations.addEventListener("click", () => this.select("citations"));
+    data.addEventListener("click", () => this.select("data"));
     const later = this.html("div");
     later.append(data, hint);
 
@@ -67,6 +82,37 @@ export class CenterRail {
     foot.append(this.sync, settings);
     this.element.append(citations, later, foot);
     this.showSync("unsynced");
+  }
+
+  choose(listener: (part: CenterPart) => void): () => void {
+    this.choices.add(listener);
+    return () => {
+      this.choices.delete(listener);
+    };
+  }
+
+  allowData(on: boolean): void {
+    this.hint.hidden = on;
+    if (on) {
+      this.data.removeAttribute("aria-disabled");
+      this.data.removeAttribute("aria-describedby");
+    } else {
+      this.data.setAttribute("aria-disabled", "true");
+      this.data.setAttribute("aria-describedby", this.hint.id);
+      if (this.data.hasAttribute("aria-current")) this.select("citations");
+    }
+  }
+
+  select(part: CenterPart): void {
+    if (part === "data" && this.data.getAttribute("aria-disabled") === "true")
+      return;
+    const [current, other] =
+      part === "data"
+        ? [this.data, this.citations]
+        : [this.citations, this.data];
+    other.removeAttribute("aria-current");
+    current.setAttribute("aria-current", "page");
+    for (const listener of this.choices) listener(part);
   }
 
   showSync(state: RailSyncState): void {

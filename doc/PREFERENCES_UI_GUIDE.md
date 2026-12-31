@@ -21,8 +21,9 @@ already supplies the relevant behavior.
 1. **Pane title.** Keep the pane-level “Zotero Craft” heading supplied by
    Zotero. Do not remove, restyle, or duplicate it in plugin markup; allowing
    the host preferences UI to render it preserves Zotero's default structure.
-2. **Feature title.** OpenAlex Connection, Supabase Connection, MCP Access and Window are
-   peers, in this order, with Window last, as its Auto suits most. How often
+2. **Feature title.** OpenAlex Connection, Supabase Connection, MCP Access, Paper Data and Window are
+   peers, in this order, with Window last, as its Auto suits most. Paper Data
+   is shown when that part is enabled. How often
    citations are checked is a setting of the OpenAlex connection and has no title
    of its own, as the sync mode has none under Supabase (the user, 2026-12-28). Each visible feature must be a
    top-level `groupbox` with a `<label><html:h2>…</html:h2></label>` title. Do

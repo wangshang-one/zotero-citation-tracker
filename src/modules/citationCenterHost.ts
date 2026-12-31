@@ -7,6 +7,11 @@ import { registerNativeTypography } from "./nativeTypography";
 import { setWindowIdentity } from "./windowIdentity";
 import { followChosenTheme } from "./windowTheme";
 import { holdWindowMaterial, releaseWindowMaterial } from "./windowMaterial";
+import { centerRailIn } from "./centerRail";
+import { createDataView, type DataView } from "./paperData/dataView";
+import { paperDesk, watchPaperDesk } from "./paperData/paperPlugin";
+import { words } from "./paperData/dataViewDom";
+import { htmlElement } from "./windowDom";
 
 export interface CitationCenterHostCallbacks {
   loadCallback?: () => void;
@@ -51,6 +56,7 @@ export class CitationCenterHost {
     followChosenTheme(window, url);
     const material = holdWindowMaterial(window);
     let built = false;
+    let closeParts: (() => void) | undefined;
     const onLoad = () => {
       if (window.document.documentURI !== url) return;
       window.removeEventListener("load", onLoad);
@@ -73,6 +79,11 @@ export class CitationCenterHost {
         this.shell = undefined;
         this.callbacks.loadCallback?.();
         if (window.closed) return;
+        try {
+          closeParts = connectParts(window.document, host);
+        } catch {
+          Zotero.logError(new Error("The Data view could not connect"));
+        }
         built = true;
         // Gecko shows the window right after `load`, in the ordinary size that it was
         // opened with, and undoes a maximize() from here.
@@ -96,6 +107,11 @@ export class CitationCenterHost {
     window.addEventListener("unload", () => {
       if (window.document.documentURI !== url) return;
       try {
+        closeParts?.();
+      } catch {
+        Zotero.logError(new Error("The Data view could not close"));
+      }
+      try {
         if (built) {
           const last = getPref("centerWindowLast");
           const next = closingSize(last, window);
@@ -108,4 +124,71 @@ export class CitationCenterHost {
       this.callbacks.unloadCallback?.();
     });
   }
+}
+
+function connectParts(
+  document: Document,
+  host: Element,
+): (() => void) | undefined {
+  const rail = centerRailIn(document);
+  const citations = document.querySelector<HTMLElement>(
+    "#citation-center-layout",
+  );
+  if (!rail || !citations) return;
+  let view: DataView | undefined;
+  let fallback: HTMLElement | undefined;
+
+  function showData() {
+    const desk = paperDesk();
+    if (!desk) {
+      rail!.select("citations");
+      return;
+    }
+    try {
+      if (!view) {
+        view = createDataView(document, desk);
+        host.append(view.element);
+      }
+      fallback?.remove();
+      fallback = undefined;
+      view.show();
+    } catch {
+      view?.close();
+      view = undefined;
+      fallback?.remove();
+      fallback = htmlElement(document, "div");
+      fallback.className = "data-unavailable";
+      const status = htmlElement(document, "p", words("drawing-failed"));
+      status.setAttribute("role", "status");
+      const again = htmlElement(document, "button", words("open-again"));
+      again.type = "button";
+      again.dataset.act = "open-again";
+      again.addEventListener("click", showData);
+      fallback.append(status, again);
+      host.append(fallback);
+    }
+    citations!.hidden = true;
+  }
+
+  const unchoose = rail.choose((part) => {
+    if (part === "data") showData();
+    else {
+      view?.hide();
+      if (fallback) fallback.hidden = true;
+      citations.hidden = false;
+    }
+  });
+  rail.allowData(!!paperDesk());
+  const stop = watchPaperDesk(() => {
+    rail.allowData(!!paperDesk());
+    view?.close();
+    view = undefined;
+    fallback?.remove();
+    fallback = undefined;
+  });
+  return () => {
+    stop();
+    unchoose();
+    view?.close();
+  };
 }

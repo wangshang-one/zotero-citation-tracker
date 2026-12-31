@@ -5,17 +5,17 @@ leaves a working window. Where this document and another one disagree on the loo
 what is built. What the views do is owned by
 [the Center design](CITATION_CENTER_DESIGN.md) and [the Map design](CITATION_MAP_DESIGN.md).
 
-| Package | Content                                                                                                        | State   |
-| ------- | -------------------------------------------------------------------------------------------------------------- | ------- |
-| A       | Named values and their check, ground, colours of meaning, states, menus, title bar                             | Built   |
-| B       | The list: All and Unread, no viewing history, the number of unread citations, its footer, no folding, its rows | Built   |
-| C       | The rail: the parts of the program, the state of the synchronization, the settings; the first copied signs     | Built   |
-| D       | Toolbar and content: switches, filters, Paper Info, rows of results, wrapping, narrow windows                  | Built   |
-| E       | Over the Map: controls, captions, years, footers, focus after Pause or Cancel                                  | Built   |
-| F       | Details: frosted grounds, one way on after a stopped read, legend, scale, adding from a card, plain sentences  | Built   |
-| Later   | The data part                                                                                                  | To come |
+| Package | Content                                                                                                        | State                      |
+| ------- | -------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| A       | Named values and their check, ground, colours of meaning, states, menus, title bar                             | Built                      |
+| B       | The list: All and Unread, no viewing history, the number of unread citations, its footer, no folding, its rows | Built                      |
+| C       | The rail: the parts of the program, the state of the synchronization, the settings; the first copied signs     | Built                      |
+| D       | Toolbar and content: switches, filters, Paper Info, rows of results, wrapping, narrow windows                  | Built                      |
+| E       | Over the Map: controls, captions, years, footers, focus after Pause or Cancel                                  | Built                      |
+| F       | Details: frosted grounds, one way on after a stopped read, legend, scale, adding from a card, plain sentences  | Built                      |
+| Data    | Datasets, table, review list and result card                                                                   | Behind `paperData.enabled` |
 
-With F the window for the citations is complete. A rule marked **(data)** is decided and not built. Decisions of the user are
+With F the window for the citations is complete. The [Data design](PAPER_DATA_VIEW_DESIGN.md) owns the Data view and its acts. Decisions of the user are
 marked **user**; they are from 2026-12-26 unless a date says otherwise.
 
 ## What it is for
@@ -188,9 +188,10 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
 
 64 px: at the top Papers (the user, 2026-12-28; it holds citations and references, so Citations was too narrow) and Data, at the foot the sync state (a cloud with a tick, two arrows, an amber
 exclamation mark, or struck through, with the word) and Settings; an icon of 20 px over its label. The rail
-is there from the first version of the new window (user). Until the data part exists its entry stands in
-its place, greyed, can be reached with the keys and opens nothing; on pointing, on focus and to a screen
-reader it says that it comes in a later version. No second word stands in the 64 px.
+is there from the first version of the new window (user). While the data part is off, its entry is greyed and remains
+reachable by keyboard. On pointing, on focus and to a screen reader it says that the data come later. While the
+part is on, the rail opens Data on first use and keeps the papers and data in their own places.
+No second word stands in the 64 px.
 
 - _Width._ An entry's label stays on one line and is never cut; with enlarged type the rail grows to its longest
   label. The words of all states have one place, so that no state changes the width. In a low window the rail scrolls

@@ -6,6 +6,7 @@ import {
 import {
   REQUEST_BYTES,
   MCP_VERSIONS,
+  type GuideAnswer,
 } from "../src/modules/paperData/serviceContract";
 import { createPaperKeys } from "../src/modules/paperData/paperKeys";
 import { hash, rejection } from "./paperDataFixtures";
@@ -16,12 +17,31 @@ import {
   keyStorage,
   rpc,
   serviceFixture,
+  tool,
 } from "./paperServiceFixtures";
 
 describe("Paper MCP: keys and wire protocol", function () {
   this.timeout(90_000);
 
   afterEach(cleanupService);
+
+  it("gives the client the indexing, receipt and field instructions in the current guide", async function () {
+    const f = await serviceFixture();
+    const { guide, version } = tool<GuideAnswer>(
+      await f.send(call("get_guide")),
+    );
+    assert.equal(version, hash(guide).slice(0, 12));
+    for (const instruction of [
+      'read_paper gives the total page count in "count"',
+      'A fault\'s "point" is a zero-based index',
+      '"waits": true means something is waiting for the researcher, and "waits": false means nothing is waiting. Both mean you are done.',
+      'A "not-checked" result or a doubt needs no further work from you',
+      "returns the same receipt, with the same IDs",
+      "Follow the dataset's instructions about which results to take",
+      "Fill every field the paper gives for the point, starting with the wanted fields",
+    ])
+      assert.include(guide, instruction);
+  });
 
   it("stores digests, rejects damaged storage as a whole, and revokes loaded keys", async function () {
     const storage = keyStorage();

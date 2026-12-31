@@ -40,9 +40,10 @@
     .zoterocraft-field-row { flex: 1; min-width: 0; grid-template-columns:
     minmax(11em, max-content) minmax(0, 1fr); }
     .zoterocraft-openalex-connection-row input { width: 100%; min-width: 0; }
-    .zoterocraft-openalex-status-grid { display: grid; grid-template-columns:
-    max-content minmax(0, 1fr); column-gap: 5px; row-gap: 8px; margin-top: 12px;
-    color: var(--fill-secondary, #666); }
+    .zoterocraft-paper-code { user-select: text; white-space: pre-wrap;
+    overflow-wrap: anywhere; } .zoterocraft-openalex-status-grid { display:
+    grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 5px;
+    row-gap: 8px; margin-top: 12px; color: var(--fill-secondary, #666); }
     #zoterocraft-supabase-publishable-key::-moz-reveal { margin-inline: 10px
     6px; } .zoterocraft-note { margin: 4px 0 0; color: var(--fill-secondary,
     #666); line-height: 1.45; } .zoterocraft-warning { color: inherit; }
@@ -326,6 +327,87 @@
           data-l10n-id="pref-mcp-open"
           aria-describedby="zoterocraft-mcp-status"
       /></hbox>
+    </vbox>
+  </groupbox>
+
+  <groupbox
+    id="zoterocraft-paper-settings"
+    aria-labelledby="zoterocraft-paper-title"
+    hidden="true"
+  >
+    <label>
+      <html:h2 id="zoterocraft-paper-title" data-l10n-id="pref-paper-title" />
+    </label>
+    <vbox class="indented-pref">
+      <checkbox
+        id="zoterocraft-paper-service"
+        native="true"
+        data-l10n-id="pref-paper-service"
+        aria-describedby="zoterocraft-paper-status"
+      />
+      <hbox align="center">
+        <html:label
+          for="zoterocraft-paper-port"
+          data-l10n-id="pref-paper-port"
+        />
+        <html:input
+          id="zoterocraft-paper-port"
+          type="text"
+          inputmode="numeric"
+          size="6"
+          aria-describedby="zoterocraft-paper-message"
+        />
+      </hbox>
+      <html:p
+        id="zoterocraft-paper-status"
+        class="zoterocraft-note"
+        role="status"
+      />
+      <vbox id="zoterocraft-paper-clients" />
+      <hbox class="zoterocraft-actions">
+        <button id="zoterocraft-paper-new" data-l10n-id="pref-paper-new" />
+      </hbox>
+      <html:p
+        id="zoterocraft-paper-message"
+        class="zoterocraft-note"
+        role="status"
+      />
+      <vbox id="zoterocraft-paper-notice" hidden="true" no-highlight="">
+        <html:p id="zoterocraft-paper-key-note" class="zoterocraft-note" />
+        <html:code id="zoterocraft-paper-key" class="zoterocraft-paper-code" />
+        <html:p
+          class="zoterocraft-note"
+          data-l10n-id="pref-paper-claude-setup"
+        />
+        <html:code
+          id="zoterocraft-paper-claude-command"
+          class="zoterocraft-paper-code"
+        />
+        <hbox class="zoterocraft-actions">
+          <button
+            id="zoterocraft-paper-copy-claude"
+            data-l10n-id="pref-paper-copy-claude"
+          />
+        </hbox>
+        <html:p
+          class="zoterocraft-note"
+          id="zoterocraft-paper-codex-instructions"
+        />
+        <html:code
+          id="zoterocraft-paper-codex-config"
+          class="zoterocraft-paper-code"
+        />
+        <hbox class="zoterocraft-actions">
+          <button
+            id="zoterocraft-paper-copy-codex"
+            data-l10n-id="pref-paper-copy-codex"
+          />
+          <button
+            id="zoterocraft-paper-close-key"
+            data-l10n-id="pref-paper-close-key"
+          />
+        </hbox>
+      </vbox>
     </vbox>
   </groupbox>
 

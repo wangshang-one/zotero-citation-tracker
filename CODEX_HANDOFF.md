@@ -11,21 +11,17 @@ kept on the user's computer (`publication\` and `history-rewrite\` of the record
 MCP service through which an AI reads papers and writes values. The baseline is [the design](doc/design/PAPER_DATA_DESIGN.md)
 with `src/modules/paperData/contract.ts`; it names the five packages under "Order".
 
-**Packages 1 (store, model, checks) and 2 (the service, protections P2, P4 and P5) are done.** The part starts and ends with the plugin
-(`src/modules/paperData/paperPlugin.ts`), but both settings (`paperData.enabled`, `paperData.service`) are off and nothing in the plugin
-switches them on. Findings and confirmations: `paper-data\findings.md`, `package-1\` and `package-2\` of the records.
+**Packages 1 (store, model, checks), 2 (the service) and 3 (the view "Data" with its settings and the guide) are done** (2026-12-31). The part starts and ends
+with the plugin (`src/modules/paperData/paperPlugin.ts`), but `paperData.enabled` is off and nothing in the plugin switches it on, so the window shows the
+data as "later" as before. The design of the view is `doc/design/PAPER_DATA_VIEW_DESIGN.md` with `viewContract.ts`; findings and their closure:
+`paper-data\findings.md`; pictures of the window as it is, in both languages and tones: `package-3\pictures-real-2\`.
 
-**Test 10 has passed** (2026-12-31): Codex and Claude Code read, submitted, corrected a fault and submitted again, each in an isolated Zotero with
-invented papers. Records: `package-2\test10-codex\`, `package-2\test10-claude-2\` (`test10-claude\` ran in plan mode and submitted nothing, a mistake
-of the start). What both found unclear in the guide or the answers is in `package-3\README.md`.
-**Now: package 3,** the view "Data". The user has chosen the card over the table, in frosted glass like the card of a work in the Map. Its design is
-`doc/design/PAPER_DATA_VIEW_DESIGN.md` with `viewContract.ts`. **Part a, the desk, is done** (`dataDesk.ts`, `deskCard.ts`, `deskProposal.ts`, `typedValue.ts`;
-2026-12-31): 513 tests of the data of papers pass, 28 of 28 faults are found, Codex Sol and Astra have confirmed the work, and the re-review by Claude Fable
-blocks nothing (`paper-data\findings.md`, "package 3").
-**Next: part b** (normal risk): the window, the settings and the guide, with `zoteroDesk.ts` and its tests against the real Zotero. What it must bring, the files and the
-commands: `package-3\corrections.md`, "For part b"; what the user has decided and what the package has to bring besides: the [roadmap](ROADMAP.md#paper-data).
-First step: the skill `zotero-craft-ui` and [the main window](doc/design/MAIN_WINDOW_DESIGN.md), then a picture of the window for the user before it is built.
-The user has named the papers for the trial of package 5 (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`).
+**Now: package 4,** the chart and the computed values. The user has seen the pictures and decided (2026-12-31): a standard figure of the data for papers and slides; whether
+a value is checked stands in the table and in the card of a point alone. The design is written and confirmed by Codex Sol high (one difference of opinion is named in it): `package-4\design-chart.md` of
+the records, with the interface `contract-chart.ts` and the pictures `pictures-3\`. **Next step:** take the design into `doc/design/PAPER_DATA_CHART_DESIGN.md` and the interface into
+`viewContract.ts` (`DatasetBody.chart` gets `scale` and `group`; the first section of "Tests" for part a), then the critical tests by `package-4\brief-tests.md` (Claude Opus high, `file-writer`),
+their review (Astra medium), the code (Codex Sol high), fault check, confirmation and review; then the drawing.
+Then package 5, the trial with the papers that the user has named (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`).
 
 - Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).
 - Zotero 11 (0.28.0) runs on both computers since 2026-12-30, the item is closed. Its records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`
@@ -34,7 +30,7 @@ The user has named the papers for the trial of package 5 (2026-12-30, twenty tit
   Ubuntu `~/tools/zotero-11.0`. The installed Zotero is 11.0 since 2026-12-30. `D:\zc-z11` is a clone for faults and trials.
 - An unknown group name stops the whole `test:parallel` ("No such test file or group").
 
-Families, 2026-12-31 13:00: Claude usable (session 20 %, week 17 %, Fable 17 %, reset 2027-01-05 17:00; paid usage off; read again before each call); Codex usable (7d 11 %, reset 2027-01-06 11:45).
+Families, 2026-12-31 16:50: Claude usable (session 9 %, week 20 %, Fable 18 %, reset 2027-01-05 17:00; paid usage off; read again before each call); Codex usable (7d about 12 %, reset 2027-01-06 11:45).
 
 - `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
   `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.

@@ -1,5 +1,6 @@
 import { config } from "../../../package.json";
 import { getPref, setPref } from "../../utils/prefs";
+import { createDataDesk } from "./dataDesk";
 import { defaultPaperEnvironment } from "./paperEnvironment";
 import { createPaperKeys } from "./paperKeys";
 import { createPaperPart } from "./paperPart";
@@ -10,44 +11,163 @@ import type {
   StartPapers,
   StopPapers,
 } from "./serviceContract";
+import type { DataDesk } from "./viewContract";
+import { zoteroDesk } from "./zoteroDesk";
 import { zoteroPapers } from "./zoteroPapers";
 import { zoteroText } from "./zoteroText";
 
 let part: PaperPart | null = null;
-let observers: symbol[] = [];
+let desk: ReturnType<typeof ownDesk> | null = null;
+let stopWatchingPart: (() => void) | undefined;
+const observers: symbol[] = [];
+const deskListeners = new Set<() => void>();
 
 export const papers: Papers = () => part;
+export const paperDesk = (): DataDesk | null => desk?.data ?? null;
+
+export function watchPaperDesk(listener: () => void): () => void {
+  const watch = () => listener();
+  deskListeners.add(watch);
+  return () => {
+    deskListeners.delete(watch);
+  };
+}
+
+function tellDeskChanged() {
+  for (const listener of [...deskListeners]) {
+    if (!deskListeners.has(listener)) continue;
+    try {
+      listener();
+    } catch {
+      Zotero.logError(
+        new Error("A data window could not follow the paper desk"),
+      );
+    }
+  }
+}
+
+export function paperKeys() {
+  return createPaperKeys({
+    read: () => getPref("paperData.keys"),
+    write: (keys) => void setPref("paperData.keys", keys),
+  });
+}
+
+function reportStartError() {
+  // Its words can hold a path.
+  Zotero.logError(new Error("The data of papers could not be started"));
+}
+
+function clearDesk() {
+  const retired = desk;
+  desk = null;
+  if (retired) {
+    try {
+      retired.end();
+    } finally {
+      tellDeskChanged();
+    }
+  }
+}
+
+function ownDesk(started: PaperPart) {
+  let active = true;
+  let changed: (() => void) | undefined;
+  const tell = () => changed?.();
+  const data = createDataDesk({
+    part: {
+      state: () => (active ? started.state() : { state: "off" }),
+      apply: () => started.apply(),
+      close: () => started.close(),
+      reopen: () => (active ? started.reopen() : Promise.resolve()),
+      watch(listener) {
+        changed = listener;
+        return () => {
+          changed = undefined;
+        };
+      },
+    },
+    library: zoteroPapers(),
+    text: zoteroText(),
+    ...zoteroDesk(),
+  });
+  return {
+    data,
+    tell,
+    end() {
+      active = false;
+      tell();
+      changed = undefined;
+    },
+  };
+}
 
 export const startPapers: StartPapers = (make = productionPart) => {
   if (part) return;
   try {
     const started = make();
     part = started;
-    observers = ["enabled", "service", "port"].map((name) =>
-      Zotero.Prefs.registerObserver(
-        `${config.prefsPrefix}.paperData.${name}`,
-        () => void started.apply(),
-        true,
-      ),
-    );
-    void started.apply();
+    const syncDesk = () => {
+      try {
+        if (part !== started) return;
+        if (started.state().state === "off") clearDesk();
+        else if (desk) desk.tell();
+        else {
+          desk = ownDesk(started);
+          tellDeskChanged();
+        }
+      } catch {
+        reportStartError();
+      }
+    };
+    stopWatchingPart = started.watch(syncDesk);
+    syncDesk();
+    const apply = () => {
+      if (part !== started) return;
+      try {
+        void started.apply().catch(reportStartError);
+      } catch {
+        reportStartError();
+      }
+    };
+    for (const name of ["enabled", "service", "port"])
+      observers.push(
+        Zotero.Prefs.registerObserver(
+          `${config.prefsPrefix}.paperData.${name}`,
+          apply,
+          true,
+        ),
+      );
+    apply();
   } catch {
-    // Its words can hold a path.
-    Zotero.logError(new Error("The data of papers could not be started"));
+    reportStartError();
+    void stopPapers();
   }
 };
 
 export const stopPapers: StopPapers = async () => {
   const stopped = part;
   part = null;
+  const unwatch = stopWatchingPart;
+  stopWatchingPart = undefined;
+  for (const end of [clearDesk, unwatch])
+    try {
+      end?.();
+    } catch {
+      Zotero.logError(new Error("The data of papers could not stop watching"));
+    }
   for (const observer of observers.splice(0))
     try {
       Zotero.Prefs.unregisterObserver(observer);
     } catch {
       Zotero.logError(new Error("A setting of the papers is still watched"));
     }
-  if ((await stopped?.close()) === "given-up")
-    Zotero.logError(new Error("The data of papers did not close in time"));
+  try {
+    if ((await stopped?.close()) === "given-up")
+      Zotero.logError(new Error("The data of papers did not close in time"));
+  } catch {
+    Zotero.logError(new Error("The data of papers could not be closed"));
+  }
 };
 
 function productionPart(): PaperPart {
@@ -58,10 +178,7 @@ function productionPart(): PaperPart {
       service: () => getPref("paperData.service"),
       port: () => getPref("paperData.port"),
     },
-    keys: createPaperKeys({
-      read: () => getPref("paperData.keys"),
-      write: (keys) => void setPref("paperData.keys", keys),
-    }),
+    keys: paperKeys(),
     library: zoteroPapers(),
     text: zoteroText(),
     startService: startPaperService,

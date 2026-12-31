@@ -664,7 +664,7 @@ describe("The size of the main window", function () {
         [...group.parentElement!.querySelectorAll("groupbox")].map((each) =>
           each.getAttribute("aria-labelledby"),
         ),
-        ["openalex", "sync", "mcp", "window"].map(
+        ["openalex", "sync", "mcp", "paper", "window"].map(
           (name) => `${config.addonRef}-${name}-title`,
         ),
       );

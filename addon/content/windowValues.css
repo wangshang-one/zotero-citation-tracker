@@ -44,6 +44,14 @@
   --ct-space-2: 8px;
   --ct-space-3: 12px;
   --ct-space-4: 16px;
+  --ct-data-sidebar: min(22%, 300px);
+  --ct-data-stripe: 3px;
+  --ct-data-row: 32px;
+  --ct-data-card-width: 820px;
+  --ct-data-field-width: 320px;
+  --ct-data-footer-height: 25%;
+  --data-depth: 0;
+  --data-head-height: 0px;
 
   --ct-corner-control: 4px;
   --ct-corner-switch: 6px;

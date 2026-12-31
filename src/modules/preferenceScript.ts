@@ -121,6 +121,14 @@ export function registerPrefsScripts(window: Window): void {
   let ended = false;
   const stopped = watchPluginStop();
 
+  void import("./paperData/paperSettings")
+    .then(({ registerPaperSettings }) => {
+      if (!window.closed && !ended && !stopped()) registerPaperSettings(window);
+    })
+    .catch(() =>
+      Zotero.logError(new Error("Paper data settings could not be started")),
+    );
+
   void import("./preferenceTrackerSyncController")
     .then(({ registerTrackerSyncSettings }) => {
       if (!window.closed && !ended) registerTrackerSyncSettings(window);

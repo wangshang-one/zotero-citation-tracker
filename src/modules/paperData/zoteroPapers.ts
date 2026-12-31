@@ -2,13 +2,39 @@ import { normalizeCitationDoi } from "../citationIdentifiers";
 import type { PaperPath } from "./contract";
 import type { PaperLibrary, ZoteroPaper } from "./serviceContract";
 
-/** From what Zotero holds in memory; null: there is no such item. */
+/** From what Zotero holds in memory; null if the item cannot be found there. */
 export function itemAt(path: PaperPath): Zotero.Item | null {
-  const [library, key] = path.split("/items/");
-  for (const { libraryID } of Zotero.Libraries.getAll())
-    if (libraryPath(libraryID) === library)
-      return Zotero.Items.getByLibraryAndKey(libraryID, key) || null;
-  return null;
+  const library = paperLibrary(path);
+  if (!library) return null;
+  const [, key] = path.split("/items/");
+  return inMemory(library.libraryID, key);
+}
+
+function inMemory(libraryID: number, key: string): Zotero.Item | null {
+  try {
+    return Zotero.Items.getByLibraryAndKey(libraryID, key) || null;
+  } catch (error) {
+    if ((error as { name?: string } | null)?.name === "UnloadedDataException")
+      return null;
+    throw error;
+  }
+}
+
+function paperLibrary(path: PaperPath) {
+  const [library] = path.split("/items/");
+  return Zotero.Libraries.getAll().find(
+    ({ libraryID }) => libraryPath(libraryID) === library,
+  );
+}
+
+/** Let Zotero load a cold library, or join a load it has already started. */
+export async function loadPaperItems(of: PaperPath | number): Promise<boolean> {
+  const library =
+    typeof of === "number" ? Zotero.Libraries.get(of) : paperLibrary(of);
+  if (!library) return false;
+  const { libraryID } = library;
+  if (!library.getDataLoaded("item")) await library.waitForDataLoad("item");
+  return Zotero.Libraries.get(libraryID) === library;
 }
 
 function libraryPath(libraryID: number): string | null {
@@ -26,7 +52,7 @@ const isPaper = (item: Zotero.Item | null): item is Zotero.Item =>
 export function pdfAt(path: PaperPath, key: string): Zotero.Item | null {
   const paper = itemAt(path);
   if (!isPaper(paper)) return null;
-  const pdf = Zotero.Items.getByLibraryAndKey(paper.libraryID, key) || null;
+  const pdf = inMemory(paper.libraryID, key);
   return pdf?.isPDFAttachment() && !pdf.deleted && pdf.parentItemID === paper.id
     ? pdf
     : null;
@@ -35,6 +61,7 @@ export function pdfAt(path: PaperPath, key: string): Zotero.Item | null {
 export function zoteroPapers(): PaperLibrary {
   return {
     async paper(path) {
+      if (!(await loadPaperItems(path))) return null;
       const item = itemAt(path);
       if (!isPaper(item)) return null;
       await item.loadAllData();

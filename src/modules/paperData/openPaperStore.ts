@@ -542,6 +542,8 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
     const standing = shown ? model.standing(object, paper) : null;
     if (!standing) return wrong("Not a point of this paper");
     const { heads, results, reading } = standing;
+    if (heads.length > 1 && point !== "removed" && chosen === undefined)
+      wrong("Choose a result of this contradiction");
     if (heads.length) {
       previous = heads.map(({ id }) => id);
       readings = heads.flatMap(({ body }) => body.readings);

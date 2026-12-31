@@ -114,7 +114,7 @@ describe("Paper data: user acts and heads", function () {
     assert.deepInclude(saved[0].body, { point: row.point, checked: true });
   });
 
-  it("excludes both conflicting results and resolves them by naming both heads", async function () {
+  it("refuses a point without a chosen head and resolves the entire conflict with a choice", async function () {
     const env = await environment();
     const { store, dataset } = await prepared(env);
     const [original] = (await savePoint(store)).rows;
@@ -159,14 +159,23 @@ describe("Paper data: user acts and heads", function () {
         point("51", "Head", "output-power", null),
       ],
     );
-    const chosen = point("46", "Resolution", "output-power", null);
-    const answer = await recovered.saveResult({
+    const chosen = point("43", "Head", "output-power", null);
+    const change = {
       paper: A,
       state: conflict.state,
       object: original.object,
       snapshot: SNAPSHOT,
       point: chosen,
-    });
+    };
+    const frozen = await logText(env);
+    assert.instanceOf(
+      await rejection(() => recovered.saveResult(change)),
+      PaperInputError,
+    );
+    assert.equal(await logText(env), frozen);
+    assert.deepEqual(await recovered.paper(A), conflict);
+    assert.isNull(recovered.failed());
+    const answer = await recovered.saveResult({ ...change, chosen: one.id });
     assert.equal(answer.kind, "saved");
     assert.isEmpty(answer.view.conflicts);
     assert.deepEqual(
@@ -235,6 +244,7 @@ describe("Paper data: user acts and heads", function () {
       paper: A,
       object: before.object,
       state: view.state,
+      chosen: correction.id,
       snapshot: SNAPSHOT,
       point: changed,
     });

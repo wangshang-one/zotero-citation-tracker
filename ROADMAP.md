@@ -302,14 +302,17 @@ The packages inside stage 2 and the places of all other items are the lead's.
   its citation lines and the choice of works are those of the Map (`one-plugin`,
   `paper-data` above).
 - **State.** Designed anew for Zotero 11 on 2026-12-30 and confirmed by Codex Sol and Astra: [the design](doc/design/PAPER_DATA_DESIGN.md), with five
-  packages in order. The first two, the store with its checks and the service for the AI, are built (2026-12-31), and of the third, the view, part a (what is shown and what the user's acts do; no window yet). Both settings are off, and
-  nothing in the plugin switches them on yet.
+  packages in order. Three are built (2026-12-31): the store with its checks, the service for the AI, and [the view "Data"](doc/design/PAPER_DATA_VIEW_DESIGN.md)
+  with its settings. Left: 4, the chart, whose design is confirmed; 5, the trial with the twenty papers. The part is off, and
+  nothing in the plugin switches it on yet.
 - **Test 10 of the design has passed** (2026-12-31, isolated Zotero, invented papers; the user allowed all tools of the service for it): Codex and
   Claude Code each read both papers, were told the fault of a wrong unit, submitted correctly and made no second result by submitting again.
 - **The view "Data"** (the user, 2026-12-31): a result opens as a card over the table, not in place and not at the side, so that nothing moves and
   there is room to show and to act. The card is frosted glass like that of a work in the Map.
-- **With package 3:** the settings refuse the port 0, for which Zotero would take a port of its own that no client knows. The window says
-  that an act that was answered as failed can be there after the next opening.
+- **The chart** (the user, 2026-12-31) is a standard figure of the data for use elsewhere, in papers and slides: whether a value is checked
+  must not stand in it. The table and the card that a click on a point opens show it.
+- **Noticed for later:** each key pressed in the card draws the whole table anew: 40 ms with 300 results (2026-12-31, in Zotero 11).
+  Draw the card alone when datasets become larger.
 - **Before the start in the daily Zotero:** a paper keeps its place in the datasets when the user signs in to Zotero, which changes the path of the
   personal library.
   The first list of fields is extended after the trial for waveguides, single-crystal fibres and amplifiers.

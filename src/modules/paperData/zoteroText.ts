@@ -1,7 +1,7 @@
 import type { PdfPages } from "./contract";
 import { textBlocks } from "./pageText";
 import type { PaperText } from "./serviceContract";
-import { pdfAt } from "./zoteroPapers";
+import { loadPaperItems, pdfAt } from "./zoteroPapers";
 
 /** What Zotero makes of a file (`xpcom/sdt.js`, new in Zotero 11). */
 interface StructuredText {
@@ -13,6 +13,7 @@ interface StructuredText {
 export function zoteroText(): PaperText {
   return {
     async md5(paper, key) {
+      if (!(await loadPaperItems(paper))) return null;
       const path = await pdfAt(paper, key)?.getFilePathAsync();
       if (!path) return null;
       try {
@@ -24,6 +25,7 @@ export function zoteroText(): PaperText {
       }
     },
     async read(paper, key) {
+      if (!(await loadPaperItems(paper))) return null;
       const pdf = pdfAt(paper, key);
       const reader = pdf && (await textOf(pdf.id));
       if (!reader) return null;

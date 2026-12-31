@@ -3770,6 +3770,14 @@ async function openCitationCenterDialog(
       citationState = getCitationStateItemIndex();
 
       const applyOpenRequest = async (request: CitationCenterOpenRequest) => {
+        if (
+          request.paper ||
+          request.focusedItem ||
+          request.focusedRemote ||
+          request.view ||
+          request.intent === "unread"
+        )
+          rail.select("citations");
         const remotePaper = requestedReferencePaper(request);
         const previousView = currentView;
         const focused = document.activeElement;

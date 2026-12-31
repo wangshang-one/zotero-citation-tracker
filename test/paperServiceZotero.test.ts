@@ -6,8 +6,10 @@ import type {
   TakenAnswer,
 } from "../src/modules/paperData/serviceContract";
 import { zoteroPapers } from "../src/modules/paperData/zoteroPapers";
+import { zoteroDesk } from "../src/modules/paperData/zoteroDesk";
 import { zoteroText } from "../src/modules/paperData/zoteroText";
-import { DATASET, environment, logText } from "./paperDataFixtures";
+import { DATASET, environment, logText, rejection } from "./paperDataFixtures";
+import { realDelay } from "./testClock";
 import {
   call,
   cleanupService,
@@ -113,6 +115,191 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
     assert.isString(filePath);
     return { attachment, key: attachment.key, filePath: filePath as string };
   }
+
+  it("loads a cold group for each asynchronous paper lookup and keeps the synchronous check immediate", async function () {
+    let groupID = 2100000000;
+    while (Zotero.Groups.exists(groupID)) groupID--;
+    const group = new Zotero.Group({
+      groupID,
+      name: "Cold paper fixture library",
+      description: "",
+      version: 1,
+    });
+    group.editable = group.filesEditable = true;
+    await group.saveTx();
+    remove.push(() => group.eraseTx());
+    const { libraryID } = group;
+    const collection = new Zotero.Collection({
+      libraryID,
+      name: "Cold papers",
+    });
+    await collection.saveTx();
+    const paper = await item("Cold paper", "", libraryID);
+    paper.addToCollection(collection.id);
+    await paper.saveTx();
+    const selected = await attachment(paper, released);
+    const path = pathOf(paper);
+    const target = { libraryID, key: collection.key };
+    const { key } = selected;
+    const library = zoteroPapers();
+    const text = zoteroText();
+    const { papersIn, openPdf } = zoteroDesk();
+    const { Zotero_Tabs: tabs } = Zotero.getMainWindow();
+    const tabFor = () => tabs.getTabIDByItemID(selected.attachment.id);
+    remove.push(async () => {
+      const tab = tabFor();
+      if (tab) tabs.close(tab);
+    });
+    const cold = group as typeof group & {
+      _dataLoaded: { item?: boolean };
+      _dataLoadedDeferreds: { item?: unknown };
+    };
+    const unload = Zotero.Items.unload as unknown as (...ids: number[]) => void;
+    const operations = [
+      async () => assert.deepEqual(await papersIn(target), [path]),
+      async () =>
+        assert.equal((await library.paper(path))?.snapshot.title, "Cold paper"),
+      async () => assert.match((await text.md5(path, key))!, /^[0-9a-f]{32}$/),
+      async () => assert.lengthOf((await text.read(path, key))!.pages, 1),
+      async () => {
+        await openPdf(path, key, null);
+        const tab = tabFor();
+        assert.isString(tab);
+        await Zotero.Reader.getByTabID(tab)!._initPromise;
+      },
+    ];
+    for (const ask of operations) {
+      unload.call(Zotero.Items, paper.id, selected.attachment.id);
+      await Zotero.Items.init();
+      delete cold._dataLoaded.item;
+      delete cold._dataLoadedDeferreds.item;
+      try {
+        assert.throws(() =>
+          Zotero.Items.getByLibraryAndKey(libraryID, paper.key),
+        );
+        assert.isFalse(library.still(path, [key]));
+        assert.isFalse(Boolean(group.getDataLoaded("item")));
+        await ask();
+        assert.isTrue(library.still(path, [key]));
+      } finally {
+        await group.waitForDataLoad("item");
+      }
+    }
+  });
+
+  it("lists only regular papers directly in a live collection", async function () {
+    const parent = new Zotero.Collection({ name: "Desk fixture" });
+    await parent.saveTx();
+    remove.push(() => parent.eraseTx());
+    const child = new Zotero.Collection({
+      name: "Child",
+      parentID: parent.id,
+    });
+    await child.saveTx();
+    const eraseChild = () => child.eraseTx();
+    remove.push(eraseChild);
+    const direct = await item("Direct paper", "");
+    const nested = await item("Nested paper", "");
+    const trashed = await item("Trashed paper", "");
+    const note = new Zotero.Item("note");
+    note.setNote("Fixture note");
+    await note.saveTx();
+    remove.push(() => note.eraseTx());
+    const env = await environment();
+    const file = PathUtils.join(env.directory, "standalone.pdf");
+    await IOUtils.writeUTF8(file, pdf("Standalone"));
+    const standalone = await Zotero.Attachments.importFromFile({
+      file,
+      collections: [parent.id],
+    });
+    remove.push(() => standalone.eraseTx());
+    for (const member of [direct, nested, trashed, note]) {
+      member.addToCollection(member === nested ? child.id : parent.id);
+      await member.saveTx();
+    }
+    trashed.deleted = true;
+    await trashed.saveTx();
+    const { papersIn } = zoteroDesk();
+    assert.deepEqual(await papersIn(parent), [pathOf(direct)]);
+    assert.deepEqual(await papersIn(child), [pathOf(nested)]);
+    const gone = { libraryID: child.libraryID, key: child.key };
+    await eraseChild();
+    remove.splice(remove.indexOf(eraseChild), 1);
+    assert.deepEqual(await papersIn(gone), []);
+  });
+
+  it("opens a paper's PDF at a page, reuses its tab, and refuses other or missing files", async function () {
+    const paper = await item("Reader paper", "");
+    const other = await item("Another paper", "");
+    const selected = await attachment(
+      paper,
+      "Page 1",
+      "Page 2",
+      "Page 3",
+      "Page 4",
+    );
+    const missing = await attachment(paper, "File to remove");
+    const foreign = await attachment(other, "Another paper");
+    const { openPdf } = zoteroDesk();
+    const path = pathOf(paper);
+    const mainWindow = Zotero.getMainWindow();
+    const { Zotero_Tabs: tabs } = mainWindow;
+    const tabFor = () =>
+      tabs.getTabIDByItemID(selected.attachment.id) as string;
+    remove.push(async () => {
+      const tab = tabFor();
+      if (tab) tabs.close(tab);
+    });
+    await openPdf(path, selected.key, 2);
+    const tab = tabFor();
+    assert.isString(tab);
+    const reader = Zotero.Reader.getByTabID(
+      tab,
+    )! as _ZoteroTypes.ReaderInstance & {
+      getPrimaryViewState(): { pageIndex: number } | undefined;
+    };
+    await reader._initPromise;
+    async function pageIs(page: number) {
+      for (let tries = 0; tries < 200; tries++) {
+        if (reader.getPrimaryViewState()?.pageIndex === page) return;
+        await realDelay(25);
+      }
+      assert.equal(reader.getPrimaryViewState()?.pageIndex, page);
+    }
+    await pageIs(2);
+    await openPdf(path, selected.key, 0);
+    assert.equal(tabs.selectedID, tab);
+    assert.strictEqual(Zotero.Reader.getByTabID(tab), reader);
+    await pageIs(0);
+    const focus = mainWindow.focus;
+    const open = Zotero.Reader.open;
+    let readerReady = false;
+    let focusedAfterOpen = false;
+    try {
+      Zotero.Reader.open = async (...args) => {
+        const result = await open.apply(Zotero.Reader, args);
+        readerReady = true;
+        return result;
+      };
+      mainWindow.focus = () => {
+        focusedAfterOpen ||= readerReady;
+      };
+      await openPdf(path, selected.key, null);
+      assert.isTrue(
+        focusedAfterOpen,
+        "the main window is focused after the reader opens",
+      );
+    } finally {
+      mainWindow.focus = focus;
+      Zotero.Reader.open = open;
+    }
+    await pageIs(0);
+    await IOUtils.remove(missing.filePath);
+    for (const key of [foreign.key, missing.key, paper.key])
+      assert.instanceOf(await rejection(() => openPdf(path, key, 0)), Error);
+    assert.isUndefined(tabs.getTabIDByItemID(foreign.attachment.id));
+    assert.isUndefined(tabs.getTabIDByItemID(missing.attachment.id));
+  });
 
   it("refuses trash, a moved attachment, an unselected attachment, a collection addition and a missing file", async function () {
     const library = zoteroPapers();

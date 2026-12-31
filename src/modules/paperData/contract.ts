@@ -460,7 +460,8 @@ export interface SaveResult {
    */
   confirmed?: ObjectId[];
   /**
-   * For a contradiction alone: the one of its standing results that the user keeps. `point` is
+   * Required when keeping a result from a contradiction: the entry of the standing result
+   * to keep. `point` is
    * exactly its point, and `uses`, `taken` and `confirmed` name nothing; otherwise
    * `PaperInputError`. Point, check, doubts and readings are then those of this entry, and nothing is
    * taken from another one, also when that has the same point.

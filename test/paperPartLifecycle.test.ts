@@ -12,6 +12,12 @@ import { PaperServiceStopped } from "../src/modules/paperData/serviceContract";
 import { createPaperKeys } from "../src/modules/paperData/paperKeys";
 import { createPaperPart } from "../src/modules/paperData/paperPart";
 import {
+  paperDesk,
+  papers,
+  startPapers,
+  stopPapers,
+} from "../src/modules/paperData/paperPlugin";
+import {
   A,
   close,
   copyDirectory,
@@ -168,6 +174,41 @@ describe("Paper part: independent store and service lifetime", function () {
       errors.push(error);
     }
     if (errors.length) throw new AggregateError(errors, "Paper part cleanup");
+  });
+
+  it("owns one desk across store openings and drops it when the part ends", async function () {
+    const { part, settings } = await partFixture();
+    try {
+      startPapers(() => part);
+      assert.strictEqual(papers(), part);
+      assert.isNull(paperDesk());
+      settings.enabled = true;
+      await part.apply();
+      const desk = paperDesk()!;
+      desk.openCard({ paper: A, object: null });
+      await desk.settled();
+      desk.typeName(desk.shown().card!, "Draft point");
+      desk.openCard(null);
+      assert.strictEqual(paperDesk(), desk);
+      assert.equal(paperDesk()?.shown().drafts[0]?.name, "Draft point");
+      await part.reopen();
+      await desk.settled();
+      assert.strictEqual(paperDesk(), desk);
+      assert.equal(desk.shown().drafts[0]?.name, "Draft point");
+      settings.enabled = false;
+      await part.apply();
+      assert.isNull(paperDesk());
+      settings.enabled = true;
+      await part.apply();
+      assert.isNotNull(paperDesk());
+      assert.notStrictEqual(paperDesk(), desk);
+      assert.isEmpty(paperDesk()!.shown().drafts);
+      assert.deepEqual(desk.shown().part, { state: "off" });
+    } finally {
+      await stopPapers();
+    }
+    assert.isNull(paperDesk());
+    assert.isNull(papers());
   });
 
   it("reopens a stopped part and notifies watchers even when one throws", async function () {
