@@ -364,6 +364,13 @@ export interface PaperPart {
    * May be called again, and then tells what holds by then.
    */
   close(): Promise<"closed" | "given-up">;
+  /**
+   * After a stop or a failed act: closes the service and the store and starts them as the
+   * settings say now. Two at once are one. Never rejects. With the part off as `apply`.
+   */
+  reopen(): Promise<void>;
+  /** After every change of what `state` gives. What a listener throws changes nothing. */
+  watch(listener: () => void): () => void;
 }
 export type CreatePaperPart = (parts: PaperPartParts) => PaperPart;
 

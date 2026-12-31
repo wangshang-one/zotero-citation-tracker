@@ -334,6 +334,12 @@ export class PaperStoreStopped extends Error {
   constructor(
     readonly reason: PaperStopReason,
     message: string = reason,
+    /**
+     * The act was begun and has failed: it can be there after the next opening. false: nothing
+     * of an act was begun; it was refused because an earlier one had failed, or it is an
+     * opening that was refused.
+     */
+    readonly begun: boolean = false,
   ) {
     super(message);
     this.name = "PaperStoreStopped";
@@ -401,6 +407,8 @@ export interface WaitingReading {
 
 export interface PaperView {
   paper: PaperPath;
+  /** As the result or reading that came last of those that still stand calls it; null: there is none. */
+  snapshot: Snapshot | null;
   /** Names all that this view shows; an act on an older one gives "changed". */
   state: string;
   rows: Row[];
@@ -413,7 +421,11 @@ export interface PaperView {
   waiting: WaitingReading[];
   /** The first submission said "no laser result" and is not dismissed. */
   nothing: { entry: EntryId; doubts: Doubt[] } | null;
-  /** Objects with an entry that is not understood; an act on one is a `PaperInputError`. */
+  /**
+   * Objects with an entry that is not understood; an act on one is a `PaperInputError`. When
+   * that entry names another paper than the others of the object, it is locked for both, and
+   * neither shows what is said of the other.
+   */
   locked: ObjectId[];
 }
 
@@ -434,9 +446,38 @@ export interface SaveResult {
   object: ObjectId | null;
   /** A waiting reading that the user has used for `object`; it waits no longer. */
   uses?: EntryId;
+  /**
+   * Fields whose value, place and doubts are those of `uses`, also where the result has the
+   * same value; each stands in `point` exactly as in the reading, otherwise `PaperInputError`.
+   * With `taken`, every other field is compared with the result alone. Left out: as equal
+   * values and places tell.
+   */
+  taken?: ObjectId[];
+  /**
+   * Fields whose place is that of an earlier value and holds for the value in `point`: it is
+   * saved without that mark. A value that is the same as before keeps its doubts, whatever
+   * becomes of its place.
+   */
+  confirmed?: ObjectId[];
+  /**
+   * For a contradiction alone: the one of its standing results that the user keeps. `point` is
+   * exactly its point, and `uses`, `taken` and `confirmed` name nothing; otherwise
+   * `PaperInputError`. Point, check, doubts and readings are then those of this entry, and nothing is
+   * taken from another one, also when that has the same point.
+   */
+  chosen?: EntryId;
   snapshot: Snapshot;
-  /** Exactly the row that was shown; "removed" takes the point out. */
+  /** Exactly the row that was shown; "removed" takes the point out, and all that it replaces is refused if an AI brings it again (decision 12). */
   point: OperatingPoint | "removed";
+}
+
+export interface Membership {
+  /** Names all memberships of the dataset, of papers and of points; another one after each act that changes one. */
+  state: string;
+  /** As `papersOf`. */
+  papers: { paper: PaperPath; pdfs: PdfFile[] }[];
+  /** Taken out and not put back: papers, and points of papers that are in it. */
+  out: { papers: PaperPath[]; points: Row[] };
 }
 
 /** All that the window can do. */
@@ -459,7 +500,9 @@ export interface PaperStore {
   setMembers(
     dataset: ObjectId,
     members: { of: PaperPath | ObjectId; body: MemberBody }[],
-  ): Promise<void>;
+    /** `Membership.state` as the user saw it; compared in the act. When it is another one now, nothing is written ("changed"). */
+    seen?: string,
+  ): Promise<"saved" | "changed">;
   /**
    * Papers that are in the dataset, with the PDFs an AI may read, in the order in which
    * they were first put in.
@@ -469,8 +512,35 @@ export interface PaperStore {
   paper(path: PaperPath): Promise<PaperView>;
   /** Points of the dataset's papers that count and were not taken out. */
   rows(dataset: ObjectId): Promise<Rows>;
-  /** Papers of the dataset with a doubt, a waiting reading or a conflict. */
+  /** Papers of the dataset with a doubt, a waiting reading, a conflict, or something that is locked. */
   toLookAt(dataset: ObjectId): Promise<PaperPath[]>;
+  /** The memberships of the dataset, all from one moment. */
+  membership(dataset: ObjectId): Promise<Membership>;
+  /**
+   * What each run of a client has brought to papers of the dataset and still stands as it
+   * came: rows, what waits, and "no laser result". Not dismissed, without a result of the
+   * user, used for none, and not taken out of the dataset. In the order in which they came.
+   */
+  runs(
+    dataset: ObjectId,
+  ): Promise<{ client: string; run: string; readings: EntryId[] }[]>;
+  /**
+   * "untouched": no reading and no result has ever come. "data": a result, a removed one
+   * included, or a reading that is not dismissed. "emptied": neither.
+   */
+  holdings(
+    papers: PaperPath[],
+  ): Promise<Record<PaperPath, "untouched" | "data" | "emptied">>;
+  /**
+   * Why acts are refused since one has failed, of the user or of a client; null: none has. What
+   * is read after it is the state before the act that has failed, until a new opening.
+   */
+  failed(): PaperStopReason | null;
+  /**
+   * Called after each act that has succeeded and after one that has failed, before its caller
+   * has the answer. What a listener throws changes nothing. Gives the function that ends it.
+   */
+  watch(listener: () => void): () => void;
   /** Every entry of an object, in the order of the acts. */
   history(object: ObjectId): Promise<(Entry | UnknownEntry)[]>;
 

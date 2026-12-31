@@ -12,6 +12,7 @@ import { PaperServiceStopped } from "../src/modules/paperData/serviceContract";
 import { createPaperKeys } from "../src/modules/paperData/paperKeys";
 import { createPaperPart } from "../src/modules/paperData/paperPart";
 import {
+  A,
   close,
   copyDirectory,
   environment,
@@ -19,6 +20,7 @@ import {
   open,
   prepared,
   rejection,
+  savePoint,
 } from "./paperDataFixtures";
 import {
   cleanupService,
@@ -166,6 +168,99 @@ describe("Paper part: independent store and service lifetime", function () {
       errors.push(error);
     }
     if (errors.length) throw new AggregateError(errors, "Paper part cleanup");
+  });
+
+  it("reopens a stopped part and notifies watchers even when one throws", async function () {
+    const f = await partFixture();
+    const release = await stopPaperOpening(f.env, "locked");
+    const states: string[] = [];
+    const stopThrow = f.part.watch(() => {
+      throw new Error("private path");
+    });
+    const stop = f.part.watch(() => states.push(f.part.state().state));
+    try {
+      f.settings.enabled = true;
+      try {
+        await f.part.apply();
+        assert.deepEqual(f.part.state(), {
+          state: "stopped",
+          reason: "locked",
+        });
+      } finally {
+        await release();
+      }
+      await f.part.reopen();
+      const state = f.part.state();
+      if (state.state !== "running")
+        throw new Error("Expected recovered store");
+      assert.lengthOf(await state.store.datasets(), 1);
+      assert.includeOrderedMembers(states, [
+        "starting",
+        "stopped",
+        "starting",
+        "running",
+      ]);
+      stop();
+      const count = states.length;
+      f.settings.enabled = false;
+      await f.part.reopen();
+      assert.deepEqual(f.part.state(), { state: "off" });
+      assert.lengthOf(states, count);
+      await storeFree(f.env);
+    } finally {
+      stopThrow();
+    }
+  });
+
+  it("shares one real opening across concurrent reopen calls", async function () {
+    const f = await partFixture();
+    f.settings.enabled = true;
+    await f.part.apply();
+    const before = f.part.state();
+    if (before.state !== "running") throw new Error("Expected original store");
+    const [row] = (await savePoint(before.store)).rows;
+    f.env.onStep = async (step) => {
+      if (step === "after-log")
+        throw new DOMException("quota", "QuotaExceededError");
+    };
+    const view = await before.store.paper(A);
+    await rejection(() =>
+      before.store.saveResult({
+        paper: A,
+        state: view.state,
+        object: row.object,
+        snapshot: row.snapshot,
+        point: "removed",
+      }),
+    );
+    const pause = gate();
+    const running: PaperPartState[] = [];
+    const unsubscribe = f.part.watch(() => {
+      const state = f.part.state();
+      if (state.state === "running") running.push(state);
+    });
+    f.env.onStep = async (step) => {
+      if (step === "before-repair") await pause.hold();
+    };
+    const first = f.part.reopen();
+    let second: Promise<void> | undefined;
+    try {
+      await pause.entered();
+      second = f.part.reopen();
+    } finally {
+      pause.release();
+      await Promise.allSettled([first, second]);
+      delete f.env.onStep;
+      unsubscribe();
+    }
+    await first;
+    await second;
+    const after = f.part.state();
+    if (after.state !== "running") throw new Error("Expected recovered store");
+    assert.notStrictEqual(after.store, before.store);
+    assert.lengthOf(running, 1);
+    assert.isEmpty((await after.store.paper(A)).rows);
+    assert.lengthOf(await after.store.history(row.object), 2);
   });
 
   it("opens no store or listener with the part off, and only the store with the service off", async function () {

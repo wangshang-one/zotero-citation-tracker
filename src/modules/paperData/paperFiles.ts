@@ -33,14 +33,25 @@ const CUT = " (cut)";
 const pathOf = (env: PaperEnvironment, file: keyof typeof PAPER_FILES) =>
   PathUtils.join(env.directory, PAPER_FILES[file]);
 
-/** Any failure as the contract tells it; the cause goes along for the log. */
-export function stoppedBy(error: unknown): PaperStoreStopped {
-  if (error instanceof PaperStoreStopped) return error;
+/** Any failure of an opening, or with `begun` of an act, as the contract tells it; the cause goes along for the log. */
+export function stoppedBy(error: unknown, begun = false): PaperStoreStopped {
+  if (error instanceof PaperStoreStopped)
+    // One that was made without a look at the act keeps its reason.
+    return begun && !error.begun
+      ? Object.assign(
+          new PaperStoreStopped(error.reason, error.message, begun),
+          { cause: error },
+        )
+      : error;
   const known = stopReason(error);
   const reason: PaperStopReason =
     known === "locked" || known === "disk-full" ? known : "no-access";
   return Object.assign(
-    new PaperStoreStopped(reason, `The data of papers stopped: ${reason}`),
+    new PaperStoreStopped(
+      reason,
+      `The data of papers stopped: ${reason}`,
+      begun,
+    ),
     { cause: error },
   );
 }

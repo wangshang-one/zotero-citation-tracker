@@ -1,0 +1,408 @@
+/**
+ * The contract of the data of papers, package 3, part a: the desk between the store and the
+ * window. `doc/design/PAPER_DATA_VIEW_DESIGN.md` owns the reasons and the rules.
+ *
+ * Entry points, each in its own module beside this one:
+ * - `createDataDesk(parts)` in `dataDesk.ts`
+ * - `readTyped(text, field)` and `showValue(value)` in `typedValue.ts`
+ *
+ * What the desk gives is a copy; changing it changes nothing.
+ */
+import type {
+  DatasetBody,
+  Doubt,
+  EntryId,
+  FieldBody,
+  Held,
+  ObjectId,
+  OperatingPoint,
+  PaperNotices,
+  PaperPath,
+  PaperStopReason,
+  Place,
+  Row,
+  RowState,
+  Snapshot,
+  Value,
+  WaitingReading,
+} from "./contract";
+import type {
+  PaperLibrary,
+  PaperPart,
+  PaperPartState,
+  PaperText,
+} from "./serviceContract";
+
+/* --------------------------------------------------------- typed values --- */
+
+export type TypedFault =
+  /** Not in the form of decision 5, a range whose ends are not in order, or not finite. */
+  | "bad-number"
+  /** `1,064`: a point is asked for. */
+  | "comma"
+  | "no-unit"
+  /** Also a range whose ends have different units. */
+  | "other-unit"
+  | "unknown-choice"
+  /** For a number the whole of what is typed, without the spaces around it. */
+  | "too-long"
+  /** Never from `readTyped`: the store does not have the field of the draft any more. */
+  | "unknown-field";
+export type Typed =
+  | { kind: "value"; value: Value }
+  /** Nothing but spaces: nobody has looked. */
+  | { kind: "empty" }
+  | { kind: "fault"; reason: TypedFault };
+/** Never gives "not-reported", which has a choice of its own. */
+export type ReadTyped = (text: string, field: FieldBody) => Typed;
+/**
+ * As the paper has it: `< 0.5 W`, `35–86 mW`, `1.2×10³ Hz` for `1.2e3`. `readTyped` of it
+ * gives the same value. "not-reported" has no text and is not asked for.
+ */
+export type ShowValue = (
+  value: Exclude<Value, { kind: "not-reported" }>,
+) => string;
+
+/* ----------------------------------------------------------- what is shown --- */
+
+export interface DeskView {
+  part:
+    | { state: "off" | "starting" }
+    | { state: "stopped"; reason: PaperStopReason }
+    | {
+        state: "running";
+        notices: PaperNotices;
+        /** As `PaperStore.failed`; what the store held before is still shown. */
+        failed: PaperStopReason | null;
+        service: Extract<PaperPartState, { state: "running" }>["service"];
+      };
+  datasets: {
+    object: ObjectId;
+    body: DatasetBody;
+    papers: number;
+    results: number;
+    /** Papers of `PaperStore.toLookAt`, those with something locked included. */
+    toLookAt: number;
+  }[];
+  fields: Record<ObjectId, FieldBody>;
+  /**
+   * Every draft that there is, whatever dataset is open, in the order in which they were
+   * begun. `openCard` takes each as its target.
+   */
+  drafts: {
+    paper: PaperPath;
+    /** null: a point by hand. */
+    object: ObjectId | null;
+    /** Of the paper, as in `ShownPaper`. */
+    snapshot: Snapshot | null;
+    /** As typed, otherwise as it stands or last stood; "" when there is none. */
+    name: string;
+    /** The result is not there any more. */
+    gone: boolean;
+  }[];
+  open: DatasetView | null;
+  card: CardView | null;
+  /** The first look at the part, or at a dataset just opened, has no answer yet. */
+  loading: boolean;
+}
+
+export interface DatasetView {
+  object: ObjectId;
+  /** `Membership.state` of the look from which `papers` and `out` come; the acts on the membership send it. */
+  membership: string;
+  body: DatasetBody;
+  /** In the order of the papers, then of their results. */
+  rows: ShownRow[];
+  /** Every paper of the dataset, in the order in which they were put in. */
+  papers: ShownPaper[];
+  /** In that order too. */
+  toLookAt: LookAt[];
+  /** Taken out of this dataset, with the way back. */
+  out: { papers: ShownOut[]; points: Row[] };
+  /** `PaperStore.runs`; `dismiss` takes the readings of one. */
+  runs: { client: string; run: string; readings: EntryId[] }[];
+}
+
+export interface ShownRow {
+  row: Row;
+  /** Something is typed for it and not saved. */
+  draft: boolean;
+}
+
+export interface ShownPaper {
+  paper: PaperPath;
+  /** From Zotero when it has answered, otherwise from a result or a reading that is still there; null: neither. */
+  snapshot: Snapshot | null;
+  /** "unknown": no answer yet, a failed one or none within the limit, also when it comes later; asked again when a membership of the dataset has changed. "gone": in the trash too. */
+  library: "unknown" | "there" | "gone";
+  state:
+    | "to-read"
+    /** Has a result that counts and is in this dataset. */
+    | "results"
+    /** "No laser result". */
+    | "nothing"
+    /** Read, and every result was removed, dismissed or taken out, or only something waits. */
+    | "none-left";
+  /** What it holds is in doubt, waits, or is a conflict. */
+  toLookAt: boolean;
+  /** How many PDFs the entry names for the AI. */
+  pdfs: number;
+  /** Something of it is of another version of the program. */
+  locked: boolean;
+  /** Other items with its DOI that hold data; `duplicate`: this one holds none. null: not known. */
+  twins: { papers: PaperPath[]; duplicate: boolean } | null;
+}
+
+export interface ShownOut {
+  paper: PaperPath;
+  snapshot: Snapshot | null;
+}
+
+/** One paper under "To look at". */
+export interface LookAt {
+  paper: PaperPath;
+  /** Of the view of the paper that this shows; the acts send it. */
+  state: string;
+  doubtful: Row[];
+  waiting: WaitingReading[];
+  /** "No laser result" with its doubts; null when there is none or it has no doubt. */
+  nothing: { entry: EntryId; doubts: Doubt[] } | null;
+  /** Results that contradict each other; `removed`: one of the entries takes the point out. */
+  conflicts: { object: ObjectId; results: Row[]; removed: boolean }[];
+  locked: ObjectId[];
+}
+
+/** One field of a card, whether the result has it or not. */
+export interface CardField {
+  field: ObjectId;
+  /** What stands in the result; null: nobody has looked. */
+  value: Value | null;
+  place: Place | null;
+  placeOfEarlier: boolean;
+  doubts: Doubt[];
+  /** What the draft puts in its place; null: nothing. */
+  draft: DraftField | null;
+  /**
+   * What the user has said of the place of an earlier value, for the value that would be
+   * saved; null: nothing. It falls with the next `type` or `takeFields` for the field, and
+   * with a renewal that brings another `value` or `place` for it.
+   */
+  settled: "confirmed" | "removed" | null;
+}
+
+export type DraftField =
+  /** `typed` as `readTyped` gives it now; "empty" takes the value away. */
+  | { kind: "text"; text: string; typed: Typed }
+  | { kind: "not-reported" }
+  /** From the waiting reading `CardView.uses`, as it has it. */
+  | { kind: "taken"; held: Held; doubts: Doubt[] };
+
+/**
+ * A picture of one moment (decision 1). It holds the whole result: the columns of the open
+ * dataset in their order, then every other field that the result has or that the draft
+ * names, in the order of `fields`. For a point by hand the same, without a result.
+ */
+export interface CardView {
+  /** Names this picture; another one after every change of it. */
+  id: string;
+  paper: PaperPath;
+  /** null: a point that is entered by hand. */
+  object: ObjectId | null;
+  /** `PaperView.state` when it was drawn. */
+  state: string;
+  /**
+   * What `save` writes. Of a result that which it has. Of a point by hand, and of a result that
+   * is gone, what Zotero says of the paper; null as long as it has not answered, and a renewal
+   * asks again.
+   */
+  snapshot: Snapshot | null;
+  /** null for a point by hand, and for a result that is gone. */
+  rowState: RowState | null;
+  /** The name that stands there ("" for a point by hand), and what is typed for it. */
+  name: string;
+  typedName: string | null;
+  /** "other" for a point by hand. */
+  why: OperatingPoint["why"];
+  fields: CardField[];
+  /** Doubts of the whole reading. */
+  doubts: Doubt[];
+  /** Something is typed, taken or settled and not saved. */
+  draft: boolean;
+  /**
+   * Names what the draft holds on this card; null: there is no draft. Another one after every
+   * change of it, also back to what it held before: `save` clears the draft only at this one.
+   */
+  revision: number | null;
+  /** The reading of which the draft holds taken fields; null: it holds none. Not in `waiting` any more: nothing is saved until they are taken back. */
+  uses: EntryId | null;
+  /** Readings of this paper that wait and have a point. */
+  waiting: WaitingReading[];
+  locked: boolean;
+  /** The result is not there any more; the draft can be read and given up. */
+  gone: boolean;
+  /** The paper has changed since. */
+  stale: boolean;
+}
+
+/* ----------------------------------------------------------------- acts --- */
+
+export type DeskAnswer =
+  | { kind: "saved" }
+  /** Nothing was written; the desk shows the present state, and the draft is there. */
+  | { kind: "changed" }
+  /** Nothing was written: something typed is not understood, or for a field that is not there any more, or there is nothing to save; fields of a reading that waits no longer; for a point by hand also no name, no value or no `snapshot`. */
+  | { kind: "not-ready" }
+  /** Nothing was written: checking or removing what has a draft. */
+  | { kind: "draft" }
+  /**
+   * Nothing was written: something locked or gone, which comes before every other answer but
+   * "not-now"; a name longer than `LABEL_LENGTH`; or another input that the store does not take.
+   */
+  | { kind: "refused" }
+  /** Nothing was written, and nothing was begun: the part is not running, what the present opening holds is not shown yet, or the store has failed before. */
+  | { kind: "not-now" }
+  /** This act has failed; it can be there after the next opening. */
+  | { kind: "failed"; reason: PaperStopReason };
+
+export type PlaceAnswer =
+  /** At the page, and the file is the one of the place before and after. */
+  | "opened"
+  /** Another file: before, and it was opened without a page; or afterwards, and the reader is at the page. */
+  | "other-file"
+  /** Not opened: no file, or the PDF is not one of this paper any more. */
+  | "missing"
+  /** An error, or no answer within the limit. */
+  | "unknown";
+
+export type AddSource =
+  { collection: { libraryID: number; key: string } } | { papers: PaperPath[] };
+
+/** What the user is shown before papers are added; what `add` writes comes from here alone. */
+export interface Proposal {
+  dataset: ObjectId;
+  /** As in `DatasetView`. */
+  membership: string;
+  papers: ProposedPaper[];
+}
+export interface ProposedPaper {
+  paper: PaperPath;
+  /** null: no answer of Zotero; it cannot be ticked, and has no `pdfs`. */
+  snapshot: Snapshot | null;
+  /** "out": it was in the dataset and was taken out. */
+  now: "new" | "in" | "out";
+  /**
+   * Others with its DOI that hold data while it holds none; it gets no readings, but can be
+   * ticked: the user can enter a result by hand. null exactly when `snapshot` is.
+   */
+  duplicateOf: PaperPath[] | null;
+  /** The user takes it; from the start true for one that is in, and for a new one that is no duplicate. Unticked, it stays as it is. */
+  ticked: boolean;
+  pdfs: {
+    key: string;
+    name: string;
+    /** null: the file cannot be read, or not within the limit; the PDF cannot be ticked. */
+    md5: string | null;
+    /** Named by the entry of the paper, but with another file. */
+    otherFile: boolean;
+    /** From the start: for one that is in, what its entry names with this file; for a new one its only PDF. */
+    ticked: boolean;
+  }[];
+}
+
+export interface DeskParts {
+  part: PaperPart;
+  library: PaperLibrary;
+  text: Pick<PaperText, "md5">;
+  /** Regular items of a collection as it is now, without those in the trash; [] when it is gone. */
+  papersIn(collection: {
+    libraryID: number;
+    key: string;
+  }): Promise<PaperPath[]>;
+  /** Zotero shows the PDF, at the page (counted from 0), or with null as it was last read. */
+  openPdf(paper: PaperPath, key: string, page: number | null): Promise<void>;
+  /** Milliseconds that one question to Zotero or for a file may take; 20 000 when left out. */
+  limit?: number;
+}
+
+/**
+ * One for the plugin, not one for each window. No function rejects because of the store, of
+ * Zotero or of a paper; what can be told is in the answer or in `shown()`. What is
+ * handed in is what the desk has given, a copy or the same, and it is read whole; the window changes
+ * nothing in it but the ticks of a proposal.
+ */
+export interface DataDesk {
+  shown(): DeskView;
+  /** After every change of what `shown` gives. Gives the function that ends it. */
+  watch(listener: () => void): () => void;
+  /**
+   * Settles when what is shown rests on every act that had ended at the call, well or not, and Zotero
+   * has answered for each paper of the open dataset or its limit has passed.
+   */
+  settled(): Promise<void>;
+
+  saveDataset(
+    object: ObjectId | null,
+    body: DatasetBody,
+  ): Promise<DeskAnswer & { object?: ObjectId }>;
+  /** Closes the card. */
+  openDataset(object: ObjectId | null): void;
+  /** `object` null: a point by hand for this paper. With or without an open dataset. No card for a contradiction, which is settled under "To look at". */
+  openCard(target: { paper: PaperPath; object: ObjectId | null } | null): void;
+
+  /**
+   * These change the draft of the card's result, and the card if it is still the open one.
+   * null takes back what the draft has for the field.
+   */
+  type(
+    card: CardView,
+    field: ObjectId,
+    typed: { text: string } | { notReported: true } | null,
+  ): void;
+  typeName(card: CardView, name: string): void;
+  /** null takes back what was said. For a value whose place is, or would be, that of an earlier one. */
+  settlePlace(
+    card: CardView,
+    field: ObjectId,
+    settled: "confirmed" | "removed" | null,
+  ): void;
+  /**
+   * Fields of a reading of `card.waiting` into the draft, in place of what it has for them.
+   * false, and nothing is changed: a point by hand, no field, one that the reading does not have, or the draft has taken
+   * fields of another reading.
+   */
+  takeFields(card: CardView, entry: EntryId, fields: ObjectId[]): boolean;
+  giveUp(card: CardView): void;
+  /** The present state of the paper, with the draft. */
+  renew(card: CardView): Promise<void>;
+
+  /** The draft of the card as a correction, or as a new point by hand. */
+  save(card: CardView): Promise<DeskAnswer>;
+  check(card: CardView): Promise<DeskAnswer>;
+  remove(card: CardView): Promise<DeskAnswer>;
+
+  /** A waiting reading, as it is, as a point of its own; not checked. */
+  take(seen: LookAt, entry: EntryId): Promise<DeskAnswer>;
+  /** Exactly these; never "changed". */
+  dismiss(readings: EntryId[]): Promise<DeskAnswer>;
+  /** One of the results of a contradiction as it was drawn, or that the point is out, whether an entry of it says so or not. */
+  settleConflict(
+    seen: LookAt,
+    object: ObjectId,
+    chosen: EntryId | "removed",
+  ): Promise<DeskAnswer>;
+
+  /** A paper of the dataset that was drawn, or a point by its object. */
+  takeOut(seen: DatasetView, of: PaperPath | ObjectId): Promise<DeskAnswer>;
+  /** A point; a paper comes back through `propose`. */
+  putBack(seen: DatasetView, point: ObjectId): Promise<DeskAnswer>;
+  /** For the dataset that was drawn, from one new look at its memberships, before Zotero is asked; writes nothing. null: the source or the store cannot be read. */
+  propose(seen: DatasetView, source: AddSource): Promise<Proposal | null>;
+  /** The proposal with the ticks as the user left them; "refused" with one that cannot be ticked; "changed" on an older state of the memberships; "saved" when there is nothing to change. */
+  add(proposal: Proposal): Promise<DeskAnswer>;
+
+  /** A place of a card, of a row or of a reading, as it was drawn (decision 12). */
+  openPlace(paper: PaperPath, place: Place): Promise<PlaceAnswer>;
+  /** After a failed act or a stop. */
+  reopen(): Promise<void>;
+}
+export type CreateDataDesk = (parts: DeskParts) => DataDesk;

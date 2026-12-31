@@ -328,6 +328,7 @@ describe("Paper data: readings and decisions", function () {
       ...base,
       state: corrected.view.state,
       point: pointAtOldPlace,
+      confirmed: ["output-power"],
     });
     assert.equal(confirmed.kind, "saved");
     assert.deepEqual(confirmed.view.rows[0].point, pointAtOldPlace);

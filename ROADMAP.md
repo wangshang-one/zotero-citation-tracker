@@ -302,7 +302,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
   its citation lines and the choice of works are those of the Map (`one-plugin`,
   `paper-data` above).
 - **State.** Designed anew for Zotero 11 on 2026-12-30 and confirmed by Codex Sol and Astra: [the design](doc/design/PAPER_DATA_DESIGN.md), with five
-  packages in order. The first two, the store with its checks and the service for the AI, are built (2026-12-31). Both settings are off, and
+  packages in order. The first two, the store with its checks and the service for the AI, are built (2026-12-31), and of the third, the view, part a (what is shown and what the user's acts do; no window yet). Both settings are off, and
   nothing in the plugin switches them on yet.
 - **Test 10 of the design has passed** (2026-12-31, isolated Zotero, invented papers; the user allowed all tools of the service for it): Codex and
   Claude Code each read both papers, were told the fault of a wrong unit, submitted correctly and made no second result by submitting again.

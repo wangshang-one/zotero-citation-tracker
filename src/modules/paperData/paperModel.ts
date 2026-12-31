@@ -8,6 +8,7 @@ import {
   type EntryId,
   type FieldBody,
   type MemberBody,
+  type Membership,
   type ObjectId,
   type OperatingPoint,
   type PaperPath,
@@ -17,6 +18,7 @@ import {
   type ResultBody,
   type Row,
   type Rows,
+  type Snapshot,
   type StoredEntry,
   type UnknownEntry,
   type WaitingReading,
@@ -35,6 +37,11 @@ export const memberOf = (dataset: ObjectId, of: PaperPath | ObjectId) =>
   `${dataset} ${of}`;
 const stands = (result: Result): result is StandingResult =>
   !("removed" in result.body);
+/** Those that no other one of them replaces. */
+function unreplaced<One extends Entry>(all: One[]): One[] {
+  const replaced = new Set(all.flatMap(({ previous }) => previous));
+  return all.filter(({ id }) => !replaced.has(id));
+}
 
 /** What stands of an operating point for the user to act on. */
 export interface Standing {
@@ -54,6 +61,8 @@ export class PaperModel {
   private readonly entries = new Map<ObjectId, (Entry | UnknownEntry)[]>();
   private readonly bodies = new Map<EntryId, StoredEntry>();
   private readonly acts = new Map<EntryId, number>();
+  /** The place of each entry in the order of the acts, then within its act. */
+  private readonly order = new Map<EntryId, number>();
   private readonly dismissed = new Set<EntryId>();
   private readonly used = new Set<EntryId>();
   /** Objects of the operating points of a paper, in the order in which they came. */
@@ -62,9 +71,14 @@ export class PaperModel {
   private readonly included = new Set<ObjectId>();
   /** Papers of which something is there that this version does not understand. */
   private readonly unclear = new Set<PaperPath>();
+  /** Every entry on a membership of a dataset, in the order of the acts. */
+  private readonly memberEntries = new Map<ObjectId, StoredEntry[]>();
+  /** What `view` has given since the last act; nobody changes it. */
+  private readonly views = new Map<PaperPath, PaperView>();
   notUnderstood = 0;
 
   add(act: Act): void {
+    this.views.clear();
     for (const entry of act.entries) this.addEntry(entry, act.number);
   }
 
@@ -75,18 +89,28 @@ export class PaperModel {
     if (!before) {
       this.bodies.set(stored.id, stored);
       this.acts.set(stored.id, act);
+      this.order.set(stored.id, this.order.size);
     }
     const all = this.entries.get(stored.object) ?? [];
     this.entries.set(stored.object, all);
+    // Only the object of a membership holds a space (`memberOf`): ids and names of fields have none.
+    const [dataset, of] = stored.object.split(" ");
+    if (of !== undefined) {
+      const members = this.memberEntries.get(dataset) ?? [];
+      this.memberEntries.set(dataset, members);
+      members.push(stored);
+    }
     if (unknown) {
       all.push({ unknown, stored });
       // Two bodies under one id: which one is meant is unknown for the objects of both.
       if (before && before.object !== stored.object)
         this.entries.get(before.object)!.push({ unknown, stored });
       this.notUnderstood++;
-      for (const { body } of before ? [before, stored] : [stored]) {
+      for (const { object, body } of before ? [before, stored] : [stored]) {
         const paper = (body as { paper?: unknown } | null)?.paper;
-        if (typeof paper === "string") this.unclear.add(paper);
+        if (typeof paper !== "string") continue;
+        this.unclear.add(paper);
+        this.addPoint(paper, object);
       }
       return;
     }
@@ -98,11 +122,13 @@ export class PaperModel {
       for (const id of entry.body.readings) this.dismissed.add(id);
     if (entry.kind === "result")
       for (const id of entry.body.readings) this.used.add(id);
-    if (entry.kind === "result" || entry.kind === "reading") {
-      const { paper } = entry.body;
-      const points = this.points.get(paper) ?? new Set();
-      this.points.set(paper, points.add(entry.object));
-    }
+    if (entry.kind === "result" || entry.kind === "reading")
+      this.addPoint(entry.body.paper, entry.object);
+  }
+
+  private addPoint(paper: PaperPath, object: ObjectId): void {
+    const points = this.points.get(paper) ?? new Set();
+    this.points.set(paper, points.add(object));
   }
 
   history(object: ObjectId): (Entry | UnknownEntry)[] {
@@ -120,9 +146,7 @@ export class PaperModel {
 
   /** Entries of one kind that no other one of it replaces. */
   heads<Kind extends Entry["kind"]>(object: ObjectId, kind: Kind): Of<Kind>[] {
-    const all = this.of(object, kind);
-    const replaced = new Set(all.flatMap(({ previous }) => previous));
-    return all.filter(({ id }) => !replaced.has(id));
+    return unreplaced(this.of(object, kind));
   }
 
   locked(object: ObjectId): boolean {
@@ -184,6 +208,39 @@ export class PaperModel {
     return papers;
   }
 
+  /** The memberships of a dataset, with a name for all of them together. */
+  membership(dataset: ObjectId): Membership {
+    const entries = this.memberEntries.get(dataset) ?? [];
+    const papers = this.papersOf(dataset);
+    const out = [...new Set(entries.map(({ object }) => object))].filter(
+      (object) => {
+        const paper = object.slice(memberOf(dataset, "").length);
+        if (!paper.includes("/")) return false;
+        const heads = this.heads(object, "member");
+        // Two that contradict each other permit nothing: the way back is the same.
+        return (
+          this.member(dataset, paper).state !== "in" &&
+          heads.length > 0 &&
+          (heads.length > 1 || heads[0].body.state !== "undecided")
+        );
+      },
+    );
+    return {
+      state: sha256Hex(
+        JSON.stringify([dataset, ...entries.map(({ id }) => id)]),
+      ),
+      papers,
+      out: {
+        papers: out.map((object) => object.slice(memberOf(dataset, "").length)),
+        points: papers.flatMap(({ paper }) =>
+          this.view(paper).rows.filter(
+            ({ object }) => !this.includes(dataset, object),
+          ),
+        ),
+      },
+    };
+  }
+
   /** The papers that are in this dataset, or in any, each with the PDFs that it names. */
   members(dataset?: ObjectId): Map<PaperPath, PdfFile[]> {
     const members = new Map<PaperPath, PdfFile[]>();
@@ -202,6 +259,15 @@ export class PaperModel {
   private readings(paper: PaperPath): Reading[] {
     return [...(this.points.get(paper) ?? [])].flatMap((object) =>
       this.of(object, "reading").filter(({ body }) => body.paper === paper),
+    );
+  }
+  /**
+   * The results of an object that speak of this paper; without one, all. An entry that is not
+   * understood can put an object under a second paper, which has nothing of the first.
+   */
+  private results(object: ObjectId, paper?: PaperPath): Result[] {
+    return this.of(object, "result").filter(
+      ({ body }) => paper === undefined || body.paper === paper,
     );
   }
 
@@ -228,9 +294,42 @@ export class PaperModel {
       this.unclear.has(paper) ||
       this.readings(paper).some(({ id }) => !this.dismissed.has(id)) ||
       [...(this.points.get(paper) ?? [])].some(
-        (object) => this.of(object, "result").length > 0,
+        (object) => this.results(object, paper).length > 0,
       )
     );
+  }
+
+  /** What each run of a client has brought to a dataset and stands as it came. */
+  runs(
+    dataset: ObjectId,
+  ): { client: string; run: string; readings: EntryId[] }[] {
+    const readings = this.papersOf(dataset)
+      .flatMap(({ paper }) => this.readings(paper))
+      .filter(
+        ({ id, object, body }) =>
+          !this.dismissed.has(id) &&
+          !this.used.has(id) &&
+          !this.results(object, body.paper).length &&
+          !this.locked(object) &&
+          this.includes(dataset, object),
+      )
+      .sort((a, b) => this.acts.get(a.id)! - this.acts.get(b.id)!);
+    const runs = new Map<
+      string,
+      { client: string; run: string; readings: EntryId[] }
+    >();
+    for (const { id, by, body } of readings) {
+      if (by.kind !== "client") continue;
+      const key = JSON.stringify([by.client, body.run]);
+      const run = runs.get(key) ?? {
+        client: by.client,
+        run: body.run,
+        readings: [],
+      };
+      runs.set(key, run);
+      run.readings.push(id);
+    }
+    return [...runs.values()];
   }
 
   /** The readings that one act of this client has brought for a paper, act by act. */
@@ -251,18 +350,33 @@ export class PaperModel {
       .filter(({ id }) => this.dismissed.has(id))
       .map(({ body }) => body.point);
     const removed = [...(this.points.get(paper) ?? [])].flatMap((object) =>
-      this.heads(object, "result")
+      unreplaced(this.results(object, paper))
         .filter((result) => !stands(result))
-        .map(({ body }) => body.point),
+        .flatMap((removal) => [
+          removal.body.point,
+          // A removal stands for everything that it replaces, a contradiction included.
+          ...this.history(object).flatMap((entry) =>
+            "kind" in entry &&
+            (entry.kind === "result" || entry.kind === "reading") &&
+            entry.body.paper === paper &&
+            entry.body.point &&
+            removal.previous.includes(entry.id)
+              ? [entry.body.point]
+              : [],
+          ),
+        ]),
     );
     return [...dismissed, ...removed];
   }
 
-  /** What an act on an operating point would replace; null: nothing is there. */
-  standing(object: ObjectId): Standing | null {
-    const heads = this.heads(object, "result");
+  /** What an act on an operating point of this paper, or of any, would replace; null: nothing is there. */
+  standing(object: ObjectId, paper?: PaperPath): Standing | null {
+    const heads = unreplaced(this.results(object, paper));
     const results = heads.filter(stands);
-    const reading = this.of(object, "reading").at(-1) ?? null;
+    const reading =
+      this.of(object, "reading")
+        .filter(({ body }) => paper === undefined || body.paper === paper)
+        .at(-1) ?? null;
     const counts = heads.length
       ? results.length > 0
       : !!reading?.body.point && !this.dismissed.has(reading.id);
@@ -274,16 +388,24 @@ export class PaperModel {
       !body.enters &&
       !this.dismissed.has(id) &&
       !this.used.has(id) &&
-      !this.of(object, "result").length
+      !this.results(object, body.paper).length
     );
   }
 
   view(paper: PaperPath): PaperView {
+    const known = this.views.get(paper);
+    if (known) return known;
+    const view = this.viewOf(paper);
+    this.views.set(paper, view);
+    return view;
+  }
+
+  private viewOf(paper: PaperPath): PaperView {
     const rows: Row[] = [];
     const conflicts: PaperView["conflicts"] = [];
     const objects = [...(this.points.get(paper) ?? [])];
     for (const object of objects) {
-      const standing = this.standing(object);
+      const standing = this.standing(object, paper);
       if (!standing) continue;
       const { heads, results, reading } = standing;
       if (heads.length > 1)
@@ -305,8 +427,16 @@ export class PaperModel {
       )
       .at(-1);
     const locked = objects.filter((object) => this.locked(object));
+    // Of what still stands, whatever its kind, the entry that came last.
+    const shown: { entry: EntryId; snapshot: Snapshot }[] = [
+      ...rows,
+      ...conflicts.flatMap(({ results }) => results),
+      ...waiting.map(({ entry, body: { snapshot } }) => ({ entry, snapshot })),
+      ...(none ? [{ entry: none.id, snapshot: none.body.snapshot }] : []),
+    ].sort((a, b) => this.order.get(a.entry)! - this.order.get(b.entry)!);
     return {
       paper,
+      snapshot: shown.at(-1)?.snapshot ?? null,
       // Everything that is known of the paper, so that nothing can change unseen.
       state: sha256Hex(
         JSON.stringify(
@@ -339,18 +469,22 @@ export class PaperModel {
     };
   }
 
+  /** The point was not taken out of the dataset. */
+  private includes(dataset: ObjectId, point: ObjectId): boolean {
+    const object = memberOf(dataset, point);
+    const heads = this.heads(object, "member");
+    return (
+      heads.length <= 1 &&
+      heads[0]?.body.state !== "out" &&
+      !this.locked(object)
+    );
+  }
+
   /** The view of a paper without the points that were taken out of the dataset. */
   shown(dataset: ObjectId, paper: PaperPath): PaperView {
     const view = this.view(paper);
-    const inside = ({ object: point }: { object: ObjectId }) => {
-      const object = memberOf(dataset, point);
-      const heads = this.heads(object, "member");
-      return (
-        heads.length <= 1 &&
-        heads[0]?.body.state !== "out" &&
-        !this.locked(object)
-      );
-    };
+    const inside = ({ object }: { object: ObjectId }) =>
+      this.includes(dataset, object);
     return {
       ...view,
       rows: view.rows.filter(inside),
@@ -361,7 +495,10 @@ export class PaperModel {
   toLookAt(dataset: ObjectId): PaperPath[] {
     return this.papersOf(dataset)
       .map(({ paper }) => this.shown(dataset, paper))
-      .filter((view) => view.waiting.length > 0 || isDoubtful(view))
+      .filter(
+        (view) =>
+          view.waiting.length > 0 || view.locked.length > 0 || isDoubtful(view),
+      )
       .map(({ paper }) => paper);
   }
 

@@ -2,6 +2,7 @@ import {
   ENTRY_FORMAT,
   LABEL_LENGTH,
   PaperInputError,
+  PaperStoreStopped,
   type ActAnswer,
   type Author,
   type DatasetBody,
@@ -29,7 +30,12 @@ import {
 } from "./contract";
 import { contradictions, inspect, valueFault } from "./inspect";
 import { openPaperFiles, stoppedBy, type PaperFiles } from "./paperFiles";
-import { memberOf, PaperModel, type Reading } from "./paperModel";
+import {
+  memberOf,
+  PaperModel,
+  type Reading,
+  type StandingResult,
+} from "./paperModel";
 import {
   copy,
   isDatasetBody,
@@ -72,7 +78,8 @@ function createStore(
   model: PaperModel,
 ): PaperStore {
   let last = files.acts.length;
-  let stopped: unknown;
+  let stopped: PaperStoreStopped | undefined;
+  const listeners = new Set<() => void>();
   let closing: Promise<void> | undefined;
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -82,7 +89,8 @@ function createStore(
   /** One act after the other: what one decides on is what the one before has left. */
   function inTurn<T>(work: () => Promise<T>): Promise<T> {
     const turn = queue.then(() => {
-      if (stopped) throw stopped;
+      // Another act has failed; this one was not begun.
+      if (stopped) throw new PaperStoreStopped(stopped.reason, stopped.message);
       return work();
     });
     queue = turn.catch(() => {});
@@ -96,6 +104,15 @@ function createStore(
   async function read<T>(work: () => T): Promise<T> {
     open();
     return copy(work());
+  }
+
+  function tell(): void {
+    for (const listener of [...listeners])
+      try {
+        listener();
+      } catch {
+        // An act does not depend on who watches.
+      }
   }
 
   async function write(by: Author, drafts: Draft[]): Promise<StoredEntry[]> {
@@ -119,11 +136,13 @@ function createStore(
       await files.write(next);
     } catch (error) {
       // What is on the disk is known again only after a new opening.
-      stopped = stoppedBy(error);
+      stopped = stoppedBy(error, true);
+      tell();
       throw stopped;
     }
     last = next.number;
     model.add(next);
+    tell();
     return entries;
   }
   const byUser = (...drafts: Draft[]) => write({ kind: "user" }, drafts);
@@ -193,7 +212,7 @@ function createStore(
         });
         return entry.object;
       }),
-    setMembers: (dataset, members) =>
+    setMembers: (dataset, members, seen) =>
       act(async () => {
         knownDataset(dataset);
         const drafts = members.map(({ of, body }): Draft => {
@@ -207,13 +226,38 @@ function createStore(
         });
         if (new Set(members.map(({ of }) => of)).size !== members.length)
           wrong("The same one twice");
+        if (seen !== undefined && seen !== model.membership(dataset).state)
+          return "changed" as const;
         if (drafts.length) await byUser(...drafts);
+        return "saved" as const;
       }),
     papersOf: (dataset) => read(() => model.papersOf(dataset)),
 
     paper: (path) => read(() => model.view(path)),
     rows: (dataset) => read(() => model.rows(dataset)),
     toLookAt: (dataset) => read(() => model.toLookAt(dataset)),
+    membership: (dataset) => read(() => model.membership(dataset)),
+    runs: (dataset) => read(() => model.runs(dataset)),
+    holdings: (papers) =>
+      read(() =>
+        Object.fromEntries(
+          papers.map((paper) => [
+            paper,
+            model.isUntouched(paper)
+              ? "untouched"
+              : model.holds(paper)
+                ? "data"
+                : "emptied",
+          ]),
+        ),
+      ),
+    failed: () => stopped?.reason ?? null,
+    watch(listener) {
+      // Each call is one of its own, also with a function that watches already.
+      const own = () => listener();
+      listeners.add(own);
+      return () => void listeners.delete(own);
+    },
     history: (object) => read(() => model.history(object)),
 
     saveResult: (change) =>
@@ -227,7 +271,7 @@ function createStore(
         const row = model.view(paper).rows.find((one) => one.object === object);
         if (!row) return wrong("Not a point of this paper");
         if (row.state === "checked") return;
-        const { heads, results, reading } = model.standing(object)!;
+        const { heads, results, reading } = model.standing(object, paper)!;
         await byUser({
           kind: "result",
           object,
@@ -443,7 +487,16 @@ function checkDataset(
 
 /** A correction, a point by hand or a removal (decision 11). */
 function resultOf(change: SaveResult, model: PaperModel): Draft {
-  const { paper, object, uses, snapshot, point } = change;
+  const {
+    paper,
+    object,
+    uses,
+    taken,
+    confirmed = [],
+    chosen,
+    snapshot,
+    point,
+  } = change;
   if (!isSnapshot(snapshot)) wrong("Not the data of a paper");
   const fields = model.fields();
   if (point !== "removed") {
@@ -461,24 +514,40 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
   if (uses !== undefined && (!used?.body.point || used.object === object))
     wrong("Not a reading that waits");
   if (used) free(used.object);
-
+  if (point === "removed" ? taken || confirmed.length : taken && !used)
+    wrong("Nothing that fields could be taken for");
+  if (point !== "removed") {
+    for (const id of taken ?? [])
+      if (
+        !Object.hasOwn(point.values, id) ||
+        !Object.hasOwn(used!.body.point!.values, id) ||
+        !same(point.values[id], used!.body.point!.values[id])
+      )
+        wrong(`Not as the reading has it: ${id}`);
+    for (const id of confirmed)
+      if (!Object.hasOwn(point.values, id) || !point.values[id].place)
+        wrong(`No place to confirm: ${id}`);
+  }
   let previous: EntryId[] = [];
   let readings: EntryId[] = [];
   let before: { point: OperatingPoint; doubts: Doubt[]; checked: boolean }[] =
     [];
+  let selected: StandingResult["body"] | undefined;
   if (object !== null) {
     free(object);
     const shown =
       view.rows.some((row) => row.object === object) ||
       view.waiting.some((waiting) => waiting.object === object) ||
       view.conflicts.some((conflict) => conflict.object === object);
-    const standing = shown ? model.standing(object) : null;
+    const standing = shown ? model.standing(object, paper) : null;
     if (!standing) return wrong("Not a point of this paper");
     const { heads, results, reading } = standing;
     if (heads.length) {
       previous = heads.map(({ id }) => id);
       readings = heads.flatMap(({ body }) => body.readings);
       before = results.map(({ body }) => body);
+      if (heads.length > 1)
+        selected = results.find(({ id }) => id === chosen)?.body;
     } else {
       const { point: read, doubts } = reading!.body;
       previous = readings = [reading!.id];
@@ -494,6 +563,26 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
     previous,
     body,
   });
+  if (chosen !== undefined) {
+    if (
+      !selected ||
+      uses !== undefined ||
+      confirmed.length ||
+      !same(selected.point, point)
+    )
+      return wrong("Not a result of this contradiction as it stands");
+    // That one entry as it stands, and nothing of another one with the same point. The
+    // readings of the others wait no more either: their own entries have used them.
+    const { checked, doubts } = selected;
+    return save({
+      paper,
+      snapshot,
+      point: selected.point,
+      checked,
+      doubts,
+      readings: selected.readings,
+    });
+  }
   if (point === "removed") {
     const removed = before.at(-1);
     if (!removed) return wrong("Nothing to remove");
@@ -505,37 +594,46 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
       readings,
     });
   }
-  const sources = used
-    ? [
-        ...before,
-        { point: used.body.point!, doubts: used.body.doubts, checked: false },
-      ]
-    : before;
+  const reading = used && {
+    point: used.body.point!,
+    doubts: used.body.doubts,
+    checked: false,
+  };
   const checked =
     !used && (object === null || before.every((source) => source.checked));
   const values: Values = {};
   const doubts: Doubt[] = [];
   const open = contradictions(point.values, fields);
   for (const [id, held] of Object.entries(point.values)) {
+    const sources = !reading
+      ? before
+      : !taken
+        ? [...before, reading]
+        : taken.includes(id)
+          ? [reading]
+          : before;
     const from = sources.flatMap((source) =>
       Object.hasOwn(source.point.values, id)
         ? [{ held: source.point.values[id], source }]
         : [],
     );
-    const untouched = from.find(
-      ({ held: earlier }) =>
-        same(earlier.value, held.value) && same(earlier.place, held.place),
-    );
-    values[id] = untouched
-      ? held
-      : withPlace(
-          held,
-          from.map((one) => one.held),
-        );
-    if (checked || !untouched) continue;
+    const equal = from.filter((one) => same(one.held.value, held.value));
+    const untouched = equal.find((one) => same(one.held.place, held.place));
+    // The mark of a place changes only by `confirmed`, whatever the caller says of it.
+    values[id] = confirmed.includes(id)
+      ? { value: held.value, place: held.place }
+      : untouched
+        ? untouched.held
+        : withPlace(
+            held,
+            from.map((one) => one.held),
+          );
+    // What becomes of its place changes nothing that was found about a value.
+    const kept = untouched ?? equal[0];
+    if (checked || !kept) continue;
     // A contradiction is between two values: it goes when the other one was corrected.
     doubts.push(
-      ...untouched.source.doubts.filter(
+      ...kept.source.doubts.filter(
         ({ field, reason }) =>
           field === id && (reason !== "contradiction" || open.includes(id)),
       ),

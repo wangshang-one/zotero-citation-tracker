@@ -79,6 +79,7 @@ and release gates remain in their owning rule documents, linked from guides.
 | [ZOTERO_11_DESIGN.md](design/ZOTERO_11_DESIGN.md)                                         | What Zotero 11 asks of the plugin: commands, logins, library tabs, the check of the database, updates.                |
 | [ONE_STATE_DESIGN.md](design/ONE_STATE_DESIGN.md)                                         | Store startup and recovery, and every name of the plugin.                                                             |
 | [PAPER_DATA_DESIGN.md](design/PAPER_DATA_DESIGN.md)                                       | Data of papers: store, checks, service for the AI; being built, not in a release.                                     |
+| [PAPER_DATA_VIEW_DESIGN.md](design/PAPER_DATA_VIEW_DESIGN.md)                             | The view "Data": table, card and what the user changes; being built, not in a release.                                |
 | [PRODUCT_BEHAVIOR_DESIGN.md](design/PRODUCT_BEHAVIOR_DESIGN.md)                           | Current repository behavior: lifecycle, status and coverage, checks, monitoring, the Zotero Craft, the result cache.  |
 | [CITATION_WINDOW_FOCUS_DESIGN.md](design/CITATION_WINDOW_FOCUS_DESIGN.md)                 | Window focus contract and its acceptance evidence.                                                                    |
 | [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The v2 schema contract, up to 0.21.0; 0.25.0 was the last importer.                                                   |
