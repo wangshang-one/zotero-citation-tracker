@@ -301,6 +301,22 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
     assert.isUndefined(tabs.getTabIDByItemID(missing.attachment.id));
   });
 
+  it("gives the year of a date, and none for a date without one", async function () {
+    const library = zoteroPapers();
+    const paper = await item("Dated", "");
+    for (const [date, year] of [
+      ["2011-03-08", 2011],
+      ["in press", null],
+      ["March 1994", 1994],
+      ["", null],
+    ] as const) {
+      paper.setField("date", date);
+      await paper.saveTx();
+      const found = await library.paper(pathOf(paper));
+      assert.strictEqual(found?.snapshot.year, year, date);
+    }
+  });
+
   it("refuses trash, a moved attachment, an unselected attachment, a collection addition and a missing file", async function () {
     const library = zoteroPapers();
     const text = zoteroText();

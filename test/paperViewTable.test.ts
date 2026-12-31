@@ -1,4 +1,5 @@
 import { assert } from "chai";
+import { chartOf } from "../src/modules/paperData/chartModel";
 import type { PaperNotices, Value } from "../src/modules/paperData/contract";
 import type { DeskView } from "../src/modules/paperData/viewContract";
 import {
@@ -37,6 +38,18 @@ import {
 } from "./paperViewFixture";
 
 const E = "users/7/items/HHHH8888";
+/** A year as it can stand in a snapshot, and what counts. */
+const YEARS: [number | null, number | null][] = [
+  [2011, 2011],
+  [null, null],
+  [0, null],
+  [-44, null],
+  [2011.5, null],
+  [1, 1],
+  [9999, 9999],
+  [10000, null],
+  [2 ** 60, null],
+];
 const text = (words: string): Value => ({ kind: "text", text: words });
 
 /** Datasets, table and footer (decisions 17, 18 and 20). */
@@ -172,6 +185,134 @@ describe("The view of the data: datasets and table", function () {
     await byHand(f.store, "two", { [hidden]: text("Nd:YAG") });
     await until(() => page.heads.length === 2, "it has a value now");
     assert.deepEqual(page.heads, [hidden, power], "in the order of the fields");
+  });
+
+  it("shows author and year of a paper as Zotero gives them now, and its mark stands at that year", async function () {
+    const f = await tableOf([power]);
+    const object = await byHand(f.store, "one", { [power]: num("38", "mW") });
+    const page = await openView(f.desk);
+    /** What the chart says of the same rows and papers that the table shows. */
+    const placed = () => {
+      const { rows, papers } = f.displayed();
+      const { fields } = f.desk.shown();
+      const stored = rows.map(({ row }) => row);
+      assert.deepEqual(
+        stored.map((row) => [row.object, row.snapshot.year]),
+        [[object, SNAPSHOT.year]],
+        "the result keeps the year in which it was stored",
+      );
+      const chart = { ...DATASET.chart, x: "year" };
+      const { marks, notDrawn } = chartOf(stored, chart, fields, papers);
+      return [
+        ...marks.map(({ x: { extent } }) =>
+          extent.kind === "point" ? extent.at : extent.kind,
+        ),
+        ...notDrawn.map(({ reason }) => reason),
+      ];
+    };
+    const said = () => page.words(page.row(object));
+    assert.include(said(), SNAPSHOT.firstAuthor);
+    assert.include(said(), String(SNAPSHOT.year));
+    assert.deepEqual(placed(), [SNAPSHOT.year]);
+
+    // Zotero is asked again when a membership has changed.
+    for (const [firstAuthor, year, added] of [
+      ["Corrected", 2011, C],
+      ["Undated", null, D],
+    ] as const) {
+      const paper = libraryPaper("Live title A");
+      const snapshot = { ...paper.snapshot, firstAuthor, year };
+      f.papers.set(A, { ...paper, snapshot });
+      await f.store.setMembers(f.dataset, [
+        { of: added, body: { state: "in", pdfs: [] } },
+      ]);
+      await until(() => said().includes(firstAuthor), "the author of now");
+      await page.drawn();
+      assert.notInclude(said(), SNAPSHOT.firstAuthor);
+      assert.notInclude(said(), String(SNAPSHOT.year));
+      if (year !== null) assert.include(said(), String(year));
+      else assert.notMatch(said(), /\b(?:19|20)\d\d\b/, "no year at all");
+      assert.deepEqual(placed(), [year ?? "no-year"]);
+    }
+  });
+
+  it("writes every kind of year as one list says, and places the mark by the same list", async function () {
+    // The year of the result, that of Zotero (undefined: it has not answered), what counts.
+    const cases: [number | null, number | null | undefined, number | null][] = [
+      ...YEARS.map(([year, counts]): (typeof cases)[number] => [
+        2008,
+        year,
+        counts,
+      ]),
+      ...YEARS.map(([year, counts]): (typeof cases)[number] => [
+        year,
+        undefined,
+        counts,
+      ]),
+    ];
+    const f = await tableOf([power]);
+    const drawn: { object: string; counts: number | null; label: string }[] =
+      [];
+    for (const [index, [stored, live, counts]] of cases.entries()) {
+      const paper =
+        "users/7/items/YEAR22" + "23456789"[index >> 3] + (2 + (index & 7));
+      const known = libraryPaper("Paper " + index);
+      const snapshot = { ...known.snapshot, firstAuthor: "Smith" };
+      if (live !== undefined)
+        f.papers.set(paper, {
+          ...known,
+          snapshot: { ...snapshot, year: live },
+        });
+      const before = await f.store.paper(paper);
+      const answer = await f.store.saveResult({
+        paper,
+        state: before.state,
+        snapshot: { ...snapshot, year: stored },
+        object: null,
+        point: {
+          name: "one",
+          why: "other",
+          values: { [power]: { value: num("38", "mW"), place: null } },
+        },
+      });
+      assert.equal(answer.kind, "saved");
+      const { rows } = await f.store.paper(paper);
+      await f.store.setMembers(f.dataset, [
+        { of: paper, body: { state: "in", pdfs: [] } },
+      ]);
+      drawn.push({
+        object: rows[0].object,
+        counts,
+        label: `result ${stored}, Zotero ${live}`,
+      });
+    }
+    const page = await openView(f.desk);
+    await f.desk.settled();
+    await page.drawn();
+    const { rows, papers } = f.displayed();
+    const view = chartOf(
+      rows.map(({ row }) => row),
+      { ...DATASET.chart, x: "year" },
+      f.desk.shown().fields,
+      papers,
+    );
+    for (const { object, counts, label } of drawn) {
+      const [, cell] = (page.row(object) as HTMLTableRowElement).cells;
+      assert.equal(
+        cell.firstChild!.textContent,
+        counts === null ? "Smith" : "Smith " + counts,
+        "table: " + label,
+      );
+      const mark = view.marks.find((one) => one.object === object);
+      assert.deepEqual(
+        mark?.x.extent ??
+          view.notDrawn.find((one) => one.object === object)?.reason,
+        counts === null
+          ? "no-year"
+          : { kind: "point", at: counts, about: false },
+        "chart: " + label,
+      );
+    }
   });
 
   it("sorts first upwards, then downwards, numbers in the base unit, texts by their letters, what has none last", async function () {

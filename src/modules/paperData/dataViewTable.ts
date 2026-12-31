@@ -1,4 +1,5 @@
 import { htmlElement } from "../windowDom";
+import { snapshotOf } from "./chartModel";
 import type { Snapshot } from "./contract";
 import type { DatasetView, ShownRow } from "./viewContract";
 import { convert } from "./values";
@@ -34,14 +35,19 @@ export function sortedRows(
   seen: DatasetView,
   sort?: Sort,
 ) {
-  const papers = new Map(seen.papers.map((paper) => [paper.paper, paper]));
   if (!sort) return seen.rows;
   const { column, descending } = sort;
+  const papers =
+    column === "@paper"
+      ? new Map(seen.papers.map((paper) => [paper.paper, paper]))
+      : null;
   const field = drawing.view.fields[column];
   const key = ({ row }: ShownRow) => {
     if (column === "@state") return words(`state-${row.state}`);
-    if (column === "@paper")
-      return paperLabel(papers.get(row.paper)?.snapshot ?? row.snapshot);
+    if (papers) {
+      const item = papers.get(row.paper);
+      return paperLabel(snapshotOf(row, item ? [item] : []));
+    }
     const value = row.point.values[column]?.value;
     if (!value || value.kind === "not-reported") return null;
     return value.kind === "number" && field
@@ -127,7 +133,7 @@ export function drawTable(
     state.append(stateMark(document, row.state));
     if (draft) state.append(htmlElement(document, "div", words("unsaved")));
     if (item?.locked) state.append(stateMark(document, "locked"));
-    const snapshot = item?.snapshot ?? row.snapshot;
+    const snapshot = snapshotOf(row, item ? [item] : []);
     const paper = htmlElement(document, "td", paperLabel(snapshot));
     if (authorYear(snapshot)) paper.classList.add("data-paper-column");
     paper.title = snapshot.title;

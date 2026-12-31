@@ -137,7 +137,13 @@ const dataset = record({
   fields: list(text),
   instructions: text,
   chart: either(
-    record({ x: text, y: text, unit: either(text, nothing) }),
+    record({
+      x: text,
+      y: text,
+      unit: either(text, nothing),
+      scale: only("linear", "log"),
+      group: either(text, nothing),
+    }),
     nothing,
   ),
 });

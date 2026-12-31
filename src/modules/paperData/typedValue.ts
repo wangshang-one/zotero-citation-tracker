@@ -1,5 +1,5 @@
 import { LABEL_LENGTH, type FieldBody, type Value } from "./contract";
-import { plainNumber, unitFactor } from "./values";
+import { convert, plainNumber, unitFactor } from "./values";
 import type { ReadTyped, ShowValue, Typed, TypedFault } from "./viewContract";
 
 const RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹";
@@ -41,7 +41,8 @@ function amountOf(text: string): { number: string; rest: string } | null {
   };
 }
 
-export const readTyped: ReadTyped = (text, { type }: FieldBody) => {
+export const readTyped: ReadTyped = (text, field: FieldBody) => {
+  const { type } = field;
   if (!text.trim()) return { kind: "empty" };
   if (type.kind === "text") {
     const typed = text.trim();
@@ -70,27 +71,21 @@ export const readTyped: ReadTyped = (text, { type }: FieldBody) => {
   // What is no unit at all belongs to the number: `1 2 W`, `1. W`.
   if (unit && !/^[\p{L}%°][^\s\d]*$/u.test(unit)) return fault("bad-number");
 
-  const numbers = second ? [first.number, second.number] : [first.number];
-  const factor =
-    quantity === "plain" ? 1 : unit ? unitFactor(unit, quantity) : null;
-  for (const number of numbers) {
-    const amount = plainNumber(number);
-    if (amount === null || (number.startsWith("-") && quantity !== "plain"))
-      return fault("bad-number");
-    // In the base unit too it is finite, and zero only if zero was typed.
-    const base = amount * (factor ?? 1);
-    if (!Number.isFinite(base) || (!base && /^[^e]*[1-9]/.test(number)))
-      return fault("bad-number");
-  }
-  if (second && Number(numbers[0]) >= Number(numbers[1]))
+  // Check the typed amounts before diagnosing their units.
+  const start = plainNumber(first.number);
+  if (start === null || (quantity !== "plain" && first.number.startsWith("-")))
     return fault("bad-number");
+  if (second) {
+    const end = plainNumber(second.number);
+    if (end === null || end <= start) return fault("bad-number");
+  }
 
   const other = between?.[1];
   if (quantity === "plain") {
     if (unit || other) return fault("other-unit");
   } else {
     if (!unit) return fault("no-unit");
-    if (factor === null || (other && other !== unit))
+    if (unitFactor(unit, quantity) === null || (other && other !== unit))
       return fault("other-unit");
   }
   const value: Value = {
@@ -100,7 +95,7 @@ export const readTyped: ReadTyped = (text, { type }: FieldBody) => {
     ...(second && { to: second.number }),
     unit: unit || null,
   };
-  return { kind: "value", value };
+  return convert(value, field) ? { kind: "value", value } : fault("bad-number");
 };
 
 const printed = (number: string) =>

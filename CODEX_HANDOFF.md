@@ -17,10 +17,10 @@ data as "later" as before. The design of the view is `doc/design/PAPER_DATA_VIEW
 `paper-data\findings.md`; pictures of the window as it is, in both languages and tones: `package-3\pictures-real-2\`.
 
 **Now: package 4,** the chart and the computed values. The user has seen the pictures and decided (2026-12-31): a standard figure of the data for papers and slides; whether
-a value is checked stands in the table and in the card of a point alone. The design is written and confirmed by Codex Sol high (one difference of opinion is named in it): `package-4\design-chart.md` of
-the records, with the interface `contract-chart.ts` and the pictures `pictures-3\`. **Next step:** take the design into `doc/design/PAPER_DATA_CHART_DESIGN.md` and the interface into
-`viewContract.ts` (`DatasetBody.chart` gets `scale` and `group`; the first section of "Tests" for part a), then the critical tests by `package-4\brief-tests.md` (Claude Opus high, `file-writer`),
-their review (Astra medium), the code (Codex Sol high), fault check, confirmation and review; then the drawing.
+a value is checked stands in the table and in the card of a point alone. The baseline is [the design of the chart](doc/design/PAPER_DATA_CHART_DESIGN.md) with the last section of `viewContract.ts`.
+**Part a is done** (2026-12-31): `chartModel.ts`, what the chart shows, without a drawing. **Next step: part b, the drawing** (decisions 6 to 12, test 7): read the skill
+`zotero-craft-ui`, then plan the window with who writes tests and code; the pictures for it are `package-4\pictures-3\` of the records. What part a left for it is R4-8 in `paper-data\findings.md`:
+ticks and the text at the pointer show no raw machine number, a linear axis does not go below zero for a quantity that cannot, and the window hands its `papers` to `chartOf`.
 Then package 5, the trial with the papers that the user has named (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`).
 
 - Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).

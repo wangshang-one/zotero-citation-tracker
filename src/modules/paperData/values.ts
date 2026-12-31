@@ -50,12 +50,46 @@ export function unitFactor(unit: string, quantity: Quantity): number | null {
   return Object.hasOwn(PREFIXES, prefix) ? PREFIXES[prefix] : null;
 }
 
-/** The number in plain notation, as the contract has it; null: none. */
-export function plainNumber(text: string): number | null {
-  if (!/^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(text)) return null;
+/** A decimal with its trailing zeroes moved into the exponent. */
+function decimalOf(text: string) {
+  const match = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
+  if (!match || match[0] !== text) return null;
+  const [, sign, whole, fraction = "", power = "0"] = match;
+  const digits = (whole + fraction).replace(/^0+/, "");
+  if (!digits) return { number: 0, coefficient: "0", exponent: 0 };
   const number = Number(text);
-  return Number.isFinite(number) ? number : null;
+  if (!Number.isFinite(number) || number === 0) return null;
+  const significant = digits.replace(/0+$/, "");
+  return {
+    number,
+    coefficient: sign + significant,
+    exponent:
+      Number(power) - fraction.length + digits.length - significant.length,
+  };
 }
+
+/** The number in plain notation; null also when a nonzero decimal is read as zero. */
+export function plainNumber(text: string): number | null {
+  return decimalOf(text)?.number ?? null;
+}
+
+/** Every supported factor is an integral power of ten. Shift before rounding. */
+function inBase(
+  amount: NonNullable<ReturnType<typeof decimalOf>>,
+  shift: number,
+) {
+  const { coefficient, exponent } = amount;
+  if (coefficient === "0") return 0;
+  const digits = coefficient.replace(/^-/, "");
+  const power = exponent + shift;
+  const order = power + digits.length - 1;
+  if (order < -100 || order > 100 || (order === 100 && digits !== "1"))
+    return null;
+  return Number(`${coefficient}e${power}`);
+}
+
+const counts = (number: number) =>
+  number === 0 || (Math.abs(number) >= 1e-100 && Math.abs(number) <= 1e100);
 
 export const convert: Convert = (value: Value, field: FieldBody) => {
   if (value.kind !== "number" || field.type.kind !== "number") return null;
@@ -66,13 +100,25 @@ export const convert: Convert = (value: Value, field: FieldBody) => {
         ? 1
         : null
       : unitFactor(value.unit, quantity);
-  const number = plainNumber(value.number);
-  if (factor === null || number === null) return null;
-  const converted: Converted = { sign: value.sign, value: number * factor };
+  const number = decimalOf(value.number);
+  if (factor === null || !number) return null;
+  const shift = Math.round(Math.log10(factor));
+  const base = inBase(number, shift);
+  if (base === null) return null;
+  const converted: Converted = { sign: value.sign, value: base };
   if (value.to !== undefined) {
-    const end = plainNumber(value.to);
-    if (end === null || end < number || value.sign !== "=") return null;
-    converted.to = end * factor;
+    const end = decimalOf(value.to);
+    if (!end || value.sign !== "=") return null;
+    const same =
+      end.coefficient === number.coefficient &&
+      end.exponent === number.exponent;
+    const baseEnd = inBase(end, shift);
+    if (
+      baseEnd === null ||
+      (!same && (end.number <= number.number || baseEnd <= base))
+    )
+      return null;
+    converted.to = baseEnd;
   }
   return converted;
 };
@@ -100,29 +146,46 @@ const single = ({ low, high, lowOpen, highOpen }: Bounds) =>
 
 /** null: nothing that a sign can say, such as "at least". */
 function converted(bounds: Bounds): Converted | null {
-  const { low, high, about } = bounds;
-  if (!Number.isFinite(low) || Number.isNaN(high)) return null;
-  if (low === high) return { sign: about ? "~" : "=", value: low };
+  const { low, high } = bounds;
+  if (!counts(low) || (high !== Infinity && !counts(high)) || low > high)
+    return null;
+  // Work producing one number is handled by the caller. Equal ends here
+  // would turn a nonempty interval into a point by rounding.
+  if (low === high) return null;
   if (high === Infinity)
-    return low > 0 && bounds.lowOpen ? { sign: ">", value: low } : null;
+    return bounds.lowOpen ? { sign: ">", value: low } : null;
   if (low === 0 && bounds.highOpen) return { sign: "<", value: high };
+  if (bounds.lowOpen || bounds.highOpen) return null;
   return { sign: "=", value: low, to: high };
 }
 const times = (a: Bounds, b: Bounds): Bounds => ({
   low: a.low * b.low,
   high: a.high * b.high,
-  lowOpen: a.lowOpen || b.lowOpen,
+  lowOpen:
+    (a.lowOpen || b.lowOpen) &&
+    !(a.low === 0 && !a.lowOpen) &&
+    !(b.low === 0 && !b.lowOpen),
   highOpen: a.highOpen || b.highOpen,
   about: a.about || b.about,
 });
 const through = (a: Bounds, b: Bounds): Bounds => ({
   low: a.low / b.high,
   high: a.high / b.low,
-  lowOpen: a.lowOpen || b.highOpen,
+  lowOpen: a.lowOpen || (a.low > 0 && (b.highOpen || b.high === Infinity)),
   highOpen: a.highOpen || b.lowOpen,
   about: a.about || b.about,
 });
 const exactly = (value: number) => boundsOf({ sign: "=", value });
+
+function differs(reported: Converted, computed: Converted): boolean {
+  const a = boundsOf(reported);
+  const b = boundsOf(computed);
+  const outside = (gap: number, end: number) =>
+    gap > Math.abs(end) * (0.1 + 1e-9);
+  if (a.high < b.low) return outside(b.low - a.high, a.high);
+  if (b.high < a.low) return outside(a.low - b.high, a.low);
+  return false;
+}
 
 /** Peak power times duration (full width at half maximum) over energy. */
 const SHAPES: Record<string, number> = {
@@ -148,30 +211,53 @@ export const compute: Compute = (
   values: Values,
   fields: Record<ObjectId, FieldBody>,
 ) => {
-  const known = (id: ObjectId): Bounds | null => {
+  const known = (id: ObjectId): Converted | null => {
     if (!Object.hasOwn(values, id) || !Object.hasOwn(fields, id)) return null;
-    const value = convert(values[id].value, fields[id]);
-    return value && value.value >= 0 ? boundsOf(value) : null;
+    return convert(values[id].value, fields[id]);
   };
   const result: Computed[] = [];
   const add = (
     field: ComputedField,
     from: ObjectId[],
-    work: (...parts: Bounds[]) => Bounds,
+    work: (output: Bounds, ...divisors: Bounds[]) => Bounds,
+    factor = 1,
+    extraSources: ObjectId[] = [],
   ) => {
-    const parts = from.map(known).filter((part) => part !== null);
-    if (parts.length < from.length) return;
-    if (parts.some(({ about }) => about) && !parts.every(single)) return;
-    const value = converted(work(...parts));
+    const sources = from.map(known);
+    if (
+      sources.some(
+        (source) =>
+          !source ||
+          source.value < 0 ||
+          (source.sign === "<" && source.value === 0),
+      )
+    )
+      return;
+    const [output, ...divisors] = sources
+      .filter((source) => source !== null)
+      .map(boundsOf);
+    if (divisors.some(({ high }) => high === 0)) return;
+    const precise = [output, ...divisors].every(single);
+    const about = [output, ...divisors].some((part) => part.about);
+    if (about && !precise) return;
+    let value: Converted | null;
+    if (output.high === 0) {
+      value = { sign: about ? "~" : "=", value: 0 };
+    } else {
+      const bounds = times(work(output, ...divisors), exactly(factor));
+      value = precise
+        ? counts(bounds.low)
+          ? { sign: about ? "~" : "=", value: bounds.low }
+          : null
+        : converted(bounds);
+    }
     if (!value) return;
     const reported = known(field);
-    const { low, high } = boundsOf(value);
     result.push({
       field,
       value,
-      from,
-      differs:
-        !!reported && (low > reported.high * 1.1 || high < reported.low * 0.9),
+      from: [...from, ...extraSources],
+      differs: !!reported && differs(reported, value),
     });
   };
   add("pulse-energy", ["output-power", "repetition-rate"], through);
@@ -182,20 +268,17 @@ export const compute: Compute = (
     add(
       "peak-power",
       ["output-power", "repetition-rate", "pulse-duration"],
-      (power, rate, duration) =>
-        times(
-          through(power, times(rate, duration)),
-          exactly(SHAPES[shape.choice]),
-        ),
+      (power, rate, duration) => through(power, times(rate, duration)),
+      SHAPES[shape.choice],
+      ["pulse-shape"],
     );
-    const peak = result.find(({ field }) => field === "peak-power");
-    peak?.from.push("pulse-shape");
   }
   for (const basis of ["incident", "absorbed"] as const)
     add(
       `optical-efficiency-${basis}`,
       ["output-power", `${basis}-pump-power`],
-      (output, pump) => times(through(output, pump), exactly(100)),
+      through,
+      100,
     );
   return result;
 };

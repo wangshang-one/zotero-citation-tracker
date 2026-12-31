@@ -274,7 +274,18 @@ export interface DatasetBody {
   fields: ObjectId[];
   /** Instructions of the user for the AI. */
   instructions: string;
-  chart: { x: ObjectId | "year"; y: ObjectId; unit: string | null } | null;
+  /** null: the user has chosen none (`FirstChart`). */
+  chart: {
+    /** The year, or a number field. */
+    x: ObjectId | "year";
+    y: ObjectId;
+    /** Of y. */
+    unit: string | null;
+    /** Of y; x is linear. */
+    scale: "linear" | "log";
+    /** A choice or text field. */
+    group: ObjectId | null;
+  } | null;
 }
 
 export type MemberBody =
@@ -710,7 +721,7 @@ export interface Converted {
   value: number;
   to?: number;
 }
-/** null: no number, or not a value of this field. */
+/** null: no number, not a value of this field, or a number that does not count: written as something else than zero, and without its sign not from 1e-100 to 1e100 in the base unit; or a range whose ends are written as different numbers and become the same. */
 export type Convert = (value: Value, field: FieldBody) => Converted | null;
 
 /** Fields that `compute` can fill (decision 7). */
@@ -724,9 +735,10 @@ export interface Computed {
   value: Converted;
   /** The fields that it comes from. */
   from: ObjectId[];
-  /** A reported value differs by more than a tenth. The reported one counts. */
+  /** A reported value differs by more than a tenth; exactly a tenth is not more. The reported one counts. */
   differs: boolean;
 }
+/** A distinct range whose computed ends round to one number has no result. */
 export type Compute = (
   values: Values,
   fields: Record<ObjectId, FieldBody>,

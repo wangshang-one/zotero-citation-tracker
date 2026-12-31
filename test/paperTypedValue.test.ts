@@ -87,6 +87,9 @@ const faults: [string, FieldBody, TypedFault][] = [
     "1×10^3³ W",
     "1e999 W",
     "1e-999 W",
+    "1e101 W",
+    "1e-101 W",
+    "1e98 kW",
     "86–35 mW",
     "35–35 mW",
     "<35–86 mW",
@@ -191,8 +194,8 @@ describe("Paper typed values: what is printed is what is read", function () {
           "0.350",
           "1.2e3",
           "2e-3",
-          "1e200",
-          "8e-200",
+          "1e80",
+          "8e-80",
         ]) {
           for (const sign of ["=", "<", ">", "~"] as const)
             samples.push(num(digits, type.unit, sign));

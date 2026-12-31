@@ -2,6 +2,7 @@ import { assert } from "chai";
 import {
   FIRST_FIELDS,
   PaperInputError,
+  type DatasetBody,
   type FieldBody,
 } from "../src/modules/paperData/contract";
 import {
@@ -409,6 +410,74 @@ describe("Paper data: user acts and heads", function () {
         body: DATASET,
       });
     }
+  });
+
+  it("refuses a chart without a known scale, a group of words and an x of numbers, and writes nothing", async function () {
+    const env = await environment();
+    const { store, dataset } = await prepared(env);
+    const prefix = await logText(env);
+    const { chart } = DATASET;
+    const { scale: _scale, ...withoutScale } = chart;
+    const { group: _group, ...withoutGroup } = chart;
+    const refused: [string, unknown][] = [
+      ["an unknown scale", { ...chart, scale: "cubic" }],
+      ["a scale that is null", { ...chart, scale: null }],
+      ["no scale", withoutScale],
+      ["no group", withoutGroup],
+      ["a group that is no field", { ...chart, group: "absent-field" }],
+      ["a number field as group", { ...chart, group: "output-power" }],
+      ["a choice field as x", { ...chart, x: "operation-mode" }],
+      ["a text field as x", { ...chart, x: "gain-medium" }],
+    ];
+    // Also where the field is a column, so that it is not refused for being none.
+    const columns = ["output-power", "operation-mode", "gain-medium"];
+    for (const [name, value] of refused)
+      for (const fields of [DATASET.fields, columns])
+        for (const object of [dataset, null]) {
+          const asked = value as DatasetBody["chart"];
+          const body = { ...DATASET, fields, chart: asked };
+          assert.instanceOf(
+            await rejection(() => store.saveDataset(object, body)),
+            PaperInputError,
+            name,
+          );
+          assert.equal(await logText(env), prefix, name);
+          assert.deepEqual(
+            await store.datasets(),
+            [{ object: dataset, body: DATASET }],
+            name,
+          );
+        }
+    assert.isNull(store.failed());
+  });
+
+  it("keeps a chart of either scale, with and without a group, of columns or not, over a new opening", async function () {
+    const env = await environment();
+    const { store, dataset } = await prepared(env);
+    const saved: { object: string; body: DatasetBody }[] = [
+      { object: dataset, body: DATASET },
+    ];
+    const columns = [
+      "output-power",
+      "wavelength",
+      "operation-mode",
+      "gain-medium",
+    ];
+    for (const fields of [DATASET.fields, columns])
+      for (const scale of ["linear", "log"] as const)
+        for (const group of [null, "operation-mode", "gain-medium"])
+          for (const x of ["year", "wavelength"]) {
+            const body: DatasetBody = {
+              ...DATASET,
+              name: [fields.length, scale, group, x].join(" "),
+              fields,
+              chart: { ...DATASET.chart, x, scale, group },
+            };
+            saved.push({ object: await store.saveDataset(null, body), body });
+          }
+    assert.sameDeepMembers(await store.datasets(), saved);
+    await close(store);
+    assert.sameDeepMembers(await (await open(env)).datasets(), saved);
   });
 
   it("orders papers by their first inclusion even when an earlier exclusion already exists", async function () {

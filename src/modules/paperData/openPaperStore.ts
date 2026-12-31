@@ -47,7 +47,7 @@ import {
   isSubmission,
   same,
 } from "./shapes";
-import { COMPUTED_WITH, convert } from "./values";
+import { COMPUTED_WITH, convert, unitFactor } from "./values";
 
 /** Opens the data of papers. Every rejection is a `PaperStoreStopped`. */
 export async function openPaperStore(
@@ -470,19 +470,25 @@ function checkDataset(
   if (!columns.every(known) || new Set(columns).size !== columns.length)
     wrong("A column that is no field, or twice");
   if (!chart) return;
-  if ((chart.x !== "year" && !known(chart.x)) || !known(chart.y))
-    wrong("An axis that is no field");
+  if (
+    (chart.x !== "year" &&
+      (!known(chart.x) || fields[chart.x].type.kind !== "number")) ||
+    !known(chart.y)
+  )
+    wrong("An axis that is no number field");
   const { type } = fields[chart.y];
   if (
     type.kind !== "number" ||
     (chart.unit === null
       ? type.quantity !== "plain"
-      : !convert(
-          { kind: "number", sign: "=", number: "1", unit: chart.unit },
-          fields[chart.y],
-        ))
+      : unitFactor(chart.unit, type.quantity) === null)
   )
     wrong("An axis with a unit of another quantity");
+  if (chart.group !== null) {
+    const kind = known(chart.group) ? fields[chart.group].type.kind : null;
+    if (kind !== "text" && kind !== "choice")
+      wrong("A group that is no choice or text field");
+  }
 }
 
 /** A correction, a point by hand or a removal (decision 11). */

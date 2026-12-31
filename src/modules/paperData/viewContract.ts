@@ -5,10 +5,12 @@
  * Entry points, each in its own module beside this one:
  * - `createDataDesk(parts)` in `dataDesk.ts`
  * - `readTyped(text, field)` and `showValue(value)` in `typedValue.ts`
+ * - `valueOf`, `firstChart`, `chartOf`, `onAxis` and `axisOf` in `chartModel.ts`
  *
  * What the desk gives is a copy; changing it changes nothing.
  */
 import type {
+  Computed,
   DatasetBody,
   Doubt,
   EntryId,
@@ -406,3 +408,95 @@ export interface DataDesk {
   reopen(): Promise<void>;
 }
 export type CreateDataDesk = (parts: DeskParts) => DataDesk;
+
+/* ----------------------------------------------- the chart (package 4) --- */
+// doc/design/PAPER_DATA_CHART_DESIGN.md. Pure functions in `chartModel.ts`.
+
+/** One field of a row, as table, card and chart show it. */
+export interface FieldValue {
+  /** null: nobody has looked, or "not reported". */
+  reported: { value: Value; state: RowState } | null;
+  /** Also beside a reported one. */
+  computed: (Computed & { state: RowState }) | null;
+}
+export type ValueOf = (
+  row: Row,
+  field: ObjectId,
+  fields: Record<ObjectId, FieldBody>,
+) => FieldValue;
+
+/** In the unit of the axis, x in the usual one of its field and y in `chart.unit`; a year is a number. */
+export type Extent =
+  | { kind: "point"; at: number; about: boolean }
+  /** The end itself is left out. */
+  | { kind: "below" | "above"; end: number }
+  /** A range whose ends are the same number as they are written is a point. */
+  | { kind: "range"; from: number; to: number };
+export interface Mark {
+  object: ObjectId;
+  entry: EntryId;
+  paper: PaperPath;
+  /** Of the row, for the card alone: figure and pointer never show it. */
+  state: RowState;
+  x: { extent: Extent; computed: boolean };
+  y: { extent: Extent; computed: boolean };
+  /** Index in `ChartView.groups`; null without a group field. */
+  group: number | null;
+}
+export type NotDrawn =
+  | "no-x"
+  | "no-y"
+  | "no-year"
+  /** Zero, less, or a range that begins at or below zero, on a logarithmic axis. */
+  | "not-on-log"
+  /** The number cannot be converted. */
+  | "no-number";
+export type Chart = NonNullable<DatasetBody["chart"]>;
+export interface ChartView {
+  chart: Chart;
+  /** By x, then y (where a mark has two ends the lower one, of "below" its end), then in the order of the rows. */
+  marks: Mark[];
+  /** Each row that has no mark, once, with the first reason in the order of `NotDrawn`. */
+  notDrawn: { reason: NotDrawn; object: ObjectId }[];
+  /**
+   * Of the drawn marks: the three most frequent values of the group field by number, then by
+   * name as `<` compares strings, each as it is written; then "other" for the rest and "unspecified" for none, each only when it occurs.
+   */
+  groups: (
+    { kind: "value"; name: string } | { kind: "other" | "unspecified" }
+  )[];
+}
+/** The chart that is shown when the dataset names none; null: no number field. */
+export type FirstChart = (
+  body: DatasetBody,
+  fields: Record<ObjectId, FieldBody>,
+) => Chart | null;
+/** What the view knows of the paper of a row, the same for table and chart: that of `papers`, otherwise that of the row. */
+export type SnapshotOf = (
+  row: Row,
+  papers: Pick<ShownPaper, "paper" | "snapshot">[],
+) => Snapshot;
+/** The one place that says what a year is: a whole number from 1 to 9999, otherwise null. */
+export type YearOf = (snapshot: Snapshot | null) => number | null;
+/** The year on x is `YearOf` of `SnapshotOf`. */
+export type ChartOf = (
+  rows: Row[],
+  chart: Chart,
+  fields: Record<ObjectId, FieldBody>,
+  papers: Pick<ShownPaper, "paper" | "snapshot">[],
+) => ChartView;
+/** Where a number lies between the ends of an axis: 0 at `low`, 1 at `high`. */
+export type OnAxis = (
+  value: number,
+  axis: { low: number; high: number; scale: "linear" | "log" },
+) => number;
+/**
+ * Ends that hold every drawn number with room at both sides, and the numbers written at the axis,
+ * at least two, rising, all within the ends. Asked for one extent or more: a chart without a mark
+ * has no axes. `whole`: the numbers written are whole ones, for years.
+ */
+export type AxisOf = (
+  extents: Extent[],
+  scale: "linear" | "log",
+  whole?: boolean,
+) => { low: number; high: number; scale: "linear" | "log"; ticks: number[] };

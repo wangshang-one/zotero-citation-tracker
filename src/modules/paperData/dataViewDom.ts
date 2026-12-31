@@ -1,6 +1,7 @@
 import type { FluentMessageId } from "../../../typings/i10n";
 import { getString } from "../../utils/locale";
 import { htmlElement } from "../windowDom";
+import { yearOf } from "./chartModel";
 import {
   FIRST_FIELDS,
   type Doubt,
@@ -46,7 +47,7 @@ export const paperName = (snapshot: Snapshot | null) =>
   snapshot?.title || words("unknown-paper");
 
 export const authorYear = (snapshot: Snapshot | null) =>
-  [snapshot?.firstAuthor, snapshot?.year].filter(Boolean).join(" ");
+  [snapshot?.firstAuthor, yearOf(snapshot)].filter(Boolean).join(" ");
 
 export type ResultSubject = Target & {
   snapshot: Snapshot | null;

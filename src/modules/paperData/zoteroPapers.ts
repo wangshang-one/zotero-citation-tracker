@@ -95,7 +95,7 @@ function described(
     snapshot: {
       title: String(item.getField("title")),
       firstAuthor: authors[0]?.lastName || null,
-      year: Number.isNaN(year) ? null : year,
+      year: year || null, // Zotero gives "0000" when the date has no year.
       doi: doiOf(item) || null,
     },
     authors: authors.map(({ firstName, lastName }) =>

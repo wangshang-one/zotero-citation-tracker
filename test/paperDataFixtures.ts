@@ -4,6 +4,7 @@ import {
   PAPER_FILES,
   PaperStoreStopped,
   type Act,
+  type DatasetBody,
   type OperatingPoint,
   type PaperEnvironment,
   type PaperNow,
@@ -26,11 +27,19 @@ export const SNAPSHOT = {
   year: 2008,
   doi: null,
 };
-export const DATASET = {
+export const DATASET: DatasetBody & {
+  chart: NonNullable<DatasetBody["chart"]>;
+} = {
   name: "Waveguides",
   fields: ["output-power"],
   instructions: "One point per operating condition",
-  chart: { x: "year", y: "output-power", unit: "mW" },
+  chart: {
+    x: "year",
+    y: "output-power",
+    unit: "mW",
+    scale: "log",
+    group: null,
+  },
 };
 
 export const ACT_STEPS = ["before-log", "after-log", "after-commit"] as const;
