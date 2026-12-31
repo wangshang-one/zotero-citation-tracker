@@ -579,6 +579,7 @@ describe("The view of the data: papers and drafts", function () {
       ...DATASET,
       name: "Fibres",
       fields: [hidden],
+      chart: null,
     });
     page.key("Escape");
     await until(() => !page.card, "closed");

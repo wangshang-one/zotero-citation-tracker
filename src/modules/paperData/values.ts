@@ -10,6 +10,7 @@ import {
   type Value,
   type Values,
 } from "./contract";
+import type { UnitsOf } from "./viewContract";
 
 const PREFIXES: Record<string, number> = {
   "": 1,
@@ -49,6 +50,16 @@ export function unitFactor(unit: string, quantity: Quantity): number | null {
   if (quantity === "length" && prefix === "c") return 1e-2;
   return Object.hasOwn(PREFIXES, prefix) ? PREFIXES[prefix] : null;
 }
+
+export const unitsOf: UnitsOf = (quantity) => {
+  const base = PREFIXED[quantity];
+  if (base === undefined) return Object.keys(WHOLE[quantity] ?? {});
+  return Object.keys(PREFIXES)
+    .filter((prefix) => prefix !== "u" && prefix !== "μ")
+    .concat(quantity === "length" ? ["c"] : [])
+    .map((prefix) => prefix + base)
+    .sort((a, b) => unitFactor(a, quantity)! - unitFactor(b, quantity)!);
+};
 
 /** A decimal with its trailing zeroes moved into the exponent. */
 function decimalOf(text: string) {

@@ -519,6 +519,54 @@ zoterocraft-data-view-new-dataset = New dataset…
 zoterocraft-data-view-choose-dataset = Choose a dataset to see its papers and results.
 zoterocraft-data-view-view-table = Table
 zoterocraft-data-view-view-chart = Chart
+zoterocraft-data-view-chart-y = Y
+zoterocraft-data-view-chart-unit = Unit
+zoterocraft-data-view-chart-scale = Scale
+zoterocraft-data-view-chart-x = X
+zoterocraft-data-view-chart-group = Group
+zoterocraft-data-view-chart-year = Year
+zoterocraft-data-view-chart-linear = Linear
+zoterocraft-data-view-chart-log = Logarithmic
+zoterocraft-data-view-chart-no-group = None
+zoterocraft-data-view-chart-other = Other
+zoterocraft-data-view-chart-unspecified = Unspecified
+zoterocraft-data-view-chart-no-field = This dataset has no number column.
+zoterocraft-data-view-chart-empty = No results can be plotted with these axes.
+zoterocraft-data-view-chart-choice = Choose a result
+zoterocraft-data-view-chart-changed = This result has changed since the chart was drawn.
+zoterocraft-data-view-chart-gone = This result is no longer in the open dataset.
+zoterocraft-data-view-chart-result-count =
+    { $count ->
+        [one] { $count } result
+       *[other] { $count } results
+    }
+zoterocraft-data-view-not-shown =
+    { $count ->
+        [one] { $count } result not shown
+       *[other] { $count } results not shown
+    }
+zoterocraft-data-view-about-points = About the points
+zoterocraft-data-view-chart-no-x = No X value ({ $count })
+zoterocraft-data-view-chart-no-y = No Y value ({ $count })
+zoterocraft-data-view-chart-no-year = No year ({ $count })
+zoterocraft-data-view-chart-not-on-log = Zero or negative on the logarithmic axis ({ $count })
+zoterocraft-data-view-chart-no-number = Number could not be converted ({ $count })
+zoterocraft-data-view-chart-conflicts = Contradictions ({ $count })
+zoterocraft-data-view-chart-about-count = { $name } · Approximate values drawn as points ({ $count })
+zoterocraft-data-view-chart-computed-count = { $name } · Computed values ({ $count })
+zoterocraft-data-view-export = Export…
+zoterocraft-data-view-export-svg = SVG
+zoterocraft-data-view-export-png = PNG
+zoterocraft-data-view-export-copy = Copy as picture
+zoterocraft-data-view-figure-saved = Figure saved.
+zoterocraft-data-view-figure-saved-as = Figure saved as “{ $file }”.
+zoterocraft-data-view-figure-not-saved = Could not save the figure.
+zoterocraft-data-view-figure-unfinished = Could not save the figure. “{ $file }” may be an unfinished file.
+zoterocraft-data-view-figure-copied = Figure copied.
+zoterocraft-data-view-figure-not-copied = Could not copy the figure.
+zoterocraft-data-view-computed = computed
+zoterocraft-data-view-computed-differs = differs from the reported value
+zoterocraft-data-view-computed-saved = from saved values
 zoterocraft-data-view-show-all = All
 zoterocraft-data-view-show-all-count = All { $count }
 zoterocraft-data-view-show-look = To look at

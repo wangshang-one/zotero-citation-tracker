@@ -16,12 +16,13 @@ with the plugin (`src/modules/paperData/paperPlugin.ts`), but `paperData.enabled
 data as "later" as before. The design of the view is `doc/design/PAPER_DATA_VIEW_DESIGN.md` with `viewContract.ts`; findings and their closure:
 `paper-data\findings.md`; pictures of the window as it is, in both languages and tones: `package-3\pictures-real-2\`.
 
-**Now: package 4,** the chart and the computed values. The user has seen the pictures and decided (2026-12-31): a standard figure of the data for papers and slides; whether
-a value is checked stands in the table and in the card of a point alone. The baseline is [the design of the chart](doc/design/PAPER_DATA_CHART_DESIGN.md) with the last section of `viewContract.ts`.
-**Part a is done** (2026-12-31): `chartModel.ts`, what the chart shows, without a drawing. **Next step: part b, the drawing** (decisions 6 to 12, test 7): read the skill
-`zotero-craft-ui`, then plan the window with who writes tests and code; the pictures for it are `package-4\pictures-3\` of the records. What part a left for it is R4-8 in `paper-data\findings.md`:
-ticks and the text at the pointer show no raw machine number, a linear axis does not go below zero for a quantity that cannot, and the window hands its `papers` to `chartOf`.
-Then package 5, the trial with the papers that the user has named (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`).
+**Package 4, the chart and the computed values, is done** (2026-12-31): a standard figure of the data for papers and slides, exported as SVG, PNG or to the clipboard; whether
+a value is checked stands in the table and in the card of a point alone (the user, 2026-12-31). The baseline is [the design of the chart](doc/design/PAPER_DATA_CHART_DESIGN.md)
+with the last section of `viewContract.ts`; pictures of the real window: `package-4\pictures-real-b\`. An export never replaces a file: a taken name becomes "name (2)", and the footer says so.
+**Seen only in an installed run, so still open:** the save dialog and the clipboard of Windows, and a folder without the right to write. They belong to package 5.
+
+**Next step: package 5,** the trial in an isolated Zotero with the papers that the user has named (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`),
+as the design says under "Order". Plan it first: which papers are there with their PDF, what the user has to do, and what the AI services get to read.
 
 - Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).
 - Zotero 11 (0.28.0) runs on both computers since 2026-12-30, the item is closed. Its records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`

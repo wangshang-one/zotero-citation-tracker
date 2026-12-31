@@ -2,6 +2,13 @@ import { htmlElement } from "../windowDom";
 import { PaneFooter } from "../paneFooter";
 import { drawCard } from "./dataViewCard";
 import {
+  compareMark,
+  drawChart,
+  exportFigure,
+  type ChartSheet,
+  type DrawnMark,
+} from "./dataViewChart";
+import {
   placeStatus,
   fieldName,
   resultName,
@@ -34,10 +41,12 @@ import type {
   DatasetView,
   DeskAnswer,
   DeskView,
+  FigureOutput,
   PlaceAnswer,
   Proposal,
 } from "./viewContract";
 import { zoteroSources, type PaperSources } from "./zoteroDesk";
+import { zoteroFigureOutput } from "./zoteroFigure";
 
 export interface DataView {
   element: HTMLElement;
@@ -59,7 +68,13 @@ const FIRST_COLUMNS = [
 ];
 
 type Sheet =
-  "new-dataset" | "columns" | "drafts" | "add-papers" | "allowed" | "proposal";
+  | "new-dataset"
+  | "columns"
+  | "drafts"
+  | "add-papers"
+  | "allowed"
+  | "proposal"
+  | ChartSheet;
 
 const answerText = (text: string, subject?: string) =>
   subject ? words("answer-for-result", { subject, text }) : text;
@@ -68,6 +83,7 @@ export function createDataView(
   document: Document,
   desk: DataDesk,
   sources: PaperSources = zoteroSources(),
+  output: FigureOutput = zoteroFigureOutput(document),
 ): DataView {
   const window = document.defaultView!;
   const element = htmlElement(document, "div");
@@ -79,6 +95,11 @@ export function createDataView(
   const placeAnswers = new Map<string, PlaceAnswer>();
   const pendingPlaces = new Map<string, symbol>();
   const fieldPicks = new Map<string, Set<string>>();
+  const chartDatasets = new Set<string>();
+  const chartFocus = new Map<string, string>();
+  let choices: string[] = [];
+  let markVisit: { point: DrawnMark; first: boolean; changed: boolean } | null =
+    null;
   let shown = false;
   let closed = false;
   let frame: number | null = null;
@@ -106,6 +127,7 @@ export function createDataView(
   let proposalFrom: "allowed" | "add-papers" = "add-papers";
   let sourceNotice = "";
   let viewNotice = "";
+  let exportEnds: { text: string; shown: boolean }[] = [];
   let request: symbol | null = null;
   let answer: { result: DeskAnswer; subject?: string } | null = null;
   let lastActMayBeThere = false;
@@ -119,7 +141,13 @@ export function createDataView(
     frame = window.requestAnimationFrame(draw);
   }
 
+  function clearShownExportEnds() {
+    exportEnds = exportEnds.filter(({ shown }) => !shown);
+  }
+
   function open(target: Target, edit = false, action?: "check" | "remove") {
+    clearShownExportEnds();
+    markVisit = null;
     resetPlaces();
     displayedCard = null;
     returnTo = null;
@@ -150,6 +178,27 @@ export function createDataView(
       });
   }
 
+  function goneFromChart() {
+    closeCard();
+    promptFocus = ".data-chart";
+    answer = null;
+    viewNotice = words("chart-gone");
+    redraw();
+  }
+
+  function openChartMark(point: DrawnMark) {
+    if (sheet) closeSheet();
+    chartFocus.set(point.dataset, point.mark.object);
+    const current = desk.shown();
+    const status = compareMark(point, current.open, current.fields);
+    if (status === "gone") {
+      goneFromChart();
+      return;
+    }
+    open(point.mark);
+    markVisit = { point, first: true, changed: status === "changed" };
+  }
+
   function resetPlaces() {
     placeAnswers.clear();
     pendingPlaces.clear();
@@ -157,13 +206,16 @@ export function createDataView(
   }
 
   function closeCard() {
+    const fromChart = markVisit !== null;
+    markVisit = null;
     returnTo = displayedCard;
     cardVisit++;
     displayedCard = editing = null;
     openingFocus = null;
     resetPlaces();
-    promptFocus = "";
+    promptFocus = fromChart ? ".data-chart" : "";
     desk.openCard(null);
+    redraw();
   }
 
   function closeSheet(afterAct = false) {
@@ -172,8 +224,11 @@ export function createDataView(
         ? sheet === "new-dataset"
           ? ".data-dataset-list"
           : ".data-scroll"
-        : `[data-act="${sheet === "proposal" ? proposalFrom : sheet}"]`;
+        : sheet === "chart-choice"
+          ? ".data-chart"
+          : `[data-act="${sheet === "proposal" ? proposalFrom : sheet}"]`;
     sheet = null;
+    choices = [];
     sheetTurn++;
     request = null;
     proposal = null;
@@ -188,7 +243,14 @@ export function createDataView(
     datasetName = "";
     collections = false;
     sourceNotice = "";
-    viewNotice = "";
+    if (
+      next !== "export" &&
+      next !== "chart-notes" &&
+      next !== "chart-choice"
+    ) {
+      viewNotice = "";
+      clearShownExportEnds();
+    }
     request = null;
     proposal = null;
     proposalSource = null;
@@ -363,6 +425,8 @@ export function createDataView(
 
   function chooseDataset(object: string) {
     closeSheet();
+    if (markVisit?.first) goneFromChart();
+    markVisit = null;
     resetPlaces();
     displayedCard = editing = null;
     openingFocus = null;
@@ -376,6 +440,18 @@ export function createDataView(
     const drawing = drawingFor(view);
     const { button } = drawing;
     const seen = view.open;
+    let card = view.card;
+    if (markVisit?.first) {
+      const { point } = markVisit;
+      const status = compareMark(point, seen, view.fields);
+      if (status === "gone") {
+        goneFromChart();
+        card = null;
+      } else if (card && sameTarget(card, point.mark)) {
+        markVisit.changed ||= status === "changed";
+        markVisit.first = false;
+      }
+    }
     if (seen && dataset !== seen.object) {
       if (dataset !== null) closeSheet();
       dataset = seen.object;
@@ -394,18 +470,43 @@ export function createDataView(
     body.className = "data-body";
     const scroll = htmlElement(document, "div");
     scroll.className = "data-scroll";
-    scroll.dataset.scroll = looking ? "look" : "table";
+    const chartShown = !!seen && chartDatasets.has(seen.object);
+    scroll.dataset.scroll = chartShown ? "chart" : looking ? "look" : "table";
     body.append(scroll);
     const sort = seen ? sorts.get(seen.object) : undefined;
-    const rows = seen ? sortedRows(drawing, seen, sort) : [];
+    const rows = seen && !chartShown ? sortedRows(drawing, seen, sort) : [];
+    const chart =
+      seen && chartShown
+        ? drawChart(drawing, seen, {
+            writable:
+              !retrying &&
+              !view.loading &&
+              view.part.state === "running" &&
+              !view.part.failed,
+            focus: chartFocus.get(seen.object) ?? null,
+            remember: (object) => {
+              if (object !== null) chartFocus.set(seen.object, object);
+            },
+            open: openChartMark,
+            show: (next, objects = []) => {
+              showSheet(next);
+              choices = objects;
+            },
+          })
+        : null;
     if (seen) {
-      content.append(toolbar(drawing, seen));
-      const filled = filledColumns(seen);
+      content.append(toolbar(drawing, seen, chartShown));
+      const filled = chartShown
+        ? new Set<string>()
+        : filledColumns(seen, view.fields);
       const fields = seen.body.fields.filter(
         (field) =>
           filled.has(field) && !hiddenColumns.get(seen.object)?.has(field),
       );
-      if (looking)
+      if (chart) {
+        content.append(chart.bar);
+        scroll.append(chart.element);
+      } else if (looking)
         scroll.append(
           drawLook(drawing, seen, (paper) => {
             showSheet("allowed");
@@ -443,8 +544,7 @@ export function createDataView(
       if (!view.loading && view.part.state === "running")
         scroll.append(htmlElement(document, "p", words("choose-dataset")));
     }
-    content.append(body, footer(drawing));
-    const { card } = view;
+    content.append(body, footer(drawing, chartShown));
     if (openingFocus?.settled && !sameTarget(openingFocus.target, card))
       openingFocus = null;
     if (card) {
@@ -458,10 +558,22 @@ export function createDataView(
         resetPlaces();
       }
       displayedCard = card;
-      const targets = rows.map(({ row }) => row);
+      const targets = chart
+        ? chart.points.map(({ mark }) => mark)
+        : rows.map(({ row }) => row);
       const index = targets.findIndex((row) => sameTarget(row, card));
       const box = drawCard(
-        drawing,
+        chart
+          ? {
+              ...drawing,
+              open: (target) => {
+                const point = chart.points.find(({ mark }) =>
+                  sameTarget(target, mark),
+                );
+                if (point) openChartMark(point);
+              },
+            }
+          : drawing,
         card,
         seen,
         sameTarget(editing, card) || card.object === null,
@@ -479,6 +591,11 @@ export function createDataView(
           redraw();
         },
       );
+      if (markVisit?.changed && sameTarget(card, markVisit.point.mark))
+        box.insertBefore(
+          statusLine(document, words("chart-changed")),
+          box.querySelector(".data-fields"),
+        );
       box.dataset.scroll = "card";
       const place = htmlElement(document, "div");
       place.className = "cc-card-place data-card-place";
@@ -493,11 +610,13 @@ export function createDataView(
         true,
       );
     } else if (displayedCard) {
+      if (markVisit) promptFocus = ".data-chart";
+      markVisit = null;
       returnTo = displayedCard;
       displayedCard = editing = null;
       resetPlaces();
     }
-    drawSheet(drawing, body, seen);
+    drawSheet(drawing, body, seen, chart);
     if (question) {
       const { text, yes } = question;
       const box = panel("alertdialog", text);
@@ -532,21 +651,28 @@ export function createDataView(
     redraw();
   }
 
-  function toolbar(drawing: DataDrawing, seen: DatasetView) {
+  function toolbar(
+    drawing: DataDrawing,
+    seen: DatasetView,
+    chartShown: boolean,
+  ) {
     const { button } = drawing;
     const tool = htmlElement(document, "div");
     tool.className = "data-toolbar";
     const mode = htmlElement(document, "div");
     mode.className = "cc-switch";
     const table = button("view-table", () => {
+      chartDatasets.delete(seen.object);
       looking = false;
-      redraw();
+      closeSheet();
     });
-    table.setAttribute("aria-pressed", "true");
-    mode.append(
-      table,
-      button("view-chart", () => {}, { disabled: true }),
-    );
+    const chart = button("view-chart", () => {
+      chartDatasets.add(seen.object);
+      closeSheet();
+    });
+    table.setAttribute("aria-pressed", String(!chartShown));
+    chart.setAttribute("aria-pressed", String(chartShown));
+    mode.append(table, chart);
     const filter = htmlElement(document, "div");
     filter.className = "cc-switch";
     for (const [name, look, count] of [
@@ -571,10 +697,14 @@ export function createDataView(
     add.className = "data-trailing";
     tool.append(
       mode,
-      filter,
-      button("columns", () =>
-        sheet === "columns" ? closeSheet() : showSheet("columns"),
-      ),
+      ...(chartShown
+        ? []
+        : [
+            filter,
+            button("columns", () =>
+              sheet === "columns" ? closeSheet() : showSheet("columns"),
+            ),
+          ]),
       ...(drawing.view.drafts.length
         ? [button("drafts", () => showSheet("drafts"))]
         : []),
@@ -604,17 +734,81 @@ export function createDataView(
     drawing: DataDrawing,
     body: HTMLElement,
     seen: DatasetView | null,
+    chart: ReturnType<typeof drawChart> | null,
   ) {
     if (!sheet) return;
     const { button, view } = drawing;
+    const listed =
+      sheet === "chart-choice"
+        ? choices.flatMap(
+            (object) =>
+              chart?.points.find(({ mark }) => mark.object === object) ?? [],
+          )
+        : [];
+    if (
+      (sheet === "chart-choice" && !listed.length) ||
+      (sheet === "export" && !chart?.figure) ||
+      (sheet === "chart-notes" && !chart?.notes)
+    ) {
+      closeSheet();
+      return;
+    }
     const box = panel(
       "dialog",
-      words(sheet === "proposal" ? proposalFrom : sheet),
+      sheet === "chart-notes"
+        ? chart!.notes
+        : words(sheet === "proposal" ? proposalFrom : sheet),
     );
     box.dataset.scroll = "sheet";
     if (sheet === "add-papers" || sheet === "allowed" || sheet === "proposal")
       box.classList.add("data-paper-sheet");
-    if (sheet === "new-dataset") {
+    if (sheet === "chart-choice") {
+      box.classList.add("data-chart-choice");
+      choices = listed.map(({ mark }) => mark.object);
+      for (const point of listed) {
+        const item = button("open-mark", () => openChartMark(point), {
+          text: point.text,
+        });
+        item.dataset.object = point.mark.object;
+        box.append(item);
+      }
+    } else if (sheet === "chart-notes" && chart && seen) {
+      box.classList.add("data-chart-notes");
+      chart.drawNotes(
+        box,
+        (row) => {
+          closeSheet();
+          open(row);
+        },
+        () => {
+          chartDatasets.delete(seen.object);
+          looking = true;
+          closeSheet();
+          promptFocus = '[data-act="show-look"]';
+        },
+      );
+    } else if (sheet === "export" && seen && chart?.figure) {
+      const { figure } = chart;
+      for (const kind of ["svg", "png", "copy"] as const)
+        box.append(
+          button(`export-${kind}`, () => {
+            clearShownExportEnds();
+            const exporting = exportFigure(
+              figure,
+              seen.body.name,
+              kind,
+              output,
+            );
+            closeSheet();
+            void exporting.then((status) => {
+              if (status && !closed) {
+                exportEnds.push({ text: status, shown: false });
+                redraw();
+              }
+            });
+          }),
+        );
+    } else if (sheet === "new-dataset") {
       const input = htmlElement(document, "input");
       input.dataset.input = "dataset-name";
       input.setAttribute("aria-label", words("dataset-name"));
@@ -667,7 +861,7 @@ export function createDataView(
         }),
       );
     } else if (sheet === "columns" && seen) {
-      const filled = filledColumns(seen);
+      const filled = filledColumns(seen, view.fields);
       const hidden = hiddenColumns.get(seen.object) ?? new Set<string>();
       hiddenColumns.set(seen.object, hidden);
       for (const field of seen.body.fields) {
@@ -760,7 +954,7 @@ export function createDataView(
         ),
       );
     } else if (sourceNotice) box.append(statusLine(document, sourceNotice));
-    const cancel = button("cancel", closeSheet);
+    const cancel = button("cancel", () => closeSheet());
     const accept = box.querySelector('[data-act="accept"]');
     if (accept) {
       const actions = htmlElement(document, "div");
@@ -771,7 +965,7 @@ export function createDataView(
     body.append(box);
   }
 
-  function footer(drawing: DataDrawing) {
+  function footer(drawing: DataDrawing, chartShown: boolean) {
     const { view, button } = drawing;
     const pane = new PaneFooter(document);
     pane.element.classList.add("data-footer");
@@ -782,13 +976,15 @@ export function createDataView(
     if (view.part.state === "running") {
       const rows = view.open?.rows ?? [];
       const counts = { checked: 0, "not-checked": 0, doubtful: 0 };
-      for (const { row } of rows) counts[row.state]++;
+      if (!chartShown) for (const { row } of rows) counts[row.state]++;
       if (view.open)
         foot.append(
           htmlElement(
             document,
             "div",
-            words("result-counts", { ...counts, total: rows.length }),
+            chartShown
+              ? words("chart-result-count", { count: rows.length })
+              : words("result-counts", { ...counts, total: rows.length }),
           ),
         );
       const { service, notices } = view.part;
@@ -845,6 +1041,7 @@ export function createDataView(
     } else if (lastActMayBeThere)
       foot.append(statusLine(document, words("may-have-saved")));
     if (viewNotice) foot.append(statusLine(document, viewNotice));
+    for (const { text } of exportEnds) foot.append(statusLine(document, text));
     if (answer)
       foot.append(
         statusLine(
@@ -900,6 +1097,7 @@ export function createDataView(
     try {
       fill(desk.shown(), next);
     } catch {
+      if (dataset && chartDatasets.delete(dataset)) looking = false;
       const unavailable = htmlElement(document, "section");
       unavailable.className = "data-unavailable";
       unavailable.append(statusLine(document, words("drawing-failed")));
@@ -911,6 +1109,8 @@ export function createDataView(
       next.replaceChildren(unavailable);
     }
     element.replaceChildren(...next.children);
+    if (element.querySelector(".data-footer"))
+      for (const end of exportEnds) end.shown = true;
     headObserver?.disconnect();
     const head = element.querySelector(".data-scroll thead");
     if (head && element.querySelector(".data-card-place, .data-paper-sheet")) {
@@ -1039,7 +1239,7 @@ export function createDataView(
 }
 
 const FOCUS_REGIONS =
-  ".data-card, .data-sheet, .data-look-paper, article[data-paper], tr[data-paper], .data-scroll, .data-toolbar, .data-dataset-list, .data-footer";
+  ".data-card, .data-sheet, .data-look-paper, article[data-paper], tr[data-paper], .data-chart, .data-scroll, .data-toolbar, .data-dataset-list, .data-footer";
 const FOCUS_CONTROLS = `button, input, select, ${FOCUS_REGIONS}`;
 const FOCUS_SCOPES = `[data-field], [data-entry], [data-object], [data-paper], ${FOCUS_REGIONS}`;
 const FOCUS_KEYS = [

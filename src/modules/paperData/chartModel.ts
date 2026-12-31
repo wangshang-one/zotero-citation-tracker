@@ -214,7 +214,7 @@ export const onAxis: OnAxis = (value, { low, high, scale }) => {
   return (value - low) / (high - low);
 };
 
-export const axisOf: AxisOf = (extents, scale, whole = false) => {
+export const axisOf: AxisOf = (extents, scale, whole = false, room = 0) => {
   let min = Infinity;
   let max = -Infinity;
   for (const extent of extents) {
@@ -223,19 +223,37 @@ export const axisOf: AxisOf = (extents, scale, whole = false) => {
     max = Math.max(max, high);
   }
   if (scale === "log") {
-    const start = Math.floor(Math.log10(min)) - 1;
-    const finish = Math.ceil(Math.log10(max)) + 1;
+    const least = Math.log10(min);
+    const most = Math.log10(max);
+    const margin = Math.max(0.5, (most - least) / 10);
+    // A computed boundary can miss an integral decade by floating-point roundoff.
+    const tolerance =
+      2 * Number.EPSILON * Math.max(1, Math.abs(least), Math.abs(most));
+    const snap = (boundary: number) => {
+      const nearest = Math.round(boundary);
+      return Math.abs(boundary - nearest) <= tolerance ? nearest : boundary;
+    };
+    const start = Math.floor(snap(least - margin));
+    const finish = Math.ceil(snap(most + margin));
     const stride = Math.ceil((finish - start) / 8);
     const ticks = [];
     for (let power = start; power < finish; power += stride)
       ticks.push(10 ** power);
     const high = 10 ** finish;
-    ticks.push(high);
+    const tail = (finish - start) % stride;
+    if (tail === 0 || tail >= stride / 2) ticks.push(high);
     return { low: ticks[0], high, scale, ticks };
   }
 
   const size = Math.max(Math.abs(min), Math.abs(max));
   const span = max - min;
+  if (whole && span === 0)
+    return {
+      low: min - 1,
+      high: min + 1,
+      scale,
+      ticks: [min - 1, min, min + 1],
+    };
   const padding = Math.max(
     (span || size || 1) * 0.05,
     size * 1e-12,
@@ -250,9 +268,26 @@ export const axisOf: AxisOf = (extents, scale, whole = false) => {
       .map((multiple) => multiple * power)
       .find((step) => step >= roughStep) ?? 10 * power;
   const tickStep = whole ? Math.max(1, stride) : stride;
-  const first = Math.floor(start / tickStep);
-  const last = Math.ceil(finish / tickStep);
+  let first = Math.floor((min >= 0 ? Math.max(0, start) : start) / tickStep);
+  let last = Math.ceil(finish / tickStep);
+  const lowOf = (high: number) => {
+    if (first !== 0 || min < 0) return first * tickStep;
+    const needed = (room * high - min) / (1 - room);
+    return min < high / 20 || needed > 0 ? -Math.max(high * 0.05, needed) : 0;
+  };
+  let low = lowOf(last * tickStep);
+  let high = last * tickStep;
+  // Extending one end increases the room required at the other end.
+  if (room) {
+    const short = () => (room - 4 * Number.EPSILON) * (high - low);
+    while (min - low < short() || high - max < short()) {
+      if (min - low < short()) first--;
+      if (high - max < short()) last++;
+      high = last * tickStep;
+      low = lowOf(high);
+    }
+  }
   const ticks = [];
   for (let index = first; index <= last; index++) ticks.push(index * tickStep);
-  return { low: ticks[0], high: ticks[ticks.length - 1], scale, ticks };
+  return { low, high, scale, ticks };
 };

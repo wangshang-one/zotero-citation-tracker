@@ -1,10 +1,11 @@
 import { htmlElement } from "../windowDom";
-import { snapshotOf } from "./chartModel";
-import type { Snapshot } from "./contract";
+import { snapshotOf, valueOf } from "./chartModel";
+import type { FieldBody, Snapshot } from "./contract";
 import type { DatasetView, ShownRow } from "./viewContract";
 import { convert } from "./values";
 import {
   authorYear,
+  computedText,
   displayedValue,
   identify,
   fieldName,
@@ -23,10 +24,17 @@ export interface Sort {
 function paperLabel(snapshot: Snapshot | null) {
   return authorYear(snapshot) || paperName(snapshot);
 }
-export const filledColumns = (seen: DatasetView) =>
+export const filledColumns = (
+  seen: DatasetView,
+  fields: Record<string, FieldBody>,
+) =>
   new Set(
     seen.body.fields.filter((field) =>
-      seen.rows.some(({ row }) => Object.hasOwn(row.point.values, field)),
+      seen.rows.some(
+        ({ row }) =>
+          Object.hasOwn(row.point.values, field) ||
+          valueOf(row, field, fields).computed !== null,
+      ),
     ),
   );
 
@@ -48,8 +56,9 @@ export function sortedRows(
       const item = papers.get(row.paper);
       return paperLabel(snapshotOf(row, item ? [item] : []));
     }
-    const value = row.point.values[column]?.value;
-    if (!value || value.kind === "not-reported") return null;
+    const { reported, computed } = valueOf(row, column, drawing.view.fields);
+    const value = reported?.value;
+    if (!value) return computed?.value.value ?? null;
     return value.kind === "number" && field
       ? (convert(value, field)?.value ?? null)
       : displayedValue(column, value);
@@ -148,21 +157,29 @@ export function drawTable(
     tr.append(state, paper);
     for (const field of fields) {
       const value = row.point.values[field]?.value;
-      const cell = htmlElement(
-        document,
-        "td",
-        value ? displayedValue(field, value) : "—",
-      );
+      const { reported, computed } = valueOf(row, field, view.fields);
+      const calculated = reported ? null : computed;
+      const text = calculated
+        ? computedText(calculated, view.fields[field])
+        : value
+          ? displayedValue(field, value)
+          : "—";
+      const cell = htmlElement(document, "td");
+      if (calculated) {
+        const line = htmlElement(document, "em", text);
+        line.className = "data-computed";
+        cell.append(line);
+      } else cell.textContent = text;
       cell.dataset.field = field;
       if (view.fields[field]?.type.kind === "number")
         cell.classList.add("data-number");
-      if (row.doubts.some((doubt) => doubt.field === field)) {
+      if (
+        (calculated ?? reported)?.state === "doubtful" ||
+        (!calculated && row.doubts.some((doubt) => doubt.field === field))
+      ) {
         cell.prepend("⚠ ");
         cell.title = words("state-doubtful");
-        cell.setAttribute(
-          "aria-label",
-          `${words("state-doubtful")}: ${displayedValue(field, value ?? null)}`,
-        );
+        cell.setAttribute("aria-label", `${words("state-doubtful")}: ${text}`);
         cell.classList.add("data-doubt");
       }
       tr.append(cell);

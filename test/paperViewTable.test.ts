@@ -76,6 +76,8 @@ describe("The view of the data: datasets and table", function () {
       ...DATASET,
       name: "Fibres",
       fields: [hidden],
+      // Its axis would be no column.
+      chart: null,
     });
     const into = [{ of: C, body: { state: "in" as const, pdfs: [] } }];
     await f.store.setMembers(other, into);
@@ -181,7 +183,6 @@ describe("The view of the data: datasets and table", function () {
         "in the order of the fields",
       );
     assert.deepEqual(page.heads, [power]);
-    assert.isFalse(page.usable(page.act("view-chart")), "of package 4");
     await byHand(f.store, "two", { [hidden]: text("Nd:YAG") });
     await until(() => page.heads.length === 2, "it has a value now");
     assert.deepEqual(page.heads, [hidden, power], "in the order of the fields");

@@ -20,7 +20,11 @@ import type {
   PaperLibrary,
   PaperPart,
 } from "../src/modules/paperData/serviceContract";
-import type { DataDesk, DeskView } from "../src/modules/paperData/viewContract";
+import type {
+  DataDesk,
+  DeskView,
+  FigureOutput,
+} from "../src/modules/paperData/viewContract";
 import type { PaperSources } from "../src/modules/paperData/zoteroDesk";
 import {
   disposeCitationCenter,
@@ -50,9 +54,29 @@ const KEYS = {
   Enter: 13,
   Escape: 27,
   " ": 32,
+  End: 35,
+  Home: 36,
+  ArrowLeft: 37,
   ArrowUp: 38,
+  ArrowRight: 39,
   ArrowDown: 40,
 } as const;
+
+/** Attributes that say something themselves. */
+const SAYING = [
+  "aria-label",
+  "aria-description",
+  "title",
+  "placeholder",
+  "alt",
+];
+/** Attributes that let a screen reader say what stands in another element. */
+const REFERENCES = [
+  "aria-labelledby",
+  "aria-describedby",
+  "aria-details",
+  "aria-activedescendant",
+];
 
 /** Waits until there is something to give. */
 export async function until<T>(
@@ -206,27 +230,114 @@ export class Page {
       .filter(Boolean);
   }
   words = (root?: Element) => this.pieces(root).join(" ");
-  /** The words, and what a screen reader or the pointer gets besides. */
+  /** The elements to which attributes of an element lead, seen or not. */
+  referred(element: Element, names: string[] = REFERENCES): Element[] {
+    return names
+      .flatMap((name) => element.getAttribute(name)?.split(/\s+/) ?? [])
+      .flatMap((id) => (id && this.document.getElementById(id)) || []);
+  }
+  /** The words, and what a screen reader or the pointer gets besides, also from elsewhere. */
   told(root: Element = this.view.element): string {
-    const names = [root, ...root.querySelectorAll("*")]
+    const said = (one: Element) =>
+      SAYING.map((name) => plain(one.getAttribute(name) ?? ""));
+    const all: Element[] = [root, ...root.querySelectorAll("*")];
+    const names = all
       .filter((one) => this.seen(one))
-      .flatMap((one) =>
-        ["aria-label", "title", "placeholder", "alt"].map((name) =>
-          plain(one.getAttribute(name) ?? ""),
-        ),
-      );
+      .flatMap((one) => [
+        ...said(one),
+        ...this.referred(one).flatMap((other) => [
+          plain(other.textContent ?? ""),
+          ...[other, ...other.querySelectorAll("*")].flatMap(said),
+        ]),
+      ]);
     return [this.words(root), ...names.filter(Boolean)].join(" ");
   }
-  /** The name of a part for a screen reader. */
-  nameOf(element: Element): string {
-    const ids = element.getAttribute("aria-labelledby")?.split(/\s+/) ?? [];
-    return plain(
-      element.getAttribute("aria-label") ||
-        ids
-          .map((id) => this.document.getElementById(id)?.textContent ?? "")
-          .join(" ") ||
-        (element.querySelector("caption")?.textContent ?? ""),
+  /** What an element says to a screen reader by what stands in it, without what is kept from it. */
+  spokenText(root: Element): string {
+    // One that is hidden itself is still read where another element leads to it.
+    const seen = this.seen(root);
+    const read = (one: Element): string => {
+      if (one !== root) {
+        if (one.getAttribute("aria-hidden") === "true") return "";
+        const { display, visibility } = this.css(one);
+        if (seen && (display === "none" || visibility !== "visible")) return "";
+      }
+      const label = one.getAttribute("aria-label") || one.getAttribute("alt");
+      if (label?.trim()) return label;
+      const made = (pseudo: string) =>
+        /^"(.*)"$/.exec(this.css(one, pseudo).content)?.[1] ?? "";
+      const within = [...one.childNodes].map((node) =>
+        node?.nodeType === 1
+          ? read(node as Element)
+          : node?.nodeType === 3
+            ? (node.nodeValue ?? "")
+            : "",
+      );
+      return [made("::before"), ...within, made("::after")].join(" ");
+    };
+    return plain(read(root));
+  }
+  /** What the elements say to which this attribute of an element leads. */
+  private saidBy = (element: Element, name: string) =>
+    plain(
+      this.referred(element, [name])
+        .map((one) => this.spokenText(one))
+        .join(" "),
     );
+  /** The texts that stand in parts which are read out by themselves when they change. */
+  readOut(root: Document | Element = this.view.element): string[] {
+    const live =
+      '[aria-live]:not([aria-live="off"]), [role=status], [role=alert], [role=log]';
+    return this.all(live, root)
+      .filter((one) => !one.closest('[aria-hidden="true"]'))
+      .map((one) => this.spokenText(one))
+      .filter(Boolean);
+  }
+  /** What is read out by itself, anywhere in the window, because of some work. */
+  async heard(work: () => Promise<unknown>): Promise<string[]> {
+    const said: string[] = [];
+    let before = this.readOut(this.document);
+    const listen = () => {
+      const now = this.readOut(this.document);
+      said.push(...now.filter((text) => !before.includes(text)));
+      before = now;
+    };
+    const observer = new this.win.MutationObserver(listen);
+    observer.observe(this.document.documentElement!, {
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+    try {
+      await work();
+    } finally {
+      observer.disconnect();
+    }
+    listen();
+    return said;
+  }
+  /** The name of a part for a screen reader: `aria-labelledby` comes before `aria-label`. */
+  nameOf(element: Element): string {
+    return (
+      this.saidBy(element, "aria-labelledby") ||
+      plain(
+        element.getAttribute("aria-label") ||
+          (element.querySelector("caption")?.textContent ?? ""),
+      )
+    );
+  }
+  /** Its description, `aria-describedby` first, and the details to which it leads. */
+  descriptionOf(element: Element): string[] {
+    return [
+      this.saidBy(element, "aria-describedby") ||
+        plain(
+          element.getAttribute("aria-description") ||
+            element.getAttribute("title") ||
+            "",
+        ),
+      this.saidBy(element, "aria-details"),
+    ];
   }
   /** What is drawn there and is neither a letter nor a digit nor a mere colour. */
   signs(root: Element): string {
@@ -499,10 +610,107 @@ export class Page {
         return one;
     return assert.fail("it can be scrolled") as never;
   }
+
+  /* --------------------------------------------------------- the chart --- */
+
+  /** "Chart" in the toolbar was pressed; what the desk knows by now is drawn in it. */
+  async toChart(by?: By): Promise<void> {
+    this.use(this.act("view-chart"), by);
+    await until(() => this.all(".data-chart-bar")[0], "the bar of the chart");
+    await this.drawn();
+  }
+  get chart(): HTMLElement {
+    return this.one(".data-chart");
+  }
+  /** The figure in the chart, not what lies over it; null: there is none. */
+  get figure(): SVGSVGElement | null {
+    const found: SVGSVGElement[] = [
+      ...this.view.element.querySelectorAll(".data-chart svg"),
+    ].filter(
+      (one) =>
+        !one.closest(".data-chart-over") &&
+        !one.parentElement?.closest("svg") &&
+        this.seen(one),
+    );
+    assert.isAtMost(found.length, 1, "one figure at most");
+    return found[0] ?? null;
+  }
+  /** Where a place of the figure, in units of its viewBox, is in the window. */
+  inWindow({ x, y }: { x: number; y: number }): [number, number] {
+    const { a, b, c, d, e, f } = this.figure!.getScreenCTM()!;
+    return [a * x + c * y + e, b * x + d * y + f];
+  }
+  /** The mouse comes to a place of the figure, and nothing is pressed. */
+  async pointAt(place: { x: number; y: number }): Promise<void> {
+    const [clientX, clientY] = this.inWindow(place);
+    const target = this.document.elementFromPoint(clientX, clientY);
+    assert.exists(target, "the place is seen");
+    const { MouseEvent, PointerEvent } = this.win;
+    const given = {
+      bubbles: true,
+      cancelable: true,
+      view: this.win,
+      clientX,
+      clientY,
+    };
+    for (const type of ["pointerover", "pointermove"])
+      target!.dispatchEvent(new PointerEvent(type, given));
+    for (const type of ["mouseover", "mousemove"])
+      target!.dispatchEvent(new MouseEvent(type, given));
+    await this.frames();
+  }
+  /** The mouse comes there and presses at once; nothing may lie over the chart. */
+  pressAtPlace(place: { x: number; y: number }): void {
+    const at = this.inWindow(place);
+    assert.isTrue(
+      this.chart.contains(this.document.elementFromPoint(...at)),
+      "nothing lies over the chart there",
+    );
+    void this.pointAt(place);
+    this.pressAt(...at);
+  }
+  /** The mark that is pointed at or has the focus: its result and its text; null: none. */
+  get pointed(): { object: string; text: string; told: string } | null {
+    const texts = this.all(".data-chart-text");
+    const rings = this.view.element.querySelectorAll(".data-chart-ring");
+    assert.equal(rings.length, texts.length, "ring and text come together");
+    if (!texts.length) return null;
+    assert.lengthOf(texts, 1, "one text at the pointer");
+    const [text] = texts;
+    assert.exists(text.closest(".data-chart-over"), "over the figure");
+    const { object } = text.dataset;
+    assert.exists(object, "the text has the result of its mark");
+    return {
+      object: object!,
+      text: this.words(text),
+      told: this.told(text),
+    };
+  }
+  select = (name: string) =>
+    this.one(`[data-input="chart-${name}"]`) as HTMLSelectElement;
+  options = (name: string): HTMLOptionElement[] => [
+    ...this.select(name).querySelectorAll<HTMLOptionElement>("option"),
+  ];
+  /** A choice of the user in the bar of the chart. */
+  choose(name: string, value: string): void {
+    const select = this.select(name);
+    assert.include(
+      this.options(name).map((option) => option.value),
+      value,
+      name,
+    );
+    select.focus();
+    select.value = value;
+    for (const type of ["input", "change"])
+      select.dispatchEvent(new this.win.Event(type, { bubbles: true }));
+  }
+  get foot(): string {
+    return this.words(this.one(OPEN.footer, this.view.element));
+  }
 }
 
 /** Without the signs that isolate a text of Fluent, and with one space each. */
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text
     .replace(/[\u2066-\u2069]/g, "")
     .replace(/\s+/g, " ")
@@ -573,6 +781,7 @@ export async function openWindow(): Promise<Chrome> {
 export async function openView(
   desk: DataDesk,
   sources?: PaperSources,
+  output?: FigureOutput,
 ): Promise<Page> {
   closeViews();
   const shown = win && !win.closed ? win : await openWindow();
@@ -580,7 +789,7 @@ export async function openView(
   const part = (name: string) =>
     document.getElementById(`citation-center-${name}`) as HTMLElement;
   part("layout").style.display = "none";
-  const view = createDataView(document, desk, sources);
+  const view = createDataView(document, desk, sources, output);
   views.add(view);
   part("host").append(view.element);
   view.show();

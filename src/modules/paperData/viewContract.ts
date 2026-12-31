@@ -22,6 +22,7 @@ import type {
   PaperPath,
   PaperStopReason,
   Place,
+  Quantity,
   Row,
   RowState,
   Snapshot,
@@ -420,7 +421,7 @@ export interface FieldValue {
   computed: (Computed & { state: RowState }) | null;
 }
 export type ValueOf = (
-  row: Row,
+  row: Pick<Row, "state" | "doubts"> & { point: Pick<Row["point"], "values"> },
   field: ObjectId,
   fields: Record<ObjectId, FieldBody>,
 ) => FieldValue;
@@ -493,10 +494,110 @@ export type OnAxis = (
 /**
  * Ends that hold every drawn number with room at both sides, and the numbers written at the axis,
  * at least two, rising, all within the ends. Asked for one extent or more: a chart without a mark
- * has no axes. `whole`: the numbers written are whole ones, for years.
+ * has no axes. `whole`: the numbers written are whole ones, for years. `room`: the share of the
+ * axis from `low` to `high` that is free at each side at least, up to a fourteenth; without it
+ * the room that the numbers and the steps give.
  */
 export type AxisOf = (
   extents: Extent[],
   scale: "linear" | "log",
   whole?: boolean,
+  room?: number,
 ) => { low: number; high: number; scale: "linear" | "log"; ticks: number[] };
+
+/* ------------------------------------------- the drawing (package 4, b) --- */
+// doc/design/PAPER_DATA_CHART_DESIGN.md, "How part b is built". `chartFigure.ts`
+// makes the figure, `dataViewChart.ts` the page around it, `zoteroFigure.ts` the way out.
+
+/** In units of the viewBox: x runs from `left` to `right`, y from `bottom` to `top`. */
+export interface Frame {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+/** The figure as papers print it. The same element is shown, saved and copied, and never changed after it was drawn. */
+export interface Figure {
+  /**
+   * `viewBox` 0 0 980 700, white ground, its whole look in its own attributes. No class, no
+   * `data-` attribute, no title; no text but the names and numbers of the axes and the legend.
+   */
+  svg: SVGSVGElement;
+  frame: Frame;
+  /** In the order of `ChartView.marks`. */
+  marks: {
+    object: ObjectId;
+    entry: EntryId;
+    /** What is drawn for it, in `svg`: its form, its arrow, its bar with caps. */
+    shape: SVGGElement;
+    /** For ring and text. A point: its place; a bound: its end; a range: the middle of the bar as it is drawn. */
+    at: { x: number; y: number };
+    /** What a pointer can meet: a point as a line without length, a bar from cap to cap, an arrow from its end to its head. */
+    lines: { x1: number; y1: number; x2: number; y2: number }[];
+  }[];
+}
+/** `view` has a mark. English in every language of Zotero. */
+export type DrawFigure = (
+  document: Document,
+  view: ChartView,
+  fields: Record<ObjectId, FieldBody>,
+) => Figure;
+/**
+ * The marks at a place in units of the viewBox, nearest first, those at one distance in the
+ * order of the marks: indexes in `Figure.marks` of all whose lines are within `reach`.
+ */
+export type MarksAt = (
+  figure: Pick<Figure, "marks">,
+  place: { x: number; y: number },
+  reach: number,
+) => number[];
+/**
+ * The numbers of `axis.ticks` as they are written, one for each: "0.3", "10⁵", "1.5 × 10⁵",
+ * the power in superscript signs. In the drawing it is a raised smaller text instead.
+ */
+export type AxisTexts = (axis: ReturnType<AxisOf>, whole?: boolean) => string[];
+
+/** `35.71 W`, `< 1.001 W`: four digits in the usual unit of the field; a bound or range still holds what was computed (decision 16). Without the word "computed". */
+export type ShowComputed = (computed: Computed, field: FieldBody) => string;
+/** The units of a quantity that a paper uses, from small to large; [] for a plain number. In `values.ts`. */
+export type UnitsOf = (quantity: Quantity) => string[];
+
+/** A file that stands alone: 160 mm wide, UTF-8 with its XML head. Read before anything is waited for. */
+export type FigureFile = (figure: Figure) => string;
+/** 1890 by 1350 pixels, a white ground, and in the file that it has 300 dots per inch (pHYs 11811 per metre). Reads the figure before it waits. */
+export type FigurePicture = (figure: Figure) => Promise<Uint8Array>;
+
+/** The way out of the window; `createDataView` gets it after its sources, tests give one of their own. */
+export interface FigureOutput {
+  /**
+   * Asks where, and makes a new file there or, when the name is taken, under the first free one
+   * beside it. No file that is there is ever changed. null: the user has chosen no place. Rejects
+   * when the figure is not saved and a check finds nothing under the name that was tried, or cannot
+   * tell. `asChosen`: `name` is the one that the user chose; `whole` false: the figure is not saved,
+   * and the file that the check found under `name` may be an unfinished one.
+   */
+  save(
+    name: string,
+    kind: "svg" | "png",
+    bytes: Uint8Array,
+  ): Promise<{ name: string; asChosen: boolean; whole: boolean } | null>;
+  copy(png: Uint8Array): Promise<void>;
+}
+
+/**
+ * How the page can be found, by tests too.
+ * - The bar `.data-chart-bar`: selects with `data-input` "chart-y", "chart-unit", "chart-scale",
+ *   "chart-x", "chart-group", whose values are ids of fields, units, "linear" or "log", "year",
+ *   and "" for none; buttons with `data-act` "chart-notes" and "export".
+ * - The chart `.data-chart`, the one stop of the Tab key, with the role listbox; its
+ *   `aria-activedescendant` leads to `.data-chart-text` (role option) while a mark has the focus, and
+ *   what stands there is all that a screen reader is told of the mark. It holds `Figure.svg` and over it
+ *   `.data-chart-over` with the ring `.data-chart-ring` and the text `.data-chart-text`, both
+ *   only while a mark is pointed at or has the focus; the text has the `data-object` of the mark.
+ * - Sheets as the others: the list of marks at one place `.data-chart-choice` with buttons
+ *   "open-mark"; the notes `.data-chart-notes` with a section for each `data-reason` (`NotDrawn`,
+ *   "conflict") holding buttons "open-result", in that of "conflict" one "show-look", and the numbers in
+ *   `data-count` "about-x", "about-y", "computed-x", "computed-y"; the export with buttons
+ *   "export-svg", "export-png", "export-copy". Buttons for a result have its `data-object`.
+ * - A computed value `.data-computed`, in a cell of the table and under a field of the card.
+ */

@@ -472,10 +472,10 @@ function checkDataset(
   if (!chart) return;
   if (
     (chart.x !== "year" &&
-      (!known(chart.x) || fields[chart.x].type.kind !== "number")) ||
-    !known(chart.y)
+      (!columns.includes(chart.x) || fields[chart.x].type.kind !== "number")) ||
+    !columns.includes(chart.y)
   )
-    wrong("An axis that is no number field");
+    wrong("An axis that is no number column");
   const { type } = fields[chart.y];
   if (
     type.kind !== "number" ||

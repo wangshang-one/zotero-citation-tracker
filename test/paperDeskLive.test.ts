@@ -40,6 +40,7 @@ describe("Paper desk: drafts and live views", function () {
       ...DATASET,
       name: "Second",
       fields: ["wavelength"],
+      chart: null,
     });
     const card = await f.openCard(row.object);
     f.desk.type(card, hidden, { text: "Nd:YAG outside either set of columns" });

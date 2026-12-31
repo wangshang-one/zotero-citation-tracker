@@ -4,6 +4,7 @@ import { htmlElement } from "../windowDom";
 import { yearOf } from "./chartModel";
 import {
   FIRST_FIELDS,
+  type Computed,
   type Doubt,
   type FieldBody,
   type PaperPath,
@@ -11,7 +12,7 @@ import {
   type Snapshot,
   type Value,
 } from "./contract";
-import { showValue } from "./typedValue";
+import { showComputed, showValue } from "./typedValue";
 import type {
   DataDesk,
   DeskAnswer,
@@ -79,6 +80,9 @@ export function choiceText(field: string, choice: string) {
 
 export const displayedValue = (field: string, value: Value | null) =>
   value?.kind === "choice" ? choiceText(field, value.choice) : valueText(value);
+
+export const computedText = (computed: Computed, field: FieldBody) =>
+  `${showComputed(computed, field)} · ${words("computed")}`;
 
 export function actionSign(
   document: Document,

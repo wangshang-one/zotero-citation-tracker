@@ -806,6 +806,52 @@ const AXES: [string, Extent[], readonly Scale[]][] = [
   ["the most negative number alone", [at(-1e100)], ["linear"]],
   ["both signs", [at(-1e100), at(0), at(1e100)], ["linear"]],
 ];
+/**
+ * Where a linear axis begins (decision 14 of the drawing). "zero": at 0. "room": at 0 with room
+ * for a mark near it, 5% of the upper end. Two numbers: the ends as before.
+ */
+const BEGINS: [
+  string,
+  Extent[],
+  "zero" | "room" | [low: number, high: number],
+  whole?: boolean,
+][] = [
+  ["numbers that lie well above 0", [at(1), at(10)], "zero"],
+  ["one that is close to 0", [at(0.1), at(10)], "room"],
+  ["0 itself", [at(0), at(10)], "room"],
+  ["0 alone", [at(0)], "room"],
+  ["a range from 0", [between(0, 5)], "room"],
+  ["'more than 0'", [above(0), at(3)], "room"],
+  ["the least amount beside the largest", [at(1e-100), at(1e100)], "room"],
+  ["exactly a twentieth of the upper end", [at(5), at(95)], "zero"],
+  ["less than a twentieth of it", [at(4.9), at(95)], "room"],
+  ["the first years", [at(1), at(9999)], "room", true],
+  // Far from 0, and with a negative number: as before.
+  ["years", [at(2012), at(2025)], [2010, 2030], true],
+  ["numbers far from 0", [at(100), at(110)], [95, 115]],
+  ["a negative number", [at(-3), at(5)], [-4, 6]],
+];
+/**
+ * The powers of ten at the ends of a logarithmic axis: the nearest ones that leave free, at each
+ * side, a tenth of the decades between the lowest and the highest number, and at least half a one
+ * (decision 14 of the drawing). Half a decade is a factor of 3.162.
+ */
+const DECADES: [string, Extent[], [low: number, high: number]][] = [
+  ["one number", [at(1)], [-1, 1]],
+  ["numbers between powers of ten", [at(5), at(50)], [0, 3]],
+  ["the example of the design", [at(0.0086), at(30)], [-3, 2]],
+  ["just more than half a decade", [at(3.17), at(31.6)], [0, 2]],
+  ["just less than it at the lower end", [at(3.16), at(31.6)], [-1, 2]],
+  ["just less than it at the upper end", [at(3.17), at(31.7)], [0, 3]],
+  // The lowest number has more than half a decade below it, but not a tenth of 6.5 ones.
+  ["more than five decades", [at(3.5), at(1.1e7)], [-1, 8]],
+  // And here the highest one above it: 0.60 of a decade to 1e7, a tenth is 0.66.
+  ["more than five decades, upwards", [at(0.57), at(2.5e6)], [-1, 8]],
+  ["ten decades", [at(1), at(1e10)], [-1, 11]],
+  ["twenty decades", [at(1), at(1e20)], [-2, 22]],
+  ["ends of ranges and bounds", [below(1), between(3, 1e20)], [-2, 22]],
+  ["the least and the largest amount", [at(1e-100), at(1e100)], [-120, 120]],
+];
 const YEARS: [string, number[]][] = [
   ["a single year", [2008]],
   ["one year for several marks", [2008, 2008]],
@@ -815,16 +861,24 @@ const YEARS: [string, number[]][] = [
   ["more than a century", [1905, 2026]],
 ];
 
-/** What holds for the axis of any extents; `whole`: of years. */
+/** 22 units of a frame of 614, and of one of 363 under the highest legend; the largest share. */
+const ROOMS = [22 / 614, 22 / 363, 1 / 14];
+
+/**
+ * What holds for the axis of any extents; `whole`: of years; `room`: the share of the axis that
+ * is free at each side at least.
+ */
 function checkAxis(
   extents: Extent[],
   scale: Scale,
   label: string,
   whole = false,
+  room = 0,
 ) {
-  const axis = whole ? axisOf(extents, scale, true) : axisOf(extents, scale);
+  const without = whole ? axisOf(extents, scale, true) : axisOf(extents, scale);
+  const axis = room ? axisOf(extents, scale, whole, room) : without;
   const { low, high, ticks } = axis;
-  const about = `${label}: ${low} to ${high}, ticks ${ticks.join(", ")}`;
+  const about = `${label}, room ${room}: ${low} to ${high}, ticks ${ticks.join(", ")}`;
   assert.equal(axis.scale, scale, about);
   assert.isTrue(Number.isFinite(low) && Number.isFinite(high), about);
   if (scale === "log") assert.isAbove(low, 0, about);
@@ -851,6 +905,64 @@ function checkAxis(
     assert.isTrue(tick >= low && tick <= high, about);
     if (index) assert.isAbove(tick, ticks[index - 1], about);
     if (whole) assert.isTrue(Number.isInteger(tick), about);
+  }
+  // Without a negative number none is written, and only a mark near 0 gets room below it.
+  if (scale === "linear" && numbers[0] >= 0) {
+    assert.isAtLeast(ticks[0], 0, about);
+    if (low <= 0) {
+      assert.equal(ticks[0], 0, about);
+      const five = 0.05 * high;
+      // So far below 0 that the lowest number has its share of the whole axis.
+      const need = Math.max(0, (room * high - numbers[0]) / (1 - room));
+      if (numbers[0] < high / 20) near(low, -Math.max(five, need), about, 1e-9);
+      else if (!need) near(low, 0, about);
+      else {
+        // It is not near 0 and needs some room below it all the same.
+        assert.isAtMost(low, -need + 1e-9 * high, about);
+        assert.isAtLeast(low, -Math.max(five, need) - 1e-9 * high, about);
+      }
+    }
+  }
+  if (room) {
+    const [least, most] = [numbers[0], numbers.at(-1)!];
+    assert.isAtLeast(onAxis(least, axis), room - 1e-9, `${about}: below`);
+    assert.isAtLeast(1 - onAxis(most, axis), room - 1e-9, `${about}: above`);
+    if (scale === "linear") {
+      const span = high - low;
+      const step = ticks[1] - ticks[0];
+      const further = {
+        low: low < without.low - 1e-9 * span,
+        high: high > without.high + 1e-9 * span,
+      };
+      // Only outwards, and one step less would leave too little; below 0 it goes by no steps.
+      assert.isAtMost(low, without.low + 1e-9 * span, about);
+      assert.isAtLeast(high, without.high - 1e-9 * span, about);
+      if (further.low && !(least >= 0 && low < 0))
+        assert.isBelow(
+          (least - low - step) / (span - step),
+          room + 1e-9,
+          `${about}: a step too many below`,
+        );
+      if (further.high)
+        assert.isBelow(
+          (high - step - most) / (span - step),
+          room + 1e-9,
+          `${about}: a step too many above`,
+        );
+    }
+  }
+  // From and to a power of ten. At each side a tenth of the decades between the numbers is free,
+  // half a one at least; the next power of ten inwards would leave less.
+  if (scale === "log") {
+    const [least, most] = [numbers[0], numbers.at(-1)!].map(Math.log10);
+    const [start, finish] = [low, high].map(Math.log10);
+    const free = Math.max(0.5, (most - least) / 10);
+    for (const end of [start, finish])
+      assert.closeTo(end, Math.round(end), 1e-9, about);
+    assert.isAtMost(start, least - free + 1e-9, about);
+    assert.isAtLeast(start + 1, least - free - 1e-9, about);
+    assert.isAtLeast(finish, most + free - 1e-9, about);
+    assert.isAtMost(finish - 1, most + free + 1e-9, about);
   }
   return axis;
 }
@@ -2433,8 +2545,83 @@ describe("Paper data: what the chart says of its rows", function () {
 
   for (const [name, extents, scales] of AXES)
     it("makes an axis with room at both sides: " + name, function () {
-      for (const scale of scales) checkAxis(extents, scale, scale);
+      for (const scale of scales)
+        for (const room of [0, ...ROOMS])
+          checkAxis(extents, scale, scale, false, room);
     });
+
+  it("leaves the share that is asked for free at each side of a linear axis, by no step too many, wherever the numbers lie between two steps", function () {
+    for (const [name, extents] of [
+      ["'<' at the lowest number", [below(5.5), at(14.6)]],
+      ["negative ones just inside a step", [at(-0.9545), at(-0.0445)]],
+      ["a range just inside", [between(-0.9545, -0.0445)]],
+      ["years", [at(2010), at(2030)]],
+    ] as [string, Extent[]][])
+      for (const room of ROOMS)
+        checkAxis(extents, "linear", name, name === "years", room);
+    for (const size of [1, 1e-6])
+      for (const from of [-12, -0.96, 0, 0.001, 3, 100, 2000])
+        for (const width of [0, 0.3, 1, 2.6, 7, 19])
+          for (let part = 0; part < 20; part++) {
+            const least = (from + (part / 20) * (width || 1)) * size;
+            const extents = [at(least + width * size), at(least)];
+            const label = `${least} and ${width * size} more`;
+            for (const room of ROOMS)
+              checkAxis(extents, "linear", label, false, room);
+          }
+    for (const from of [1, 2, 30, 1990, 1994, 2008, 9000])
+      for (const width of [0, 1, 2, 3, 9, 12, 40, 900])
+        for (const room of ROOMS)
+          checkAxis(
+            [at(from), at(from + width)],
+            "linear",
+            `${from} and ${width} years more`,
+            true,
+            room,
+          );
+  });
+
+  it("leaves one year free at each side of years that are all the same", function () {
+    for (const year of [1, 2008, 9999])
+      for (const extents of [[at(year)], [at(year), at(year)]])
+        for (const room of [0, ...ROOMS]) {
+          const { low, high } = checkAxis(extents, "linear", "", true, room);
+          assert.deepEqual([low, high], [year - 1, year + 1]);
+        }
+  });
+
+  for (const [name, extents, begins, whole] of BEGINS)
+    it("begins a linear axis where the design says: " + name, function () {
+      const { low, high, ticks } = checkAxis(extents, "linear", name, whole);
+      const about = `${low} to ${high}, ticks ${ticks.join(", ")}`;
+      if (typeof begins === "object") {
+        near([low, high], begins, about);
+        return;
+      }
+      near(low, begins === "zero" ? 0 : -0.05 * high, about);
+      assert.equal(ticks[0], 0, about);
+    });
+
+  for (const [name, extents, ends] of DECADES)
+    it(
+      "leaves a tenth of the decades, at least half a one, free at each side: " +
+        name,
+      function () {
+        const { low, high } = checkAxis(extents, "log", name);
+        for (const [n, end] of [low, high].entries())
+          assert.closeTo(Math.log10(end), ends[n], 1e-9, `${low} to ${high}`);
+      },
+    );
+
+  it("leaves no more free than that, wherever the numbers lie in their decades", function () {
+    for (const tens of [-30, -3, 0, 4])
+      for (const first of [1, 1.5, 3, 3.16, 3.17, 5, 9.9])
+        for (const decades of [0, 0.3, 1, 2.6, 4.9, 5, 5.1, 9.7, 31]) {
+          const least = Number(`${first}e${tens}`);
+          const most = least * 10 ** decades;
+          checkAxis([at(most), at(least)], "log", `${least} to ${most}`);
+        }
+  });
 
   for (const [name, years] of YEARS)
     it("writes two or more whole years at an axis: " + name, function () {

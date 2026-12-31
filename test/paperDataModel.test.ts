@@ -397,6 +397,10 @@ describe("Paper data: user acts and heads", function () {
       { ...DATASET.chart, y: "absent-field" },
       { ...DATASET.chart, unit: "nm" },
       { ...DATASET.chart, unit: null },
+      // Number fields that there are, but that are no column of this dataset.
+      { ...DATASET.chart, x: "wavelength" },
+      { ...DATASET.chart, y: "wavelength", unit: "nm" },
+      { ...DATASET.chart, y: "peak-power" },
     ]) {
       assert.instanceOf(
         await rejection(() =>
@@ -451,7 +455,7 @@ describe("Paper data: user acts and heads", function () {
     assert.isNull(store.failed());
   });
 
-  it("keeps a chart of either scale, with and without a group, of columns or not, over a new opening", async function () {
+  it("keeps a chart of columns of either scale, without a group and with one that is a column or not, over a new opening", async function () {
     const env = await environment();
     const { store, dataset } = await prepared(env);
     const saved: { object: string; body: DatasetBody }[] = [
@@ -466,7 +470,9 @@ describe("Paper data: user acts and heads", function () {
     for (const fields of [DATASET.fields, columns])
       for (const scale of ["linear", "log"] as const)
         for (const group of [null, "operation-mode", "gain-medium"])
-          for (const x of ["year", "wavelength"]) {
+          for (const x of fields === columns
+            ? ["year", "wavelength"]
+            : ["year"]) {
             const body: DatasetBody = {
               ...DATASET,
               name: [fields.length, scale, group, x].join(" "),

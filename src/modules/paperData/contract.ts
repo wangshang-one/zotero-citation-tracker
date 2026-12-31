@@ -276,7 +276,7 @@ export interface DatasetBody {
   instructions: string;
   /** null: the user has chosen none (`FirstChart`). */
   chart: {
-    /** The year, or a number field. */
+    /** The year, or a number field of `fields`; y is one of them too. */
     x: ObjectId | "year";
     y: ObjectId;
     /** Of y. */

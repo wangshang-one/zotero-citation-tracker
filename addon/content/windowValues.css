@@ -50,6 +50,16 @@
   --ct-data-card-width: 820px;
   --ct-data-field-width: 320px;
   --ct-data-footer-height: 25%;
+  --ct-data-chart-tip-width: 360px;
+  --ct-data-chart-ring-size: 2.55%;
+  /* The colours of the printed figure are fixed through all window tones. */
+  --ct-figure-paper: #ffffff;
+  --ct-figure-ink: #000000;
+  --ct-figure-first: #257de0;
+  --ct-figure-second: #f47230;
+  --ct-figure-third: #00b894;
+  --ct-figure-other: #8854bd;
+  --ct-figure-unspecified: #808080;
   --data-depth: 0;
   --data-head-height: 0px;
 

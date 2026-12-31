@@ -1,6 +1,12 @@
 import { LABEL_LENGTH, type FieldBody, type Value } from "./contract";
 import { convert, plainNumber, unitFactor } from "./values";
-import type { ReadTyped, ShowValue, Typed, TypedFault } from "./viewContract";
+import type {
+  ReadTyped,
+  ShowComputed,
+  ShowValue,
+  Typed,
+  TypedFault,
+} from "./viewContract";
 
 const RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const POWER = `10(?:\\^(-?\\d+)|(⁻?[${RAISED}]+))`;
@@ -25,7 +31,7 @@ const lowered = (raised: string) =>
   raised.replace(/./gu, (sign) =>
     sign === "⁻" ? "-" : String(RAISED.indexOf(sign)),
   );
-const raised = (digits: string) =>
+export const raised = (digits: string) =>
   digits.replace(/./g, (sign) => (sign === "-" ? "⁻" : RAISED[Number(sign)]));
 
 /** The amount at the start in plain notation, and what stands after it. */
@@ -111,6 +117,40 @@ export const showValue: ShowValue = (value) => {
   return [
     ...(sign === "=" ? [] : [sign]),
     printed(number) + (to === undefined ? "" : `–${printed(to)}`),
+    ...(unit === null ? [] : [unit]),
+  ].join(" ");
+};
+
+export const showComputed: ShowComputed = ({ value }, { type }) => {
+  if (type.kind !== "number")
+    throw new Error("A computed field must be numeric");
+  const { unit, quantity } = type;
+  const shift =
+    unit === null ? 0 : Math.round(Math.log10(unitFactor(unit, quantity)!));
+  const amount = (base: number, direction = 0) => {
+    if (base === 0) return "0";
+    // Round in the base unit, comparing the actual decimal that will be read
+    // back. Dividing by the unit first could lose the side of a bound.
+    const [digits, power] = base.toExponential(3).split("e");
+    let coefficient = Number(digits.replace(".", ""));
+    let exponent = Number(power) - 3;
+    if (direction * (Number(`${coefficient}e${exponent}`) - base) < 0) {
+      if (Math.abs(coefficient) === 1000 && direction === -Math.sign(base)) {
+        coefficient = 9999 * Math.sign(base);
+        exponent--;
+      } else coefficient += direction;
+    }
+    const shown = Number(`${coefficient}e${exponent - shift}`);
+    return printed(String(shown));
+  };
+  const { sign, to } = value;
+  const first = amount(
+    value.value,
+    sign === "<" ? 1 : sign === ">" || to !== undefined ? -1 : 0,
+  );
+  return [
+    ...(sign === "=" ? [] : [sign]),
+    to === undefined ? first : `${first}–${amount(to, 1)}`,
     ...(unit === null ? [] : [unit]),
   ].join(" ");
 };

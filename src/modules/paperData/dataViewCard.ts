@@ -1,9 +1,12 @@
 import { htmlElement } from "../windowDom";
+import { snapshotOf, valueOf } from "./chartModel";
+import type { Values } from "./contract";
 import type { CardField, CardView, DatasetView } from "./viewContract";
 import { hasEarlierPlace } from "./deskCard";
 import {
   actionSign,
   choiceText,
+  computedText,
   displayedValue,
   drawDoubts,
   fieldName,
@@ -38,7 +41,14 @@ export function drawCard(
   dialog.tabIndex = -1;
   identify(dialog, card);
   const pointName = card.typedName || card.name;
-  const title = resultName(card.snapshot, pointName);
+  const result = seen?.rows.find(
+    ({ row }) => row.object === card.object && row.paper === card.paper,
+  )?.row;
+  const snapshot = result
+    ? snapshotOf(result, seen!.papers)
+    : (seen?.papers.find(({ paper }) => card.paper === paper)?.snapshot ??
+      card.snapshot);
+  const title = resultName(snapshot, pointName);
   dialog.setAttribute("aria-label", title);
   const head = htmlElement(document, "header");
   const heading = htmlElement(document, "h2", title);
@@ -83,7 +93,7 @@ export function drawCard(
   cross.title = words("close");
   controls.append(actionSign(document, cross, "close"));
   head.append(heading, controls);
-  const paperTitle = htmlElement(document, "p", paperName(card.snapshot));
+  const paperTitle = htmlElement(document, "p", paperName(snapshot));
   paperTitle.className = "data-secondary";
   dialog.append(head, paperTitle);
   drawDoubts(document, dialog, card.doubts);
@@ -106,8 +116,63 @@ export function drawCard(
   }
   const fields = htmlElement(document, "div");
   fields.className = "data-fields";
-  for (const field of card.fields)
-    fields.append(drawField(drawing, card, field, editing));
+  const values: Values = Object.fromEntries(
+    card.fields.flatMap(({ field, value, place }) =>
+      value ? [[field, { value, place }]] : [],
+    ),
+  );
+  const saved = card.rowState && {
+    state: card.rowState,
+    doubts: [...card.doubts, ...card.fields.flatMap(({ doubts }) => doubts)],
+    point: { values },
+  };
+  const calculations = new Map(
+    saved
+      ? card.fields.flatMap(({ field }) => {
+          const { reported, computed } = valueOf(
+            saved,
+            field,
+            drawing.view.fields,
+          );
+          return computed && (!reported || computed.differs)
+            ? [[field, computed] as const]
+            : [];
+        })
+      : [],
+  );
+  const sources = new Set(
+    [...calculations.values()].flatMap(({ from }) => from),
+  );
+  for (const field of card.fields) {
+    const line = drawField(
+      drawing,
+      card,
+      field,
+      editing,
+      sources.has(field.field),
+    );
+    const computed = calculations.get(field.field);
+    if (computed) {
+      const note = htmlElement(
+        document,
+        "div",
+        computedText(computed, drawing.view.fields[field.field]),
+      );
+      note.className = "data-computed";
+      note.append(
+        " · ",
+        computed.from
+          .map((id) => fieldName(drawing.view.fields, id))
+          .join(", "),
+        " · ",
+        stateMark(document, computed.state),
+      );
+      if (computed.differs) note.append(" · ", words("computed-differs"));
+      if (card.draft) note.append(" · ", words("computed-saved"));
+      line.append(note);
+    }
+    fields.append(line);
+  }
   dialog.append(fields);
   if (card.object !== null && !card.gone && !card.locked)
     for (const waiting of card.waiting) {
@@ -257,6 +322,7 @@ function drawField(
   card: CardView,
   field: CardField,
   editing: boolean,
+  usedAsSource: boolean,
 ) {
   const { document, desk, button } = drawing;
   const { draft, value, settled } = field;
@@ -349,7 +415,11 @@ function drawField(
     if (!place) line.append(source);
     source.append(button("take-back", () => type(null)));
   }
-  if (draft && card.object !== null) {
+  const savedPlace =
+    usedAsSource && (draft?.kind === "taken" || settled === "removed")
+      ? field.place
+      : null;
+  if ((draft || savedPlace) && card.object !== null) {
     const current = htmlElement(
       document,
       "div",
@@ -359,6 +429,20 @@ function drawField(
       ),
     );
     current.className = "data-current-value data-secondary";
+    if (savedPlace)
+      placeControl(
+        drawing,
+        current,
+        JSON.stringify([
+          card.paper,
+          card.object,
+          field.field,
+          "saved",
+          savedPlace,
+        ]),
+        card.paper,
+        savedPlace,
+      );
     drawDoubts(document, current, field.doubts);
     line.append(current);
   }
