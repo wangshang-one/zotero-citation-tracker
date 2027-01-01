@@ -1,6 +1,6 @@
 # Zotero Craft handoff
 
-Updated 2026-12-31. Only the current item and its next step. What comes later, the
+Updated 2027-01-01. Only the current item and its next step. What comes later, the
 decisions of the user and the open acceptances are in [the roadmap](ROADMAP.md). Commit ids
 from before 2026-12-24 belong to the history before the repository was started anew; it is
 kept on the user's computer (`publication\` and `history-rewrite\` of the records).
@@ -21,8 +21,15 @@ a value is checked stands in the table and in the card of a point alone (the use
 with the last section of `viewContract.ts`; pictures of the real window: `package-4\pictures-real-b\`. An export never replaces a file: a taken name becomes "name (2)", and the footer says so.
 **Seen only in an installed run, so still open:** the save dialog and the clipboard of Windows, and a folder without the right to write. They belong to package 5.
 
-**Next step: package 5,** the trial in an isolated Zotero with the papers that the user has named (2026-12-30, twenty titles on Yb:YAG waveguides; `paper-data\findings.md`),
-as the design says under "Order". Plan it first: which papers are there with their PDF, what the user has to do, and what the AI services get to read.
+**Now package 5,** the trial in an isolated Zotero with the twenty papers that the user has named (2026-12-30; `paper-data\findings.md`), as the design says
+under "Order". Ready since 2027-01-01: the isolated Zotero 11 (`%LOCALAPPDATA%\zotero-craft-trial\`, made by `package-5\setup.ps1` of the records; the part and its
+service are on, synchronization, updates and the way to the network are off; `package-5\smoke.ps1` starts it once without a window). The steps:
+
+1. **The user** selects the twenty papers in their Zotero and exports them as Zotero RDF with files into `zotero-craft-trial\papers\`. So nothing reads their library. **Next step; it waits for them.**
+2. The papers are imported into the isolated Zotero. The user puts them into a dataset there: this is what permits an AI to read them.
+3. Three papers first (a laser, one without a laser result, one between), by Claude Code and by Codex, each in a copy of the profile; the lead looks at what cannot be expressed. Then the rest.
+4. The user checks all values once, in one of the two. The lead counts: errors by field and by source (text, table, figure), what the program and the second reading find, false alarms, points twice or left out.
+5. What only an installed run shows: the save dialog, the clipboard of Windows, a folder without the right to write, numbers at the axis that nearly touch (R4b-26), the cost of the second MD5 (Q-S1).
 
 - Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).
 - Zotero 11 (0.28.0) runs on both computers since 2026-12-30, the item is closed. Its records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`
