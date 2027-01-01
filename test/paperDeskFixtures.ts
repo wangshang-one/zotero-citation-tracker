@@ -34,6 +34,7 @@ import {
   savePoint,
   submission,
   submit,
+  addressLook,
 } from "./paperDataFixtures";
 import { fixturePlaces, keyStorage, within } from "./paperServiceFixtures";
 
@@ -154,7 +155,8 @@ export async function deskFixture(
   const settings = { enabled: true };
   const library: DeskParts["library"] = {
     paper: async (paper) => structuredClone(papers.get(paper) ?? null),
-    places: (paths) => fixturePlaces(paths, (path) => papers.has(path)),
+    look: (paths) =>
+      addressLook(fixturePlaces(paths, (path) => papers.has(path))),
     still: (paper, keys) =>
       keys.every((key) =>
         papers.get(paper)?.pdfs.some((pdf) => pdf.key === key),
@@ -197,7 +199,7 @@ export async function deskFixture(
       part,
       library: {
         paper: (paper) => partsForDesk.library.paper(paper),
-        places: (paths) => partsForDesk.library.places!(paths),
+        look: (...args) => partsForDesk.library.look(...args),
         still: (paper, keys, rule) =>
           partsForDesk.library.still(paper, keys, rule),
       },

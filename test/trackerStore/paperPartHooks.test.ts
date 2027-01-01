@@ -28,6 +28,7 @@ import {
   environment,
   file,
   prepared,
+  addressLook,
 } from "../paperDataFixtures";
 import {
   cleanupService,
@@ -109,7 +110,7 @@ function makePart(
     library: {
       paper: async () => null,
       still: () => false,
-      places: (paths) => fixturePlaces(paths, () => false),
+      look: (paths) => addressLook(fixturePlaces(paths, () => false)),
     },
     text: { md5: async () => null, read: async () => null },
     startService: start,

@@ -26,6 +26,7 @@ import {
   open,
   resultEntry,
   savePoint,
+  requireProposal,
 } from "./paperDataFixtures";
 import { liveFixtures, pathOf } from "./paperC1LiveFixtures";
 import {
@@ -282,7 +283,9 @@ describe("C1 desk and ticked file identity", function () {
     const paper = pathOf(article);
     const paths = [paper, pathOf(excluded), pathOf(noPdf)];
     const before = (await acts(f.env)).length;
-    const proposal = (await f.desk.propose(await f.seen(), { papers: paths }))!;
+    const proposal = requireProposal(
+      await f.desk.propose(await f.seen(), { papers: paths }),
+    );
     assert.deepEqual(
       proposal.papers.map(({ pdfs }) => pdfs),
       [1, 1, 0],
@@ -368,9 +371,11 @@ describe("C1 desk and ticked file identity", function () {
     });
     assert.equal((await f.seen()).papers[0].read, "left-out");
     await assertStable();
-    const proposal = (await f.desk.propose(await f.seen(), {
-      papers: [pathOf(incoming)],
-    }))!;
+    const proposal = requireProposal(
+      await f.desk.propose(await f.seen(), {
+        papers: [pathOf(incoming)],
+      }),
+    );
     proposal.papers[0].ticked = true;
     proposal.reads = DEFAULT_RULE;
     proposal.extract = [mode, medium, duration];
@@ -569,7 +574,9 @@ describe("C1 desk and ticked file identity", function () {
     assert.isFunction(f.desk.setAsks, "setAsks not built");
     const narrow = { kinds: ["journalArticle"], withDoi: true };
     const beforeRule = await f.seen();
-    const wide = (await f.desk.propose(beforeRule, { papers: [paper] }))!;
+    const wide = requireProposal(
+      await f.desk.propose(beforeRule, { papers: [paper] }),
+    );
     wide.papers[0].ticked = true;
     assert.deepEqual(wide.reads, DEFAULT_RULE);
     assert.deepEqual(wide.extract, [mode, medium, power]);
@@ -605,9 +612,11 @@ describe("C1 desk and ticked file identity", function () {
     await noWrite(wide, beforeRule);
 
     const beforeExtract = await f.seen();
-    const oldExtract = (await f.desk.propose(beforeExtract, {
-      papers: [paper],
-    }))!;
+    const oldExtract = requireProposal(
+      await f.desk.propose(beforeExtract, {
+        papers: [paper],
+      }),
+    );
     oldExtract.papers[0].ticked = true;
     assert.deepEqual(oldExtract.extract, [mode, medium, power]);
     assert.deepEqual(
@@ -700,7 +709,9 @@ describe("C1 desk and ticked file identity", function () {
       { of: pathOf(removed), body: { state: "out" } },
     ]);
     const paths = [removed, duplicate, empty].map(pathOf);
-    const proposal = (await f.desk.propose(await f.seen(), { papers: paths }))!;
+    const proposal = requireProposal(
+      await f.desk.propose(await f.seen(), { papers: paths }),
+    );
     assert.deepInclude(proposal.papers[0], { now: "out", ticked: false });
     assert.deepEqual(proposal.papers[1].duplicateOf, [pathOf(owner)]);
     assert.equal(proposal.papers[2].pdfs, 0);

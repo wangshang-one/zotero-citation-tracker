@@ -8,6 +8,7 @@ import {
   savePoint,
   submission,
   submit,
+  requireProposal,
 } from "./paperDataFixtures";
 import {
   C,
@@ -81,7 +82,9 @@ describe("Paper desk: admission during opening and write failure", function () {
         const [shownConflict] = conflict.conflicts;
         const [chosen] = shownConflict.results;
         f.papers.set(C, libraryPaper("Proposed paper"));
-        const proposal = (await f.desk.propose(dataset, { papers: [C] }))!;
+        const proposal = requireProposal(
+          await f.desk.propose(dataset, { papers: [C] }),
+        );
         const marker = "Dataset available after opening";
         if (opening === "reopen") {
           f.env.onStep = async (step) => {

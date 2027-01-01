@@ -1,7 +1,13 @@
 import { version } from "../../../package.json";
-import type { ObjectId, PaperPath, PaperPlaces, ReadingPort } from "./contract";
+import type {
+  ObjectId,
+  PaperPath,
+  PaperLook,
+  PaperPlaces,
+  ReadingPort,
+} from "./contract";
 import {
-  placesOf,
+  lookOf,
   GivenPages,
   PAPER_TOOLS,
   type Holds,
@@ -225,7 +231,7 @@ export const startPaperService: StartPaperService = async (parts, signal) => {
     let released: object;
     try {
       const assembled = ready?.assembled;
-      let places: PaperPlaces | undefined;
+      let look: PaperLook | undefined;
       const changed = new Set<PaperPath>();
       function lost(before: PaperPlaces, after: PaperPlaces) {
         for (const [path, place] of before) {
@@ -236,15 +242,21 @@ export const startPaperService: StartPaperService = async (parts, signal) => {
         }
       }
       function scope(dataset: ObjectId) {
-        if (!places) {
-          places = placesOf(readings, library);
+        if (!look) {
+          look = lookOf(
+            readings,
+            library,
+            ready?.only || assembled ? dataset : undefined,
+            [],
+            ready?.only,
+          );
           if (assembled) {
-            lost(assembled, places);
-            lost(places, assembled);
+            lost(assembled, look.places);
+            lost(look.places, assembled);
           }
         }
         const members = new Map(
-          readings.members(dataset, places).map((one) => [one.paper, one]),
+          readings.members(dataset, look).map((one) => [one.paper, one]),
         );
         const rule = readings.ruleOf(dataset);
         return { members, rule };

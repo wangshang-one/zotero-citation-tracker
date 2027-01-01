@@ -11,6 +11,7 @@
  */
 import type {
   Asks,
+  CollectionPath,
   Computed,
   DatasetBody,
   Doubt,
@@ -112,6 +113,7 @@ export interface DeskView {
 }
 
 export interface DatasetView {
+  collections?: CollectionPath[];
   reads: ReadRule;
   extract: ObjectId[];
   object: ObjectId;
@@ -137,6 +139,7 @@ export interface ShownRow {
 }
 
 export interface ShownPaper {
+  shown: string;
   kind: string | null;
   read: "read" | "left-out" | "always" | "unknown";
   paper: PaperPath;
@@ -287,8 +290,12 @@ export type PlaceAnswer =
   /** An error, or no answer within the limit. */
   | "unknown";
 
-export type AddSource =
-  { collection: { libraryID: number; key: string } } | { papers: PaperPath[] };
+export type AddSource = (
+  { collection: { libraryID: number; key: string } } | { papers: PaperPath[] }
+) & {
+  /** The links to project for this proposal. Omitted uses the links on record. */
+  collections?: CollectionPath[];
+};
 
 export interface ListedPaper {
   paper: PaperPath;
@@ -320,6 +327,7 @@ export interface PaperSources {
 
 /** What the user is shown before papers are added; what `add` writes comes from here alone. */
 export interface Proposal {
+  collections?: CollectionPath[];
   reads?: ReadRule;
   extract?: ObjectId[];
   dataset: ObjectId;
@@ -328,10 +336,15 @@ export interface Proposal {
   papers: ProposedPaper[];
 }
 export interface ProposedPaper {
+  shown: string;
+  /** How this paper would be in with the proposed links. */
+  by: "itself" | "link" | null;
+  /** The user ticked the paper individually. Kept when the links change. */
+  own?: true;
   kind: string | null;
   always: boolean;
   paper: PaperPath;
-  /** null: no answer of Zotero, so the item cannot be ticked. */
+  /** null: only a tick inherited from a link is available. */
   snapshot: Snapshot | null;
   /** "out": it was in the dataset and was taken out. */
   now: "new" | "in" | "out";
@@ -340,7 +353,7 @@ export interface ProposedPaper {
    * ticked: the user can enter a result by hand. null exactly when `snapshot` is.
    */
   duplicateOf: PaperPath[] | null;
-  /** The user takes it; from the start true for one that is in, and for a new one that is no duplicate. Unticked, it stays as it is. */
+  /** The user takes it; from the start true for one that is in, and for a new one that is no duplicate. Unticking an inherited tick takes the paper out. */
   ticked: boolean;
   /** How many PDFs the item has, without opening them. */
   pdfs: number;
@@ -433,7 +446,10 @@ export interface DataDesk {
   /** A point; a paper comes back through `propose`. */
   putBack(seen: DatasetView, point: ObjectId): Promise<DeskAnswer>;
   /** For the dataset that was drawn, from one new look at its memberships, before Zotero is asked; writes nothing. null: the source or the store cannot be read. */
-  propose(seen: DatasetView, source: AddSource): Promise<Proposal | null>;
+  propose(
+    seen: DatasetView,
+    source: AddSource,
+  ): Promise<Proposal | "changed" | null>;
   setAsks(seen: DatasetView, asks: Asks): Promise<DeskAnswer>;
   always(seen: DatasetView, paper: PaperPath, on: boolean): Promise<DeskAnswer>;
   /** The proposal with the ticks as the user left them; "refused" with one that cannot be ticked; "changed" on an older state of the memberships; "saved" when there is nothing to change. */

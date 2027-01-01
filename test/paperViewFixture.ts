@@ -32,7 +32,7 @@ import {
 } from "../src/modules/resultsDialog";
 import { windowAddress } from "../src/modules/windowAddress";
 import { keyboard } from "./keyboard";
-import { A, environment, savePoint } from "./paperDataFixtures";
+import { A, environment, savePoint, addressLook } from "./paperDataFixtures";
 import { cleanupDesk } from "./paperDeskFixtures";
 import { fixturePlaces, keyStorage, within } from "./paperServiceFixtures";
 import { pluginInstance } from "./pluginInstance";
@@ -803,7 +803,7 @@ export async function emptyDesk(): Promise<DataDesk> {
   const library: PaperLibrary = {
     paper: async () => null,
     still: () => false,
-    places: (paths) => fixturePlaces(paths, () => false),
+    look: (paths) => addressLook(fixturePlaces(paths, () => false)),
   };
   const text = { md5: async () => null, read: async () => null };
   const part = createPaperPart({

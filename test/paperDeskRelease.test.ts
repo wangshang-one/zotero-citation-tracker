@@ -8,6 +8,8 @@ import {
   acts,
   logText,
   savePoint,
+  explicitMembers,
+  requireProposal,
 } from "./paperDataFixtures";
 import {
   C,
@@ -33,7 +35,9 @@ describe("Paper desk: release only the drawn item membership", function () {
     });
     f.papers.set(C, libraryPaper("No PDF", []));
     f.papers.set(D, libraryPaper("Two PDFs", [PDF.key, PDF2.key]));
-    const proposal = (await f.desk.propose(f.displayed(), { papers: [C, D] }))!;
+    const proposal = requireProposal(
+      await f.desk.propose(f.displayed(), { papers: [C, D] }),
+    );
     assert.deepEqual(
       proposal.papers.map(({ pdfs }) => pdfs),
       [0, 2],
@@ -59,7 +63,9 @@ describe("Paper desk: release only the drawn item membership", function () {
 
   it("adding an already selected item leaves the log unchanged", async function () {
     const f = await deskFixture();
-    const proposal = (await f.desk.propose(f.displayed(), { papers: [A] }))!;
+    const proposal = requireProposal(
+      await f.desk.propose(f.displayed(), { papers: [A] }),
+    );
     assert.isTrue(proposal.papers[0].ticked);
     const before = await logText(f.env);
     assert.deepEqual(await f.desk.add(proposal), { kind: "saved" });
@@ -89,14 +95,16 @@ describe("Paper desk: release only the drawn item membership", function () {
       await Promise.allSettled([pending]);
     }
     const proposal = await pending;
-    assert.isNotNull(proposal);
-    assert.equal(proposal!.membership, original.membership);
     const before = await logText(f.env);
-    assert.deepEqual(await f.desk.add(proposal!), { kind: "changed" });
+    if (proposal !== "changed") {
+      const drawn = requireProposal(proposal);
+      assert.equal(drawn.membership, original.membership);
+      assert.deepEqual(await f.desk.add(drawn), { kind: "changed" });
+    }
     await f.settled();
     assert.equal(await logText(f.env), before);
     assert.deepEqual((await f.store.membership(f.dataset)).out.papers, [A]);
-    assert.deepEqual(f.store.readings("Codex").members(), [
+    assert.deepEqual(explicitMembers(f.store.readings("Codex").members()), [
       { paper: B, always: false },
     ]);
   });
@@ -150,9 +158,11 @@ describe("Paper desk: release only the drawn item membership", function () {
     f.partsForDesk.text.md5 = (paper, key) =>
       paper === D ? new Promise<never>(() => {}) : md5(paper, key);
     const before = await logText(f.env);
-    const proposal = await within(
-      f.desk.propose(f.displayed(), { papers: [fail, hang, C, D] }),
-      "proposal with unanswered papers",
+    const proposal = requireProposal(
+      await within(
+        f.desk.propose(f.displayed(), { papers: [fail, hang, C, D] }),
+        "proposal with unanswered papers",
+      ),
     );
     assert.isNotNull(proposal);
     const [failed, hanging, neighbour, hashHang] = proposal!.papers;
@@ -176,14 +186,13 @@ describe("Paper desk: release only the drawn item membership", function () {
     assert.equal(await logText(f.env), before);
     assert.deepEqual(await f.desk.add(proposal!), { kind: "saved" });
     assert.deepEqual(
-      f.store
-        .readings("Claude")
-        .members(f.dataset)
-        .find(({ paper }) => paper === D),
-      {
-        paper: D,
-        always: false,
-      },
+      explicitMembers(
+        f.store
+          .readings("Claude")
+          .members(f.dataset)
+          .filter(({ paper }) => paper === D),
+      ),
+      [{ paper: D, always: false }],
     );
   });
 });

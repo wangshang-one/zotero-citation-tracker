@@ -75,7 +75,7 @@ describe("C1b PDF coverage and submissions over merged addresses", function () {
     });
     const answer = await f.port.submit(replay, {
       ...pages(PDF),
-      places: addresses,
+      look: addresses,
     });
     assert.deepEqual(answer, {
       kind: "refused",
@@ -116,7 +116,7 @@ describe("C1b PDF coverage and submissions over merged addresses", function () {
         points: [laser("103")],
       });
       const answer = taken(
-        await f.port.submit(draft, { ...pages(PDF), places: addresses }),
+        await f.port.submit(draft, { ...pages(PDF), look: addresses }),
       );
       assert.isTrue(answer.waits);
       const view = await f.store.paper(A, merged);
@@ -148,7 +148,7 @@ describe("C1b PDF coverage and submissions over merged addresses", function () {
     const f = await pair({ b: laser("83", "Other experiment") });
     const pdfs = [PDF, PDF2, newPdf];
     const inventory = new Map([[A, pdfs]]);
-    const now = { ...pages(...pdfs), places: addresses };
+    const now = { ...pages(...pdfs), look: addresses };
     const before = await logText(f.env);
     assert.lengthOf(
       (await f.store.paper(A, merged)).rows,
@@ -204,7 +204,7 @@ describe("C1b PDF coverage and submissions over merged addresses", function () {
 
   it("does not treat an arrival during a reading as seen, or a negative reading as a replacement for results", async function () {
     const f = await pair({ b: laser("83", "Other experiment") });
-    const now = { ...pages(PDF, PDF2, newPdf), places: addresses };
+    const now = { ...pages(PDF, PDF2, newPdf), look: addresses };
     const before = await logText(f.env);
     const stale = await f.port.submit(
       input(f.dataset, { points: [laser()], seen: [PDF, PDF2] }),
@@ -288,7 +288,7 @@ describe("C1b PDF coverage and submissions over merged addresses", function () {
           visible,
           intervention === "removed" || intervention === "dismissed" ? 1 : 2,
         );
-        const now = { ...pages(PDF, PDF2, newPdf), places: addresses };
+        const now = { ...pages(PDF, PDF2, newPdf), look: addresses };
         const answer = taken(
           await f.port.submit(
             input(f.dataset, {
@@ -330,7 +330,7 @@ describe("C1b PDF coverage and submissions over merged addresses", function () {
       ...DATASET,
       extract: [power, duration],
     });
-    const now = { ...pages(PDF, PDF2), places: addresses };
+    const now = { ...pages(PDF, PDF2), look: addresses };
     const makeAddition = (
       field: string,
       value: typeof absent | ReturnType<typeof held>,
@@ -391,7 +391,7 @@ describe("C1b PDF coverage and submissions over merged addresses", function () {
       input(f.dataset, { paper: C, points: [laser()] }),
       {
         ...pages(PDF),
-        places: addresses,
+        look: addresses,
         twins: [A],
       },
     );
@@ -417,7 +417,7 @@ describe("C1b PDF coverage and submissions over merged addresses", function () {
         input(f.dataset, { run: "later on survivor", points: [laser("38")] }),
         {
           ...pages(PDF),
-          places: addresses,
+          look: addresses,
         },
       ),
     );

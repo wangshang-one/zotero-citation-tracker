@@ -18,7 +18,8 @@ import {
   type ObjectId,
   type OperatingPoint,
   type PaperPath,
-  type PaperPlaces,
+  type PaperLook,
+  type CollectionPath,
   type Values,
   type Value,
   type PaperView,
@@ -55,8 +56,17 @@ export type StandingResult = Result & {
 };
 
 export const sameAsks = (a: DatasetBody, b: DatasetBody) =>
+  same(a.collections ?? [], b.collections ?? []) &&
   same(a.reads ?? DEFAULT_RULE, b.reads ?? DEFAULT_RULE) &&
   same(extractOf(a), extractOf(b));
+
+export function shownMember(
+  paper: PaperPath,
+  by: PaperMember["by"] | null,
+  predecessors: PaperPath[],
+) {
+  return JSON.stringify([by, paper, ...predecessors.sort()]);
+}
 
 export const memberOf = (dataset: ObjectId, of: PaperPath | ObjectId) =>
   `${dataset} ${of}`;
@@ -103,19 +113,19 @@ export class PaperModel {
   private views = new Map<PaperPath, PaperView>();
   notUnderstood = 0;
   private service = false;
-  private places?: PaperPlaces;
+  private answer?: PaperLook;
   private groups = new Map<PaperPath, PaperPath[]>();
 
   /** Share the log indexes, never the views of another look. */
-  project(places?: PaperPlaces, service = false): PaperModel {
-    if (!places?.size) return this;
+  project(answer?: PaperLook, service = false): PaperModel {
+    if (!answer) return this;
 
     const look: PaperModel = Object.create(this);
     look.views = new Map();
     look.groups = new Map();
-    look.places = places;
+    look.answer = answer;
     look.service = service;
-    for (const [path, place] of places) {
+    for (const [path, place] of answer.places) {
       if (place.kind !== "merged") continue;
       const group = look.groups.get(place.into) ?? [place.into];
       group.push(path);
@@ -124,7 +134,7 @@ export class PaperModel {
     return look;
   }
   destination(path: PaperPath) {
-    const place = this.places?.get(path);
+    const place = this.answer?.places.get(path);
     if (place?.kind === "gone" || (this.service && place?.kind === "unknown"))
       return null;
     return place?.kind === "merged" ? place.into : path;
@@ -288,9 +298,40 @@ export class PaperModel {
     const body = this.dataset(id);
     return body && !this.locked(id) ? (body.reads ?? DEFAULT_RULE) : null;
   }
-  papersOf(dataset: ObjectId): PaperMember[] {
+
+  links(dataset?: ObjectId): CollectionPath[] {
+    if (dataset !== undefined)
+      return this.ruleOf(dataset)
+        ? [...(this.dataset(dataset)?.collections ?? [])]
+        : [];
+    return [
+      ...new Set(this.datasets().flatMap(({ object }) => this.links(object))),
+    ];
+  }
+
+  shown(paper: PaperPath, by: PaperMember["by"] | null) {
+    return shownMember(paper, by, this.addresses(paper).slice(1));
+  }
+
+  papersOf(
+    dataset: ObjectId,
+    collections = this.links(dataset),
+  ): PaperMember[] {
+    if (!this.ruleOf(dataset) || this.heads(dataset, "dataset").length !== 1)
+      return [];
+
     const prefix = memberOf(dataset, "");
     const papers = new Map<PaperPath, PaperMember>();
+    const blocked = new Set<PaperPath>();
+    const out = new Set<PaperPath>();
+    for (const path of this.memberPaths(dataset)) {
+      const paper = this.destination(path);
+      if (!paper) continue;
+      const object = memberOf(dataset, path);
+      const heads = this.heads(object, "member");
+      if (heads.length !== 1 || this.locked(object)) blocked.add(paper);
+      else if (heads[0].body.state === "out") out.add(paper);
+    }
     for (const object of this.included) {
       if (!object.startsWith(prefix)) continue;
       const path = object.slice(prefix.length);
@@ -298,21 +339,53 @@ export class PaperModel {
       if (!paper || !paper.includes("/") || this.destination(paper) !== paper)
         continue;
       const body = this.member(dataset, path);
-      if (body.state === "in" && (!papers.has(paper) || body.always))
-        papers.set(paper, { paper, always: !!body.always });
+      if (
+        !blocked.has(paper) &&
+        body.state === "in" &&
+        (!papers.has(paper) || body.always)
+      )
+        papers.set(paper, {
+          paper,
+          always: !!body.always,
+          by: "itself",
+          shown: this.shown(paper, "itself"),
+        });
+    }
+    const wanted = new Set(collections);
+    for (const [collection, paths] of this.answer?.linked ?? []) {
+      if (!wanted.has(collection)) continue;
+      const prefix = collection.split("/collections/")[0] + "/items/";
+      for (const path of paths ?? []) {
+        if (!path.startsWith(prefix)) continue;
+        const paper = this.destination(path);
+        if (
+          !paper?.startsWith(prefix) ||
+          this.destination(paper) !== paper ||
+          papers.has(paper) ||
+          blocked.has(paper) ||
+          out.has(paper)
+        )
+          continue;
+        papers.set(paper, {
+          paper,
+          always: false,
+          by: "link",
+          shown: this.shown(paper, "link"),
+        });
+      }
     }
     return [...papers.values()];
   }
 
   /** The memberships of a dataset, with a name for all of them together. */
-  membership(dataset: ObjectId): Membership {
+  membership(dataset: ObjectId, collections?: CollectionPath[]): Membership {
     const entries = this.memberEntries.get(dataset) ?? [];
     // A rename leaves the token alone. Changing a rule and changing it back does not.
     const versions = this.of(dataset, "dataset");
     const settings = versions.findLast(
       (entry, i) => i === 0 || !sameAsks(entry.body, versions[i - 1].body),
     );
-    const papers = this.papersOf(dataset);
+    const papers = this.papersOf(dataset, collections);
     const inside = new Set(papers.map(({ paper }) => paper));
     const out = new Set<PaperPath>();
     for (const path of this.memberPaths(dataset)) {
@@ -336,7 +409,7 @@ export class PaperModel {
           dataset,
           settings?.id,
           ...entries.map(({ id }) => id),
-          [...inside].map(addresses),
+          papers.filter((one) => one.by === "itself").map((one) => one.shown),
           [...out].map(addresses),
         ]),
       ),
@@ -795,16 +868,20 @@ export class PaperModel {
           sameValues(other.point.values, row.point.values, fields)),
     );
   }
+  pointOwner(object: ObjectId) {
+    const standing = this.standing(object);
+    const path =
+      standing?.results[0]?.body.paper ?? standing?.reading?.body.paper;
+    return path && this.destination(path);
+  }
+
   pointTargets(
     dataset: ObjectId,
     object: ObjectId,
     state: MemberBody["state"],
   ) {
     if (!this.groups.size || state === "in") return [object];
-    const standing = this.standing(object);
-    const path =
-      standing?.results[0]?.body.paper ?? standing?.reading?.body.paper;
-    const paper = path && this.destination(path);
+    const paper = this.pointOwner(object);
     if (!paper || !this.groups.has(paper)) return [object];
     const row = this.all(paper).rows.find((one) => one.object === object);
     if (!row) return [object];

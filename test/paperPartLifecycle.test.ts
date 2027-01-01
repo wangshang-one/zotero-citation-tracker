@@ -27,6 +27,7 @@ import {
   prepared,
   rejection,
   savePoint,
+  addressLook,
 } from "./paperDataFixtures";
 import {
   cleanupService,
@@ -60,7 +61,7 @@ async function partFixture(startService: StartPaperService = start) {
     library: {
       paper: async () => null,
       still: () => false,
-      places: (paths) => fixturePlaces(paths, () => false),
+      look: (paths) => addressLook(fixturePlaces(paths, () => false)),
     },
     text: { md5: async () => null, read: async () => null },
     startService,
@@ -399,7 +400,7 @@ describe("Paper part: independent store and service lifetime", function () {
           library: {
             paper: async () => null,
             still: () => false,
-            places: (paths) => fixturePlaces(paths, () => false),
+            look: (paths) => addressLook(fixturePlaces(paths, () => false)),
           },
           text: { md5: async () => null, read: async () => null },
           note() {},

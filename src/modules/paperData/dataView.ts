@@ -277,7 +277,7 @@ export function createDataView(
     request = token;
     sourceNotice = words("getting-papers");
     redraw();
-    let result: Proposal | null;
+    let result: Proposal | "changed" | null;
     try {
       result = await desk.propose(seen, requested);
     } catch {
@@ -285,6 +285,13 @@ export function createDataView(
     }
     if (closed || request !== token) return;
     request = null;
+    if (result === "changed") {
+      sourceNotice = "";
+      answer = { result: { kind: "changed" } };
+      viewNotice = "";
+      redraw();
+      return;
+    }
     if (!result?.papers.length) {
       sourceNotice = words(
         sheet === "allowed"
@@ -941,11 +948,13 @@ export function createDataView(
               const result = await desk.add(drawn);
               if (proposal === original) {
                 if (result.kind === "saved") closeSheet(true);
-                if (result.kind === "changed" && seen && proposalSource) {
+                if (result.kind === "changed" && proposalSource) {
+                  const current = desk.shown().open;
+                  if (current?.object !== original.dataset) return result;
                   const source = proposalSource;
                   sheet = proposalFrom;
                   proposal = null;
-                  void propose(seen, source, true);
+                  void propose(current, source, true);
                 }
               }
               return result;

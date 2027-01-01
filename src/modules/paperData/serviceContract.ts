@@ -11,12 +11,12 @@
  * - `startPapers`, `stopPapers` and `papers` in `paperPlugin.ts`
  */
 import type {
+  PaperLooks,
   FieldBody,
   ObjectId,
   PaperEnvironment,
   PaperNotices,
   PaperPath,
-  PaperPlaces,
   PaperStopReason,
   PaperStore,
   PdfFile,
@@ -71,8 +71,8 @@ export interface PaperLibrary {
    * so are these PDFs of it.
    */
   still(path: PaperPath, pdfs: string[], rule?: ReadRule): boolean;
-  /** At once: all requested addresses and every predecessor of a living item found or requested. */
-  places(papers: PaperPath[]): PaperPlaces;
+  /** Includes linked papers and predecessors. With `only`, inspect those papers and their ancestors. */
+  look: PaperLooks;
 }
 
 export interface PaperText {

@@ -1,9 +1,9 @@
-import { DEFAULT_RULE, extractOf } from "./contract";
+import { shownMember } from "./paperModel";
 import { copy } from "./shapes";
 import type {
   MemberBody,
-  Membership,
-  PaperPlaceLook,
+  PaperMember,
+  PaperLooks,
   PaperPath,
   PaperStore,
 } from "./contract";
@@ -11,6 +11,7 @@ import type { ZoteroPaper } from "./serviceContract";
 import type {
   AddSource,
   DeskParts,
+  DatasetView,
   Proposal,
   ProposedPaper,
 } from "./viewContract";
@@ -45,29 +46,41 @@ export function askWithin(limit: number): Ask {
 export async function proposalOf(
   { library, papersIn }: DeskParts,
   store: PaperStore,
-  dataset: string,
+  {
+    object: dataset,
+    membership: seen,
+    collections: links,
+    reads,
+    extract,
+  }: DatasetView,
   source: AddSource,
   ask: Ask,
-  remembered: PaperPlaceLook,
-): Promise<Proposal | null> {
-  const [raw, datasets] = await Promise.all([
-    store.membership(dataset),
-    store.datasets(),
-  ]);
-  const selected = datasets.find((one) => one.object === dataset);
-  if (!selected) return null;
+  remembered: PaperLooks,
+): Promise<Proposal | "changed" | null> {
+  const raw = await store.membership(dataset);
   const paths =
     "papers" in source
       ? { answer: source.papers }
       : await ask(() => papersIn(source.collection));
   if (!paths) return null;
 
-  const places = remembered([
-    ...paths.answer,
-    ...raw.papers.map((one) => one.paper),
-    ...raw.out.papers,
-  ]);
-  const membership = await store.membership(dataset, places);
+  const collections = source.collections ?? links?.slice() ?? [];
+  const answer = remembered(
+    [...paths.answer, ...raw.papers.map((one) => one.paper), ...raw.out.papers],
+    collections,
+  );
+  const { places } = answer;
+  const membership = await store.membership(dataset, answer, collections);
+  if (membership.state !== seen) return "changed";
+  const members = new Map(membership.papers.map((one) => [one.paper, one]));
+  const out = new Set(membership.out.papers);
+  const old = new Map<PaperPath, PaperPath[]>();
+  for (const [path, place] of places) {
+    if (place.kind !== "merged") continue;
+    const group = old.get(place.into) ?? [];
+    group.push(path);
+    old.set(place.into, group);
+  }
   const selectedPaths = paths.answer.flatMap((path) => {
     const place = places.get(path);
     return place?.kind === "gone"
@@ -85,14 +98,22 @@ export async function proposalOf(
       papers.flatMap(({ paper, known }) => [paper, ...(known?.sameDoi ?? [])]),
     ),
   ];
-  const holdings = await store.holdings(all, remembered(all));
+  const holdings = await store.holdings(all, remembered(all, []));
   return {
     dataset,
     membership: membership.state,
-    reads: copy(selected.body.reads ?? DEFAULT_RULE),
-    extract: extractOf(selected.body),
+    collections,
+    reads: copy(reads),
+    extract: copy(extract),
     papers: papers.map(({ paper, known }) =>
-      proposed(paper, known, membership, holdings),
+      proposed(
+        paper,
+        known,
+        members.get(paper),
+        out.has(paper),
+        old.get(paper) ?? [],
+        holdings,
+      ),
     ),
   };
 }
@@ -100,23 +121,26 @@ export async function proposalOf(
 function proposed(
   paper: PaperPath,
   known: ZoteroPaper | null,
-
-  { papers, out }: Membership,
+  entry: PaperMember | undefined,
+  out: boolean,
+  old: PaperPath[],
   holdings: Awaited<ReturnType<PaperStore["holdings"]>>,
 ): ProposedPaper {
-  const entry = papers.find((one) => one.paper === paper);
-  const now = entry ? "in" : out.papers.includes(paper) ? "out" : "new";
+  const now = entry ? "in" : out ? "out" : "new";
   const duplicateOf =
     known && twinsOf(known, holdings, holdings[paper] === "data").duplicateOf;
   return {
     paper,
+    by: entry?.by ?? null,
+    shown: entry?.shown ?? shownMember(paper, null, old),
     snapshot: known ? copy(known.snapshot) : null,
     kind: known?.kind ?? null,
     always: !!entry?.always,
     now,
     duplicateOf,
     ticked:
-      !!known && (now === "in" || (now === "new" && !duplicateOf!.length)),
+      entry?.by === "link" ||
+      (!!known && (now === "in" || (now === "new" && !duplicateOf!.length))),
     pdfs: known?.pdfs.length ?? 0,
   };
 }
@@ -137,16 +161,22 @@ export function twinsOf(
  */
 export function membersOf(
   { papers }: Proposal,
-  membership: Membership,
-): { of: PaperPath; body: MemberBody }[] | "refused" {
-  const members: { of: PaperPath; body: MemberBody }[] = [];
-  for (const { paper, snapshot, ticked, always } of papers) {
-    if (!ticked) continue;
+  current: PaperMember[],
+): { of: PaperPath; body: MemberBody; shown: string }[] | "refused" {
+  const members: { of: PaperPath; body: MemberBody; shown: string }[] = [];
+  const previous = new Map(current.map((one) => [one.paper, one.always]));
+  for (const { paper, snapshot, ticked, always, by, own, shown } of papers) {
+    if (!ticked) {
+      if (by === "link")
+        members.push({ of: paper, shown, body: { state: "out" } });
+      continue;
+    }
+    if (by === "link" && !own && !always) continue;
     if (!snapshot) return "refused";
-    const entry = membership.papers.find((one) => one.paper === paper);
-    if (entry?.always === always) continue;
+    if (by === "itself" && !own && previous.get(paper) === always) continue;
     members.push({
       of: paper,
+      shown,
       body: { state: "in", ...(always && { always: true }) },
     });
   }

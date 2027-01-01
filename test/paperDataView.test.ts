@@ -28,6 +28,7 @@ import {
   askFor,
   handwrittenReading,
   readingPoint,
+  explicitMembers,
 } from "./paperDataFixtures";
 import { gate } from "./paperServiceFixtures";
 
@@ -107,7 +108,9 @@ describe("Paper store: view contract", function () {
     assert.equal(await competing, "changed");
     const after = await store.membership(dataset);
     assert.notEqual(after.state, old.state);
-    assert.deepEqual(after.papers, [{ paper: B, always: false }]);
+    assert.deepEqual(explicitMembers(after.papers), [
+      { paper: B, always: false },
+    ]);
     assert.deepEqual(after.out, { papers: [A], points: [] });
     const observed = await reading;
     assert.deepEqual(observed, observed?.state === old.state ? old : after);
@@ -168,7 +171,9 @@ describe("Paper store: view contract", function () {
     versions.push(paperOut.state);
     assert.lengthOf(await acts(env), writes + 1);
     assert.deepEqual(paperOut.out, { papers: [A], points: [] });
-    assert.deepEqual(paperOut.papers, [{ paper: B, always: false }]);
+    assert.deepEqual(explicitMembers(paperOut.papers), [
+      { paper: B, always: false },
+    ]);
     assert.deepEqual(
       store.readings("Claude").members(dataset),
       paperOut.papers,
@@ -320,7 +325,10 @@ describe("Paper store: view contract", function () {
       throw new Error("private path");
     });
     const off = store.watch(() =>
-      calls.push({ failed: store.failed(), members: port.members(dataset) }),
+      calls.push({
+        failed: store.failed(),
+        members: explicitMembers(port.members(dataset)),
+      }),
     );
     try {
       assert.equal(

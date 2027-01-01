@@ -15,6 +15,7 @@ import {
   open,
   savePoint,
   point,
+  explicitMembers,
 } from "./paperDataFixtures";
 import { liveFixtures, pathOf } from "./paperC1LiveFixtures";
 import {
@@ -25,7 +26,7 @@ import {
   unavailable,
   within,
 } from "./paperServiceFixtures";
-import { gone, here, into, locationCalls } from "./paperC1bFixtures";
+import { gone, here, into } from "./paperC1bFixtures";
 
 const live = liveFixtures();
 const title = "C1b absorbed paper";
@@ -206,9 +207,9 @@ describe("C1b Zotero 11 merge addresses", function () {
       "native merge moves the unmatched PDF with its original key",
     );
     assert.isEmpty(loser.getAttachments());
-    const z = locationCalls(zoteroPapers());
+    const z = zoteroPapers();
     assert.deepEqual(
-      z.places([to]).get(from),
+      z.look([to], []).places.get(from),
       into(to),
       "a survivor lookup expands its predecessors",
     );
@@ -263,11 +264,11 @@ describe("C1b Zotero 11 merge addresses", function () {
         assert.deepEqual((await store.rows(dataset)).rows, [row]);
         await nativeMerge(survivor, loser);
       }
-      const z = locationCalls(zoteroPapers());
-      const places = z.places([from]);
-      assert.deepEqual(places.get(from), into(to));
-      assert.deepEqual(places.get(to), here);
-      assert.deepEqual(await store.papersOf(dataset, places), [
+      const z = zoteroPapers();
+      const places = z.look([from], []);
+      assert.deepEqual(places.places.get(from), into(to));
+      assert.deepEqual(places.places.get(to), here);
+      assert.deepEqual(explicitMembers(await store.papersOf(dataset, places)), [
         { paper: to, always: false },
       ]);
       assert.deepEqual(
@@ -305,12 +306,12 @@ describe("C1b Zotero 11 merge addresses", function () {
       b.getRelationsByPredicate(replaces),
       Zotero.URI.getItemURI(a),
     );
-    const z = locationCalls(zoteroPapers());
+    const z = zoteroPapers();
     for (const requested of [from[0], from[2]]) {
-      const locations = z.places([requested]);
-      assert.deepEqual(locations.get(from[0]), into(from[2]));
-      assert.deepEqual(locations.get(from[1]), into(from[2]));
-      assert.deepEqual(locations.get(from[2]), here);
+      const locations = z.look([requested], []);
+      assert.deepEqual(locations.places.get(from[0]), into(from[2]));
+      assert.deepEqual(locations.places.get(from[1]), into(from[2]));
+      assert.deepEqual(locations.places.get(from[2]), here);
       assert.lengthOf((await f.store.paper(from[2], locations)).rows, 3);
     }
     assert.equal(await logText(f.env), before);
@@ -341,14 +342,17 @@ describe("C1b Zotero 11 merge addresses", function () {
           await claimAlso(loser, candidate);
         }
       }
-      const z = locationCalls(zoteroPapers());
-      assert.deepEqual(z.places([from]).get(from), gone);
+      const z = zoteroPapers();
+      assert.deepEqual(z.look([from], []).places.get(from), gone);
       if (candidate) {
         if (contenders === "two living")
-          assert.deepEqual(z.places([pathOf(candidate)]).get(from), gone);
-        const places = z.places([from, pathOf(candidate)]);
-        assert.deepEqual(places.get(from), gone);
-        assert.deepEqual(places.get(pathOf(candidate)), here);
+          assert.deepEqual(
+            z.look([pathOf(candidate)], []).places.get(from),
+            gone,
+          );
+        const places = z.look([from, pathOf(candidate)], []);
+        assert.deepEqual(places.places.get(from), gone);
+        assert.deepEqual(places.places.get(pathOf(candidate)), here);
       }
     });
   }
@@ -360,10 +364,10 @@ describe("C1b Zotero 11 merge addresses", function () {
     const before = await logText(f.env);
     await nativeMerge(survivor, loser);
     await restoreLoser(survivor, loser);
-    const z = locationCalls(zoteroPapers());
-    const places = z.places([f.from, f.to]);
-    assert.deepEqual(places.get(f.from), here);
-    assert.deepEqual(places.get(f.to), here);
+    const z = zoteroPapers();
+    const places = z.look([f.from, f.to], []);
+    assert.deepEqual(places.places.get(f.from), here);
+    assert.deepEqual(places.places.get(f.to), here);
     assert.deepEqual((await f.store.paper(f.from, places)).rows, [f.old]);
     assert.deepEqual((await f.store.paper(f.to, places)).rows, [f.other]);
     assert.equal(await logText(f.env), before);
@@ -375,10 +379,10 @@ describe("C1b Zotero 11 merge addresses", function () {
     await nativeMerge(survivor, loser);
     await restoreLoser(survivor, loser);
     await claimAlso(loser, survivor);
-    const z = locationCalls(zoteroPapers());
-    const places = z.places([pathOf(survivor)]);
-    assert.deepEqual(places.get(pathOf(loser)), here);
-    assert.deepEqual(places.get(pathOf(survivor)), here);
+    const z = zoteroPapers();
+    const places = z.look([pathOf(survivor)], []);
+    assert.deepEqual(places.places.get(pathOf(loser)), here);
+    assert.deepEqual(places.places.get(pathOf(survivor)), here);
   });
 
   it("keeps both results on the survivor after the merge loser's trash is emptied", async function () {
@@ -403,19 +407,20 @@ describe("C1b Zotero 11 merge addresses", function () {
       assert.equal(await Zotero.Items.emptyTrash(group.libraryID), 1);
       assert.isFalse(Zotero.Items.get(id));
       assert.include(survivor.getRelationsByPredicate(replaces), uri);
-      const z = locationCalls(zoteroPapers());
-      const places = z.places([f.from]);
-      assert.deepEqual(places.get(f.from), into(f.to));
-      assert.deepEqual(places.get(f.to), here);
+      const z = zoteroPapers();
+      const places = z.look([f.from], []);
+      assert.deepEqual(places.places.get(f.from), into(f.to));
+      assert.deepEqual(places.places.get(f.to), here);
       assert.sameMembers(
         (await f.store.rows(f.dataset, places)).rows.map(
           ({ object }) => object,
         ),
         [f.old.object, f.other.object],
       );
-      assert.deepEqual(await f.store.papersOf(f.dataset, places), [
-        { paper: f.to, always: false },
-      ]);
+      assert.deepEqual(
+        explicitMembers(await f.store.papersOf(f.dataset, places)),
+        [{ paper: f.to, always: false }],
+      );
       assert.equal(await logText(f.env), before);
     } finally {
       if (Zotero.Items.get(id)) await loser.eraseTx();
@@ -435,10 +440,10 @@ describe("C1b Zotero 11 merge addresses", function () {
       assert.isTrue(survivor.deleted);
       assert.isTrue(loser.deleted);
       assert.include(survivor.getRelationsByPredicate(replaces), uri);
-      const z = locationCalls(zoteroPapers());
-      const places = z.places([f.from, f.to]);
-      assert.deepEqual(places.get(f.from), gone);
-      assert.deepEqual(places.get(f.to), gone);
+      const z = zoteroPapers();
+      const places = z.look([f.from, f.to], []);
+      assert.deepEqual(places.places.get(f.from), gone);
+      assert.deepEqual(places.places.get(f.to), gone);
       assert.isEmpty(await f.store.papersOf(f.dataset, places));
       assert.isEmpty((await f.store.rows(f.dataset, places)).rows);
     } finally {
@@ -448,9 +453,9 @@ describe("C1b Zotero 11 merge addresses", function () {
       assert.isTrue(loser.deleted);
       assert.include(survivor.getRelationsByPredicate(replaces), uri);
     }
-    const z = locationCalls(zoteroPapers());
-    const restored = z.places([f.from]);
-    assert.deepEqual(restored.get(f.from), into(f.to));
+    const z = zoteroPapers();
+    const restored = z.look([f.from], []);
+    assert.deepEqual(restored.places.get(f.from), into(f.to));
     assert.sameMembers(
       (await f.store.rows(f.dataset, restored)).rows.map(
         ({ object }) => object,
@@ -505,7 +510,7 @@ describe("C1b Zotero 11 merge addresses", function () {
       duplicate.key,
     );
     assert.isTrue(Boolean(removedPdf && removedPdf.deleted));
-    locationCalls(zoteroPapers());
+
     const listing = tool<PapersAnswer>(
       await f.send("list_papers", { dataset: f.dataset }),
     );
@@ -559,7 +564,6 @@ describe("C1b Zotero 11 merge addresses", function () {
         members.map((of) => ({ of, body: { state: "in" } })),
       );
       await nativeMerge(survivor, loser);
-      const z = locationCalls(library);
       const listed = tool<PapersAnswer>(
         await f.send("list_papers", { dataset: f.dataset }),
       );
@@ -576,12 +580,12 @@ describe("C1b Zotero 11 merge addresses", function () {
       try {
         await pause.entered();
         if (change === "take out, then undo") {
-          const places = z.places([from, to]);
+          const places = library.look([from, to], []);
           const seen = await f.store.membership(f.dataset, places);
           assert.equal(
             await f.store.setMembers(
               f.dataset,
-              [{ of: to, body: { state: "out" } }],
+              [{ of: to, body: { state: "out" }, shown: seen.papers[0].shown }],
               seen.state,
               undefined,
               () => places,
@@ -645,7 +649,7 @@ describe("C1b Zotero 11 merge addresses", function () {
     // The survivor has no independent membership.
     await f.store.setMembers(f.dataset, [{ of: from, body: { state: "in" } }]);
     await nativeMerge(survivor, loser);
-    locationCalls(library);
+
     const listed = tool<PapersAnswer>(
       await f.send("list_papers", { dataset: f.dataset }),
     );

@@ -129,6 +129,9 @@ export function drawSources(
   return group;
 }
 
+const canTick = (entry: ProposedPaper) =>
+  !!entry.snapshot || entry.by === "link";
+
 export function drawProposal(
   drawing: DataDrawing,
   proposal: Proposal,
@@ -163,7 +166,7 @@ export function drawProposal(
     if (duplicateOf?.length)
       section.append(htmlElement(document, "p", words("duplicate-grant")));
     paperTick.input.checked = paperWithTicks(entry, choices).ticked;
-    paperTick.input.disabled = pending || !snapshot;
+    paperTick.input.disabled = pending || !canTick(entry);
     group.append(section);
   }
   group.append(htmlElement(document, "p", words("grant")));
@@ -175,7 +178,7 @@ export function keepProposalChoices(
   choices: Map<string, boolean>,
 ) {
   const keys = new Set(
-    proposal.papers.flatMap(({ paper, snapshot }) => (snapshot ? [paper] : [])),
+    proposal.papers.filter(canTick).map((entry) => entry.paper),
   );
   for (const key of choices.keys()) if (!keys.has(key)) choices.delete(key);
 }
@@ -196,7 +199,7 @@ function paperWithTicks(
 ): ProposedPaper {
   return {
     ...entry,
-    ticked: !!entry.snapshot && (choices.get(entry.paper) ?? entry.ticked),
+    ticked: canTick(entry) && (choices.get(entry.paper) ?? entry.ticked),
   };
 }
 

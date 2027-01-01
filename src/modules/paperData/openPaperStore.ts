@@ -31,7 +31,7 @@ import {
   type StoredEntry,
   type Submission,
   type SubmitAnswer,
-  type PaperPlaceLook,
+  type PaperLooks,
   type Row,
   type Values,
 } from "./contract";
@@ -145,7 +145,7 @@ function createStore(
           (kind === "dismiss" || kind === "addition" ? id : env.randomId()),
         previous,
         at,
-        by,
+        by: kind === "member" ? { kind: "user" } : by,
         ...(dataset && { dataset }),
         format: ENTRY_FORMAT,
         body,
@@ -173,20 +173,55 @@ function createStore(
   };
   const ids = (entries: { id: EntryId }[]) => entries.map(({ id }) => id);
 
+  function kept(dataset: ObjectId, drafts: Draft[]): Draft[] {
+    const addresses = new Set(
+      drafts.flatMap(({ kind, body }) =>
+        kind === "result" || kind === "reading" || kind === "addition"
+          ? [body.paper]
+          : [],
+      ),
+    );
+    return [...addresses].map((path) => {
+      const object = memberOf(dataset, path);
+      free(object);
+      return {
+        kind: "member",
+        object,
+        previous: ids(model.heads(object, "member")),
+        body: { state: "in", kept: true },
+      };
+    });
+  }
+
   /** An act of the user on a paper, if it is still as the user has seen it. */
   function onSeen(
-    { paper, state }: { paper: PaperPath; state: string },
-    places: PaperPlaceLook | undefined,
-    work: (look: PaperModel) => Promise<unknown>,
+    {
+      paper,
+      state,
+      dataset,
+    }: { paper: PaperPath; state: string; dataset?: ObjectId },
+    lookup: PaperLooks | undefined,
+    work: (look: PaperModel, save: typeof byUser) => Promise<unknown>,
   ): Promise<ActAnswer> {
     return act(async () => {
       if (!isPaperPath(paper)) wrong("Not a paper");
-      const answer = places?.([paper]);
+      const answer = lookup?.([paper], dataset ? model.links(dataset) : [], [
+        paper,
+      ]);
       const look = model.project(answer);
       const view = look.view(paper);
       if (look.destination(paper) !== paper || view.state !== state)
         return copy({ kind: "changed", view });
-      await work(look);
+      await work(look, (...drafts) => {
+        if (
+          dataset &&
+          look
+            .papersOf(dataset)
+            .some((one) => one.paper === paper && one.by === "link")
+        )
+          drafts.push(...kept(dataset, drafts));
+        return byUser(...drafts);
+      });
       return copy({ kind: "saved", view: model.project(answer).view(paper) });
     });
   }
@@ -229,9 +264,15 @@ function createStore(
           knownDataset(object);
           if (keepAsks) {
             const current = model.dataset(object)!;
-            const { reads: _reads, extract: _extract, ...editable } = body;
+            const {
+              collections: _collections,
+              reads: _reads,
+              extract: _extract,
+              ...editable
+            } = body;
             body = {
               ...editable,
+              ...(current.collections && { collections: current.collections }),
               ...(current.reads && { reads: current.reads }),
               extract: current.extract ?? extractOf(current),
             };
@@ -249,19 +290,44 @@ function createStore(
         });
         return entry.object;
       }),
-    setMembers: (dataset, members, seen, asks, places) =>
+    setMembers: (dataset, members, seen, asks, lookup) =>
       act(async () => {
         knownDataset(dataset);
+        if (asks !== undefined && !isAsks(asks))
+          wrong("Invalid reading choices");
+        const collections = asks?.collections ?? model.links(dataset);
         const paths = model.memberPaths(dataset);
         const requested = members.map(({ of }) => of).filter(isPaperPath);
+        // A point can belong to a linked paper without a membership entry.
+        const owners = members.flatMap(({ of }) => {
+          if (isPaperPath(of)) return [];
+          const owner = model.pointOwner(of);
+          return owner ? [owner] : [];
+        });
         const look = model.project(
-          places?.([...new Set([...paths, ...requested])]),
+          lookup?.(
+            [...new Set([...paths, ...requested, ...owners])],
+            collections,
+            owners.length ? undefined : requested,
+          ),
         );
         if (
           requested.some((path) => look.destination(path) !== path) ||
           (seen !== undefined && seen !== look.membership(dataset).state)
         )
           return "changed" as const;
+        const projected = new Map(
+          look.papersOf(dataset, collections).map((one) => [one.paper, one]),
+        );
+        for (const { of, shown } of members) {
+          if (shown === undefined) continue;
+          const paper = isPaperPath(of) ? of : look.pointOwner(of);
+          if (
+            !paper ||
+            shown !== (projected.get(paper)?.shown ?? look.shown(paper, null))
+          )
+            return "changed" as const;
+        }
         const points = new Set<ObjectId>();
         const expanded = members.flatMap(({ of, body }) => {
           if (!isMemberBody(body)) wrong("Not a membership");
@@ -276,15 +342,14 @@ function createStore(
               });
           }
           const addresses = look.addresses(of);
-          if (addresses.length > 1) {
-            const targets = addresses.filter((path) =>
-              body.state === "out"
-                ? paths.includes(path)
-                : model.member(dataset, path).state === "in",
-            );
-            if (targets.length) return targets.map((of) => ({ of, body }));
-          }
-          return [{ of, body }];
+          const targets = addresses.filter(
+            (path) =>
+              body.state === "out" ||
+              model.member(dataset, path).state === "in",
+          );
+          return targets.length
+            ? targets.map((of) => ({ of, body }))
+            : [{ of, body }];
         });
         const drafts = expanded.map(({ of, body }): Draft => {
           const object = memberOf(dataset, of);
@@ -303,7 +368,6 @@ function createStore(
         if (new Set(members.map(({ of }) => of)).size !== members.length)
           wrong("The same one twice");
         if (asks !== undefined) {
-          if (!isAsks(asks)) wrong("Invalid reading choices");
           const current = model.dataset(dataset)!;
           const body = { ...current, ...asks };
           checkDataset(body, model.fields());
@@ -318,19 +382,19 @@ function createStore(
         if (drafts.length) await byUser(...drafts);
         return "saved" as const;
       }),
-    papersOf: (dataset, places) =>
-      read(() => model.project(places).papersOf(dataset)),
+    papersOf: (dataset, lookup) =>
+      read(() => model.project(lookup).papersOf(dataset)),
 
-    paper: (path, places) => read(() => model.project(places).view(path)),
-    rows: (dataset, places) => read(() => model.project(places).rows(dataset)),
-    toLookAt: (dataset, places) =>
-      read(() => model.project(places).toLookAt(dataset)),
-    membership: (dataset, places) =>
-      read(() => model.project(places).membership(dataset)),
-    runs: (dataset, places) => read(() => model.project(places).runs(dataset)),
-    holdings: (papers, places) =>
+    paper: (path, lookup) => read(() => model.project(lookup).view(path)),
+    rows: (dataset, lookup) => read(() => model.project(lookup).rows(dataset)),
+    toLookAt: (dataset, lookup) =>
+      read(() => model.project(lookup).toLookAt(dataset)),
+    membership: (dataset, lookup, collections) =>
+      read(() => model.project(lookup).membership(dataset, collections)),
+    runs: (dataset, lookup) => read(() => model.project(lookup).runs(dataset)),
+    holdings: (papers, lookup) =>
       read(() => {
-        const look = model.project(places);
+        const look = model.project(lookup);
         return Object.fromEntries(
           papers.map((paper) => [
             paper,
@@ -351,13 +415,13 @@ function createStore(
     },
     history: (object) => read(() => model.history(object)),
 
-    saveResult: (change, places) =>
-      onSeen(change, places, async (look) => {
+    saveResult: (change, lookup) =>
+      onSeen(change, lookup, async (look, save) => {
         const row = look
           .all(change.paper)
           .rows.find((one) => one.object === change.object);
-        if (!row) return byUser(resultOf(change, look));
-        return byUser(
+        if (!row) return save(resultOf(change, look));
+        return save(
           ...look
             .equals(change.paper, row)
             .map((other) =>
@@ -368,15 +432,15 @@ function createStore(
             ),
         );
       }),
-    check: (change, places) =>
-      onSeen(change, places, async (look) => {
+    check: (change, lookup) =>
+      onSeen(change, lookup, async (look, save) => {
         const { object, paper } = change;
         free(object);
         const row = look.all(paper).rows.find((one) => one.object === object);
         if (!row) return wrong("Not a point of this paper");
         if (row.state === "checked") return;
         const { heads, results, reading } = look.standing(object, paper)!;
-        await byUser({
+        await save({
           kind: "result",
           object,
           previous: heads.length ? ids(heads) : [reading!.id],
@@ -424,9 +488,9 @@ function createStore(
     return {
       fields: () => read(() => model.fields()),
       datasets: () => read(() => model.datasets()),
-      papers: (dataset, inventory, places) =>
+      papers: (dataset, inventory, lookup) =>
         read(() => {
-          const look = model.project(places, true);
+          const look = model.project(lookup, true);
           return look.papersOf(dataset).map(({ paper }) => ({
             paper,
             ...look.progress(
@@ -436,27 +500,32 @@ function createStore(
             ),
           }));
         }),
-      members: (dataset, places) => {
+      links: (dataset) => {
         open();
-        return copy(model.project(places, true).members(dataset));
+        return model.links(dataset);
+      },
+      members: (dataset, lookup) => {
+        open();
+        return copy(model.project(lookup, true).members(dataset));
       },
       ruleOf: (dataset) => {
         open();
         return copy(model.ruleOf(dataset));
       },
-      isDuplicate: (paper, twins, places) =>
-        read(() => isDuplicate(model.project(places, true), paper, twins)),
+      isDuplicate: (paper, twins, lookup) =>
+        read(() => isDuplicate(model.project(lookup, true), paper, twins)),
       submit: async (submission, now) => {
         if (!isSubmission(submission)) wrong("Not a submission");
         const sent = copy(submission);
         return act(() => {
-          const paths = [
-            sent.paper,
-            ...now.twins,
-            ...model.memberPaths(sent.dataset),
-          ];
+          const paths = [sent.paper, ...now.twins];
           return submit(
-            model.project(now.places?.([...new Set(paths)]), true),
+            model.project(
+              now.look?.([...new Set(paths)], model.links(sent.dataset), [
+                sent.paper,
+              ]),
+              true,
+            ),
             client,
             sent,
             now,
@@ -640,13 +709,13 @@ function createStore(
         },
       }),
     );
+    const entries = [...readings, ...drafts];
+    if (member.by === "link") entries.push(...kept(dataset, entries));
     if (!now.admitted()) return refusal("not-a-member");
     return receipt(
-      (await write(
-        { kind: "client", client },
-        [...readings, ...drafts],
-        dataset,
-      )) as Submitted[],
+      (await write({ kind: "client", client }, entries, dataset)).filter(
+        (one) => one.kind !== "member",
+      ) as Submitted[],
     );
   }
 }

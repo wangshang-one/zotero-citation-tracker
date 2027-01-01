@@ -3,15 +3,21 @@ import type {
   OperatingPoint,
   PaperPath,
   PaperPlace,
-  PaperPlaceLook,
-  PaperPlaces,
+  PaperLooks,
   PaperStore,
   PaperNow,
   PdfFile,
   Row,
 } from "../src/modules/paperData/contract";
-import type { PaperLibrary } from "../src/modules/paperData/serviceContract";
-import { A, B, PDF, PDF2, SNAPSHOT, num } from "./paperDataFixtures";
+import {
+  A,
+  B,
+  PDF,
+  PDF2,
+  SNAPSHOT,
+  addressLook,
+  num,
+} from "./paperDataFixtures";
 import { current, input, laser, power, setup, taken } from "./paperC1Fixtures";
 
 export const here = { kind: "here" } as const;
@@ -21,10 +27,12 @@ export const into = (paper: PaperPath): PaperPlace => ({
   kind: "merged",
   into: paper,
 });
-export const merged: PaperPlaces = new Map([
-  [A, here],
-  [B, into(A)],
-]);
+export const merged = addressLook(
+  new Map([
+    [A, here],
+    [B, into(A)],
+  ]),
+);
 
 export function withPdf(point: OperatingPoint, pdf: PdfFile) {
   const copy = structuredClone(point);
@@ -100,16 +108,10 @@ export function saveAt(
   row: Row,
   state: string,
   point: OperatingPoint | "removed",
-  places?: PaperPlaceLook,
+  look?: PaperLooks,
 ) {
   return store.saveResult(
     { paper, object: row.object, snapshot: row.snapshot, state, point },
-    places,
+    look,
   );
-}
-
-export function locationCalls(library: PaperLibrary) {
-  const { places } = library;
-  if (!places) throw new Error("not built");
-  return { places: places.bind(library) };
 }

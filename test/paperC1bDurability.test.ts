@@ -40,7 +40,13 @@ describe("C1b multi-address act recovery", function () {
             assert.equal(
               await f.store.setMembers(
                 f.dataset,
-                [{ of: A, body: { state: "out" } }],
+                [
+                  {
+                    of: A,
+                    body: { state: "out" },
+                    shown: membership.papers[0].shown,
+                  },
+                ],
                 membership.state,
                 undefined,
                 () => merged,

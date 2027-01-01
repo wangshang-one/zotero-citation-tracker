@@ -27,6 +27,7 @@ import {
   putDatabase,
   rejection,
   resultEntry,
+  addressLook,
 } from "./paperDataFixtures";
 import {
   absent,
@@ -82,7 +83,7 @@ async function listFromTool(store: PaperStore, dataset: string) {
             }
           : null,
       still: (path) => path === A,
-      places: (paths) => fixturePlaces(paths, (path) => path === A),
+      look: (paths) => addressLook(fixturePlaces(paths, (path) => path === A)),
     },
     text: {
       md5: async (path, key) =>

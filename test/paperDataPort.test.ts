@@ -23,6 +23,7 @@ import {
   submission,
   submit,
   uuid,
+  explicitMembers,
 } from "./paperDataFixtures";
 
 function includesItem(port: ReadingPort, paper: string) {
@@ -85,15 +86,21 @@ describe("Paper data: the ReadingPort authority boundary", function () {
     });
     await store.setMembers(other, [{ of: A, body: { state: "in" } }]);
     const port = store.readings("Claude");
-    assert.sameDeepMembers(port.members(dataset), [
+    assert.sameDeepMembers(explicitMembers(port.members(dataset)), [
       { paper: A, always: false },
       { paper: B, always: false },
     ]);
-    assert.deepEqual(port.members(other), [{ paper: A, always: false }]);
+    assert.deepEqual(explicitMembers(port.members(other)), [
+      { paper: A, always: false },
+    ]);
     assert.deepEqual(port.members(uuid()), []);
     await store.setMembers(dataset, [{ of: A, body: { state: "out" } }]);
-    assert.deepEqual(port.members(dataset), [{ paper: B, always: false }]);
-    assert.deepEqual(port.members(other), [{ paper: A, always: false }]);
+    assert.deepEqual(explicitMembers(port.members(dataset)), [
+      { paper: B, always: false },
+    ]);
+    assert.deepEqual(explicitMembers(port.members(other)), [
+      { paper: A, always: false },
+    ]);
   });
 
   it("exposes only reading operations and cannot forge user entries or checked rows", async function () {

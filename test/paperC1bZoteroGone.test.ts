@@ -22,6 +22,8 @@ import {
   logText,
   point,
   savePoint,
+  addressLook,
+  requireProposal,
 } from "./paperDataFixtures";
 import { liveFixtures, pathOf } from "./paperC1LiveFixtures";
 import { laser } from "./paperC1Fixtures";
@@ -33,7 +35,7 @@ import {
   unavailable,
   within,
 } from "./paperServiceFixtures";
-import { gone, here, locationCalls, unknown } from "./paperC1bFixtures";
+import { gone, here, unknown } from "./paperC1bFixtures";
 
 const live = liveFixtures();
 const title = "C1b private title";
@@ -191,7 +193,9 @@ describe("C1b Zotero deletion and unknown answers", function () {
       }
       const excluded = await viewOf(desk, f.dataset);
       assert.isEmpty(excluded.papers);
-      const proposal = await desk.propose(excluded, { papers: [to] });
+      const proposal = requireProposal(
+        await desk.propose(excluded, { papers: [to] }),
+      );
       assert.isNotNull(proposal);
       assert.lengthOf(proposal!.papers, 1);
       assert.deepInclude(proposal!.papers[0], {
@@ -214,7 +218,9 @@ describe("C1b Zotero deletion and unknown answers", function () {
       const hidden = await viewOf(desk, f.dataset);
       assert.isEmpty(hidden.papers);
       assert.isEmpty(hidden.out.papers);
-      const hiddenProposal = await desk.propose(hidden, { papers: [to, from] });
+      const hiddenProposal = requireProposal(
+        await desk.propose(hidden, { papers: [to, from] }),
+      );
       assert.isNotNull(hiddenProposal);
       assert.isEmpty(hiddenProposal!.papers);
       survivor.deleted = false;
@@ -230,9 +236,11 @@ describe("C1b Zotero deletion and unknown answers", function () {
       );
 
       await Zotero.Items.merge(survivor, [loser]);
-      const fresh = await desk.propose(await viewOf(desk, f.dataset), {
-        papers: [to],
-      });
+      const fresh = requireProposal(
+        await desk.propose(await viewOf(desk, f.dataset), {
+          papers: [to],
+        }),
+      );
       assert.isNotNull(fresh);
       assert.deepInclude(fresh!.papers[0], {
         paper: to,
@@ -445,11 +453,11 @@ describe("C1b Zotero deletion and unknown answers", function () {
 
   it("releases no member data when an address answer omits its entry", async function () {
     const base = zoteroPapers();
-    const z = locationCalls(base);
     let omit = false;
     const f = await live.service({
       ...base,
-      places: (paths) => (omit ? new Map() : z.places(paths)),
+      look: (paths, collections, only) =>
+        omit ? addressLook(new Map()) : base.look(paths, collections, only),
     });
     const seed = await released(f);
     const before = await logText(f.env);
@@ -460,17 +468,16 @@ describe("C1b Zotero deletion and unknown answers", function () {
 
   it("keeps the last merged desk projection and denies AI access when the next address look fails", async function () {
     const base = zoteroPapers();
-    const z = locationCalls(base);
     let failedLooks = 0;
     let fail = false;
     const library: PaperLibrary = {
       ...base,
-      places(paths) {
-        if (!fail) return z.places(paths);
+      look(paths, collections, only) {
+        if (!fail) return base.look(paths, collections, only);
         failedLooks++;
         // Simulate the adapter's answer to a failed question. Metadata and attachment
         // checks still work, so they cannot mask a missing address check in the service.
-        return new Map(paths.map((paper) => [paper, unknown]));
+        return addressLook(new Map(paths.map((paper) => [paper, unknown])));
       },
     };
     const f = await live.service(library);
@@ -547,7 +554,6 @@ describe("C1b Zotero deletion and unknown answers", function () {
 
   it("trashes and restores a paper across desk, chart, counts and all four tools without writing", async function () {
     const library = zoteroPapers();
-    const z = locationCalls(library);
     const f = await live.service(library);
     const seed = await released(f);
     const path = pathOf(seed.paper);
@@ -568,7 +574,7 @@ describe("C1b Zotero deletion and unknown answers", function () {
     const bytes = await IOUtils.read(file(f.env, "log"));
     seed.paper.deleted = true;
     await seed.paper.saveTx();
-    assert.deepEqual(z.places([path]).get(path), gone);
+    assert.deepEqual(library.look([path], []).places.get(path), gone);
     const hidden = await viewOf(desk, f.dataset);
     assert.isEmpty(hidden.rows);
     assert.isEmpty(hidden.papers);
@@ -587,7 +593,7 @@ describe("C1b Zotero deletion and unknown answers", function () {
     assert.deepEqual(await IOUtils.read(file(f.env, "log")), bytes);
     seed.paper.deleted = false;
     await seed.paper.saveTx();
-    assert.deepEqual(z.places([path]).get(path), here);
+    assert.deepEqual(library.look([path], []).places.get(path), here);
     const restored = await viewOf(desk, f.dataset);
     assert.deepEqual(restored.rows, shown.rows);
     assert.deepEqual(restored.papers, shown.papers);
@@ -601,20 +607,23 @@ describe("C1b Zotero deletion and unknown answers", function () {
 
   it("omits a gone item from Add and cannot add an item ticked before it was trashed", async function () {
     const library = zoteroPapers();
-    locationCalls(library);
     const f = await live.service(library);
     const item = await live.item("journalArticle", title);
     const path = pathOf(item);
     const desk = deskFor(f.store, library);
     const seen = await viewOf(desk, f.dataset);
-    const proposal = await desk.propose(seen, { papers: [path] });
+    const proposal = requireProposal(
+      await desk.propose(seen, { papers: [path] }),
+    );
     assert.deepInclude(proposal!.papers[0], { paper: path, ticked: true });
     const before = await logText(f.env);
     item.deleted = true;
     await item.saveTx();
-    const after = await desk.propose(await viewOf(desk, f.dataset), {
-      papers: [path],
-    });
+    const after = requireProposal(
+      await desk.propose(await viewOf(desk, f.dataset), {
+        papers: [path],
+      }),
+    );
     assert.isNotNull(after);
     assert.isEmpty(after!.papers);
     assert.equal((await desk.add(proposal!)).kind, "changed");
@@ -653,8 +662,7 @@ describe("C1b Zotero deletion and unknown answers", function () {
       await erased.eraseTx();
       assert.isFalse(Zotero.Items.get(id));
       assert.notInclude(twin.getRelationsByPredicate("dc:replaces"), uri);
-      const z = locationCalls(library);
-      assert.deepEqual(z.places(paths).get(paths[0]), gone);
+      assert.deepEqual(library.look(paths, []).places.get(paths[0]), gone);
       const desk = await viewOf(deskFor(f.store, library), f.dataset);
       assert.deepEqual(
         desk.papers.map(({ paper }) => paper),
@@ -679,7 +687,7 @@ describe("C1b Zotero deletion and unknown answers", function () {
 
   for (const failure of ["library not loaded", "lookup fails"] as const) {
     it(`returns unknown for a missing key when the Zotero ${failure}`, async function () {
-      const z = locationCalls(zoteroPapers());
+      const papers = zoteroPapers();
       const group = await live.group();
       const item = await live.item(
         "journalArticle",
@@ -692,7 +700,10 @@ describe("C1b Zotero deletion and unknown answers", function () {
       const library = Zotero.Libraries.get(group.libraryID);
       assert.isOk(library);
       if (!library) throw new Error("Fixture group library missing");
-      assert.deepEqual(z.places([path, missing]).get(missing), gone);
+      assert.deepEqual(
+        papers.look([path, missing], []).places.get(missing),
+        gone,
+      );
       // A controlled response at Zotero's library-load boundary. The real group
       // and its cache stay loaded so other tests can use Zotero normally.
       const own = Object.getOwnPropertyDescriptor(library, "getDataLoaded");
@@ -706,7 +717,10 @@ describe("C1b Zotero deletion and unknown answers", function () {
         },
       });
       try {
-        assert.deepEqual(z.places([missing]).get(missing), unknown);
+        assert.deepEqual(
+          papers.look([missing], []).places.get(missing),
+          unknown,
+        );
       } finally {
         if (own) Object.defineProperty(library, "getDataLoaded", own);
         else Reflect.deleteProperty(library, "getDataLoaded");
@@ -715,16 +729,15 @@ describe("C1b Zotero deletion and unknown answers", function () {
 
     it(`keeps the desk rows and closes AI access when ${failure}`, async function () {
       const base = zoteroPapers();
-      const z = locationCalls(base);
       let available = true;
       // Inject only the missing or failed dependency answer. Item, PDF, desk, store
       // and HTTP are real. A test does not unload the profile's personal library.
       const library: PaperLibrary = {
         ...base,
-        places(paths) {
-          if (available) return z.places(paths);
+        look(paths, collections, only) {
+          if (available) return base.look(paths, collections, only);
           if (failure === "lookup fails") throw new Error(title);
-          return new Map(paths.map((paper) => [paper, unknown]));
+          return addressLook(new Map(paths.map((paper) => [paper, unknown])));
         },
         async paper(path) {
           if (available) return base.paper(path);
@@ -770,7 +783,6 @@ describe("C1b Zotero deletion and unknown answers", function () {
 
   it("refuses a read trashed between the first and last look", async function () {
     const library = zoteroPapers();
-    locationCalls(library);
     const text = zoteroText();
     const pause = gate();
     let stopping = false;
@@ -803,7 +815,6 @@ describe("C1b Zotero deletion and unknown answers", function () {
 
   it("refuses a submission trashed while it waits in the real store queue", async function () {
     const library = zoteroPapers();
-    locationCalls(library);
     const arrived = latch();
     const pause = gate();
     let watch = false;

@@ -13,6 +13,7 @@ import {
   logText,
   open,
   putDatabase,
+  explicitMembers,
 } from "./paperDataFixtures";
 import {
   current,
@@ -160,9 +161,10 @@ describe("C1 interruption and replay", function () {
             dbOnly.readings("Claude").ruleOf!(f.dataset),
             DEFAULT_RULE,
           );
-          assert.deepEqual(dbOnly.readings("Claude").members(f.dataset), [
-            { paper: A, always: false },
-          ]);
+          assert.deepEqual(
+            explicitMembers(dbOnly.readings("Claude").members(f.dataset)),
+            [{ paper: A, always: false }],
+          );
           assert.deepEqual(
             (await dbOnly.datasets())[0].body.extract,
             initialExtract,
@@ -176,7 +178,7 @@ describe("C1 interruption and replay", function () {
           remote.ruleOf!(f.dataset),
           wasLogged ? rule : DEFAULT_RULE,
         );
-        assert.deepEqual(remote.members(f.dataset), [
+        assert.deepEqual(explicitMembers(remote.members(f.dataset)), [
           wasLogged ? { paper: B, always: true } : { paper: A, always: false },
         ]);
         assert.deepEqual(

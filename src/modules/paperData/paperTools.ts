@@ -5,6 +5,7 @@ import type {
   PaperNow,
   PaperPath,
   PaperPlaces,
+  PaperLooks,
   PdfFile,
   PdfPages,
   ReadingPort,
@@ -27,7 +28,7 @@ import {
   type ToolFault,
   type ZoteroPaper,
 } from "./serviceContract";
-import { plain, sameFile } from "./shapes";
+import { isPaperPath, plain, sameFile } from "./shapes";
 import { readSubmitInput } from "./submitInput";
 
 /** Page answers released to each client, including pages without text (decision 27). */
@@ -79,6 +80,7 @@ type Answer =
   | TakenAnswer;
 /** An answer that is ready, but for what no longer holds when it leaves (decision 24). */
 export interface Ready {
+  only?: PaperPath[];
   /** The addresses from which list_papers assembled its results. */
   assembled?: PaperPlaces;
   /** The PDFs that it names; their files are looked at once more. */
@@ -106,6 +108,7 @@ const about = (
   answer: Answer,
   pdfs: PdfFile[] = [],
 ): Ready => ({
+  only: [paper],
   names: [],
   answer: (holds) =>
     holds.paper(paper, dataset) &&
@@ -121,6 +124,7 @@ const aboutPdf = (
   answer: Answer,
   left?: () => void,
 ): Ready => ({
+  only: [paper],
   names: [{ paper, pdf }],
   answer: (holds) => (holds.pdf(paper, pdf, dataset) ? answer : NOT_AVAILABLE),
   left,
@@ -157,25 +161,35 @@ function fits(
 }
 
 /** A missing library answer must never become an implicit permission in the store. */
-function servicePlaces(library: PaperLibrary, paths: PaperPath[]): PaperPlaces {
-  const places = new Map(library.places(paths));
-  for (const path of paths)
-    if (!places.has(path)) places.set(path, { kind: "unknown" });
-  for (const place of places.values())
-    if (place.kind === "merged" && !places.has(place.into))
-      places.set(place.into, { kind: "unknown" });
-  return places;
+function serviceLook(library: PaperLibrary): PaperLooks {
+  return (paths, collections, only) => {
+    const answer = library.look(paths, collections, only);
+    const places = new Map(answer.places);
+    for (const path of paths)
+      if (!places.has(path)) places.set(path, { kind: "unknown" });
+    for (const linked of answer.linked.values())
+      for (const path of linked ?? [])
+        if (!places.has(path)) places.set(path, { kind: "unknown" });
+    for (const place of places.values())
+      if (place.kind === "merged" && !places.has(place.into))
+        places.set(place.into, { kind: "unknown" });
+    return { places, linked: answer.linked };
+  };
 }
 
-export function placesOf(
+export function lookOf(
   port: ReadingPort,
   library: PaperLibrary,
   dataset?: ObjectId,
   twins: PaperPath[] = [],
+  only?: PaperPath[],
 ) {
-  return servicePlaces(library, [
-    ...new Set([...port.members(dataset).map((one) => one.paper), ...twins]),
-  ]);
+  const paths = only ?? port.members(dataset).map((one) => one.paper);
+  return serviceLook(library)(
+    [...new Set([...paths, ...twins])],
+    port.links(dataset),
+    only,
+  );
 }
 
 async function member(
@@ -185,8 +199,25 @@ async function member(
 ) {
   const dataset = resolveDataset(requested, await port.datasets())?.object;
   if (!dataset) return null;
+  // A personal key has no library prefix on the wire. Try only libraries
+  // named by this dataset, including those of possible predecessors.
+  const libraries = new Set([
+    ...port.links(dataset).map((link) => link.split("/collections/")[0]),
+    ...port.members(dataset).map((one) => one.paper.split("/items/")[0]),
+  ]);
+  const only = [...libraries].flatMap((library) => {
+    const path = library.startsWith("users/")
+      ? library + "/items/" + name
+      : name;
+    return isPaperPath(path) &&
+      path.startsWith(library + "/items/") &&
+      nameOf(path) === name
+      ? [path]
+      : [];
+  });
+  if (!only.length) return null;
   const matches = port
-    .members(dataset, placesOf(port, library, dataset))
+    .members(dataset, lookOf(port, library, dataset, [], only))
     .filter(({ paper }) => nameOf(paper) === name && library.still(paper, []));
   if (matches.length !== 1) return null;
   const [entry] = matches;
@@ -261,9 +292,7 @@ async function listPapers(
   const id = dataset.object;
   const extract = extractOf(dataset.body);
   const named = new Map(
-    port
-      .members(id, placesOf(port, library, id))
-      .map((one) => [one.paper, one]),
+    port.members(id, lookOf(port, library, id)).map((one) => [one.paper, one]),
   );
   const excluded: PaperPath[] = [];
   const inventories = new Map<
@@ -287,7 +316,7 @@ async function listPapers(
     sameAs: PaperPath[];
     paper: Omit<PapersAnswer["papers"][number], "paper" | "pdfs" | "sameAs">;
   }[] = [];
-  const places = placesOf(
+  const look = lookOf(
     port,
     library,
     id,
@@ -296,7 +325,7 @@ async function listPapers(
   for (const { paper: path, state, rows } of await port.papers(
     id,
     inventories,
-    places,
+    look,
   )) {
     const paper = allowed.get(path);
     if (!paper) continue;
@@ -312,7 +341,7 @@ async function listPapers(
         doi,
         state:
           paper.sameDoi.length &&
-          (await port.isDuplicate(path, paper.sameDoi, places))
+          (await port.isDuplicate(path, paper.sameDoi, look))
             ? "duplicate"
             : state,
         results: rows.map((row) => ({
@@ -334,7 +363,7 @@ async function listPapers(
     });
   }
   return {
-    assembled: places,
+    assembled: look.places,
     names: listed.flatMap(({ path, pdfs }) =>
       pdfs.map(({ key, md5 }) => ({ paper: path, pdf: { key, md5 } })),
     ),
@@ -509,7 +538,7 @@ async function submitReadings(
     kind: latest.kind,
     snapshot: latest.snapshot,
     twins: latest.sameDoi,
-    places: (paths) => servicePlaces(library, paths),
+    look: serviceLook(library),
     pages: files.map(({ pdf, pages }) => ({
       pdf,
       pages,
@@ -518,7 +547,7 @@ async function submitReadings(
     admitted: () => {
       const rule = port.ruleOf(dataset);
       const member = port
-        .members(dataset, placesOf(port, library, dataset))
+        .members(dataset, lookOf(port, library, dataset, [], [paper]))
         .find((one) => one.paper === paper);
       return (
         admitted() &&

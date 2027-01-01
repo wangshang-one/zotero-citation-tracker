@@ -13,6 +13,8 @@ import {
   submit,
   askFor,
   readingPoint,
+  explicitMembers,
+  requireProposal,
 } from "./paperDataFixtures";
 import {
   C,
@@ -91,7 +93,9 @@ describe("Paper desk: failed acts and real recovery", function () {
           const look = seen.toLookAt.find(({ paper }) => paper === A)!;
           f.papers.set(C, libraryPaper("New paper"));
           const proposal =
-            action === "add" ? await desk.propose(seen, { papers: [C] }) : null;
+            action === "add"
+              ? requireProposal(await desk.propose(seen, { papers: [C] }))
+              : null;
           const datasetBody = { ...DATASET, name: "New dataset" };
           const failedPoint = readingPoint(point("47"));
 
@@ -250,7 +254,7 @@ describe("Paper desk: failed acts and real recovery", function () {
                 });
                 break;
               case "add":
-                assert.deepInclude(members, {
+                assert.deepInclude(explicitMembers(members), {
                   paper: C,
                   always: false,
                 });

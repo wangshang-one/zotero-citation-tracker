@@ -1,5 +1,11 @@
 import { normalizeCitationDoi } from "../citationIdentifiers";
-import { readBy, type PaperPlace, type PaperPath } from "./contract";
+import {
+  readBy,
+  type PaperLooks,
+  type CollectionPath,
+  type PaperPlace,
+  type PaperPath,
+} from "./contract";
 import type { PaperLibrary, ZoteroPaper } from "./serviceContract";
 
 /** From what Zotero holds in memory; null if the item cannot be found there. */
@@ -59,23 +65,45 @@ export function pdfAt(path: PaperPath, key: string): Zotero.Item | null {
 }
 
 /** A single synchronous look, including predecessors which have no membership. */
-function places(papers: PaperPath[]) {
+const look: PaperLooks = (papers, collections, only) => {
+  const linked = new Map<CollectionPath, PaperPath[] | null>();
+  const roots = new Map<string, CollectionPath[]>();
+  for (const path of new Set(collections)) {
+    linked.set(path, null);
+    const [name] = path.split("/collections/");
+    const list = roots.get(name) ?? [];
+    list.push(path);
+    roots.set(name, list);
+  }
   const answers = new Map<PaperPath, PaperPlace>();
   const groups = new Map<string, Set<PaperPath>>();
-  for (const path of papers) {
+  for (const path of [...papers, ...(only ?? [])]) {
     const [name] = path.split("/items/");
     const paths = groups.get(name) ?? new Set<PaperPath>();
     groups.set(name, paths.add(path));
   }
+  for (const name of roots.keys())
+    if (!groups.has(name)) groups.set(name, new Set());
   let loaded: Map<number, Zotero.Item[]> | undefined;
   for (const [name, paths] of groups) {
+    const links = roots.get(name) ?? [];
     try {
-      const library = paperLibrary([...paths][0]);
-      if (!library?.getDataLoaded("item")) {
+      const library = paperLibrary(name + "/items/");
+      if (
+        !library?.getDataLoaded("item") ||
+        !library.getDataLoaded("collection")
+      ) {
         for (const path of paths) answers.set(path, { kind: "unknown" });
         continue;
       }
       const { libraryID } = library;
+      if (links.length) {
+        const found = linkedPapers(libraryID, name, links, only);
+        for (const [link, members] of found) {
+          linked.set(link, [...members]);
+          for (const member of members) paths.add(member);
+        }
+      }
       const prefix = Zotero.URI.getLibraryURI(libraryID) + "/items/";
       const predecessors = (item: Zotero.Item) =>
         item
@@ -110,15 +138,74 @@ function places(papers: PaperPath[]) {
         if (into) paths.add(into);
       }
     } catch {
+      for (const link of links) linked.set(link, null);
       for (const path of paths) answers.set(path, { kind: "unknown" });
     }
   }
-  return answers;
+  return { places: answers, linked };
+};
+
+function linkedPapers(
+  libraryID: number,
+  name: string,
+  links: CollectionPath[],
+  only?: PaperPath[],
+) {
+  const prefix = name + "/items/";
+  const found = new Map(links.map((link) => [link, new Set<PaperPath>()]));
+  if (only) {
+    for (const path of only) {
+      if (!path.startsWith(prefix)) continue;
+      const item = Zotero.Items.getByLibraryAndKey(
+        libraryID,
+        path.slice(prefix.length),
+      );
+      if (!item || !isPaper(item)) continue;
+      const visited = new Set<number>();
+      for (const id of item.getCollections()) {
+        let next: number | false = id;
+        while (next && !visited.has(next)) {
+          visited.add(next);
+          const collection: Zotero.Collection | false =
+            Zotero.Collections.get(next);
+          if (!collection || collection.libraryID !== libraryID)
+            throw new Error("Unknown collection");
+          if (collection.deleted) break;
+          found.get(name + "/collections/" + collection.key)?.add(path);
+          next = collection.parentID || false;
+        }
+      }
+    }
+  } else {
+    // Nested links share the same traversal.
+    const visited = new Map<number, Set<PaperPath>>();
+    function below(collection: Zotero.Collection): Set<PaperPath> {
+      const known = visited.get(collection.id);
+      if (known) return known;
+      const papers = new Set<PaperPath>();
+      visited.set(collection.id, papers);
+      if (collection.deleted) return papers;
+      for (const item of collection.getChildItems())
+        if (item.libraryID === libraryID && isPaper(item))
+          papers.add(prefix + item.key);
+      for (const child of collection.getChildCollections())
+        for (const path of below(child)) papers.add(path);
+      return papers;
+    }
+    for (const link of links) {
+      const collection = Zotero.Collections.getByLibraryAndKey(
+        libraryID,
+        link.split("/collections/")[1],
+      );
+      if (collection) found.set(link, below(collection));
+    }
+  }
+  return found;
 }
 
 export function zoteroPapers(): PaperLibrary {
   return {
-    places,
+    look,
     async paper(path) {
       if (!(await loadPaperItems(path))) return null;
       const item = itemAt(path);

@@ -1,9 +1,6 @@
 import { assert } from "chai";
 import { chartOf } from "../src/modules/paperData/chartModel";
-import type {
-  PaperPlace,
-  PaperPlaceLook,
-} from "../src/modules/paperData/contract";
+import type { PaperLook, PaperLooks } from "../src/modules/paperData/contract";
 import {
   A,
   B,
@@ -14,6 +11,8 @@ import {
   cleanup,
   logText,
   num,
+  addressLook,
+  explicitMembers,
 } from "./paperDataFixtures";
 import { duration, held, laser, power } from "./paperC1Fixtures";
 import {
@@ -39,7 +38,7 @@ describe("C1b projections and user acts", function () {
     });
     const before = await logText(f.env);
     assert.include(await f.store.toLookAt(f.dataset), A, "fixture doubt");
-    const places = new Map([[A, gone]]);
+    const places = addressLook(new Map([[A, gone]]));
     const visible = await f.store.rows(f.dataset, places);
     assert.deepEqual(visible.rows, [f.b], "gone row excluded");
     const chart = chartOf(
@@ -53,9 +52,10 @@ describe("C1b projections and user acts", function () {
       [f.b.object],
     );
     assert.notInclude(await f.store.toLookAt(f.dataset, places), A);
-    assert.deepEqual(await f.store.papersOf(f.dataset, places), [
-      { paper: B, always: false },
-    ]);
+    assert.deepEqual(
+      explicitMembers(await f.store.papersOf(f.dataset, places)),
+      [{ paper: B, always: false }],
+    );
     assert.notInclude(
       JSON.stringify(await f.store.membership(f.dataset, places)),
       A,
@@ -72,12 +72,12 @@ describe("C1b projections and user acts", function () {
   it("keeps rows during an unknown answer and grants no AI membership", async function () {
     const f = await pair();
     const before = await logText(f.env);
-    const places = new Map([[A, unknown]]);
+    const places = addressLook(new Map([[A, unknown]]));
     assert.deepEqual(
       await f.store.rows(f.dataset, places),
       await f.store.rows(f.dataset),
     );
-    assert.deepEqual(f.port.members(f.dataset, places), [
+    assert.deepEqual(explicitMembers(f.port.members(f.dataset, places)), [
       { paper: B, always: false },
     ]);
     assert.deepEqual(
@@ -189,10 +189,12 @@ describe("C1b projections and user acts", function () {
       const survivor = action === "check" ? B : A;
       const places =
         action === "check"
-          ? new Map([
-              [B, here],
-              [A, into(B)],
-            ])
+          ? addressLook(
+              new Map([
+                [B, here],
+                [A, into(B)],
+              ]),
+            )
           : merged;
       const view = await f.store.paper(survivor, places);
       assert.deepEqual(
@@ -268,8 +270,14 @@ describe("C1b projections and user acts", function () {
       const f = await pair({ members: [...members] });
       const before = await logText(f.env);
       const expected = members.length ? [{ paper: A, always: false }] : [];
-      assert.deepEqual(await f.store.papersOf(f.dataset, merged), expected);
-      assert.deepEqual(f.port.members(f.dataset, merged), expected);
+      assert.deepEqual(
+        explicitMembers(await f.store.papersOf(f.dataset, merged)),
+        expected,
+      );
+      assert.deepEqual(
+        explicitMembers(f.port.members(f.dataset, merged)),
+        expected,
+      );
       assert.equal(await logText(f.env), before);
     });
   }
@@ -311,10 +319,12 @@ describe("C1b projections and user acts", function () {
       ),
       [f.a.object],
     );
-    const separate = new Map([
-      [A, here],
-      [B, here],
-    ]);
+    const separate = addressLook(
+      new Map([
+        [A, here],
+        [B, here],
+      ]),
+    );
     assert.deepEqual(
       (await f.store.rows(f.dataset, separate)).rows.map(
         ({ object, paper }) => ({ object, paper }),
@@ -330,7 +340,7 @@ describe("C1b projections and user acts", function () {
     assert.equal(await logText(f.env), before);
   });
 
-  it("records merged take-out for exactly the addresses with entries in this dataset", async function () {
+  it("records merged take-out for every address without changing another dataset", async function () {
     const f = await pair();
     const third = "users/7/items/EEEE5555";
     const other = await f.store.saveDataset(null, {
@@ -341,15 +351,18 @@ describe("C1b projections and user acts", function () {
     await f.store.setMembers(f.dataset, [
       { of: B, body: { state: "undecided" } },
     ]);
-    const places = new Map(merged);
-    places.set(third, into(A));
+    const membersPlaces = new Map(merged.places);
+    membersPlaces.set(third, into(A));
+    const places = addressLook(membersPlaces);
     const seen = await f.store.membership(f.dataset, places);
-    assert.deepEqual(seen.papers, [{ paper: A, always: false }]);
+    assert.deepEqual(explicitMembers(seen.papers), [
+      { paper: A, always: false },
+    ]);
     const before = (await acts(f.env)).length;
     assert.equal(
       await f.store.setMembers(
         f.dataset,
-        [{ of: A, body: { state: "out" } }],
+        [{ of: A, body: { state: "out" }, shown: seen.papers[0].shown }],
         seen.state,
         undefined,
         () => places,
@@ -367,10 +380,15 @@ describe("C1b projections and user acts", function () {
       [
         { kind: "member", object: `${f.dataset} ${A}`, body: { state: "out" } },
         { kind: "member", object: `${f.dataset} ${B}`, body: { state: "out" } },
+        {
+          kind: "member",
+          object: `${f.dataset} ${third}`,
+          body: { state: "out" },
+        },
       ],
     );
     assert.isEmpty(await f.store.papersOf(f.dataset));
-    assert.deepEqual(await f.store.papersOf(other), [
+    assert.deepEqual(explicitMembers(await f.store.papersOf(other)), [
       { paper: third, always: false },
     ]);
   });
@@ -392,7 +410,7 @@ describe("C1b projections and user acts", function () {
     assert.equal(
       await f.store.setMembers(
         f.dataset,
-        [{ of: A, body: { state: "out" } }],
+        [{ of: A, body: { state: "out" }, shown: membership.papers[0].shown }],
         membership.state,
         undefined,
         () => merged,
@@ -421,12 +439,12 @@ describe("C1b projections and user acts", function () {
         change === "undo" ? merged : undefined,
       );
       const before = await logText(f.env);
-      const after: ReadonlyMap<string, PaperPlace> =
+      const after: PaperLook =
         change === "merge"
           ? merged
           : change === "trash"
-            ? new Map([[A, gone]])
-            : new Map();
+            ? addressLook(new Map([[A, gone]]))
+            : addressLook(new Map());
       const row = seen.rows.find(({ object }) => object === f.a.object)!;
       const reply = await saveAt(
         f.store,
@@ -448,25 +466,33 @@ describe("C1b projections and user acts", function () {
         const places =
           shownAs === "merged"
             ? merged
-            : new Map([
-                [A, here],
-                [B, here],
-              ]);
+            : addressLook(
+                new Map([
+                  [A, here],
+                  [B, here],
+                ]),
+              );
         const paper = await f.store.paper(A, places);
         const members = await f.store.membership(f.dataset, places);
         const row = paper.rows.find(({ object }) => object === f.a.object)!;
         const before = await logText(f.env);
         const priorActs = (await acts(f.env)).length;
         let looked = false;
-        const noAnswer: PaperPlaceLook = (addresses) => {
+        const noAnswer: PaperLooks = (addresses) => {
           looked = true;
-          return new Map(addresses.map((path) => [path, unknown]));
+          return addressLook(new Map(addresses.map((path) => [path, unknown])));
         };
         const answer =
           action === "setMembers"
             ? await f.store.setMembers(
                 f.dataset,
-                [{ of: A, body: { state: "out" } }],
+                [
+                  {
+                    of: A,
+                    body: { state: "out" },
+                    shown: members.papers[0].shown,
+                  },
+                ],
                 members.state,
                 undefined,
                 noAnswer,

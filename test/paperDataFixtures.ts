@@ -7,7 +7,10 @@ import {
   type DatasetBody,
   type OperatingPoint,
   type PaperEnvironment,
+  type PaperLook,
+  type PaperMember,
   type PaperNow,
+  type PaperPlaces,
   type Source,
   type PaperStep,
   type PaperStopReason,
@@ -17,9 +20,31 @@ import {
   type Value,
 } from "../src/modules/paperData/contract";
 import { openPaperStore } from "../src/modules/paperData/openPaperStore";
+import type { Proposal } from "../src/modules/paperData/viewContract";
 
 export const A = "users/7/items/AAAA1111";
 export const B = "users/7/items/BBBB2222";
+
+/** A fixture with address answers and no linked collections. */
+export function addressLook(places: PaperPlaces): PaperLook {
+  return { places, linked: new Map() };
+}
+
+/** Check the new membership fields while comparing the existing fixture facts. */
+export function explicitMembers(members: PaperMember[]) {
+  return members.map(({ paper, always, by, shown }) => {
+    assert.equal(by, "itself");
+    assert.isNotEmpty(shown);
+    return { paper, always };
+  });
+}
+
+export function requireProposal(answer: Proposal | "changed" | null): Proposal {
+  if (answer === null || answer === "changed")
+    throw new Error("Expected a proposal, got " + answer);
+  return answer;
+}
+
 export const PDF = { key: "CCCC3333", md5: "90e841f6989b21e6c205616ad7473271" };
 export const PDF2 = { key: "DDDD4444", md5: "b".repeat(32) };
 export const SNAPSHOT = {

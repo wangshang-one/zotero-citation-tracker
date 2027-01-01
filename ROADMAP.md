@@ -52,8 +52,8 @@ what the goal needs before what supports it, what waits keeps its place.
   extracted again. Papers deleted or merged in Zotero are followed.
 - **Decided by the user:** `choose-papers` ([the window](doc/design/PAPER_DATA_VIEW_DESIGN.md#decided-by-the-user)); `choose-kinds`,
   `choose-fields`, `bound-to-item`, `item-with-its-files`, `version-label`, `linked-collections`, `once-then-add`, `deleted`, `merged`, `duplicate`, `bases` ([the data](doc/design/PAPER_DATA_DESIGN.md#decided-by-the-user)).
-- **Left.** The window, in one piece with the main
-  window, with linked collections, through which new papers come in by themselves; with it the
+- **Left.** The window, in one piece with the main window, in which papers, collections, kinds
+  and data are chosen; what it stands on is built, linked collections too. With it the
   table says how many new values a checked result got, the window hears of a changed kind or
   DOI, and the footer of the data view lies over the content.
   Waits for the user, before the trial of it: two items of one paper, one taken out of the dataset and one in it, are

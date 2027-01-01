@@ -152,7 +152,20 @@ const kinds: Is = (value) =>
   value.length <= 60 &&
   new Set(value).size === value.length &&
   value.every((k) => typeof k === "string" && /^[a-zA-Z][a-zA-Z0-9]*$/.test(k));
-const asks = { reads: record({ kinds, withDoi: flag }), extract: list(text) };
+const collections: Is = (value) =>
+  Array.isArray(value) &&
+  new Set(value).size === value.length &&
+  value.every(
+    (path) =>
+      typeof path === "string" &&
+      path.includes("/collections/") &&
+      paper(path.replace("/collections/", "/items/")),
+  );
+const asks = {
+  collections,
+  reads: record({ kinds, withDoi: flag }),
+  extract: list(text),
+};
 export const isAsks = record({}, asks);
 const dataset = record(
   {
@@ -173,7 +186,10 @@ const dataset = record(
   asks,
 );
 const member = either(
-  record({ state: only("in") }, { pdfs: list(isPdfFile), always: only(true) }),
+  record(
+    { state: only("in") },
+    { pdfs: list(isPdfFile), always: only(true), kept: only(true) },
+  ),
   record({ state: only("out", "undecided") }),
 );
 const result = { paper, snapshot, point, readings: list(text) };

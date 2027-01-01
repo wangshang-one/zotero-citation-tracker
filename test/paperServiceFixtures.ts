@@ -31,6 +31,7 @@ import {
   file,
   now,
   point,
+  addressLook,
 } from "./paperDataFixtures";
 
 export const start: StartPaperService = startPaperService;
@@ -393,7 +394,8 @@ export async function serviceFixture(
   );
   const library: PaperLibrary = {
     paper: async (path) => papers.get(path) ?? null,
-    places: (paths) => fixturePlaces(paths, (path) => papers.has(path)),
+    look: (paths) =>
+      addressLook(fixturePlaces(paths, (path) => papers.has(path))),
     still: (path, pdfs) =>
       pdfs.every((pdf) =>
         papers.get(path)?.pdfs.some(({ key }) => key === pdf),

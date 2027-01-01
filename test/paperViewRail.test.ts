@@ -16,7 +16,7 @@ import {
 } from "../src/modules/resultsDialog";
 import type { TrackerRuntime } from "../src/modules/trackerStore/runtimeContract";
 import { getString } from "../src/utils/locale";
-import { environment } from "./paperDataFixtures";
+import { environment, addressLook } from "./paperDataFixtures";
 import { cleanupDesk, deskFixture } from "./paperDeskFixtures";
 import {
   fixturePlaces,
@@ -363,7 +363,7 @@ describe("The view of the data: the rail and the citations", function () {
       library: {
         paper: async () => null,
         still: () => false,
-        places: (paths) => fixturePlaces(paths, () => false),
+        look: (paths) => addressLook(fixturePlaces(paths, () => false)),
       },
       text: { md5: async () => null, read: async () => null },
       startService: async () => {

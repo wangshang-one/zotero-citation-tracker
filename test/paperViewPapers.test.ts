@@ -9,10 +9,14 @@ import {
   PDF,
   PDF2,
   SNAPSHOT,
+  acts,
   logText,
   submit,
+  explicitMembers,
+  requireProposal,
 } from "./paperDataFixtures";
 import { C, D, deskFixture, hidden, power } from "./paperDeskFixtures";
+import { gate } from "./paperServiceFixtures";
 import {
   WAYS,
   cleanupViews,
@@ -68,11 +72,12 @@ describe("The view of the data: papers and drafts", function () {
   /** The list of papers, of one paper of each kind: they are chosen in Zotero. */
   async function listed() {
     const f = await deskFixture();
-    const places = f.partsForDesk.library.places!;
-    f.partsForDesk.library.places = (paths) => {
-      const answer = new Map(places(paths));
-      if (paths.includes(UNKNOWN)) answer.set(UNKNOWN, { kind: "unknown" });
-      return answer;
+    const look = f.partsForDesk.library.look;
+    f.partsForDesk.library.look = (...args) => {
+      const answer = look(...args);
+      const places = new Map(answer.places);
+      if (args[0].includes(UNKNOWN)) places.set(UNKNOWN, { kind: "unknown" });
+      return { ...answer, places };
     };
     await submit(f.store);
     f.hashes.set(SECOND.key, SECOND.md5);
@@ -111,7 +116,9 @@ describe("The view of the data: papers and drafts", function () {
     await until(() => page.listed.length, "the list of papers");
     belowHeaders(page);
     assert.deepEqual(page.listed, papers);
-    const proposal = (await sheet.propose(f.displayed(), { papers }))!;
+    const proposal = requireProposal(
+      await sheet.propose(f.displayed(), { papers }),
+    );
     return { f, page, proposal };
   }
   const ofPaper = (proposal: Proposal, path: string) =>
@@ -184,6 +191,219 @@ describe("The view of the data: papers and drafts", function () {
     assert.equal(tick(D).checked, choice, "keeps the explicit item choice");
     assert.equal(await logText(f.env), before, "refresh does not grant access");
   });
+
+  it("renews the list and keeps the user's tick choice when Add loses a race with another act", async function () {
+    const { f, page } = await listed();
+    const tick = (paper: string) => page.ticks(page.proposed(paper))[0];
+    assert.isTrue(tick(D).checked);
+    page.key(" ", tick(D));
+    assert.isFalse(tick(D).checked);
+    assert.isTrue(tick(B).checked);
+    const count = (await acts(f.env)).length;
+    const pause = gate();
+    f.env.onStep = async (step) => {
+      if (step === "before-log") await pause.hold();
+    };
+    const removal = f.store.setMembers(f.dataset, [
+      { of: B, body: { state: "out" } },
+    ]);
+    void removal.catch(() => {});
+    try {
+      // Capture the drawing before the other act commits, then let that act win.
+      await pause.entered();
+      page.press(page.act("accept"));
+      await until(() => !page.usable(page.act("accept")), "Add is pending");
+    } finally {
+      pause.release();
+      await Promise.allSettled([removal]);
+      delete f.env.onStep;
+    }
+    assert.equal(await removal, "saved");
+    await until(() => page.answers().includes("changed"), "the stale Add");
+    const recorded = (await acts(f.env)).slice(count);
+    assert.lengthOf(recorded, 1, "only the other act was written");
+    assert.deepEqual(
+      recorded[0].entries.map(({ object, body }) => ({ object, body })),
+      [{ object: `${f.dataset} ${B}`, body: { state: "out" } }],
+    );
+    const beforeRetry = await logText(f.env);
+    await until(
+      () => page.listed.includes(B) && !tick(B).checked,
+      "the list is renewed without choosing its source again",
+    );
+    assert.isFalse(tick(D).checked, "keeps the user's untick");
+    assert.isTrue(tick(C).checked);
+    assert.equal(await logText(f.env), beforeRetry);
+
+    page.press(page.act("accept"));
+    await until(
+      () => page.answers().includes("saved"),
+      "the renewed Add saves",
+    );
+    const membership = await f.store.membership(f.dataset);
+    const papers = membership.papers.map(({ paper }) => paper);
+    assert.include(papers, C);
+    assert.notInclude(papers, D);
+    assert.notInclude(papers, B);
+    assert.include(membership.out.papers, B);
+  });
+
+  it("reports a stale proposal request and redraws the current dataset before retry", async function () {
+    const f = await deskFixture();
+    f.papers.set(C, paper([]));
+    const old = f.displayed();
+    const stage = staged(f.desk);
+    const paused = gate();
+    const asked: string[] = [];
+    let frozen = true;
+    stage.show((view) => (frozen ? { ...view, open: old } : view));
+    stage.acts.propose = async (seen, source) => {
+      asked.push(seen.membership);
+      const result = await f.desk.propose(seen, source);
+      if (asked.length === 1) {
+        await paused.hold();
+        frozen = false;
+      }
+      return result;
+    };
+    const page = await openView(stage.desk, {
+      collections: () => [],
+      selected: () => [C],
+    });
+    const shown = () => page.rows.map(({ dataset }) => dataset.paper);
+    await f.store.setMembers(f.dataset, [
+      { of: A, body: { state: "out" } },
+      { of: C, body: { state: "in" } },
+    ]);
+    await page.drawn();
+    const current = f.displayed();
+    assert.notEqual(current.membership, old.membership);
+    assert.sameMembers(shown(), [A, B]);
+    const before = await logText(f.env);
+
+    page.press(page.act("add-papers"));
+    page.press(
+      await until(() => page.acts("source-selected")[0], "the source"),
+    );
+    try {
+      await paused.entered();
+      await page.drawn();
+      assert.deepEqual(asked, [old.membership]);
+      assert.notInclude(page.answers(), "changed");
+    } finally {
+      paused.release();
+    }
+    await until(
+      () => page.answers().includes("changed"),
+      "the stale proposal notice",
+    );
+    assert.isNotEmpty(page.words(page.one('[data-answer="changed"]')));
+    assert.isEmpty(page.listed);
+    assert.isEmpty(page.acts("accept"));
+    assert.sameMembers(shown(), [B, C]);
+
+    page.press(page.act("source-selected"));
+    await until(
+      () => page.listed.includes(C),
+      "the list from the current dataset",
+    );
+    assert.deepEqual(page.listed, [C]);
+    assert.deepEqual(asked, [old.membership, current.membership]);
+    assert.equal(await logText(f.env), before);
+  });
+
+  for (const change of ["leave ticked", "untick"] as const)
+    it(`lets the user ${change} a linked paper without metadata through redraw and Add`, async function () {
+      const f = await deskFixture();
+      const stage = staged(f.desk);
+      const linked = "users/7/items/NNNN5555";
+      const submitted: Proposal[] = [];
+      let draws = 0;
+      stage.acts.propose = async (seen) => {
+        draws++;
+        return {
+          dataset: seen.object,
+          membership: seen.membership,
+          papers: [
+            {
+              paper: linked,
+              by: "link",
+              shown: "linked paper as shown",
+              snapshot: null,
+              now: "in",
+              ticked: true,
+              always: false,
+              kind: null,
+              duplicateOf: null,
+              pdfs: 0,
+            },
+            {
+              paper: UNKNOWN,
+              by: null,
+              shown: "unlinked paper as shown",
+              snapshot: null,
+              now: "new",
+              ticked: false,
+              always: false,
+              kind: null,
+              duplicateOf: null,
+              pdfs: 0,
+            },
+          ],
+        };
+      };
+      stage.acts.add = async (proposal) => {
+        submitted.push(proposal);
+        return { kind: submitted.length === 1 ? "changed" : "saved" };
+      };
+      const page = await openView(stage.desk, {
+        collections: () => [],
+        selected: () => [linked, UNKNOWN],
+      });
+      const box = (paper: string) => page.ticks(page.proposed(paper))[0];
+      page.press(page.act("add-papers"));
+      page.press(
+        await until(() => page.acts("source-selected")[0], "the source"),
+      );
+      await until(() => page.listed.includes(linked), "the proposal");
+      assert.isTrue(box(linked).checked);
+      assert.isTrue(page.usable(box(linked)));
+      assert.isFalse(page.usable(box(UNKNOWN)));
+      page.tryBoth(box(UNKNOWN));
+      assert.isFalse(box(UNKNOWN).checked);
+
+      const ticked = change === "leave ticked";
+      const originalBox = box(linked);
+      if (!ticked) page.press(originalBox);
+      await page.drawn();
+      if (!ticked) assert.isFalse(originalBox.isConnected);
+      assert.equal(box(linked).checked, ticked);
+      const submittedBox = box(linked);
+      page.press(page.act("accept"));
+      await until(
+        () =>
+          draws === 2 &&
+          !submittedBox.isConnected &&
+          page.listed.includes(linked) &&
+          page.usable(box(linked)),
+        "the new proposal after the stale Add",
+      );
+      assert.equal(box(linked).checked, ticked);
+      assert.isFalse(box(UNKNOWN).checked);
+      assert.isFalse(page.usable(box(UNKNOWN)));
+      page.press(page.act("accept"));
+      await until(() => page.answers().includes("saved"), "the second Add");
+      const expected = [
+        { paper: linked, ticked, own: undefined },
+        { paper: UNKNOWN, ticked: false, own: undefined },
+      ];
+      assert.deepEqual(
+        submitted.map(({ papers }) =>
+          papers.map(({ paper, ticked, own }) => ({ paper, ticked, own })),
+        ),
+        [expected, expected],
+      );
+    });
 
   it("keeps the source sheet and table usable if the collections cannot be read", async function () {
     const f = await deskFixture();
@@ -355,7 +575,7 @@ describe("The view of the data: papers and drafts", function () {
         await until(() => page.answers().includes("saved"), "it is written");
         const { papers } = await f.store.membership(f.dataset);
         assert.sameDeepMembers(
-          papers,
+          explicitMembers(papers),
           [A, B, C].map((path) => ({
             paper: path,
             always: false,
