@@ -30,6 +30,7 @@ import {
   ticketCurrent,
   type PublicationTicket,
 } from "../utils/publication";
+import { citationOtherWorkShortMessage } from "./citationCoverageState";
 
 /** Rows painted between two yields of a batched publication. */
 const SIDEBAR_PUBLICATION_BATCH = 50;
@@ -67,7 +68,9 @@ export interface CenterSidebarHost<P extends SidebarPaper> {
   selectedKey(): string;
   /** The open work, also when no part of the list can hold it: a monitored one
    * is then without confirmed citations, for this reason. */
-  openWork(): { paper: P; unconfirmed?: "doi-changed" | "other" } | undefined;
+  openWork():
+    | { paper: P; unconfirmed?: "doi-changed" | "other-work" | "other" }
+    | undefined;
   /** How many papers are monitored, those without confirmed citations
    * included; undefined while that is not known. */
   monitoredCount(): number | undefined;
@@ -260,15 +263,17 @@ export class CenterSidebar<P extends SidebarPaper> {
         ? getString("citation-center-open-not-monitored")
         : work.monitored !== true || !this.unreadKnown()
           ? ""
-          : open?.unconfirmed
-            ? getString(
-                open.unconfirmed === "doi-changed"
-                  ? "citation-center-open-doi-changed"
-                  : "citation-center-open-not-confirmed",
-              )
-            : this.filterChoice === "unread" && !work.unreadCount
-              ? getString("citation-center-open-not-unread")
-              : "";
+          : open?.unconfirmed === "other-work"
+            ? citationOtherWorkShortMessage()
+            : open?.unconfirmed
+              ? getString(
+                  open.unconfirmed === "doi-changed"
+                    ? "citation-center-open-doi-changed"
+                    : "citation-center-open-not-confirmed",
+                )
+              : this.filterChoice === "unread" && !work.unreadCount
+                ? getString("citation-center-open-not-unread")
+                : "";
     const atHead = !this.filterChoice && !listed;
     const named = listed ? "" : JSON.stringify([atHead, work.title, reason]);
     if (named === this.namedWork) return;

@@ -231,24 +231,29 @@ class Runtime implements TrackerRuntime {
   }
 
   write(change: StoreChange | StoreChangeStep): Promise<void> {
-    return this.submitLocal(async () =>
-      this.store.write(
-        "decide" in change ? await this.decided(change) : change,
-      ),
+    return this.submitLocal(() =>
+      "decide" in change ? this.writeDecided(change) : this.store.write(change),
     );
   }
 
-  private async decided(step: StoreChangeStep): Promise<StoreChange> {
+  private async writeDecided(step: StoreChangeStep): Promise<void> {
     const papers = new Set<ObjectPath>();
-    for (const path of step.papers)
-      if ((await this.store.paper(path))?.monitored) papers.add(path);
+    const summaries = new Map<ObjectPath, PaperSummary>();
+    for (const path of step.papers) {
+      const summary = await this.store.paper(path);
+      if (summary) summaries.set(path, summary);
+      if (summary?.monitored) papers.add(path);
+    }
     const collections = (await this.store.collections()).filter(
       (rule) => rule.monitored,
     );
-    return step.decide({
-      papers,
-      collections: new Set(collections.map((rule) => rule.path)),
-    });
+    return this.store.write(
+      step.decide({
+        papers,
+        summaries,
+        collections: new Set(collections.map((rule) => rule.path)),
+      }),
+    );
   }
 
   recordCheck(check: CheckResult, step?: CheckStep): Promise<CheckOutcome> {

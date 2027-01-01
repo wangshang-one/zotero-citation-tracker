@@ -4,6 +4,7 @@ import {
   normalizeOpenAlexWorkId,
 } from "./citationIdentifiers";
 import { notifyCitationUiChanged } from "./citationUiInvalidation";
+import type { Coverage, PaperSummary } from "./trackerStore/contract";
 import {
   requireTrackerRuntime,
   trackerItemPath,
@@ -21,6 +22,8 @@ export type CitationCoverageReason =
   | "invalid-doi"
   | "openalex-not-found"
   | "source-excludes-item-type";
+
+export type CitationUnavailableReason = CitationCoverageReason | "other-work";
 
 type ImmediateCitationCoverageReason = Exclude<
   CitationCoverageReason,
@@ -49,6 +52,7 @@ export type CitationAvailability =
     }
   | { kind: "unverified"; doi: string }
   | { kind: "available"; doi: string; seedOpenAlexId: string }
+  | { kind: "other-work"; doi: string }
   | {
       kind: "not-found";
       doi: string;
@@ -57,7 +61,7 @@ export type CitationAvailability =
     };
 
 export class CitationCoverageUnavailableError extends Error {
-  constructor(public readonly reason: CitationCoverageReason) {
+  constructor(public readonly reason: CitationUnavailableReason) {
     super(`Citation coverage is unavailable (${reason}).`);
     this.name = "CitationCoverageUnavailableError";
   }
@@ -74,14 +78,54 @@ function storedRecord(
 
 async function writeRecord(
   record: CitationCoverageRecord,
+  admit?: (stored: PaperSummary | undefined) => void,
 ): Promise<CitationCoverageRecord> {
   const runtime = requireTrackerRuntime();
   const path = trackerItemPath(record.libraryID, record.key);
   if (!path) throw new Error("The library of this item is not available.");
   const { libraryID: _libraryID, key: _key, ...coverage } = record;
-  await runtime.write({ papers: [{ path, coverage }] });
+  let unchanged: Coverage | undefined;
+  const change = { papers: [{ path, coverage }] };
+  if (admit) {
+    await runtime.write({
+      papers: [path],
+      decide({ summaries }) {
+        const stored = summaries.get(path);
+        admit(stored);
+        if (sameSupportedCoverage(stored?.coverage, record)) {
+          unchanged = stored?.coverage ?? undefined;
+          return {};
+        }
+        return change;
+      },
+    });
+  } else await runtime.write(change);
+  if (unchanged) return { ...record, ...unchanged };
   notifyCitationUiChanged({ kind: "check-status", targets: [record] });
   return record;
+}
+
+/** The confirmed source work for a normalized DOI in this coverage row. */
+export function citationCoverageWorkForDoi(
+  coverage: Coverage | null | undefined,
+  doi: string,
+): string | undefined {
+  return coverage?.status === "supported" && coverage.identifier === doi
+    ? coverage.seedOpenAlexId
+    : undefined;
+}
+
+function sameSupportedCoverage(
+  existing: Coverage | null | undefined,
+  next: CitationCoverageRecord,
+): boolean {
+  return (
+    next.status === "supported" &&
+    next.identifier !== null &&
+    Boolean(next.seedOpenAlexId) &&
+    citationCoverageWorkForDoi(existing, next.identifier) ===
+      next.seedOpenAlexId
+  );
 }
 
 export function normalizeCoverageDoi(doi: string): string {
@@ -147,38 +191,45 @@ export async function recordCitationCoverageSuccess(
   item: Zotero.Item,
   seedOpenAlexId: string,
   assessedAt = new Date().toISOString(),
+  admit?: (stored: PaperSummary | undefined) => void,
 ): Promise<CitationCoverageRecord> {
   const identifier = normalizeCoverageDoi(String(item.getField("DOI") || ""));
   const normalizedSeedOpenAlexId = normalizeOpenAlexWorkId(seedOpenAlexId);
   const existing = getCitationCoverageRecord(item);
   if (
+    !admit &&
     existing?.status === "supported" &&
     existing.identifier === identifier &&
     existing.seedOpenAlexId === normalizedSeedOpenAlexId
   ) {
     return existing;
   }
-  return writeRecord({
-    libraryID: item.libraryID,
-    key: item.key,
-    source: "openalex",
-    identifier,
-    status: "supported",
-    assessedAt,
-    seedOpenAlexId: normalizedSeedOpenAlexId,
-  });
+  return writeRecord(
+    {
+      libraryID: item.libraryID,
+      key: item.key,
+      source: "openalex",
+      identifier,
+      status: "supported",
+      assessedAt,
+      seedOpenAlexId: normalizedSeedOpenAlexId,
+    },
+    admit,
+  );
 }
 
 export async function recordCitationCoverageUnavailable(
   item: Zotero.Item,
   reason: CitationCoverageReason,
   assessedAt = new Date().toISOString(),
+  admit?: (stored: PaperSummary | undefined) => void,
 ): Promise<CitationCoverageRecord> {
   const normalizedDoi = normalizeCoverageDoi(
     String(item.getField("DOI") || ""),
   );
   const existing = storedRecord(item);
   if (
+    !admit &&
     reason !== "openalex-not-found" &&
     existing?.identifier === (normalizedDoi || null) &&
     existing.reason === reason
@@ -192,19 +243,22 @@ export async function recordCitationCoverageUnavailable(
             OPENALEX_NOT_FOUND_RECHECK_DAYS * 24 * 60 * 60 * 1000,
         ).toISOString()
       : undefined;
-  return writeRecord({
-    libraryID: item.libraryID,
-    key: item.key,
-    source: "openalex",
-    identifier: normalizedDoi || null,
-    status:
-      reason === "source-excludes-item-type"
-        ? "unsupported"
-        : "temporarily-unavailable",
-    reason,
-    assessedAt,
-    ...(nextRecheckAt ? { nextRecheckAt } : {}),
-  });
+  return writeRecord(
+    {
+      libraryID: item.libraryID,
+      key: item.key,
+      source: "openalex",
+      identifier: normalizedDoi || null,
+      status:
+        reason === "source-excludes-item-type"
+          ? "unsupported"
+          : "temporarily-unavailable",
+      reason,
+      assessedAt,
+      ...(nextRecheckAt ? { nextRecheckAt } : {}),
+    },
+    admit,
+  );
 }
 
 export function shouldSkipAutomaticCitationCheck(
@@ -239,15 +293,15 @@ export function getCitationAvailability(
     };
   }
   const doi = normalizeCoverageDoi(String(item.getField("DOI") || ""));
-  // As `getCitationCoverageRecord`, for an identifier already found usable:
-  // the lists ask this for every monitored paper.
-  const record = storedRecord(item);
+  // Read the lookup and list binding from the same summary.
+  const summary = trackerSummary(item);
+  const record = summary?.coverage;
   if (record?.identifier !== doi) return { kind: "unverified", doi };
-  if (record.status === "supported" && record.seedOpenAlexId) {
-    // Another computer can have looked up another work for this DOI. The paper
-    // stays with the one that its citations belong to.
-    const seedOpenAlexId = trackerSummary(item)?.seed || record.seedOpenAlexId;
-    return { kind: "available", doi, seedOpenAlexId };
+  const work = citationCoverageWorkForDoi(record, doi);
+  if (work) {
+    if (summary?.seed && summary.seed !== work)
+      return { kind: "other-work", doi };
+    return { kind: "available", doi, seedOpenAlexId: work };
   }
   if (record.reason === "openalex-not-found" && record.nextRecheckAt) {
     return {
@@ -276,9 +330,11 @@ export function citationCoverageDoiChanged(item: Zotero.Item): boolean {
 }
 
 export function citationCoverageUnavailableMessage(
-  reason: CitationCoverageReason,
+  reason: CitationUnavailableReason,
 ): string {
   switch (reason) {
+    case "other-work":
+      return getString("citation-coverage-doi-changed", "other-work");
     case "source-excludes-item-type":
       return getString("citation-coverage-source-excludes-type");
     case "missing-doi":
@@ -290,11 +346,17 @@ export function citationCoverageUnavailableMessage(
   }
 }
 
+export function citationOtherWorkShortMessage(): string {
+  return getString("citation-coverage-doi-changed", "other-work-short");
+}
+
 /** Why the citations of a monitored paper are not shown. */
 export function citationCoverageMissingMessage(item: Zotero.Item): string {
   const availability = getCitationAvailability(item);
   if (availability.kind === "not-found")
     return citationCoverageUnavailableMessage("openalex-not-found");
+  if (availability.kind === "other-work")
+    return citationCoverageUnavailableMessage("other-work");
   if ("reason" in availability)
     return citationCoverageUnavailableMessage(availability.reason);
   return getString(

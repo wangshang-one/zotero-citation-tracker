@@ -212,7 +212,20 @@ and never consults request diagnostics. A normal citation check reuses a known
 OpenAlex work ID; only DOI identity resolution may create a not-found coverage
 record. Errors from the later citing-works request remain request failures.
 Unchanged successful identity resolution is idempotent and does not publish a
-new state change.
+new state change. A lookup for the present DOI records its result even when its
+work differs from the saved list, except when coverage already confirms that
+DOI for the saved list's work. In that case, a lookup after a citing-works 404
+or a manual recheck that finds a different record reports a failure and keeps
+the coverage and visible list. A lookup overtaken by a different DOI is
+discarded. Both conditions use the item's DOI and the stored coverage when
+the write is admitted. If coverage of the present DOI names a different work,
+the check, the Center and the column report that reason. An automatic pass
+skips the paper, an in-flight result is refused at write admission, and the
+new-citation notice omits the paper. A recheck from the item menu looks up the
+DOI once. Restoring the
+earlier DOI and confirming the saved work brings back its list and reminders.
+For a list of the new work, use Zotero's **Duplicate Item** command and monitor
+the copy.
 
 The native status-column hot path is indexed: citation state, coverage state,
 and bounded local diagnostics are parsed only when their exact preference text

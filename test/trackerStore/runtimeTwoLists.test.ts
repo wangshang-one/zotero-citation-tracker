@@ -15,7 +15,12 @@ import {
   getCitationStateItemIndex,
   getCitationUnreadStateIndex,
 } from "../../src/modules/citationState";
-import { fetchItemCitationCheck } from "../../src/modules/doi";
+import {
+  fetchItemCitationCheck,
+  recheckItemCitationAvailability,
+} from "../../src/modules/doi";
+import { runAutomaticCitationCheck } from "../../src/modules/automaticCheck";
+import { automaticCheckTargetId } from "../../src/modules/automaticCheckRecovery";
 import { getMonitoredPaperRefs } from "../../src/modules/monitoringState";
 import {
   stopTrackerRuntime,
@@ -618,7 +623,7 @@ describe("the start after a sign-in with two lists of one paper", function () {
     // Faults: citations of the one work that are shown or recorded for the other; a list
     // that goes because the paper cannot be shown; a paper that the window lacks although
     // nothing speaks against it.
-    it(`the item has ${what}: the Citation Center ${listed ? "lists the paper with the account's citations" : "does not list it, and a check that finds the local work is refused"}`, async function () {
+    it(`the item has ${what}: the Citation Center ${listed ? "lists the paper with the account's citations" : "hides the list once the lookup records that the DOI names the local work"}`, async function () {
       const item = fakeItem({ ...a, doi });
       library.items.splice(0, 1, item);
       const f = await signIn(TAKEN_OVER);
@@ -631,6 +636,7 @@ describe("the start after a sign-in with two lists of one paper", function () {
           : { kind: "unverified", doi },
       );
       if (!listed) {
+        const before = settledValue(runtime.projection.summary(PAPER_A))!;
         const asked: string[] = [];
         endService = await fakeCitingService(
           f,
@@ -643,11 +649,34 @@ describe("the start after a sign-in with two lists of one paper", function () {
             return "W9001";
           },
         );
-        assert.include(
-          String(await assertRejects(() => fetchItemCitationCheck(item))),
-          "Citation item binding changed",
+        const since = Date.now();
+        await assertRejects(() => fetchItemCitationCheck(item));
+        const { coverage, ...list } = settledValue(
+          runtime.projection.summary(PAPER_A),
+        )!;
+        assert.deepInclude(
+          coverage!,
+          supported(CORRECTED, "W9001", coverage!.assessedAt),
         );
-        assert.deepEqual(asked, [CORRECTED], "no citations are asked for");
+        assert.isAtLeast(Date.parse(coverage!.assessedAt), since);
+        const { coverage: _oldCoverage, ...oldList } = before;
+        assert.deepEqual(list, oldList, "only coverage changes");
+        assert.propertyVal(getCitationAvailability(item), "kind", "other-work");
+        await assertRejects(() => fetchItemCitationCheck(item));
+        assert.deepEqual(
+          asked,
+          [CORRECTED],
+          "no repeat lookup or citation request",
+        );
+        assert.deepInclude(await recheckItemCitationAvailability(item), {
+          kind: "unavailable",
+          reason: "other-work",
+        });
+        assert.deepEqual(
+          asked,
+          [CORRECTED, CORRECTED],
+          "explicit recheck looks up once",
+        );
       }
 
       const window = await openCenter(item, showCitationCenter);
@@ -754,9 +783,7 @@ describe("the start after a sign-in with two lists of one paper", function () {
     await assertFresh(f, runtime);
   });
 
-  // Fault: a coverage of this computer that came with the move and names another work: it
-  // is asked for, and the store refuses each check of the paper from then on.
-  it("a local coverage that names another work than the account's list: the list's work is checked", async function () {
+  it("sign-in keeps mismatched local coverage so the account's work is never checked under that DOI", async function () {
     const f = await signInWith(ofAccount(PAPER_A, "W9101"), {
       papers: [{ libraryID: 1, key: a.key, addedAt: day(1) }],
       coverage: [
@@ -770,13 +797,32 @@ describe("the start after a sign-in with two lists of one paper", function () {
     )!;
     assert.deepEqual([seed, coverage?.seedOpenAlexId], ["W9101", "W9001"]);
     const asked: string[] = [];
-    endService = await fakeCitingService(f, (work) => {
-      asked.push(work);
-      return ["W2", "W4", "W5"].map((one) => citingWork(one));
+    endService = await fakeCitingService(
+      f,
+      (work) => {
+        asked.push(work);
+        return ["W2", "W4", "W5"].map((one) => citingWork(one));
+      },
+      (doi) => {
+        asked.push(doi);
+        return "W9001";
+      },
+    );
+    const item = library.items[0];
+    assert.propertyVal(getCitationAvailability(item), "kind", "other-work");
+    await assertRejects(() => fetchItemCitationCheck(item));
+    const pass = await runAutomaticCitationCheck(true, [
+      automaticCheckTargetId(1, a.key),
+    ]);
+    assert.deepInclude(pass!, {
+      checked: 0,
+      skippedUnavailable: 1,
+      failures: 0,
     });
-    const result = await fetchItemCitationCheck(fakeItem(a));
-    assert.deepEqual(asked, ["W9101"]);
-    assert.deepEqual(result!.citationCheck.newWorkIds, ["W5"]);
-    await assertView(runtime, PAPER_A, 2, ["W4", "W5"], ["W2", "W4", "W5"]);
+    assert.isEmpty(
+      asked,
+      "ordinary checks and the automatic pass make no requests",
+    );
+    await assertView(runtime, PAPER_A, 1, ["W4"], ["W2", "W4"]);
   });
 });

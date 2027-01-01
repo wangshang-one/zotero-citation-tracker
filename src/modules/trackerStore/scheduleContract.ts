@@ -61,10 +61,14 @@
  *
  * A timer is set for at most 2^31 - 1 ms, then again: a longer one would be due at once.
  *
- * The work that is checked (`getCitationAvailability`): the `seed` that
- * the store holds for a paper prevails over the one of its coverage. A lookup that finds
- * another work than this `seed` writes no coverage and is refused, always, as
- * `assertStoreCheckIdentity` does; the paper then needs the user.
+ * A lookup for the present DOI records its work in coverage. If coverage already
+ * confirms that DOI for the list's `seed`, a lookup that finds a different work
+ * fails and preserves the coverage and visible list. Otherwise a mismatch between
+ * the present DOI's coverage and the list's `seed` excludes the paper from checking
+ * and automatic lookups until the DOI changes or the user rechecks it.
+ * At write admission the lookup checks the item's current DOI and the stored binding.
+ * A fetched citation result is refused if matching coverage names another work
+ * when its check write is admitted. New-citation notices omit such papers.
  *
  * Members of present interfaces:
  * - `SyncStatus.ended: number`: how many operations have ended that asked the server or

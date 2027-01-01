@@ -38,17 +38,17 @@ service are on, synchronization, updates and the way to the network are off; `pa
   Ubuntu `~/tools/zotero-11.0`. The installed Zotero is 11.0 since 2026-12-30. `D:\zc-z11` is a clone for faults and trials.
 - An unknown group name stops the whole `test:parallel` ("No such test file or group").
 
-Families, 2026-12-31 16:50: Claude usable (session 9 %, week 20 %, Fable 18 %, reset 2027-01-05 17:00; paid usage off; read again before each call); Codex usable (7d about 12 %, reset 2027-01-06 11:45).
+Families, 2027-01-01 11:55: Claude usable (session 4 %, week 29 %, Fable 22 %, reset 2027-01-05 17:00; paid usage off; read again before each call); Codex usable (7d 1 %, reset 2027-01-08 10:55).
 
-- `scheduleProduction` of `test:sync` failed once beside many other runs (2026-12-29, one of two due requests seen) and passed alone. `settle` in
-  `test/testClock.ts` takes 20 ms without visible work for the end of the work. If it comes back, let the case wait for the work itself.
 - `runtimeSteadyMarks` "the old tree is back" failed once beside many other runs (2026-12-29) and passed alone (17 of 17).
 - **Window size 100% and the new layout of the results** (the user, 2026-12-30) are published in 0.29.0 (2026-12-30, on the user's word) and tried with the published files (`release-0290\`). Records:
   `window-size\`, `result-card\` (pictures there). Tests of the window that look only at the
   moment of opening miss what Gecko does right after `load`; look again a while later.
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`; since 2026-12-28
   without Chinese fonts, as the runner of GitHub has none), and `test:parallel` on Windows.
-- **After this** (the user, 2026-12-29): `doi-corrected`; then `sign-in-safety`.
+- **While package 5 waits for the user** the work goes on with the next items (the user, 2027-01-01: "现在同步推进zotero后面的工作"). `doi-corrected` is done (2027-01-01; the
+  records `doi-corrected\`). **Now `sign-in-safety`:** the design is settled with Codex Sol and confirmed (`sign-in-safety\design.md` of the records); next step: Codex Sol writes tests and code by
+  `sign-in-safety\brief-build.md`, Codex Astra checks both.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
   `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it. The old
   decisions are in the table `zotero_craft_old_decisions`, which stays.

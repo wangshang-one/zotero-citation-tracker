@@ -501,7 +501,7 @@ describe("C11 the synchronization as the plugin runs it", function () {
       assert.isTrue(tracker.sync.status.linked);
       invalidateEffectiveMonitoringIndex();
       startAutomaticCitationChecks();
-      await clock.pass(1 * MINUTES);
+      await clock.pass(1 * MINUTES, () => asked.length >= 2);
       assert.sameMembers(asked, [seed(0), seed(1)]);
     });
   });

@@ -45,8 +45,10 @@ switch goes through, the right pane keeps showing the paper, and the footer of t
 list names it with the reason (not monitored, not among the unread, or monitored without
 confirmed citations) until it has a row or another work is opened. The numbers of All and
 Unread, the rows and that reason follow one criterion: a paper belongs to the list when it
-is monitored and OpenAlex has confirmed its present DOI. After a change of the DOI the
-footer says so, and the right pane says what to do, in one status row of its footer that stays as long as
+is monitored and OpenAlex has confirmed that its present DOI matches the work of
+its list, when a list already exists. The sidebar names a changed DOI or a DOI
+confirmed to name a different work. The right pane says what to do in one status
+row of its footer that stays as long as
 the paper has no confirmed citations and changes with the reason. While it is not known which papers are monitored, or
 what is unread, the footer gives no reason that rests on it.
 
@@ -157,7 +159,8 @@ line of a local item (its date and journal, conference, proceedings,
 book or publisher field) or of a remote work (OpenAlex's date and venue), the DOI, the count and the year,
 its places with their actions, and monitoring since and last checked for a monitored paper. What is
 empty is left out. A paper without a current
-list says there why: its DOI changed, it has none, or OpenAlex does not know it. A paper that is not monitored — an
+list says there why: its DOI changed, names a different work, is missing, or is
+unknown to OpenAlex. A paper that is not monitored — an
 unmonitored local item or a remote work — gets a **read-only** Citation List
 read through the relationship service the way a Citation Map reads: no baseline, no unread state, nothing recorded, the Unread choice
 hidden, a persistent footer status explaining the list and a notice when the

@@ -1,5 +1,10 @@
 import { notifyCitationUiChanged } from "./citationUiInvalidation";
 import {
+  CitationCoverageUnavailableError,
+  citationCoverageWorkForDoi,
+  normalizeCoverageDoi,
+} from "./citationCoverageState";
+import {
   citationStateItemIdentity,
   type CitationItemIdentity,
 } from "./itemCitationState";
@@ -286,8 +291,7 @@ export class IncompleteCitationCheckError extends Error {
   }
 }
 
-/** Throws when the paper of a fetched result no longer has the identity the
- * result was fetched for: its DOI changed, or the stored seed differs. */
+/** Rejects a fetched result when the DOI or stored seed has changed. */
 function assertStoreCheckIdentity(
   update: CitationCheckUpdate,
   seed: string,
@@ -370,6 +374,14 @@ async function recordStoreCitationChecks(
         // check is written, never from the projection (design P3).
         admit(stored) {
           assertStoreCheckIdentity(update, seed, stored);
+          if (stored?.seed && update.expectedDoi !== undefined) {
+            const coveringWork = citationCoverageWorkForDoi(
+              stored.coverage,
+              normalizeCoverageDoi(update.expectedDoi),
+            );
+            if (coveringWork && coveringWork !== stored.seed)
+              throw new CitationCoverageUnavailableError("other-work");
+          }
           if (!stored?.startedAt) {
             if (!complete) throw new IncompleteCitationCheckError();
           } else initializedAt = stored.startedAt;

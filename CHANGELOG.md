@@ -6,13 +6,19 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 
 ## Unreleased
 
+- **A paper whose DOI now names another work says so.** When the DOI of a monitored paper was changed to that of another work, each check failed with a technical
+  sentence. Now the paper says that its list belongs to the earlier DOI, that the list is kept and comes back with that DOI, and how to get a list of the new
+  work: **Duplicate Item** in Zotero, then monitor the copy. No further check asks for it by itself. The same holds when the list came from another computer
+  after the DOI was changed here; before, the checks went on with the earlier work.
+- **OpenAlex gives a DOI another record:** the list stays, and the check says so in plain words.
+
 - **A long entry of the change log is safe on the disk as a whole.** Of an entry over 64 KB only its last part was forced onto the disk before the database
   took the change. After a sudden loss of power the log could have lacked the rest; the database had it.
 
 - **Prepared, not usable yet:** the data of papers and a service on this computer through which Claude Code or Codex reads the papers of a dataset
   and submits values. Both settings are off and stand in no window.
 
-Validation: On 2026-12-31, with Zotero 11.0 and made-up data in isolated profiles: the tests of the store, with one that watches every write of a long entry; the tests of the service over the real socket; reading by a real Codex. A real loss of power and a submission by a real client were not tried.
+Validation: On 2026-12-31, with Zotero 11.0 and made-up data in isolated profiles: the tests of the store, with one that watches every write of a long entry; the tests of the service over the real socket; reading by a real Codex. A real loss of power and a submission by a real client were not tried. On 2027-01-01, for the changed DOI: every test on Windows 11 (two files failed beside other test runs and passed by themselves), 2,778 on Ubuntu and 315 of the synchronization against a throwaway PostgreSQL; a real change of a DOI in the user's library was not tried.
 
 ## 0.29.0 - 2026-12-30
 

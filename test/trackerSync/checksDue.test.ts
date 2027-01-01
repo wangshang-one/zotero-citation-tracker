@@ -303,11 +303,15 @@ describe("C12 when a paper is asked for", function () {
     await world.clock.pass(2 * MINUTES);
     assert.sameMembers(world.lookedUp.slice(2), [corrected, doi(1)]);
     assert.deepEqual(seeds(), [seed(1)], "neither the old work nor the new");
-    assert.equal(failure(0).status, "action-required");
+    assert.isUndefined(failure(0));
     const after = await a.computer.store.paper(paper(0));
     for (const kept of ["seed", "startedAt", "lastCheck"] as const)
       assert.deepEqual(after![kept], before![kept], kept);
-    assert.notExists(after!.coverage!.seedOpenAlexId);
+    assert.deepInclude(after!.coverage!, {
+      status: "supported",
+      identifier: corrected,
+      seedOpenAlexId: "W60000",
+    });
     assert.deepEqual(await a.computer.list(paper(0)), ["W1"]);
     await world.clock.pass(1 * HOUR);
     assert.lengthOf(world.lookedUp, 4, "no second lookup");

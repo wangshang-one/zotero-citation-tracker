@@ -75,6 +75,14 @@ export class OpenAlexRequestError extends Error {
   }
 }
 
+/** A fresh lookup disagrees with the confirmed record for a saved list. */
+export class OpenAlexWorkRecordChangedError extends OpenAlexRequestError {
+  constructor() {
+    super("response");
+    this.name = "OpenAlexWorkRecordChangedError";
+  }
+}
+
 export function parseOpenAlexRetryAfter(
   value: string | null | undefined,
   now = Date.now(),
@@ -204,17 +212,25 @@ export function openAlexRetryDelay(retryNumber: number): number {
 export type OpenAlexErrorMessageFormatter = (
   id: FluentMessageId,
   args?: Record<string, unknown>,
+  branch?: string,
 ) => string;
 
 const formatLocalizedOpenAlexError: OpenAlexErrorMessageFormatter = (
   id,
   args,
-) => (args ? getString(id, { args }) : getString(id));
+  branch,
+) => getString(id, { args, branch });
 
 export function openAlexErrorMessage(
   error: unknown,
   formatMessage: OpenAlexErrorMessageFormatter = formatLocalizedOpenAlexError,
 ): string {
+  if (error instanceof OpenAlexWorkRecordChangedError)
+    return formatMessage(
+      "openalex-error-response",
+      undefined,
+      "work-record-changed",
+    );
   const classifiedError = classifyOpenAlexError(error);
   switch (classifiedError.kind) {
     case "authentication":

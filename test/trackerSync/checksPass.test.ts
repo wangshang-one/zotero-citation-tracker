@@ -7,7 +7,6 @@ import { assert } from "chai";
 import {
   automaticCheckTargetId,
   emptyAutomaticCheckRecoveryState,
-  parseAutomaticCheckRecoveryState,
   recordAutomaticCheckFailure,
   serializeAutomaticCheckRecoveryState,
 } from "../../src/modules/automaticCheckRecovery";
@@ -176,38 +175,33 @@ describe("C12 a pass of the checks", function () {
     assert.deepEqual(seeds(), [seed(0)]);
   });
 
-  // Fault: the lookup of the new DOI is kept although its check is refused. The next
-  // pass then checks the old work, as if it were that of the new DOI.
-  it("refuses a corrected DOI that leads to another work, each time", async function () {
+  it("keeps a corrected DOI lookup and skips the paper when it names a different work", async function () {
     await computer(1, 1 * HOUR);
     await start();
     const before = await a.computer.store.paper(paper(0));
     const corrected = "10.1000/p0.corrected";
     world.workOf = () => "W60000";
     world.citations = () => ["W1", "W2"];
-    const refused = async (times: number) => {
-      const what = `refusal ${times}`;
-      assert.lengthOf(world.lookedUp, times, what);
-      assert.equal(world.lookedUp.at(-1), corrected, what);
-      assert.isEmpty(world.asked, `${what}: neither the old work nor the new`);
-      const { pending } = parseAutomaticCheckRecoveryState(
-        world.pref("autoCheckRecoveryState"),
-      );
-      assert.deepInclude(
-        pending[target(0)],
-        { status: "action-required", attemptCount: times },
-        `${what} is told`,
-      );
-      assert.deepEqual(await a.computer.store.paper(paper(0)), before, what);
-      assert.deepEqual(await a.computer.list(paper(0)), ["W1"], what);
-    };
     await world.correct({ 0: corrected });
     await world.clock.pass(5 * SECOND);
-    await refused(1);
+    const after = await a.computer.store.paper(paper(0));
+    assert.deepInclude(after!.coverage!, {
+      status: "supported",
+      identifier: corrected,
+      seedOpenAlexId: "W60000",
+    });
+    assert.deepEqual(after, { ...before, coverage: after!.coverage });
     const pass = a.checks.runAutomaticCitationCheck(true);
     await world.clock.pass(5 * SECOND);
-    assert.deepInclude(await pass, { checked: 0, failures: 1 });
-    await refused(2);
+    assert.deepInclude(await pass, {
+      checked: 0,
+      skippedUnavailable: 1,
+      failures: 0,
+    });
+    assert.deepEqual(world.lookedUp, [corrected]);
+    assert.isEmpty(world.asked);
+    assert.deepEqual(await a.computer.store.paper(paper(0)), after);
+    assert.deepEqual(await a.computer.list(paper(0)), ["W1"]);
   });
 
   // Faults: the papers that another computer monitors are checked by both, at once or

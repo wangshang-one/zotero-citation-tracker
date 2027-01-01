@@ -15,6 +15,7 @@ import {
 import {
   citationCoverageDoiChanged,
   citationCoverageUnavailableMessage,
+  citationOtherWorkShortMessage,
   getCitationAvailability,
 } from "./citationCoverageState";
 import {
@@ -169,6 +170,8 @@ function projectedStatus(
   const status = getCitationStatusForItem(item);
   const availability = getCitationAvailability(item);
 
+  if (availability.kind === "other-work")
+    return { kind: "not-checked", sortKey: "4", detail: "other-work" };
   if (
     availability.kind === "unsupported" ||
     availability.kind === "missing-doi" ||
@@ -240,6 +243,7 @@ function statusTooltip(
               : "tracking-status-failed-action",
       );
     case "not-checked":
+      if (detail === "other-work") return citationOtherWorkShortMessage();
       return getString(
         detail === "doi-changed" || detail === "not-confirmed"
           ? `citation-coverage-${detail}`

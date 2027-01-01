@@ -130,7 +130,8 @@ const shared = new CitationViewChecks<ItemCitationCheckResult | undefined>(
     return new Constructor();
   },
 );
-/** Checks a monitored paper. Whether it is monitored is asked when its turn
+/** Checks a monitored paper on request, rechecking the DOI if it names a
+ * different work. Whether it is monitored is asked when its turn
  * has come (design S2): until that is known the check waits, and a paper that
  * is not monitored any more has no result. */
 export function refreshCitationFromView(
@@ -157,6 +158,7 @@ export function refreshCitationFromView(
             if (monitored === true) phase("running");
             return monitored === true;
           },
+          true,
         );
         if (result || !unknown) return result;
         phase("waiting");

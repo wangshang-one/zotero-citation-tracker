@@ -1,4 +1,5 @@
 import { normalizeOpenAlexWorkId } from "./citationIdentifiers";
+import { getCitationAvailability } from "./citationCoverageState";
 import { matchSavedWorksForNotice, savedWorksRequests } from "./savedWorks";
 import {
   activeTrackerRuntime,
@@ -103,7 +104,13 @@ async function announceUnread(group: Collection): Promise<void> {
         targets.push(current);
     }
     if (finds !== group.targets) continue;
-    if (targets.length) presentNewCitationNotification(targets);
+    // Read the item's DOI at presentation, including for papers whose cards
+    // were read before another target's asynchronous read.
+    const visible = targets.filter(({ libraryID, key }) => {
+      const item = Zotero.Items.getByLibraryAndKey(libraryID, key);
+      return !item || getCitationAvailability(item).kind !== "other-work";
+    });
+    if (visible.length) presentNewCitationNotification(visible);
     return;
   }
 }

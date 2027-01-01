@@ -185,14 +185,15 @@ export interface CheckStep {
   recorded(cards: readonly CitationView[]): void;
 }
 
-/** A command's change, decided from the stored rules when its turn comes: the
+/** A command's change, decided from the stored records when its turn comes: the
  * projection can be behind the writes queued ahead of it. */
 export interface StoreChangeStep {
-  /** The papers whose own rules it needs. */
+  /** The papers whose stored summaries it needs. */
   papers: Iterable<ObjectPath>;
   decide(rules: {
     /** Those of `papers` that are monitored directly. */
     papers: ReadonlySet<ObjectPath>;
+    summaries: ReadonlyMap<ObjectPath, PaperSummary>;
     /** The monitored collections. */
     collections: ReadonlySet<ObjectPath>;
   }): StoreChange;

@@ -105,9 +105,8 @@ describe("C12 OpenAlex checks across computers", function () {
     await overdueOnTwoComputers(1, 1);
   });
 
-  // 17.8. Fault: the coverage of a first check, sent before the check itself, names
-  // another work than the one the store holds: the paper is never checked again.
-  it("goes on checking the work it holds when another computer found another one", async function () {
+  // The coverage of a first check can sync ahead of that check's result.
+  it("skips automatic checks when another computer's coverage names a different work from the saved list", async function () {
     const all = await computers(["A", "B"], 0, () => 0);
     const [a, b] = all;
     // OpenAlex has two works for this DOI and has answered each computer with one.
@@ -144,8 +143,18 @@ describe("C12 OpenAlex checks across computers", function () {
 
     world.citations = () => ["W1", "W2"];
     world.clock.time += DAY;
-    await run(a);
-    assert.deepInclude(world.asked.at(-1), { computer: "A", seed: "W9001" });
-    assert.deepEqual(await a.computer.list(paper(0)), ["W1", "W2"]);
+    const previousRequests = [world.asked.length, world.lookedUp.length];
+    const pass = a.checks.runAutomaticCitationCheck(true);
+    await world.clock.pass(2 * SECOND);
+    assert.deepInclude(await pass, {
+      checked: 0,
+      skippedUnavailable: 1,
+      failures: 0,
+    });
+    assert.deepEqual(
+      [world.asked.length, world.lookedUp.length],
+      previousRequests,
+    );
+    assert.deepEqual(await a.computer.list(paper(0)), ["W1"]);
   });
 });

@@ -17,6 +17,7 @@ import {
 import { whenUnreadViewSettled } from "../../src/modules/trackerStoreAccess";
 import type { TrackerRuntime } from "../../src/modules/trackerStore/runtimeContract";
 import { createNotification } from "../../src/utils/notification";
+import { getString } from "../../src/utils/locale";
 import { pluginInstance } from "../pluginInstance";
 import { realDelay } from "../testClock";
 import { check } from "../trackerStoreFixtures";
@@ -25,6 +26,7 @@ import {
   b,
   cleanupRuntime,
   clickNotice,
+  deferred,
   fakeItem,
   fakeLibrary,
   fixture,
@@ -35,7 +37,7 @@ import {
   type Fixture,
 } from "./fixtures";
 import { registerFixtureItemMenu, whenLatestMenuSettled } from "./menuFixture";
-import { day, records, supported } from "./records";
+import { dated, day, records, supported } from "./records";
 
 const c = { libraryID: 1, key: "CCCC3333", title: "C", doi: "10.1000/c" };
 const papers = [a, b, c];
@@ -215,6 +217,60 @@ describe("a click on the notice of new citations", function () {
     await assertShowsUnread(window, b);
     assert.sameMembers(listed(window), papers.map(identity));
     assert.lengthOf(centers(), 1);
+  });
+
+  it("leaves out a paper whose DOI gets mismatched coverage while the notice reads its cards", async function () {
+    const { citations } = runtime;
+    const entered = deferred();
+    const release = deferred();
+    let held = false;
+    runtime.citations = async (paper) => {
+      const cards = await citations.call(runtime, paper);
+      if (!held && paper === path(b)) {
+        held = true;
+        entered.resolve();
+        await release.promise;
+      }
+      return cards;
+    };
+    const showing = noticeOf(a, b);
+    try {
+      await Promise.race([
+        entered.promise,
+        showing.then(() => assert.fail("the notice skipped the held read")),
+      ]);
+      const at = new Date(Date.now() + 60_000).toISOString();
+      await runtime.apply({
+        papers: [
+          {
+            path: path(a),
+            coverage: {
+              value: supported(a.doi, "W9999", at),
+              stamp: dated(at),
+            },
+          },
+        ],
+      });
+      release.resolve();
+      const shown = await showing;
+      const message = line(shown)!;
+      const plain = (text: string) =>
+        text.replace(/[\u2068\u2069]/g, "").trim();
+      assert.equal(
+        plain(message.getAttribute("value") || message.textContent!),
+        plain(
+          getString("notification-new-citations-summary", {
+            args: { citations: 1, papers: 1 },
+          }),
+        ),
+      );
+      clickNotice(shown);
+      await assertShowsUnread(await center(), b);
+    } finally {
+      release.resolve();
+      runtime.citations = citations;
+      await Promise.allSettled([showing]);
+    }
   });
 
   it("passes over a paper that is deleted or in the trash", async function () {

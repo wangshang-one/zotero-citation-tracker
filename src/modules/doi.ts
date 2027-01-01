@@ -6,6 +6,7 @@ import {
   normalizeOpenAlexWorkIds,
   OpenAlexRequestCancelledError,
   OpenAlexRequestError,
+  OpenAlexWorkRecordChangedError,
 } from "./openalex";
 import {
   recordCitationChecks,
@@ -29,10 +30,13 @@ import {
 import { notifyCitationUiChanged } from "./citationUiInvalidation";
 import {
   CitationCoverageUnavailableError,
+  citationCoverageWorkForDoi,
   getCitationAvailability,
   immediateCoverageReason,
+  normalizeCoverageDoi,
   recordCitationCoverageSuccess,
   recordCitationCoverageUnavailable,
+  type CitationUnavailableReason,
 } from "./citationCoverageState";
 import { classifyOpenAlexError } from "./openalex";
 import { runExclusiveCitationChecks } from "./citationCheckCoordinator";
@@ -79,7 +83,7 @@ export type ItemCitationAvailabilityResult =
   | {
       kind: "unavailable";
       doi: string;
-      reason: Parameters<typeof recordCitationCoverageUnavailable>[1];
+      reason: CitationUnavailableReason;
     };
 
 export interface ItemOpenAlexIdentity {
@@ -100,6 +104,7 @@ interface ResolveItemOpenAlexIdentityOptions {
 interface CitationCheckDataSource {
   getCitingWorks?: typeof getCitingWorks;
   getOpenAlexWorkByDoi?: typeof getOpenAlexWorkByDoi;
+  recheckOtherWork?: boolean;
 }
 
 export function getItemDoi(item: Zotero.Item): string {
@@ -119,6 +124,9 @@ export async function resolveItemOpenAlexIdentity(
   if (!options.force && availability.kind === "available") {
     return { doi, seedOpenAlexId: availability.seedOpenAlexId };
   }
+  if (!options.force && availability.kind === "other-work") {
+    throw new CitationCoverageUnavailableError("other-work");
+  }
   if (
     !options.force &&
     availability.kind === "not-found" &&
@@ -133,15 +141,37 @@ export async function resolveItemOpenAlexIdentity(
       options.signal,
     );
     assertLookupStillCurrent(item, doi);
-    assertLookupKeepsWork(item, work.id);
-    const coverage = await recordCitationCoverageSuccess(item, work.id);
+    const coverage = await recordCitationCoverageSuccess(
+      item,
+      work.id,
+      undefined,
+      (stored) => {
+        assertLookupStillCurrent(item, doi);
+        if (
+          stored?.seed &&
+          citationCoverageWorkForDoi(
+            stored.coverage,
+            normalizeCoverageDoi(doi),
+          ) === stored.seed &&
+          normalizeOpenAlexWorkId(work.id) !== stored.seed
+        )
+          throw new OpenAlexWorkRecordChangedError();
+      },
+    );
+    assertLookupStillCurrent(item, doi);
+    assertWorkMatchesList(item, coverage.seedOpenAlexId!);
     return { doi, seedOpenAlexId: coverage.seedOpenAlexId! };
   } catch (error) {
     const { kind, credentialReplaced } = classifyOpenAlexError(error);
     // An answer to a replaced credential, a 404 too, is no coverage (S4).
     if (kind !== "not-found" || credentialReplaced) throw error;
     assertLookupStillCurrent(item, doi);
-    await recordCitationCoverageUnavailable(item, "openalex-not-found");
+    await recordCitationCoverageUnavailable(
+      item,
+      "openalex-not-found",
+      undefined,
+      () => assertLookupStillCurrent(item, doi),
+    );
     throw new CitationCoverageUnavailableError("openalex-not-found");
   }
 }
@@ -153,23 +183,20 @@ export async function resolveItemOpenAlexIdentity(
  * case 7, a stale DOI).
  */
 function assertLookupStillCurrent(item: Zotero.Item, doi: string): void {
-  if (getItemDoi(item) !== doi)
+  if (normalizeCoverageDoi(getItemDoi(item)) !== normalizeCoverageDoi(doi))
     throw new CitationValidationError(
       "The DOI of the paper changed while it was looked up. The old answer was not recorded.",
     );
 }
 
-/**
- * A paper keeps the work that its citations
- * belong to: a lookup that finds another one records no coverage, so that no
- * later check takes the old work for that of the present DOI.
- */
-function assertLookupKeepsWork(item: Zotero.Item, found: string): void {
+/** The coverage may have been written before the list arrived from sync. */
+function assertWorkMatchesList(item: Zotero.Item, found: string): void {
   const seed = trackerSummary(item)?.seed;
-  if (seed && seed !== normalizeOpenAlexWorkId(found))
-    throw new CitationValidationError(
-      "Citation item binding changed; the old result was not committed.",
-    );
+  if (
+    (seed && seed !== found) ||
+    getCitationAvailability(item).kind === "other-work"
+  )
+    throw new CitationCoverageUnavailableError("other-work");
 }
 
 /**
@@ -232,10 +259,10 @@ async function recheckItemCitationAvailabilityExclusive(
     }
     if (
       error instanceof CitationCoverageUnavailableError &&
-      error.reason === "openalex-not-found"
+      (error.reason === "openalex-not-found" || error.reason === "other-work")
     ) {
       safelyRecordDiagnostic(() => clearCitationCheckDiagnostic(target));
-      return { kind: "unavailable", doi, reason: "openalex-not-found" };
+      return { kind: "unavailable", doi, reason: error.reason };
     }
     recordCheckFailure(target, error);
     throw error;
@@ -328,11 +355,14 @@ export async function fetchItemCitationCheck(
   onProgress?: (progress: OpenAlexPagingProgress) => void,
   signal?: AbortSignal,
   admit: () => boolean = () => true,
+  recheckOtherWork = false,
 ): Promise<ItemCitationCheckResult | undefined> {
   return runExclusiveCitationChecks([item], async () => {
     if (signal?.aborted) throw new OpenAlexRequestCancelledError();
     if (!admit()) return undefined;
-    const fetched = await fetchItemCitationCheckData(item, onProgress, signal);
+    const fetched = await fetchItemCitationCheckData(item, onProgress, signal, {
+      recheckOtherWork,
+    });
     return completeItemCitationCheck(fetched);
   });
 }
@@ -345,7 +375,9 @@ function recordCheckFailure(
   error: unknown,
 ): void {
   safelyRecordDiagnostic(() => {
-    if (error instanceof OpenAlexRequestError && error.credentialReplaced)
+    if (error instanceof CitationCoverageUnavailableError)
+      clearCitationCheckDiagnostic(target);
+    else if (error instanceof OpenAlexRequestError && error.credentialReplaced)
       clearCitationCheckDiagnostic(target, true);
     else recordCitationCheckError(target, error);
   });
@@ -370,28 +402,26 @@ export async function fetchItemCitationCheckData(
   };
   safelyRecordDiagnostic(() => recordCitationCheckAttempt(diagnosticTarget));
 
-  const cachedIdentity = getCitationAvailability(item).kind === "available";
+  const availability = getCitationAvailability(item);
+  const cachedIdentity = availability.kind === "available";
   let seedOpenAlexId: string;
   try {
     seedOpenAlexId = (
       await resolveItemOpenAlexIdentity(item, {
         signal,
         lookup: source.getOpenAlexWorkByDoi,
+        force: source.recheckOtherWork && availability.kind === "other-work",
       })
     ).seedOpenAlexId;
   } catch (error) {
-    if (error instanceof CitationCoverageUnavailableError) {
-      safelyRecordDiagnostic(() =>
-        clearCitationCheckDiagnostic(diagnosticTarget),
-      );
-      throw error;
-    }
     recordCheckFailure(diagnosticTarget, error);
     throw error;
   }
 
   try {
     const citingWorksRequest = source.getCitingWorks || getCitingWorks;
+    assertLookupStillCurrent(item, doi);
+    assertWorkMatchesList(item, seedOpenAlexId);
     let citingWorks;
     try {
       citingWorks = await citingWorksRequest(
@@ -403,6 +433,8 @@ export async function fetchItemCitationCheckData(
       const { kind, credentialReplaced } = classifyOpenAlexError(error);
       if (!cachedIdentity || kind !== "not-found" || credentialReplaced)
         throw error;
+      assertLookupStillCurrent(item, doi);
+      assertWorkMatchesList(item, seedOpenAlexId);
 
       // OpenAlex can merge or replace work records while the DOI remains
       // valid. Resolve the DOI once more before treating a cached work-ID 404
@@ -414,6 +446,8 @@ export async function fetchItemCitationCheckData(
           lookup: source.getOpenAlexWorkByDoi,
         })
       ).seedOpenAlexId;
+      assertLookupStillCurrent(item, doi);
+      assertWorkMatchesList(item, seedOpenAlexId);
       citingWorks = await citingWorksRequest(
         seedOpenAlexId,
         onProgress,
@@ -430,12 +464,6 @@ export async function fetchItemCitationCheckData(
       works: citingWorks.results,
     };
   } catch (error) {
-    if (error instanceof CitationCoverageUnavailableError) {
-      safelyRecordDiagnostic(() =>
-        clearCitationCheckDiagnostic(diagnosticTarget),
-      );
-      throw error;
-    }
     recordCheckFailure(diagnosticTarget, error);
     throw error;
   }
@@ -482,7 +510,7 @@ async function completeItemCitationCheck(
     notifyCitationUiChanged({ kind: "citation-results", targets: [target] });
     return { ...fetched, citationCheck };
   } catch (error) {
-    safelyRecordDiagnostic(() => recordCitationCheckError(target, error));
+    recordCheckFailure(target, error);
     throw error;
   }
 }

@@ -182,7 +182,7 @@ The packages inside stage 2 and the places of all other items are the lead's.
   published and accepted (2026-12-26, [changelog](CHANGELOG.md)); 0.23.0 followed the same day.
   0.24.0 and 0.25.0, with the new main window, are published and accepted since 2026-12-27 (the user on 0.25.0:
   "最新插件测试了，流畅太多了").
-  The order from here is the user's (2026-12-27): the clean-up, then the details of the window (published in 0.26.0); since 2026-12-29: the reminders and signs (published in 0.27.0), Zotero 11 (published in 0.28.0, on both computers since 2026-12-30), the data of papers with `ai-access`, `doi-corrected`.
+  The order from here is the user's (2026-12-27): the clean-up, then the details of the window (published in 0.26.0); since 2026-12-29: the reminders and signs (published in 0.27.0), Zotero 11 (published in 0.28.0, on both computers since 2026-12-30), the data of papers with `ai-access`, `doi-corrected` (done on 2027-01-01 beside the trial of `paper-data`, which waits for the user).
 - **Stage 3, the clean-up, is done** (2026-12-28): the hosted v2 tables went on 2026-12-26 by the user, with the
   [script](https://github.com/wangshang-one/zotero-craft/blob/v0.25.0/doc/design/OLD_TABLES_REMOVAL_DESIGN.md) (the old decisions stay in one small table), then the old way from the code, by its
   [design](doc/design/ONE_STATE_DESIGN.md), and with it the taking over of data of 0.21.0 and older. The old local files stay on
@@ -347,28 +347,13 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Ends when** an AI client has filled a dataset for the user this way.
 - **Function:** support.
 
-### `doi-corrected`
-
-- **Purpose.** A paper whose DOI is changed in Zotero to that of another work can be checked again.
-  Today the Center does not list it, and each check refuses the other work, so that no
-  citations are mixed; its old list stays in the store. Found on 2026-12-26 by the review of the tests of
-  `storage-sync` (`import-leave-out\astra-review-tests-20.md`); it arises without a sign-in too.
-- **Also here** (found by Codex Sol, 2026-12-27, by reading): the DOI is corrected and looked up on one computer, and
-  the history of the old work arrives from another before the first check. Then the present lookup and the old work stand
-  beside each other without a conflict, and the checks go on with the old work.
-- **Limits.** The old list and its marks are not dropped without a word.
-- **Order** (the user, 2026-12-29). After `paper-data` and `ai-access`. It happens to the user now and then, for instance
-  when a preprint is replaced by the published version.
-- **Ends when** such a paper gets the list of its new work, or the user is told what to do.
-- **Function:** support.
-
 ### `sign-in-safety`
 
 - **Purpose.** Three cases end in a new sign-in for the synchronization although none is needed: signing in anew removes the saved
   sign-in before the new one has succeeded; a token that could not be saved is not saved later; settings and saved sign-in are not
   written as one. Found on 2026-12-30 by the design of Zotero 11 ([design](doc/design/ZOTERO_11_DESIGN.md), section 3), which
   neither causes nor widens them.
-- **Order.** After `doi-corrected`. No data are lost, and the user can sign in again.
+- **Order.** Next. No data are lost, and the user can sign in again.
 - **Ends when** each of the three is covered by a test and keeps a usable sign-in.
 - **Function:** edge.
 
@@ -403,6 +388,10 @@ The packages inside stage 2 and the places of all other items are the lead's.
 
 Each needs a decision of the user, a device or an occasion first.
 
+- **Two lists for one item, by work** (`doi-corrected`, ended 2027-01-01 with the smaller step: the user is told what to do). The item keeps its
+  documents and notes, and gets the list of its new work beside the kept one: a history belongs to path and work. It needs a migration of the
+  store and of the server (one run by the user in Supabase) and about 1,000 to 1,600 lines. Worth it if duplicating the item turns out to be a burden. The outline agreed by Claude Opus
+  and Codex Astra: `doi-corrected\brief-2.md` and `astra-2.md` of the records.
 - **The collapse of the left pane:** a redesign is not decided. It stays as it is.
 - **Alerts of papers that are no longer monitored or were deleted:** a decision about the
   product is open. Today ending the monitoring keeps the history, and the shared read of

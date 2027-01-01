@@ -260,9 +260,20 @@ export function oneTimeForEveryPaper(delayMs: number): void {
       /** From what is stored now: when a paper may be asked for. Never is Infinity;
        * -Infinity says that nothing is known of it. */
       const time = (n: number, delayed = true): number => {
-        const { coverage, lastCheck } = settledValue(
-          a.computer.runtime.projection.summary(paper(n)),
-        )!;
+        const {
+          coverage,
+          lastCheck,
+          seed: listWork,
+        } = settledValue(a.computer.runtime.projection.summary(paper(n)))!;
+        const { event } = cases[n];
+        const present = event === "other DOI" ? corrected(n) : doi(n);
+        if (
+          coverage?.identifier === present &&
+          coverage.status === "supported" &&
+          listWork &&
+          coverage.seedOpenAlexId !== listWork
+        )
+          return Infinity;
         const failure = parseAutomaticCheckRecoveryState(
           world.pref("autoCheckRecoveryState"),
         ).pending[target(n)];
@@ -270,10 +281,8 @@ export function oneTimeForEveryPaper(delayMs: number): void {
         let at = last + DAY;
         if (failure && Date.parse(failure.lastFailedAt) > last)
           at = Date.parse(failure.nextAttemptAt ?? "") || Infinity;
-        const { event } = cases[n];
         const from = event === "new by a page" ? arrival : start;
         if (delayed && delayMs) at = Math.max(at, from) + delayMs;
-        const present = event === "other DOI" ? corrected(n) : doi(n);
         return coverage?.identifier === present && coverage.nextRecheckAt
           ? Math.max(at, Date.parse(coverage.nextRecheckAt))
           : at;

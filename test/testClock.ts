@@ -69,14 +69,26 @@ export class Clock {
     }
   }
 
-  /** `ms` go by, and every timer runs at its own time. */
-  async pass(ms: number): Promise<void> {
+  /** `ms` go by, and every timer runs at its own time. With an expected
+   * outcome, late real work can still arm timers within that same interval. */
+  async pass(ms: number, reached?: () => boolean): Promise<void> {
+    const deadline = real.now() + PATIENCE_MS;
     await this.settle();
     const end = this.time + ms;
     let atOnce = 0;
     for (;;) {
       const due = [...this.timers].filter(([, { at }]) => at <= end);
-      if (!due.length) break;
+      if (!due.length) {
+        if (!reached || reached()) break;
+        if (real.now() >= deadline)
+          assert.fail(
+            "The expected work did not happen within the clock interval",
+          );
+        // Keep the clock at the last timer while real work finishes and
+        // possibly schedules the next one. The simulated deadline is fixed.
+        await realDelay(5);
+        continue;
+      }
       const [handle, { at, action }] = due.reduce((first, other) =>
         other[1].at < first[1].at ? other : first,
       );

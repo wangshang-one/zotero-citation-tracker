@@ -152,7 +152,6 @@ import {
   citationCoverageDoiChanged,
   citationCoverageMissingMessage,
   getCitationAvailability,
-  getCitationCoverageRecord,
   isCitationCoverageAvailable,
 } from "./citationCoverageState";
 import {
@@ -1032,12 +1031,17 @@ async function openCitationCenterDialog(
             // confirmed citations, in the bin, or gone.
             const { item } = retainedPaper;
             const monitored = item ? trackerPaperMonitored(item) : false;
+            const availability = item && getCitationAvailability(item);
             return {
               paper: { ...retainedPaper, monitored },
               unconfirmed:
-                item && monitored === true && citationCoverageDoiChanged(item)
-                  ? "doi-changed"
-                  : "other",
+                availability?.kind === "other-work"
+                  ? "other-work"
+                  : item &&
+                      monitored === true &&
+                      citationCoverageDoiChanged(item)
+                    ? "doi-changed"
+                    : "other",
             };
           },
           monitoredCount: () => getEffectiveMonitoredItems()?.length,
@@ -1315,12 +1319,6 @@ async function openCitationCenterDialog(
         const availability = getCitationAvailability(current);
         if (availability.kind !== "available") return undefined;
         const { seedOpenAlexId } = availability;
-        // The checks of the paper can be of another work than its lookup found:
-        // a merge brings those that another computer made before the DOI changed.
-        if (
-          getCitationCoverageRecord(current)?.seedOpenAlexId !== seedOpenAlexId
-        )
-          return undefined;
         const entry = citationState.get(key);
         return {
           seedOpenAlexId,
@@ -2734,10 +2732,13 @@ async function openCitationCenterDialog(
         } catch (error) {
           if (dialogClosed || isOpenAlexRequestCancelled(error)) return;
           if (error instanceof CitationCoverageUnavailableError) {
-            checkFailure(
-              paper,
-              citationCoverageUnavailableMessage(error.reason),
-            );
+            // Reconciliation owns the persistent message for this DOI, including
+            // when the user rechecks it and the lookup finds the same other work.
+            if (error.reason !== "other-work")
+              checkFailure(
+                paper,
+                citationCoverageUnavailableMessage(error.reason),
+              );
             sidebar.render();
             reconcileSelection();
             return;
@@ -2775,6 +2776,15 @@ async function openCitationCenterDialog(
           return;
         const item = paper.item;
         const monitored = item ? trackerPaperMonitored(item) : false;
+        if (
+          item &&
+          monitored === true &&
+          getCitationAvailability(item).kind === "other-work"
+        ) {
+          setSelectedUnavailable(unavailableMessage(item));
+          updateRefreshActionState();
+          return;
+        }
         const stateEntry = monitored !== false && citationState.get(paper.key);
         if (!item || !stateEntry) {
           // No recorded check to restore: an unmonitored paper reads on
@@ -3538,6 +3548,11 @@ async function openCitationCenterDialog(
         // whatever the paper list now says about the selected paper.
         if (!activeTrackerRuntime()) return suspendSelectedStoreDetail();
         const paper = selectedPaper();
+        if (!paper && retainedPaper?.key === selectedKey) {
+          const item = retainedPaper.item && currentItem(retainedPaper.item);
+          if (item && getCitationAvailability(item).kind === "other-work")
+            return reconcileSelection();
+        }
         if (
           !paper?.item ||
           (paper.monitored !== true && detailCache.get(paper.key)?.readOnly)

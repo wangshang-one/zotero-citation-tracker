@@ -3,11 +3,15 @@ import { config } from "../../package.json";
 import { getString } from "../../src/utils/locale";
 import {
   clearCitationCheckDiagnostic,
+  getCitationCheckDiagnostic,
   recordCitationCheckAttempt,
   recordCitationCheckCompletion,
 } from "../../src/modules/citationCheckDiagnostics";
 import { formatCitationStatusTooltip } from "../../src/modules/citationPresentation";
-import { OpenAlexRequestError } from "../../src/modules/openalex";
+import {
+  openAlexErrorMessage,
+  OpenAlexRequestError,
+} from "../../src/modules/openalex";
 import { stopTrackerRuntime } from "../../src/modules/trackerStore/runtime";
 import {
   automaticCheckTargetId,
@@ -40,8 +44,13 @@ import {
   citationUiRefreshPlan,
   subscribeToReliableCitationUiChanges,
 } from "../../src/modules/citationUiInvalidation";
+import { refreshCitationFromView } from "../../src/modules/citationViewChecks";
 import { getPaperUnreadCitationAction } from "../../src/modules/citationUnreadActions";
-import { fetchItemCitationCheck } from "../../src/modules/doi";
+import { askAvailability } from "../../src/modules/availabilityQuestion";
+import {
+  fetchItemCitationCheck,
+  recheckItemCitationAvailability,
+} from "../../src/modules/doi";
 import { isPaperEffectivelyMonitored } from "../../src/modules/effectiveMonitoring";
 import {
   initializeCollectionMonitoringObserver,
@@ -72,7 +81,10 @@ import {
 } from "../../src/modules/trackingColumn";
 import { check, LOW_WRITER } from "../trackerStoreFixtures";
 import { pluginInstance } from "../pluginInstance";
+import { assertRejects } from "../assertRejects";
 import {
+  assertFresh,
+  assertView,
   citingWork,
   cleanupRuntime,
   deferred,
@@ -81,9 +93,10 @@ import {
   openCenter,
   pause,
   running,
+  settledValue,
   until,
 } from "./fixtures";
-import { day } from "./records";
+import { dated, day, supported } from "./records";
 
 const rowSelector = "[data-citation-center-paper-key]";
 const titleSelector = "[data-citation-center-paper-title]";
@@ -623,14 +636,19 @@ describe("tracker store view reuse", function () {
       const said = (reason: string): [string, string] => [reason, reason];
       /** The content says the same as the footer of the list, and what to do:
        * once, without an earlier reason, and as long as it holds. */
-      const explains = async (message?: Parameters<typeof getString>[0]) => {
+      const explains = async (
+        message?: Parameters<typeof getString>[0],
+        branch?: string,
+      ) => {
         const lines = () =>
           [
             ...win.document.querySelectorAll(
               "#citation-center-citations-footer :is(.cc-pane-status, .cc-pane-message)",
             ),
           ].map((line) => line.textContent);
-        const expected = message ? [getString(message)] : [];
+        const expected = message
+          ? [branch ? getString(message, branch) : getString(message)]
+          : [];
         await until(
           () => JSON.stringify(lines()) === JSON.stringify(expected),
           "",
@@ -701,6 +719,13 @@ describe("tracker store view reuse", function () {
       );
       await explains("citation-coverage-openalex-not-found");
       await cardSays(win, "after a lookup without a work", unconfirmed);
+      await recordCitationCoverageSuccess(open, "W9003");
+      const mismatch =
+        "This DOI names a different work from the saved citation list.";
+      await shows("the DOI names another work", 1, 0, said(mismatch));
+      await explains("citation-coverage-doi-changed", "other-work");
+      announces("not-checked", mismatch, 0, false);
+      await cardSays(win, "after the lookup found another work", unconfirmed);
       await recordCitationCoverageSuccess(open, "W9001");
       await shows("confirmed again", 2, 0, [
         "",
@@ -855,6 +880,438 @@ describe("tracker store view reuse", function () {
       doi: next,
       seedOpenAlexId: "W9002",
     });
+  });
+
+  it("late history hides another work's list until the original DOI is confirmed again", async function () {
+    const item = await paper(
+      "Paper with history arriving from another computer",
+    );
+    const f = await emptyFixture();
+    const runtime = await running(f);
+    const target = path(item);
+    const original = doi(item);
+    const replacement = "10.1000/replacement";
+    await runtime.write({ papers: [{ path: target, monitored: true }] });
+    item.setField("DOI", replacement);
+    await item.saveTx();
+    await recordCitationCoverageSuccess(item, "W9002");
+    assert.propertyVal(getCitationAvailability(item), "kind", "available");
+    await runtime.apply({
+      papers: [{ path: target, seed: "W9001", startedAt: day(1) }],
+      relationships: [
+        { paper: target, work: "W31", firstSeen: day(1), alert: false },
+        { paper: target, work: "W32", firstSeen: day(2), alert: true },
+      ],
+    });
+    assert.propertyVal(getCitationAvailability(item), "kind", "other-work");
+    const before = settledValue(runtime.projection.summary(target))!;
+    const asked: string[] = [];
+    const end = await fakeCitingService(
+      f,
+      (work) => {
+        asked.push(work);
+        return [];
+      },
+      (value) => {
+        asked.push(value);
+        return value === replacement ? "W9002" : "W9001";
+      },
+    );
+    const plugin = pluginInstance()!.data;
+    const locale = plugin.locale;
+    try {
+      await assertRejects(() => fetchItemCitationCheck(item));
+      assert.isEmpty(asked);
+      for (const [language, text] of [
+        ["en-US", "choose Duplicate Item in Zotero and monitor the copy."],
+        ["zh-CN", "在 Zotero 中选择“创建条目副本”，并监测该副本。"],
+      ]) {
+        plugin.locale = {
+          current: new Localization(
+            [`${config.addonRef}-addon.ftl`],
+            true,
+            undefined,
+            [language],
+          ),
+        };
+        const messages: string[] = [];
+        await askAvailability(item, {
+          running: () => true,
+          tell: (message) => void messages.push(message),
+          ask: () => assert.fail("must not offer to check a different work"),
+          check: async () => assert.fail("must not check a different work"),
+        });
+        assert.lengthOf(messages, 1);
+        assert.include(messages[0], text);
+      }
+      const controller = new AbortController();
+      const error = await assertRejects(() =>
+        refreshCitationFromView(item, () => {}, controller.signal),
+      );
+      assert.propertyVal(error, "reason", "other-work");
+      assert.deepEqual(asked, [replacement, replacement, replacement]);
+      assert.deepEqual(
+        settledValue(runtime.projection.summary(target)),
+        before,
+      );
+      item.setField("DOI", original);
+      await item.saveTx();
+      assert.propertyVal(getCitationAvailability(item), "kind", "unverified");
+      await recheckItemCitationAvailability(item);
+      assert.propertyVal(getCitationAvailability(item), "kind", "available");
+      assert.deepEqual(asked, [
+        replacement,
+        replacement,
+        replacement,
+        original,
+      ]);
+      const { coverage: _coverage, ...list } = before;
+      const { coverage: _restored, ...restored } = settledValue(
+        runtime.projection.summary(target),
+      )!;
+      assert.deepEqual(restored, list);
+      await assertView(runtime, target, 1, ["W32"], ["W31", "W32"]);
+      assert.equal(citationStatusData(item).kind, "unread");
+      await assertFresh(f, runtime);
+    } finally {
+      plugin.locale = locale;
+      end();
+    }
+  });
+
+  it("discarding a stale DOI answer preserves the list and its previous coverage", async function () {
+    const item = await paper("Paper whose DOI changes during lookup");
+    const f = await emptyFixture();
+    const runtime = await running(f);
+    const target = path(item);
+    await recordCitationCoverageSuccess(item, "W9001");
+    await runtime.recordCheck(
+      check(f.files, target, ["W31"], { seed: "W9001", at: day(2) }),
+    );
+    const before = settledValue(runtime.projection.summary(target));
+    item.setField("DOI", "10.1000/temporary");
+    await item.saveTx();
+    const error = await assertRejects(() =>
+      recheckItemCitationAvailability(item, async () => {
+        item.setField("DOI", "10.1000/later");
+        await item.saveTx();
+        return { id: "W9002", cited_by_count: 0 };
+      }),
+    );
+    assert.include(String(error), "changed while it was looked up");
+    assert.deepEqual(settledValue(runtime.projection.summary(target)), before);
+    await assertFresh(f, runtime);
+  });
+
+  for (const change of [
+    "a DOI edit",
+    "a DOI edit after a miss",
+    "confirmed coverage from sync",
+  ] as const)
+    it(`rechecks the lookup at write admission after ${change}`, async function () {
+      const item = await paper("Coverage waiting for its turn");
+      const f = await emptyFixture();
+      const runtime = await running(f);
+      const target = path(item);
+      const previous = doi(item);
+      const confirmed = change === "confirmed coverage from sync";
+      const page = confirmed
+        ? {
+            papers: [
+              {
+                path: target,
+                seed: "W9001",
+                startedAt: day(1),
+                coverage: {
+                  value: supported(previous, "W9001", day(2)),
+                  stamp: dated(day(2)),
+                },
+              },
+            ],
+          }
+        : {};
+      const gate = pause(f, "before-commit");
+      const sync = runtime.apply(page);
+      const submitted = deferred();
+      const { write } = runtime;
+      runtime.write = (...args) => {
+        const queued = write.apply(runtime, args);
+        submitted.resolve();
+        return queued;
+      };
+      let outcome: Promise<unknown> | undefined;
+      try {
+        await Promise.race([
+          gate.entered,
+          sync.then(() => assert.fail("sync did not pause before committing")),
+        ]);
+        outcome = recheckItemCitationAvailability(item, async () => {
+          if (change === "a DOI edit after a miss")
+            throw new OpenAlexRequestError("not-found", 404);
+          return { id: "W9002", cited_by_count: 0 };
+        }).then(
+          () => null,
+          (error: unknown) => error,
+        );
+        await Promise.race([
+          submitted.promise,
+          outcome.then(() =>
+            assert.fail("lookup settled before queuing its write"),
+          ),
+        ]);
+        if (!confirmed) {
+          item.setField("DOI", "10.1000/edited-while-queued");
+          await item.saveTx();
+        }
+        gate.release();
+        const error = await outcome;
+        await sync;
+        const summary = settledValue(runtime.projection.summary(target));
+        if (confirmed) {
+          assert.deepEqual(
+            summary?.coverage,
+            supported(previous, "W9001", day(2)),
+          );
+          assert.equal(getCitationAvailability(item).kind, "available");
+          assert.propertyVal(error, "name", "OpenAlexWorkRecordChangedError");
+        } else {
+          assert.notExists(summary?.coverage, "no stale coverage was recorded");
+          assert.include(String(error), "changed while");
+        }
+        await assertFresh(f, runtime);
+      } finally {
+        runtime.write = write;
+        gate.release();
+        await Promise.allSettled([sync, outcome]);
+        clearCitationCheckDiagnostic(item);
+      }
+    });
+
+  it("refuses a fetched list when sync publishes mismatched coverage ahead of its write", async function () {
+    const item = await paper("Check overtaken by synchronized coverage");
+    const f = await emptyFixture();
+    const runtime = await running(f);
+    const target = path(item);
+    await runtime.recordCheck(
+      check(f.files, target, ["W31"], { seed: "W9001", at: day(1) }),
+    );
+    await recordCitationCoverageSuccess(item, "W9001", day(1));
+    const before = settledValue(runtime.projection.summary(target))!;
+    const end = await fakeCitingService(f, () => [
+      citingWork("W31"),
+      citingWork("W32"),
+    ]);
+    const requested = deferred();
+    const reply = deferred();
+    const request = Zotero.HTTP.request;
+    Zotero.HTTP.request = (async (...args) => {
+      requested.resolve();
+      await reply.promise;
+      return request(...args);
+    }) as typeof request;
+    const outcome = fetchItemCitationCheck(item).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    let sync: Promise<void> | undefined;
+    let gate: ReturnType<typeof pause> | undefined;
+    const submitted = deferred();
+    const { recordCheck } = runtime;
+    runtime.recordCheck = (...args) => {
+      const queued = recordCheck.apply(runtime, args);
+      submitted.resolve();
+      return queued;
+    };
+    try {
+      await Promise.race([
+        requested.promise,
+        outcome.then(() => assert.fail("no request for W9001")),
+      ]);
+      gate = pause(f, "before-commit");
+      const coverage = supported(doi(item), "W9002", new Date().toISOString());
+      sync = runtime.apply({
+        papers: [
+          {
+            path: target,
+            coverage: {
+              value: coverage,
+              stamp: dated(new Date(Date.now() + 60_000).toISOString()),
+            },
+          },
+        ],
+      });
+      await Promise.race([
+        gate.entered,
+        sync.then(() => assert.fail("sync did not pause before committing")),
+      ]);
+      reply.resolve();
+      await Promise.race([
+        submitted.promise,
+        outcome.then(() => assert.fail("no queued check")),
+      ]);
+      gate.release();
+      const error = await outcome;
+      await sync;
+      assert.deepEqual(settledValue(runtime.projection.summary(target)), {
+        ...before,
+        coverage,
+      });
+      await assertView(runtime, target, 0, [], ["W31"]);
+      assert.propertyVal(error, "reason", "other-work");
+      await assertFresh(f, runtime);
+    } finally {
+      runtime.recordCheck = recordCheck;
+      reply.resolve();
+      gate?.release();
+      await Promise.allSettled([sync, outcome]);
+      Zotero.HTTP.request = request;
+      end();
+      clearCitationCheckDiagnostic(item);
+    }
+  });
+
+  for (const entry of ["citing-work 404", "manual recheck"] as const)
+    it(`keeps a confirmed list visible when OpenAlex gives the same DOI a different record after a ${entry}`, async function () {
+      const item = await paper("Paper whose OpenAlex record was replaced");
+      const f = await emptyFixture();
+      const runtime = await running(f);
+      const target = path(item);
+      await runtime.write({ papers: [{ path: target, monitored: true }] });
+      await recordCitationCoverageSuccess(item, "W9001", day(1));
+      await runtime.recordCheck(
+        check(f.files, target, ["W31"], { seed: "W9001", at: day(1) }),
+      );
+      await runtime.recordCheck(
+        check(f.files, target, ["W31", "W32"], { seed: "W9001", at: day(2) }),
+      );
+      const before = settledValue(runtime.projection.summary(target));
+      const asked: string[] = [];
+      const end = await fakeCitingService(
+        f,
+        (work) => {
+          asked.push(work);
+          throw new OpenAlexRequestError("not-found", 404);
+        },
+        (value) => {
+          asked.push(value);
+          return "W9002";
+        },
+      );
+      const plugin = pluginInstance()!.data;
+      const locale = plugin.locale;
+      try {
+        const outcome = await (
+          entry === "citing-work 404"
+            ? fetchItemCitationCheck(item)
+            : recheckItemCitationAvailability(item)
+        ).then(
+          (result) => ({ result }),
+          (error: unknown) => ({ error }),
+        );
+        assert.deepEqual(
+          settledValue(runtime.projection.summary(target)),
+          before,
+          "the old coverage and list stay in the store",
+        );
+        assert.deepEqual(getCitationAvailability(item), {
+          kind: "available",
+          doi: doi(item),
+          seedOpenAlexId: "W9001",
+        });
+        assert.deepEqual(
+          asked,
+          entry === "citing-work 404" ? ["W9001", doi(item)] : [doi(item)],
+        );
+        assert.propertyVal(
+          getCitationCheckDiagnostic(item),
+          "lastStatus",
+          "failed",
+        );
+        if (!("error" in outcome)) assert.fail("the check must reject");
+        for (const [language, message] of [
+          [
+            "en-US",
+            "OpenAlex now gives this DOI a different record. The citation list is kept as it is.",
+          ],
+          [
+            "zh-CN",
+            "OpenAlex 现在为此 DOI 返回了另一条记录。原有的引用列表保持不变。",
+          ],
+        ]) {
+          plugin.locale = {
+            current: new Localization(
+              [`${config.addonRef}-addon.ftl`],
+              true,
+              undefined,
+              [language],
+            ),
+          };
+          assert.equal(openAlexErrorMessage(outcome.error), message);
+        }
+        await assertView(runtime, target, 1, ["W32"], ["W31", "W32"]);
+        await assertFresh(f, runtime);
+      } finally {
+        clearCitationCheckDiagnostic(item);
+        plugin.locale = locale;
+        end();
+      }
+    });
+
+  it("Zotero's Duplicate Item gives the same DOI an independent citation list", async function () {
+    const item = await paper("Original item");
+    const f = await emptyFixture();
+    const runtime = await running(f);
+    const target = path(item);
+    const original = doi(item);
+    await recordCitationCoverageSuccess(item, "W9001");
+    await runtime.recordCheck(
+      check(f.files, target, ["W31"], { seed: "W9001", at: day(2) }),
+    );
+    const before = settledValue(runtime.projection.summary(target));
+    item.setField("DOI", "10.1000/published");
+    await item.saveTx();
+    const pane = Zotero.getActiveZoteroPane();
+    if (!pane) throw new Error("The isolated Zotero pane is unavailable.");
+    const copy = await pane.duplicateSelectedItem.call({
+      canEdit: () => true,
+      getSelectedItems: () => [item],
+      getCollectionTreeRows: () => [],
+      selectItems: async () => {},
+    });
+    items.push(copy);
+    assert.equal(doi(copy), doi(item));
+    assert.notEqual(path(copy), target);
+    await runtime.write({ papers: [{ path: path(copy), monitored: true }] });
+    const end = await fakeCitingService(
+      f,
+      (work) => {
+        assert.equal(work, "W9002");
+        return [citingWork("W32")];
+      },
+      () => "W9002",
+    );
+    try {
+      assert.isTrue(
+        (await fetchItemCitationCheck(copy))!.citationCheck.baselineCreated,
+      );
+      await assertView(runtime, path(copy), 0, [], ["W32"]);
+      assert.deepEqual(
+        settledValue(runtime.projection.summary(target)),
+        before,
+      );
+      item.setField("DOI", `https://doi.org/${original.toUpperCase()}`);
+      assert.propertyVal(getCitationAvailability(item), "kind", "available");
+      item.setField("DOI", "10.1000/alias");
+      const result = await recheckItemCitationAvailability(item, async () => ({
+        id: "https://openalex.org/W9001",
+        cited_by_count: 0,
+      }));
+      assert.propertyVal(result, "kind", "available");
+      assert.propertyVal(getCitationAvailability(item), "kind", "available");
+      await assertView(runtime, target, 0, [], ["W31"]);
+    } finally {
+      end();
+    }
   });
 
   it("F3 the native sort provider does not localize and the renderer preserves every status", async function () {

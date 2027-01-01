@@ -34,6 +34,10 @@ export async function askAvailability(
   }
   if (!host.running()) return;
   if (result.kind === "unavailable") {
+    if (result.reason === "other-work") {
+      host.tell(citationCoverageUnavailableMessage(result.reason));
+      return;
+    }
     host.tell(
       result.reason === "openalex-not-found"
         ? `${getString("citation-availability-not-found", {

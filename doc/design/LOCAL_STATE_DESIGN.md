@@ -50,6 +50,17 @@ leave the jump disabled; repeated pane loads dispose the previous controller.
 
 The library path and item key identify a monitored paper. Its seed identifies the work whose citations were checked. Read marks apply to the citing work across lists. Startup upgrades earlier store schemas.
 
+Coverage records the DOI and work found by the latest accepted lookup. If
+coverage already confirms the current DOI for the list's seed, a lookup that
+finds a different record fails and keeps that coverage. Otherwise the lookup
+can record a different work from the seed. It changes coverage alone, keeping
+the seed, start, last check, citations and read marks. A Zotero item duplicated
+with the same DOI has a new key and can have its own list.
+
+The lookup tests the current DOI and the stored binding when the store admits
+its write. At check admission, coverage that now points to a different work
+from the list also prevents a fetched citation result from being recorded.
+
 ## Local state storage runtime
 
 Startup looks for the receipt and the store before it can create an empty database. See [the start](ONE_STATE_DESIGN.md) for missing files, access errors and signs of an earlier installation.
