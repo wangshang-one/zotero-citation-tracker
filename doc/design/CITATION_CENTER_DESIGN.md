@@ -480,9 +480,9 @@ The user reaffirmed this priority on 2026-09-27: appearing or disappearing
 must not move cards, add dynamic trailing scroll space or automatically scroll
 the list. Since the new main window every list has a constant room after its last row
 ([rule 6](MAIN_WINDOW_DESIGN.md#6-what-lies-over-other-content)); possible temporary coverage beyond it is an accepted presentation tradeoff.
-Their ground is the [frosted glass](MAIN_WINDOW_DESIGN.md#6-what-lies-over-other-content) of all that lies over other
+Their ground is the [Mica](MAIN_WINDOW_DESIGN.md#6-what-lies-over-other-content) of all that lies over other
 content. Without the window material, with reduced transparency and in forced
-colours it is opaque. There is no blur
+colours it is opaque. There is no
 animation or change to footer timing, card geometry or scrolling space.
 
 ## Dropdown selection feedback

@@ -424,7 +424,7 @@ describe("Language of the main window", function () {
         try {
           await until(() => list.matches === missing, what);
           assert.deepEqual(ground(window), opaque, what);
-          assert.equal(rgba(role(window, "--ct-glass-ground"))[3], 1, what);
+          assert.equal(rgba(role(window, "--ct-surface-solid"))[3], 1, what);
         } finally {
           off();
         }
@@ -759,38 +759,103 @@ describe("Language of the main window", function () {
         assert.deepEqual(weak, []);
       });
 
-    // Fault: a menu so thin that a word is lost over a white or a black page.
-    // What the material of the system adds is not known, so it is left out:
-    // only the tint stands between the text and what lies below.
+    // A native popup has a different material. White and black behind its
+    // tint bound what the system may paint underneath it.
     for (const dark of [true, false])
-      it(`keeps the texts of a frosted menu at 4.5:1 over white and over black, ${dark ? "dark" : "light"}`, async function () {
+      it(`keeps menu labels and their numbers legible over the native popup, ${dark ? "dark" : "light"}`, async function () {
+        if (!Zotero.isWin) this.skip();
         const window = await openCenter();
         await theme(window, dark);
-        const value = (name: string) => rgba(role(window, name));
-        const share =
-          parseFloat(
-            css(window.document.documentElement!).getPropertyValue(
-              "--ct-menu-tint",
-            ),
-          ) / 100;
-        assert.isBelow(share, 1, "a frosted ground");
-        let least = Infinity;
-        for (const below of [
-          [0, 0, 0, 1],
-          [255, 255, 255, 1],
-        ] as Rgba[]) {
-          const plain = over(below, value("--ct-glass"), share);
-          const pointed = over(plain, value("--ct-pointer"));
-          for (const [on, name] of [
-            [plain, "--ct-text"],
-            [plain, "--ct-glass-secondary"],
-            [plain, "--ct-glass-teal"],
-            [pointed, "--ct-text"],
-            [pointed, "--ct-glass-teal"],
-          ] as const)
-            least = Math.min(least, contrast(over(on, value(name)), on));
+        const { document } = window;
+        const popup = document.createXULElement(
+          "menupopup",
+        ) as XULMenuPopupElement;
+        const entry = document.createXULElement("menuitem");
+        entry.setAttribute("label", "Journal articles");
+        entry.setAttribute("acceltext", "27");
+        popup.append(entry);
+        document.querySelector("popupset")!.append(popup);
+        prepared(popup);
+        const anchor = document.querySelector("[data-center-refresh]");
+        try {
+          const shown = new Promise<void>((resolve) =>
+            popup.addEventListener("popupshown", () => resolve(), {
+              once: true,
+            }),
+          );
+          popup.openPopup(anchor, "after_start", 0, 0, false, false);
+          await shown;
+          const number = entry.querySelector(".menu-accel")!;
+          assert.exists(number, "the number at the end");
+          const probe = stand(popup, "span", {
+            style: "background: var(--panel-background-color)",
+          });
+          for (const opaque of [false, true]) {
+            if (opaque) {
+              Services.prefs.setIntPref(REDUCED, 1);
+              await until(
+                () =>
+                  window.matchMedia("(prefers-reduced-transparency)")!.matches,
+                "opaque menu",
+              );
+            }
+            const tint = rgba(css(probe).backgroundColor);
+            if (opaque) assert.equal(tint[3], 1);
+            for (const [active, pressed] of [
+              [false, false],
+              [true, false],
+              [true, true],
+            ]) {
+              if (active) entry.setAttribute("_moz-menuactive", "true");
+              else entry.removeAttribute("_moz-menuactive");
+              under(entry, pressed ? [":hover", ":active"] : [], () => {
+                const secondary = stand(popup, "span", {
+                  style: "color: var(--ct-text-secondary)",
+                });
+                try {
+                  assert.equal(
+                    css(number).color,
+                    css(secondary).color,
+                    "quiet number",
+                  );
+                  for (
+                    let parent: Element | null = number;
+                    parent !== popup;
+                    parent = parent!.parentElement
+                  )
+                    assert.equal(
+                      css(parent!).opacity,
+                      "1",
+                      "full-strength number",
+                    );
+                  for (const base of [
+                    [0, 0, 0, 1],
+                    [255, 255, 255, 1],
+                  ] as Rgba[]) {
+                    const on = over(
+                      over(base, tint),
+                      rgba(css(entry).backgroundColor),
+                    );
+                    for (const element of [entry, number]) {
+                      const ink = rgba(css(element).color);
+                      const threshold = tint[3] === 1 ? 4.5 : 4.6;
+                      assert.isAtLeast(
+                        contrast(over(on, ink), on),
+                        threshold,
+                        `${element.localName}, active=${active}, pressed=${pressed}, opaque=${opaque}`,
+                      );
+                    }
+                  }
+                } finally {
+                  secondary.remove();
+                }
+              });
+            }
+          }
+        } finally {
+          popup.hidePopup();
+          popup.remove();
         }
-        assert.isAtLeast(least, 4.5);
       });
 
     it("paints the states of the controls with them", async function () {
@@ -900,7 +965,7 @@ describe("Language of the main window", function () {
         ["--ct-text-secondary", "CanvasText"],
         ["--ct-ground", "Canvas"],
         ["--ct-content", "Canvas"],
-        ["--ct-glass-ground", "Canvas"],
+        ["--ct-surface-solid", "Canvas"],
         ["--map-edge-up", "LinkText"],
         ["--ct-selection", "Highlight"],
         ["--ct-on-selection", "HighlightText"],
@@ -1159,10 +1224,7 @@ describe("Language of the main window", function () {
       )!;
       const chosen = selector.querySelector('menuitem[selected="true"]')!;
       const other = selector.querySelector('menuitem:not([selected="true"])')!;
-      assert.include(
-        [role(window, "--ct-teal"), role(window, "--ct-glass-teal")],
-        css(chosen, "::before").fill,
-      );
+      assert.equal(css(chosen, "::before").fill, role(window, "--ct-teal"));
       assert.include(css(chosen, "::before").backgroundImage, "menu-radio");
       assert.notInclude(css(other, "::before").backgroundImage, "menu-radio");
       assert.equal(css(other, "::before").width, "16px");
@@ -1176,6 +1238,51 @@ describe("Language of the main window", function () {
         [32],
         "Zotero's own mark and indent of a selector do not stand beside ours",
       );
+    });
+
+    it("windowMenus.css ticks checked choices and keeps a dot for a radio choice", async function () {
+      if (!Zotero.isWin) this.skip();
+      const window = await openCenter();
+      const { document } = window;
+      assert.isTrue(
+        [...document.styleSheets].some(({ href }) =>
+          href?.endsWith("/windowMenus.css"),
+        ),
+      );
+      const popup = document.createXULElement("menupopup");
+      document.querySelector("popupset")!.append(popup);
+      try {
+        function choice(type: string, checked: boolean) {
+          const item = document.createXULElement("menuitem");
+          item.setAttribute("label", type);
+          item.setAttribute("type", type);
+          if (checked) item.setAttribute("checked", "true");
+          popup.append(item);
+          return item;
+        }
+        const ticked = [choice("checkbox", true), choice("checkbox", true)];
+        const other = choice("checkbox", false);
+        const radio = choice("radio", true);
+        prepared(popup);
+        const mark = (item: Element) => {
+          const { backgroundImage, maskImage } = css(item, "::before");
+          return `${backgroundImage} ${maskImage}`;
+        };
+        assert.include(mark(radio), "menu-radio");
+        for (const checked of ticked)
+          assert.match(
+            mark(checked),
+            /(?:check|tick)[^")]*\.svg/,
+            "checked entries use a tick",
+          );
+        assert.notInclude(
+          mark(other),
+          ".svg",
+          "unchecked entries have no mark",
+        );
+      } finally {
+        popup.remove();
+      }
     });
 
     it("have them in the chooser of a destination too", async function () {

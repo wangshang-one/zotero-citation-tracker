@@ -69,11 +69,22 @@
     color: var(--ct-text) !important;
     font-weight: 400;
   }
-  menupopup > menuitem[checked]::before,
+  menupopup > menuitem[checked="true"]::before,
   menulist > menupopup > menuitem[selected]::before {
     background: url("chrome://zotero/skin/win/menu-radio.svg") center / 16px
       no-repeat;
     fill: var(--ct-teal);
+  }
+  menupopup > menuitem[type="checkbox"][checked="true"]::before {
+    background-image: url("chrome://global/skin/icons/menu-check.svg");
+  }
+  /* Toolkit menu.css gives even enabled accelerators its disabled colour
+   * with menuitem:not([disabled]) > .menu-accel. Counts stay legible on hover. */
+  menupopup > menuitem:not([disabled]) > label.menu-accel {
+    color: var(--ct-text-secondary);
+  }
+  menupopup > menuitem[disabled] > label.menu-accel {
+    color: inherit;
   }
   /* The toolkit and Zotero draw their marks where an entry has its symbol. */
   menupopup > menuitem:not([image]) html|img.menu-icon {
@@ -86,11 +97,10 @@
 @media (-moz-platform: windows) and (-moz-windows-mica-popups) and (not (prefers-reduced-transparency)) and (not (forced-colors)) {
   menupopup {
     appearance: auto;
-    --ct-text-secondary: var(--ct-glass-secondary);
-    --ct-teal: var(--ct-glass-teal);
+    --ct-text-secondary: var(--ct-menu-secondary);
     --panel-background-color: color-mix(
       in srgb,
-      var(--ct-glass) var(--ct-menu-tint),
+      var(--ct-menu) var(--ct-menu-tint),
       transparent
     ) !important;
     --panel-border-color: transparent;

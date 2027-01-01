@@ -75,7 +75,23 @@ changed on evidence.
   papers are the default, because their data are worth something; theses, patents and the like are left alone even when they were chosen
   with the others, and cost no AI time. The user asks for a careful design of it.
   **How papers are chosen** (the user, 2027-01-01): a window with the whole directory of the Zotero library, as Zotero shows it, in which
-  any collection and any single paper can be ticked; in place of today's two ways (one collection, or what is selected in Zotero).
+  any collection and any single paper can be ticked; in place of today's two ways (one collection, or what is selected in Zotero). The drawing was approved the same day; its details are to be of one piece with the main window.
+  **Who checks the values** (the user, 2027-01-01): not the user one by one, for then the AI is of no use. Several models read at the same time and
+  check each other at the end; the user is asked about what they cannot settle. So for the trial with the twenty papers, and then as a
+  function of its own after the choice of papers and kinds: today no tool lets an AI say that a value is wrong.
+  **What a paper does not say** (the user, 2027-01-01) is not inferred, continuous operation for instance: it is marked as unknown or to be
+  verified.
+  **Efficiencies by their pump power** (the user, 2027-01-01): slope efficiency has three columns, incident (入射), launched (耦合) and
+  absorbed (吸收); so far launched stood with incident. Chinese: 斜效率.
+  **Rules for the AIs** (the user, 2027-01-01): how to read, how to check, how many models, who does what and which skills are designed
+  for the plugin as an architecture of its own, apart from the rules of its development.
+  [Design](doc/design/PAPER_READING_DESIGN.md), after the choice of papers and kinds.
+  **Which data are extracted** (the user, 2027-01-01): a third filter after papers and kinds. The data (power, energy, pulse duration and so on)
+  are ticked and arranged in groups, so that the AI has a direction and does not extract everything. What was extracted once is on record for the
+  paper; when other data are wanted later, the AI sees what has been done and does not do it again. Designed together with the choice of papers.
+  **Papers deleted in Zotero** (the user, 2027-01-01): their data need not be kept in the data of the plugin. In the trash they are gone from
+  everything that is shown and read, restored they are back; only a sure answer of Zotero counts as deleted.
+  **Items merged in Zotero** (the user, 2027-01-01): the data follow to the item that stays, by themselves.
 
 **Storage and synchronization**
 
@@ -96,6 +112,12 @@ changed on evidence.
 - **`zotero-11-only`** (2026-12-29, in place of `zotero-10-and-11` of 2026-12-22). From the item `zotero-11` on
   the plugin supports Zotero 11 only. The user upgrades both computers on the same day, once told that the
   plugin is ready, and stays on Zotero 10 until then. The version before it still supports Zotero 10.
+
+**The look**
+
+- **`mica`** (2027-01-01). Everything that lies over content has the material of Windows' own settings (Mica), so that
+  the whole interface is one; the frosted glass before it was hard to read.
+  [Design](doc/design/MAIN_WINDOW_DESIGN.md#6-what-lies-over-other-content).
 
 **The Map**
 
@@ -344,8 +366,8 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Shown** (2026-12-30, `paper-data\findings.md` of the records). An MCP service over HTTP runs inside a plugin of Zotero 11.0, and Claude Code and
   Codex connect to it and use its tools; in Claude Code the user allows the tools first.
 - **A guide for the AI** (the user's need, 2026-12-27: the same instructions should not have to be given again on every
-  computer and to every model, and be understood alike). How it is kept and what it says is not decided; many papers are about methods, not
-  lasers. First thoughts: `%LOCALAPPDATA%\agent-records\data-grapher\ai-guide.md`.
+  computer and to every model, and be understood alike). Many papers are about methods, not
+  lasers. Now designed in [How AIs read and check](doc/design/PAPER_READING_DESIGN.md).
 - **Remaining from `mcp-read`.** The acceptance on the real library with filled caches, old
   migrations and live monitoring, with the user's permission. The settings group that
   opens the companion goes with this item.

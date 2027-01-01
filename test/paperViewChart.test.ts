@@ -81,6 +81,14 @@ import {
   type Page,
 } from "./paperViewFixture";
 
+import { checkSurfaceContrast } from "./surfaceContrast";
+import {
+  checkPaint,
+  gutter,
+  hasMaterial,
+  stableTransmission,
+} from "./surfacePixels";
+
 const drawFigure: DrawFigure = figureOf;
 const figureFile: FigureFile = fileOfFigure;
 const figurePicture: FigurePicture = pictureOfFigure;
@@ -1952,6 +1960,67 @@ describe("The view of the data: the chart", function () {
       assert.isEmpty(cards.seen);
       assert.isNull(f.desk.shown().card, "the desk has closed it too");
     });
+
+  it("exposes Mica in the choice, export and notes sheets over the white figure", async function () {
+    const f = await onPlane([
+      ["one", spot(1500, 50)],
+      ["two", spot(1500, 50)],
+      ["unplotted", { [wavelength]: num("1560", "nm") }],
+    ]);
+    const page = await openChart(f.desk);
+    const dark = page.win.matchMedia("(prefers-color-scheme: dark)")!.matches;
+    const cut = hasMaterial(page.win);
+    for (const [name, open] of [
+      ["choice", () => page.pressAtPlace(place(1500, 50))],
+      ["export", () => page.press(page.act("export"))],
+      ["notes", () => page.press(page.act("chart-notes"))],
+    ] as const) {
+      open();
+      await aSheet(page);
+      await page.frames(1);
+      // Opening the sheet redraws the chart, including its SVG. Read both
+      // rectangles from the same drawing before picking the sample points.
+      const panel = page.one(".data-sheet");
+      const figure = page.figure;
+      assert.exists(figure, `the white figure is painted under ${name}`);
+      const points = await checkPaint(
+        page.win,
+        panel,
+        cut,
+        () => {
+          const bounds = figure!.getBoundingClientRect();
+          const overlap = gutter(panel.getBoundingClientRect()).filter(
+            ([x, y]) =>
+              x > bounds.left + 2 &&
+              x < bounds.right - 2 &&
+              y > bounds.top + 2 &&
+              y < bounds.bottom - 2,
+          );
+          assert.isNotEmpty(overlap, `${name} overlaps the figure`);
+          return overlap;
+        },
+        [figure!],
+      );
+      checkSurfaceContrast(panel, dark);
+      page.press(page.act("cancel", panel));
+      await noSheet(page);
+      await page.frames(1);
+      const revealed = page.figure;
+      assert.exists(revealed, `the figure is drawn after ${name} closes`);
+      const { samples: exposed } = await stableTransmission(
+        page.win,
+        [page.chart, revealed!],
+        () => points,
+      );
+      for (const sample of exposed)
+        assert.closeTo(
+          sample,
+          0,
+          0.025,
+          `the white figure is back after ${name}`,
+        );
+    }
+  });
 
   it("lets the list follow the dataset, and closes it when nothing is left in it", async function () {
     const f = await onPlane([

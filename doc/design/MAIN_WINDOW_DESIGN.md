@@ -5,15 +5,15 @@ leaves a working window. Where this document and another one disagree on the loo
 what is built. What the views do is owned by
 [the Center design](CITATION_CENTER_DESIGN.md) and [the Map design](CITATION_MAP_DESIGN.md).
 
-| Package | Content                                                                                                        | State                      |
-| ------- | -------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| A       | Named values and their check, ground, colours of meaning, states, menus, title bar                             | Built                      |
-| B       | The list: All and Unread, no viewing history, the number of unread citations, its footer, no folding, its rows | Built                      |
-| C       | The rail: the parts of the program, the state of the synchronization, the settings; the first copied signs     | Built                      |
-| D       | Toolbar and content: switches, filters, Paper Info, rows of results, wrapping, narrow windows                  | Built                      |
-| E       | Over the Map: controls, captions, years, footers, focus after Pause or Cancel                                  | Built                      |
-| F       | Details: frosted grounds, one way on after a stopped read, legend, scale, adding from a card, plain sentences  | Built                      |
-| Data    | Datasets, table, review list and result card                                                                   | Behind `paperData.enabled` |
+| Package | Content                                                                                                                         | State                      |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| A       | Named values and their check, ground, colours of meaning, states, menus, title bar                                              | Built                      |
+| B       | The list: All and Unread, no viewing history, the number of unread citations, its footer, no folding, its rows                  | Built                      |
+| C       | The rail: the parts of the program, the state of the synchronization, the settings; the first copied signs                      | Built                      |
+| D       | Toolbar and content: switches, filters, Paper Info, rows of results, wrapping, narrow windows                                   | Built                      |
+| E       | Over the Map: controls, captions, years, footers, focus after Pause or Cancel                                                   | Built                      |
+| F       | Details: grounds of what lies over content, one way on after a stopped read, legend, scale, adding from a card, plain sentences | Built                      |
+| Data    | Datasets, table, review list and result card                                                                                    | Behind `paperData.enabled` |
 
 With F the window for the citations is complete. The [Data design](PAPER_DATA_VIEW_DESIGN.md) owns the Data view and its acts. Decisions of the user are
 marked **user**; they are from 2026-12-26 unless a date says otherwise.
@@ -150,17 +150,22 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
 
 ## 6. What lies over other content
 
-- **Frosted glass** for the card of a work, Paper Info, the small controls over a Map and the footers (user, 2026-12-27), from one
-  set of values: a tint of 66 % of `#ffffff` in the light tone and of 62 % of `#26272e` in the dark one, over a blur of
-  28 px with 170 % saturation. In the dark tone the blur is also taken down to 55 % brightness: over a crowd of the brightest works light
-  text would else need a ground that is all but solid. The edge is a hairline of light, with a soft shadow. No refraction.
-  Lists, tables and the inspector are no glass.
-- _Its text_ has colours a step stronger than elsewhere (`--ct-glass-secondary` and its neighbours) and holds 4.5:1, signs and
-  focus 3:1, over the worst place of a full Map. A test calculates this from the brightest and the darkest crowd of works; a new tint or
-  colour has to pass it.
-- _Two traps of the engine._ Over the material of the system Gecko shows what is below the glass a second time, sharp: so an
-  opaque plate lies directly below each part of glass, exactly as large. And a canvas is composited on its own, which leaves the glass with nothing
-  to blur: the canvas of the light has a mask that hides nothing (`--ct-frost-canvas`) and stays in the picture.
+- **The same Mica as the window** (user, 2027-01-01, in place of the frosted glass of 2026-12-27, over which text was hard to read) for
+  everything that lies over content: the card of a work, Paper Info, the card, the sheets and the questions of the data, the controls over a
+  Map and the footers. Nothing of what lies below is seen through them, only the tone of the wallpaper, as in the settings of
+  Windows. What makes that legible is not the blur: the material takes the wallpaper alone and fixes its lightness (Microsoft's
+  source: tint `#202020` at 0.8 dark, `#F3F3F3` at 0.5 light, luminosity opacity 1.0 in both).
+- _How._ Gecko gives a page no way to draw the material, but the window lies on it. So what lies below a surface is cut out at its place:
+  one helper, [surfaceGround.ts](../../src/modules/surfaceGround.ts), one for each pane, keeps one SVG with a rounded hole for each surface that is shown, and puts a mask of these holes on
+  every layer below (one mask for each layer, because each has its own origin and a surface must not cut itself): the content with its tint, the veil over a Map, and where two overlap the lower surface with its edge and shadow. It follows sizes and
+  places before the frame is drawn, so that hole and surface change in one frame. Whatever moves a layer without changing its size tells the helper. A mask changes nothing for the pointer; what a question blocks stays blocked. Measured over 500 works with moving light: 60 frames a second, as without it.
+- _It fails legible._ A surface is opaque (`--ct-surface-solid`, `#2c2c2c` dark, `#f9f9f9` light) until the helper has cut its place, and wherever the
+  material is missing (rule 3); then there are no holes either. Once cut it takes the layer `--ct-surface`: `rgba(255,255,255,.05)` dark, `rgba(255,255,255,.6)` light.
+- _Not these:_ what only names something for a moment (a hint, the label of a point, the whole title of the star) is small and opaque, and menus have the frost of Zotero.
+- _Edge and shadow:_ a line of `rgba(255,255,255,.12)` dark and `rgba(0,0,0,.1)` light; `0 8px 24px` of black at .4 and .14. Footers have the
+  rule above them and no shadow. Corner 12 for cards, 8 for the rest.
+- _Its text_ has the colours of the window and holds 4.5:1, signs and focus 3:1, on the darkest and the lightest ground that Mica gives and on the
+  opaque one. Coloured text on a pressed control turns plain (rule 5). Gone are the blur, the darkening behind it, the plates, the mask of the canvas and the stronger colours for text on glass.
 - _The card_ has no ring around it, however it was opened (user, 2026-12-27). Opened with the keys, the focus is on the first thing in it that
   can be used, with its ring. The veil over the Map is light, so that the Map stays in sight.
 - **The controls over a Map** stand in one surface at the top of the trailing side: Orbits or Clusters, Lines and Years with
@@ -179,10 +184,11 @@ included. [windowMaterial.ts](../../src/modules/windowMaterial.ts) therefore wor
   [windowMenus.css](../../addon/content/windowMenus.css). The heading of a group is bold and no entry is; colour, size and place do not
   tell them apart (user, 2026-12-28). A menu with one group has no heading: its button names it. They are frosted as Zotero's own are: the system draws
   material, corner, edge and shadow, and our tint lies on it, 80 % light and 88 % dark. What the material of the system lets
-  through is not known, so the tint alone holds the contrast: at least 4.6:1 for every text but a disabled one over white and
+  through is not ours to set, so the tint alone holds the contrast: at least 4.6:1 for every text but a disabled one over white and
   over black. Where the system frosts no menus and with reduced transparency they are opaque, with corner 8, a quiet border
   and shadow. Zotero's own menus never change (user); forced colours, macOS and Linux keep the system's look.
 - Everything else here is opaque with reduced transparency, in forced colours and without the material.
+- A menu in which several can be chosen marks them with a tick, one in which one is chosen with the dot. Numbers at the end of an entry have the quieter colour of text at full strength.
 
 ## 7. Rail
 

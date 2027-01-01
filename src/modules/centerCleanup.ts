@@ -4,6 +4,8 @@ const ownerOrder = [
   "rail",
   "layout",
   "columns",
+  "sidebarGround",
+  "detailGround",
   "sidebar",
   "referenceIndexSubscription",
   "references",

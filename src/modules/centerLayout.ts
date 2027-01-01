@@ -18,6 +18,8 @@ export interface CenterLayoutHost {
   readonly document: Document;
   /** While the Map fills the window the columns give way to it. */
   isMapFullscreen(): boolean;
+  /** A layout observer can move a layer after its size was measured. */
+  updateDetailGround(): void;
 }
 
 interface SidebarDrag {
@@ -117,12 +119,13 @@ export class CenterLayout {
         "#citation-center-map-footer",
       );
       if (foot) {
-        this.footObserver = new Observer(() =>
+        this.footObserver = new Observer(() => {
           layout.style.setProperty(
             "--cc-map-foot",
             `${foot.getBoundingClientRect().height}px`,
-          ),
-        );
+          );
+          host.updateDetailGround();
+        });
         this.footObserver.observe(foot);
       }
       // Enlarged type can give the head of the list more lines; the toolbar
@@ -130,11 +133,12 @@ export class CenterLayout {
       const head = layout.querySelector<HTMLElement>(".cc-sidebar-header");
       if (head) {
         this.headObserver = new Observer(() => {
-          if (!this.host.isMapFullscreen())
-            layout.style.setProperty(
-              "--cc-head-height",
-              `${head.getBoundingClientRect().height}px`,
-            );
+          if (host.isMapFullscreen()) return;
+          layout.style.setProperty(
+            "--cc-head-height",
+            `${head.getBoundingClientRect().height}px`,
+          );
+          host.updateDetailGround();
         });
         this.headObserver.observe(head);
       }

@@ -142,14 +142,13 @@
   --ct-ground: var(--material-sidepane, #f2f2f2);
   --ct-content: var(--material-background, #ffffff);
   --ct-halo: var(--ct-content);
-  /* What lies over other content for as long as it is needed: the card of a work,
-   * the controls over the Map and the footers. */
-  --ct-glass-ground: var(--ct-overlay-solid);
-  --ct-glass-control: var(--ct-control);
-  --ct-glass-edge: var(--ct-frame);
-  --ct-glass-shadow: var(--ct-overlay-shadow);
-  --ct-frost: none;
-  --ct-frost-canvas: none;
+  /* Luminance in the SVG mask, independent of the window tone. */
+  --ct-mask-show: white;
+  --ct-mask-cut: black;
+  --ct-surface-solid: #f9f9f9;
+  --ct-surface: rgba(255, 255, 255, 0.6);
+  --ct-surface-edge: rgba(0, 0, 0, 0.1);
+  --ct-surface-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
 
   /* What the translucent set below takes instead. */
   --ct-content-tint: rgba(255, 255, 255, 0.5);
@@ -157,24 +156,10 @@
   --ct-overlay-solid: #ffffff;
   --ct-overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
   --ct-menu-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
-  /* The glass, one for all these parts: as much of its own colour as its text
-   * needs over the worst place of a full Map (toolbarAndContent.test.ts). */
-  --ct-glass: #ffffff;
-  /* Of a menu, whose material is the system's: so strong that the texts hold 4.5:1
-   * over white and over black without it. */
+  --ct-menu: #ffffff;
+  --ct-menu-secondary: #454850;
+  /* The tint alone keeps even the pointed count at 4.6:1 over black or white. */
   --ct-menu-tint: 80%;
-  --ct-glass-tint: 66%;
-  --ct-glass-frost: blur(28px) saturate(170%);
-  --ct-glass-control-tint: rgba(255, 255, 255, 0.55);
-  --ct-glass-edge-tint: rgba(255, 255, 255, 0.75);
-  --ct-glass-shadow-tint:
-    0 18px 50px rgba(20, 30, 50, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.14);
-  /* On glass the colours of text are a step stronger. */
-  --ct-glass-secondary: #4a4d55;
-  --ct-glass-teal: #00544d;
-  --ct-glass-green: #125a2e;
-  --ct-glass-blue: #1d4f9e;
-  --ct-glass-amber: #6f4000;
 
   /* The mark of OpenAlex: black, or white on a dark ground, and no other colour. */
   --ct-openalex: #000000;
@@ -253,21 +238,13 @@
     --ct-overlay-solid: #2c2c30;
     --ct-overlay-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
     --ct-menu-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-    --ct-glass: #26272e;
+    --ct-menu: #26272e;
+    --ct-menu-secondary: #c6c8cf;
     --ct-menu-tint: 88%;
-    --ct-glass-tint: 62%;
-    /* The brightest works are taken back, else light text would need a ground
-     * that is all but solid. */
-    --ct-glass-frost: blur(28px) saturate(170%) brightness(55%);
-    --ct-glass-control-tint: rgba(255, 255, 255, 0.08);
-    --ct-glass-edge-tint: rgba(255, 255, 255, 0.14);
-    --ct-glass-shadow-tint:
-      0 18px 50px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(0, 0, 0, 0.6);
-    --ct-glass-secondary: #c3c5cc;
-    --ct-glass-teal: #7ad8cb;
-    --ct-glass-green: #6fd494;
-    --ct-glass-blue: #a3c8ff;
-    --ct-glass-amber: #f4c06d;
+    --ct-surface-solid: #2c2c2c;
+    --ct-surface: rgba(255, 255, 255, 0.05);
+    --ct-surface-edge: rgba(255, 255, 255, 0.12);
+    --ct-surface-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     --ct-openalex: #ffffff;
 
     --map-year: #b1b6bf;
@@ -312,19 +289,6 @@
     --ct-ground: transparent;
     --ct-content: var(--ct-content-tint);
     --ct-halo: var(--ct-halo-tint);
-    --ct-glass-ground: color-mix(
-      in srgb,
-      var(--ct-glass) var(--ct-glass-tint),
-      transparent
-    );
-    --ct-glass-control: var(--ct-glass-control-tint);
-    --ct-glass-edge: var(--ct-glass-edge-tint);
-    --ct-glass-shadow: var(--ct-glass-shadow-tint);
-    --ct-frost: var(--ct-glass-frost);
-    /* A canvas is composited on its own, and a frosted ground then takes in
-     * nothing that lies below that canvas. A mask that hides nothing keeps the
-     * canvas in the picture of the window. */
-    --ct-frost-canvas: linear-gradient(#000000, #000000);
   }
 }
 
@@ -375,11 +339,9 @@
     --ct-content: Canvas;
     --ct-overlay-solid: Canvas;
     --ct-overlay-shadow: none;
-    --ct-glass-secondary: CanvasText;
-    --ct-glass-teal: LinkText;
-    --ct-glass-green: CanvasText;
-    --ct-glass-blue: CanvasText;
-    --ct-glass-amber: CanvasText;
+    --ct-surface-solid: Canvas;
+    --ct-surface-edge: ButtonBorder;
+    --ct-surface-shadow: none;
 
     --map-year: CanvasText;
     --map-guide: GrayText;

@@ -560,25 +560,15 @@
   position: relative;
   z-index: 8;
 }
-/* Glass blurs what lies below it. Over the material of the system the content is
- * translucent, and Gecko would show it a second time, sharp, through the glass.
- * So each part of glass has a place around it, and the place an opaque plate
- * below the content of the pane, exactly as large as the glass: nothing beside it
- * changes. A place has no z-index, so that its plate belongs to the pane. */
-:is(
-  .cc-card-place,
-  .map-corner-place,
-  #citation-center-detail-footer,
-  #citation-center-references-footer,
-  #citation-center-map-footer,
-  #citation-center-sidebar-footer
-)::before {
-  content: "";
+/* While cut, the tint belongs to a layer behind the content. */
+:is(.cc-detail-pane, .data-content):has(> .cc-content-tint) {
+  background: transparent;
+}
+.cc-content-tint {
   position: absolute;
-  z-index: -1;
   inset: 0;
-  border-radius: inherit;
-  background: var(--ct-halo);
+  z-index: -1;
+  background: var(--ct-content);
   pointer-events: none;
 }
 /* In the middle of what it lies over, as high as its card and never higher than
@@ -910,10 +900,6 @@
   box-sizing: border-box;
   padding: 14px 16px;
   border-radius: var(--ct-corner-card);
-  border: 1px solid var(--ct-glass-edge);
-  background: var(--ct-glass-ground);
-  backdrop-filter: var(--ct-frost);
-  box-shadow: var(--ct-glass-shadow);
 }
 /* The card has the focus only until the first key goes on from it; the ring
  * stands on what can be used (workCard.ts). */
@@ -1074,6 +1060,16 @@
 #citation-center-host .cc-work-card .map-position-symbol [data-map-lit] {
   --map-place: var(--map-position);
 }
+/* The orange needs a darker shade on the pointed and pressed fills. */
+@media (prefers-color-scheme: light) and (not (forced-colors)) {
+  #citation-center-host
+    .cc-work-card
+    button:is(:hover, :active):not([aria-disabled="true"])
+    .map-position-symbol
+    [data-map-lit] {
+    --map-place: var(--ct-amber);
+  }
+}
 #citation-center-host .cc-work-card .map-position-symbol [data-map-lit] path {
   stroke-width: 1.3;
 }
@@ -1120,6 +1116,7 @@
  * combined Map, and what is not known of the unread works. */
 #citation-center-map .map-top {
   position: absolute;
+  z-index: 6;
   top: var(--ct-space-2);
   inset-inline: var(--ct-space-4);
   display: flex;
@@ -1142,31 +1139,23 @@
 /* The controls stand at the trailing end in one line and take more lines only
  * where the whole width is too narrow, or in full view, where the title of the
  * star needs a part of it. */
-#citation-center-map .map-corner-place {
-  position: relative;
-  flex: 0 0 auto;
-  max-width: 100%;
-  margin-inline-start: auto;
-  border-radius: var(--ct-corner-surface);
-}
-#citation-center-map .map-star-title:not([hidden]) + .map-corner-place {
-  max-width: 65%;
-}
 #citation-center-map .map-corner {
   position: relative;
   z-index: 7;
   box-sizing: border-box;
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-inline-start: auto;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: var(--ct-space-2);
   padding: var(--ct-space-1);
-  border: 1px solid var(--ct-frame);
   border-radius: var(--ct-corner-surface);
-  background: var(--ct-glass-ground);
-  backdrop-filter: var(--ct-frost);
-  box-shadow: var(--ct-overlay-shadow);
+}
+#citation-center-map .map-star-title:not([hidden]) + .map-corner {
+  max-width: 65%;
 }
 /* One line, cut where it meets the controls; in full under the pointer and with
  * the focus, over the Map below it. */
@@ -1419,8 +1408,6 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
-  /* Else the frosted grounds over the Map show it sharp (windowValues.css). */
-  mask-image: var(--ct-frost-canvas);
 }
 #citation-center-map svg {
   width: 100%;
@@ -2006,6 +1993,7 @@
 
 .data-content {
   background: var(--ct-content);
+  position: relative;
   isolation: isolate;
 }
 
@@ -2304,6 +2292,7 @@
 
 #citation-center-host .data-body > .data-sheet {
   position: absolute;
+  border-radius: var(--ct-corner-surface);
   inset-block-start: var(--ct-space-4);
   inset-inline-start: 50%;
   transform: translateX(-50%);
@@ -2467,6 +2456,10 @@
   padding: 0;
   min-height: 0;
   text-align: start;
+}
+
+#citation-center-host .data-page-link:active {
+  color: var(--ct-text);
 }
 
 #citation-center-host .data-page-link:hover {

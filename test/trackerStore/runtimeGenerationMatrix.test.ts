@@ -931,9 +931,6 @@ function mapGraphic(graphic: CollectedGraphic): MapGraphic {
   // The line Zotero draws between two groups of a menu, in the theme's colour.
   if (pseudo && element.localName === "menuseparator")
     return { slot: "menuseparator", token };
-  // The opaque plate below the controls, for a computer without the material.
-  if (pseudo && element.classList.contains("map-corner-place"))
-    return { slot: "map-corner-plate", token };
   if (pseudo) return fixed;
   if (element.matches("img.menu-icon")) {
     const entry = element.closest("[data-map-layout] menuitem");
@@ -1087,7 +1084,6 @@ function expectedMapArtwork(
     ...Array.from({ length: 4 }, () => "map-reticle:" + root),
     // The ground of the controls.
     "map-corner",
-    "map-corner-plate",
     // Between the three groups of the Lines menu.
     "menuseparator",
     "menuseparator",

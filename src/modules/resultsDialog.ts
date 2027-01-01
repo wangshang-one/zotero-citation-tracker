@@ -23,6 +23,7 @@ import {
   type RelationshipIdentity,
   type RelationshipWork,
 } from "./relationshipData";
+import { surfaceGround } from "./surfaceGround";
 import { PaneFooter } from "./paneFooter";
 import {
   isOpenAlexRequestCancelled,
@@ -1089,6 +1090,19 @@ async function openCitationCenterDialog(
       document
         .getElementById("citation-center-sidebar-footer")
         ?.append(sidebarFooter.element);
+      const listPane = document.querySelector<HTMLElement>(".cc-sidebar")!;
+      cleanup.register(
+        "sidebarGround",
+        surfaceGround(listPane, [
+          { layer: listPane.querySelector<HTMLElement>(".cc-sidebar-header")! },
+          {
+            layer: listPane.querySelector<HTMLElement>(
+              "#citation-center-paper-list",
+            )!,
+          },
+          { layer: sidebarFooter.element, surface: sidebarFooter.element },
+        ]).dispose,
+      );
       const detailFooter = new PaneFooter(document, {
         scope:
           document.querySelector('[data-feedback-scope="detail"]') ?? undefined,
@@ -1600,6 +1614,23 @@ async function openCitationCenterDialog(
         { after: referenceView.main, footerAfter: referencesFooterHost },
       );
       cleanup.register("map", () => mapView.dispose());
+      const detailGround = surfaceGround(toolbarHost.parentElement!, [
+        { layer: toolbarHost },
+        {
+          layer: document.getElementById(
+            "citation-center-detail",
+          ) as HTMLElement,
+        },
+        { layer: referenceView.main },
+        { layer: detailFooter.element, surface: detailFooter.element },
+        {
+          layer: referenceView.footer.element,
+          surface: referenceView.footer.element,
+        },
+        ...mapView.groundLayers,
+        { layer: paperInfo.element, surface: paperInfo.element },
+      ]);
+      cleanup.register("detailGround", detailGround.dispose);
       mapView.setLines(mapLines(getPref("mapLines")));
       mapView.setLayout(mapLayoutChoice(getPref("mapLayout")));
       mapView.setYears(mapYearsChoice(getPref("mapYears")));
@@ -2102,6 +2133,7 @@ async function openCitationCenterDialog(
           // The Map region alone fills the window (doc/archive/MAP_REGION_PLAN.md);
           // the columns follow it. Never remembered.
           isMapFullscreen: () => mapView.fullscreen,
+          updateDetailGround: detailGround.update,
         },
         { sidebarWidth, preferredRatio: preferredSidebarRatio },
       );

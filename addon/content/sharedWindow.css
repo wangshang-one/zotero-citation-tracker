@@ -518,9 +518,6 @@
   overflow-x: hidden;
   scrollbar-width: thin;
   border-top: 1px solid var(--ct-line);
-  /* An overlay over the pane's content (2026-09-24). */
-  background: var(--ct-glass-ground);
-  backdrop-filter: var(--ct-frost);
 }
 /* What stopped and a message stand in one line where both have room. */
 .cc-pane-footer {
@@ -537,22 +534,18 @@
 .cc-pane-footer > :is(.cc-pane-statuses, .cc-pane-messages):empty {
   display: none;
 }
-/* The colours of text on the glass; the opaque ground takes them as well. */
 .cc-pane-footer,
 .cc-work-card,
 .map-corner {
-  --ct-text-secondary: var(--ct-glass-secondary);
-  --ct-teal: var(--ct-glass-teal);
-  --ct-green: var(--ct-glass-green);
-  --ct-blue: var(--ct-glass-blue);
-  --ct-amber: var(--ct-glass-amber);
-  --ct-control: var(--ct-glass-control);
-  --ct-control-pointer: color-mix(in srgb, var(--ct-control), var(--ct-ink) 8%);
-  --ct-control-pressed: color-mix(
-    in srgb,
-    var(--ct-control),
-    var(--ct-ink) 14%
-  );
+  background: var(--ct-surface-solid);
+}
+:is(.cc-pane-footer, .cc-work-card, .map-corner)[data-cut] {
+  background: var(--ct-surface);
+}
+.cc-work-card,
+.map-corner {
+  border: 1px solid var(--ct-surface-edge);
+  box-shadow: var(--ct-surface-shadow);
 }
 /* One build for every row: the text, whole, and what can be done at the trailing
  * edge. A read that runs has its bar above them. */

@@ -25,6 +25,9 @@ import {
   type Page,
 } from "./paperViewFixture";
 
+import { checkSurfaceContrast } from "./surfaceContrast";
+import { checkPaint, hasMaterial } from "./surfacePixels";
+
 const DUPLICATE = "users/7/items/HHHH8888";
 const OUT = "users/7/items/JJJJ9999";
 const UNREADABLE = "users/7/items/KKKK2222";
@@ -603,6 +606,12 @@ describe("The view of the data: papers and drafts", function () {
     const page = await openView(stage.desk);
     page.press(page.act("drafts"));
     await until(() => page.acts("open-draft").length, "the drafts");
+    const sheet = page.one(".data-sheet");
+    await checkPaint(page.win, sheet, hasMaterial(page.win));
+    checkSurfaceContrast(
+      sheet,
+      page.win.matchMedia("(prefers-color-scheme: dark)")!.matches,
+    );
     stage.show((view) => ({ ...view, drafts: [] }));
     await page.drawn();
     page.key("Enter", page.act("cancel"));

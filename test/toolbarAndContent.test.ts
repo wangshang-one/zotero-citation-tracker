@@ -43,6 +43,22 @@ import { clearPref } from "../src/utils/prefs";
 import { chooseView, shownView, viewEntry } from "./centerToolbar";
 import { keyboard } from "./keyboard";
 import { pluginInstance } from "./pluginInstance";
+import { checkSurfaceContrast } from "./surfaceContrast";
+import {
+  center,
+  checkPaint,
+  checkSurfaceHoles,
+  checkSurfaceMasks,
+  clickAt,
+  gutter,
+  hasMaterial,
+  position,
+  stableTransmission,
+  surfaceGround,
+  surfaceValue,
+  type SurfaceLayer,
+  watchLayoutFrames,
+} from "./surfacePixels";
 import {
   cleanupRuntime,
   itemPath,
@@ -1003,6 +1019,29 @@ describe("The toolbar and the content of the main window", function () {
       await shows("citations");
       info().click();
     };
+
+    it("cuts the results under Paper Info for a work opened from a result", async function () {
+      await start(open, "references");
+      await shows("references");
+      row("W9104")
+        .querySelector<HTMLElement>('[data-card-action="views"]')!
+        .click();
+      [...doc.querySelectorAll("#zotero-craft-location-popup menuitem")]
+        .find(
+          (entry) =>
+            entry.getAttribute("label") === centerViewMenuLabel("citations"),
+        )!
+        .dispatchEvent(new win.Event("command", { bubbles: true }));
+      await until(
+        () => shownView(doc) === "citations" && row("W9102"),
+        "the result's citations",
+      );
+      info().click();
+      const paper = card();
+      await until(() => visible(paper), "the result's card");
+      assert.equal(paper.getAttribute("aria-label"), "Without a DOI");
+      await checkPaint(win, paper, hasMaterial(win));
+    });
 
     it("puts the id first under an untitled work without a DOI", async function () {
       await citationInfo("W9195");
@@ -3293,41 +3332,17 @@ describe("The toolbar and the content of the main window", function () {
           assert.isNotEmpty(control.title);
           assert.equal(control.getAttribute("aria-label"), control.title);
         }
-      const glass = (element: Element, edge: string, round: string) => {
-        const style = css(element);
-        assert.equal(style.backgroundColor, role("--ct-glass-ground"));
-        assert.equal(style.borderTopColor, role(edge));
-        assert.equal(style.borderTopLeftRadius, round);
-        assert.notEqual(style.boxShadow, "none");
-      };
-      glass(corner(), "--ct-frame", "8px");
-      // Point 5 of rule 6: both cards of a work.
-      const cards = [card(), $(`${map} [data-map-card="node"]`)];
-      for (const one of cards) glass(one, "--ct-glass-edge", "12px");
-      assert.equal(css(footer()).backgroundColor, role("--ct-glass-ground"));
-      // Seen in a real window: glass shows the Map sharp when a canvas below it
-      // is composited on its own, and when what lies below is not opaque.
-      const mica = win.matchMedia(
-        "(-moz-windows-mica) and (not (prefers-reduced-transparency)) and (not (forced-colors))",
-      )!.matches;
-      const canvases = [
-        ...doc.querySelectorAll<HTMLCanvasElement>(`${map} canvas`),
-      ];
-      assert.isNotEmpty(canvases);
-      for (const canvas of canvases)
-        assert.equal(css(canvas).maskImage !== "none", mica);
-      for (const [part, place] of [
-        [corner(), corner().parentElement!],
-        ...cards.map((one) => [one, one.parentElement!]),
-        [footer(), footer().parentElement!],
-      ]) {
-        assert.equal(css(part).backdropFilter !== "none", mica);
-        const plate = win.getComputedStyle(place, "::before")!;
-        assert.equal(plate.backgroundColor, role("--ct-halo"));
-        assert.match(plate.backgroundColor, /^rgb\(/, "opaque");
-        assert.equal(plate.zIndex, "-1");
-        assert.equal(css(place).zIndex, "auto");
-      }
+      const tools = corner();
+      surfaceGround(tools, hasMaterial(win));
+      assert.equal(
+        css(tools).borderTopColor,
+        surfaceValue(tools, "surface-edge"),
+      );
+      assert.equal(css(tools).borderTopLeftRadius, "8px");
+      assert.equal(
+        css(tools).boxShadow,
+        surfaceValue(tools, "surface-shadow", "boxShadow"),
+      );
       for (const control of controls()) {
         assert.equal(css(control).backgroundColor, "rgba(0, 0, 0, 0)");
         const fill = (...states: string[]) =>
@@ -3344,16 +3359,14 @@ describe("The toolbar and the content of the main window", function () {
         });
       }
       Services.prefs.setIntPref("ui.prefersReducedTransparency", 1);
+      const cards = [card(), $(`${map} [data-map-card="node"]`)];
       try {
         await until(
           () => win.matchMedia("(prefers-reduced-transparency)")!.matches,
           "no transparency",
         );
         for (const element of [corner(), footer(), ...cards])
-          assert.equal(
-            css(element).backgroundColor,
-            role("--ct-overlay-solid"),
-          );
+          surfaceGround(element, false);
       } finally {
         Services.prefs.clearUserPref("ui.prefersReducedTransparency");
       }
@@ -3525,7 +3538,7 @@ describe("The toolbar and the content of the main window", function () {
         ["←", getString("map-side-references", { args: { count: 3 } })],
       );
       const text = status()!.firstElementChild!;
-      assert.equal(css(text).color, role("--ct-glass-amber"));
+      assert.equal(css(text).color, role("--ct-amber"));
       // Point 4: Continue is the main button, with Refresh beside it.
       const again = $<HTMLButtonElement>("#citation-center-refresh-again");
       assert.isTrue(visible(again));
@@ -4035,16 +4048,648 @@ describe("The toolbar and the content of the main window", function () {
       await close();
     });
 
-    // Fault: a ground so thin that a text on it is lost over some place of a
-    // Map. The glass blurs what is below it, so the picture of a full Map is
-    // blurred alike here and every place of it is measured. The values of the
-    // glass stand on every system, also where its ground is opaque.
+    const popup = () => $<HTMLElement>(`${map} [data-map-card="node"]`);
+    const openNode = async (id = "W9102") => {
+      $(`${map} [data-map-node="${id}"]`).dispatchEvent(
+        new win.MouseEvent("contextmenu", { bubbles: true }),
+      );
+      await until(() => visible(popup()), "the work's card");
+    };
+    const nextFrame = () =>
+      new Promise<void>((resolve) =>
+        win.requestAnimationFrame(() => resolve()),
+      );
+    const showInfo = async () => {
+      info().click();
+      await until(() => visible(card()), "Paper Info");
+      return card();
+    };
+
+    /** Map paint order, including the other layers of its detail pane. */
+    const mapLayers = (): SurfaceLayer[] => {
+      const surface = (one: HTMLElement) => ({ layer: one, surface: one });
+      return [
+        { layer: $("#citation-center-detail-toolbar") },
+        { layer: $("#citation-center-detail") },
+        { layer: $("#citation-center-references") },
+        surface($("#citation-center-citations-footer .cc-pane-footer")),
+        surface($("#citation-center-references-footer .cc-pane-footer")),
+        { layer: $(`${map} .map-graph`) },
+        { layer: $(`${map} .map-legend`) },
+        { layer: $(`${map} .map-top`), surface: corner() },
+        { layer: $(`${map} .map-scrim`) },
+        surface(footer()),
+        surface(popup()),
+        surface(card()),
+      ];
+    };
+
+    function watchMapMasks(
+      pane: HTMLElement,
+      layers: SurfaceLayer[],
+      phase: () => string,
+    ) {
+      const seen = new Set<string>();
+      let failure: Error | undefined;
+      const frames = watchLayoutFrames(
+        win,
+        pane,
+        () => {
+          const label = phase();
+          try {
+            checkSurfaceMasks(pane, layers);
+            return { label };
+          } catch (error) {
+            return { label, error: new Error(`${label}: ${String(error)}`) };
+          }
+        },
+        (reading) => {
+          seen.add(reading.label);
+          failure ??= reading.error;
+        },
+        {
+          watchCutChanges: true,
+          watched: [
+            pane,
+            ...layers.flatMap(({ layer, surface }) =>
+              surface && surface !== layer ? [layer, surface] : [layer],
+            ),
+          ],
+          missed: () => {
+            failure ??= new Error(`${phase()}: a layout frame was not sampled`);
+          },
+        },
+      );
+      return {
+        stop: frames.stop,
+        async finish(expected: string[]) {
+          await frames.finish();
+          if (failure) throw failure;
+          for (const label of expected)
+            assert.isTrue(seen.has(label), `sampled ${label}`);
+        },
+      };
+    }
+
+    it("keeps every layer's cut aligned while a narrow Map's footer grows and shrinks", async function () {
+      await start(open, "both-map");
+      await shows("both-map");
+      if (!hasMaterial(win)) this.skip();
+      await until(() => footer().hidden && !main().disabled, "all is read");
+      await widen(480);
+      const pane = $<HTMLElement>(".cc-detail-pane");
+      const foot = paneFooterFor($(map))!;
+      const legend = $(`${map} .map-legend`);
+      const layers = mapLayers();
+      await openNode();
+      const work = popup();
+      work.querySelector("h2")!.textContent =
+        "Long title of the open paper. ".repeat(50);
+      foot.setStatus("surface-test", "Short status");
+      await checkPaint(win, work, true, undefined, [legend, foot.element]);
+      const short = box(legend);
+      const shortHeight = box(foot.element).height;
+      const assertOverlap = () => {
+        const [a, b] = [box(legend), box(work)];
+        assert.isAbove(
+          Math.min(a.right, b.right) - Math.max(a.left, b.left),
+          1,
+          "legend overlaps the card horizontally",
+        );
+        assert.isAbove(
+          Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top),
+          1,
+          "legend overlaps the card vertically",
+        );
+      };
+      assertOverlap();
+      checkSurfaceMasks(pane, layers);
+
+      let phase = "footer grows";
+      const frames = watchMapMasks(pane, layers, () => phase);
+      try {
+        foot.setStatus("surface-test", "A long footer status. ".repeat(140));
+        const settled = () =>
+          stableTransmission(win, [pane, legend, foot.element, work], () => []);
+        await settled();
+        const tall = box(legend);
+        assert.isAbove(box(foot.element).height, shortHeight + 1);
+        assert.isBelow(tall.top, short.top - 1, "the legend moved up");
+        assert.closeTo(
+          tall.width,
+          short.width,
+          0.5,
+          "the legend kept its width",
+        );
+        assert.closeTo(
+          tall.height,
+          short.height,
+          0.5,
+          "the legend kept its height",
+        );
+        assertOverlap();
+
+        phase = "footer shrinks";
+        foot.setStatus("surface-test", "Short status");
+        await settled();
+        const back = box(legend);
+        assert.closeTo(
+          box(foot.element).height,
+          shortHeight,
+          0.5,
+          "the footer shrank",
+        );
+        assert.closeTo(back.top, short.top, 0.5, "the legend came back down");
+        assert.closeTo(
+          back.width,
+          tall.width,
+          0.5,
+          "the legend kept its width",
+        );
+        assert.closeTo(
+          back.height,
+          tall.height,
+          0.5,
+          "the legend kept its height",
+        );
+        assertOverlap();
+        await frames.finish(["footer grows", "footer shrinks"]);
+      } finally {
+        frames.stop();
+      }
+    });
+
+    it("clears the closed window's cuts and draws fresh cuts when the Map reopens", async function () {
+      await start(open, "both-map");
+      await shows("both-map");
+      if (!hasMaterial(win)) this.skip();
+      await until(() => footer().hidden && !main().disabled, "all is read");
+      await openNode();
+      await checkPaint(win, popup(), true);
+      const oldWindow = win;
+      const oldPane = $<HTMLElement>(".cc-detail-pane");
+      const oldLayers = mapLayers();
+      checkSurfaceMasks(oldPane, oldLayers);
+      const oldMasks = [
+        ...oldPane.querySelectorAll(
+          'mask[id^="ct-mask-"], rect[id^="ct-hole-"]',
+        ),
+      ];
+      assert.isNotEmpty(oldMasks, "the open card was cut");
+      let cleanup:
+        | { connected: Element[]; masked: HTMLElement[]; cut: Element[] }
+        | undefined;
+      oldWindow.addEventListener(
+        "unload",
+        () => {
+          cleanup = {
+            connected: oldMasks.filter((one) => one.isConnected),
+            masked: oldLayers
+              .map(({ layer }) => layer)
+              .filter((layer) => layer.style.maskImage.includes("#ct-mask-")),
+            cut: [...oldPane.querySelectorAll("[data-cut]")],
+          };
+        },
+        { once: true },
+      );
+      oldWindow.close();
+      await until(() => oldWindow.closed && cleanup, "the window unloaded");
+      assert.isEmpty(cleanup!.connected, "old SVG definitions were detached");
+      assert.isEmpty(cleanup!.masked, "old layers lost their masks");
+      assert.isEmpty(cleanup!.cut, "old surfaces lost their cut marks");
+
+      await start(open, "both-map");
+      await shows("both-map");
+      assert.notStrictEqual(win, oldWindow, "a fresh window");
+      assert.isTrue(hasMaterial(win), "the reopened window has Mica");
+      await until(
+        () => footer().hidden && !main().disabled,
+        "all is read again",
+      );
+      assert.isFalse(visible(popup()), "the old card stays closed");
+      const newPane = $<HTMLElement>(".cc-detail-pane");
+      const newLayers = mapLayers();
+      await checkPaint(win, corner(), true);
+      checkSurfaceMasks(newPane, newLayers);
+      await openNode();
+      await checkPaint(win, popup(), true);
+      checkSurfaceMasks(newPane, newLayers);
+    });
+
+    it("keeps the open work and its cuts through entry to and exit from full Map view", async function () {
+      await start(open, "both-map");
+      await shows("both-map");
+      if (!hasMaterial(win)) this.skip();
+      await until(() => footer().hidden && !main().disabled, "all is read");
+      await openNode();
+      const pane = $<HTMLElement>(".cc-detail-pane");
+      const work = popup();
+      const title = work.getAttribute("aria-label");
+      const layers = mapLayers();
+      await checkPaint(win, work, true);
+      const normal = box(pane);
+      let phase = "entering full view";
+      const frames = watchMapMasks(pane, layers, () => phase);
+      try {
+        // Invoke the view control while the veil still owns outside clicks.
+        await full(true);
+        assert.isTrue(visible(work), "the card stays open in full view");
+        assert.equal(work.getAttribute("aria-label"), title);
+        await checkPaint(win, work, true);
+        assert.isAbove(box(pane).width, normal.width + 1, "the Map expanded");
+
+        phase = "leaving full view";
+        await full(false);
+        assert.isTrue(
+          visible(work),
+          "the card stays open on leaving full view",
+        );
+        assert.equal(work.getAttribute("aria-label"), title);
+        await checkPaint(win, work, true);
+        assert.closeTo(
+          box(pane).width,
+          normal.width,
+          0.5,
+          "the pane gets its width back",
+        );
+        await frames.finish(["entering full view", "leaving full view"]);
+      } finally {
+        frames.stop();
+      }
+    });
+
+    it("cuts the full Map, its veil and lower surfaces, with the card's rounded corners", async function () {
+      crowd = 90;
+      await start(open, "both-map");
+      await shows("both-map");
+      if (!hasMaterial(win)) this.skip();
+      await full(true);
+      await checkPaint(win, corner(), true);
+      await openNode();
+      const work = popup();
+      const veil = $<HTMLElement>(`${map} .map-scrim`);
+      assert.equal(css(work).borderTopLeftRadius, "12px");
+      assert.equal(
+        css(work).borderTopColor,
+        surfaceValue(work, "surface-edge"),
+      );
+      assert.equal(
+        css(work).boxShadow,
+        surfaceValue(work, "surface-shadow", "boxShadow"),
+      );
+      await checkPaint(win, work, true);
+
+      // Give the veil a wholly opaque paint to distinguish a rounded cut
+      // from a rectangular one. Hit testing continues to use the real veil.
+      veil.style.setProperty("background-color", "#234567", "important");
+      try {
+        await checkPaint(win, work, true);
+        const {
+          samples: [cornerPixel],
+        } = await stableTransmission(win, [work, veil], () => {
+          const { left, top } = box(work);
+          return [[left + 1, top + 1]];
+        });
+        assert.isBelow(
+          cornerPixel,
+          0.025,
+          "the veil survives outside the rounded corner",
+        );
+      } finally {
+        veil.style.removeProperty("background-color");
+      }
+
+      let underlyingClicks = 0;
+      const below = $(`${map} .map-graph`);
+      below.addEventListener("click", () => underlyingClicks++);
+      const { left, top } = box(work);
+      const veilPoint = [left - 7, top + 20] as const;
+      assert.equal(
+        doc.elementFromPoint(...veilPoint),
+        veil,
+        "the veil owns the click",
+      );
+      clickAt(win, veilPoint);
+      await until(() => !visible(work), "one click closes the card");
+      assert.equal(underlyingClicks, 0);
+      const mapSurface = $(`${map} .map-surface`);
+      const {
+        samples: [coveredAgain],
+      } = await stableTransmission(win, [mapSurface], () => [
+        center(box(mapSurface)),
+      ]);
+      assert.isBelow(
+        coveredAgain,
+        0.8,
+        "the Map's content tint fills the former hole",
+      );
+    });
+
+    it("moves the cut in the same frame as the card and a growing footer", async function () {
+      await start(open, "both-map");
+      await shows("both-map");
+      if (!hasMaterial(win)) this.skip();
+      await widen(870);
+      const work = popup();
+      const pane = $<HTMLElement>(".cc-detail-pane");
+      const mapSurface = $(`${map} .map-surface`);
+      const foot = paneFooterFor($(map))!;
+      assert.exists(foot, "Map footer");
+      const watched = [pane, mapSurface, work, foot.element, corner()];
+      const surfaces = () => [
+        work,
+        card(),
+        corner(),
+        ...pane.querySelectorAll<HTMLElement>(".cc-pane-footer"),
+      ];
+      const sampled = new Map<string, boolean>();
+      let phase = "opening";
+      let priorLayout = watched.map(position).join(";");
+      let frameError: unknown;
+      const frames = watchLayoutFrames(
+        win,
+        pane,
+        () => {
+          const layout = watched.map(position).join(";");
+          try {
+            checkSurfaceHoles(pane, surfaces());
+            return { layout, phase };
+          } catch (error) {
+            return {
+              layout,
+              phase,
+              error: new Error(`${phase}: ${String(error)}`),
+            };
+          }
+        },
+        (reading) => {
+          frameError ??= reading.error;
+          sampled.set(
+            reading.phase,
+            sampled.get(reading.phase) === true ||
+              reading.layout !== priorLayout,
+          );
+          priorLayout = reading.layout;
+        },
+        {
+          watchCutChanges: true,
+          watched: [
+            ...new Set([...watched, ...surfaces(), $(`${map} .map-top`)]),
+          ],
+          missed: () => {
+            frameError ??= new Error(
+              `${phase}: a layout frame was not sampled`,
+            );
+          },
+        },
+      );
+
+      try {
+        await openNode();
+        foot.setStatus("surface-test", "Short status");
+        await checkPaint(win, work, true, undefined, watched);
+        const startFoot = box(foot.element);
+        const heading = work.querySelector("h2")!;
+        const old = box(work);
+        const moved = async (from: DOMRect, what: string) => {
+          await checkPaint(win, work, true, undefined, watched);
+          const { samples } = await stableTransmission(win, watched, () => {
+            const current = box(work);
+            const area = box(mapSurface);
+            return gutter(from).filter(
+              ([x, y]) =>
+                x > area.left &&
+                x < area.right &&
+                y > area.top &&
+                y < area.bottom &&
+                (x < current.left - 1 ||
+                  x > current.right + 1 ||
+                  y < current.top - 1 ||
+                  y > current.bottom + 1),
+            );
+          });
+          for (const sample of samples)
+            assert.isBelow(
+              sample,
+              0.8,
+              `${what}: formerly covered pixels are painted again`,
+            );
+          if (frameError) throw frameError;
+        };
+        phase = "longer title";
+        heading.textContent = "Longer title of this paper. ".repeat(20);
+        await nextFrame();
+        assert.isAbove(box(work).height, old.height);
+        await moved(old, phase);
+
+        phase = "window resize";
+        const beforeResize = box(work);
+        await widen(640);
+        await moved(beforeResize, phase);
+        phase = "splitter";
+        const splitter = $("#citation-center-splitter");
+        const prior = splitter.getAttribute("aria-valuenow");
+        const beforeSplitter = box(work);
+        splitter.dispatchEvent(
+          new win.KeyboardEvent("keydown", {
+            key: "ArrowRight",
+            shiftKey: true,
+            bubbles: true,
+          }),
+        );
+        await nextFrame();
+        assert.notEqual(
+          splitter.getAttribute("aria-valuenow"),
+          prior,
+          "the splitter moved",
+        );
+        await moved(beforeSplitter, phase);
+        phase = "larger type";
+        const beforeType = box(work);
+        await type("1.50");
+        await moved(beforeType, phase);
+
+        phase = "growing footer";
+        foot.setStatus("surface-test", "A long footer status. ".repeat(140));
+        await checkPaint(
+          win,
+          work,
+          true,
+          () => {
+            const f = box(foot.element);
+            assert.isAbove(f.height, startFoot.height);
+            const overlap = gutter(box(work)).filter(
+              ([x, y]) =>
+                x > f.left + 2 &&
+                x < f.right - 2 &&
+                y > f.top + 2 &&
+                y < f.bottom - 2,
+            );
+            assert.isNotEmpty(
+              overlap,
+              "the lower footer overlaps the work card",
+            );
+            return overlap;
+          },
+          watched,
+        );
+
+        phase = "switching view";
+        const oldPlace = center(box(work));
+        chooseView(doc, "citations");
+        await shows("citations");
+        assert.isFalse(visible(work));
+        const {
+          samples: [restored],
+        } = await stableTransmission(win, [...watched, $(list())], () => [
+          oldPlace,
+        ]);
+        assert.isBelow(
+          restored,
+          0.8,
+          "switching view restores the content tint",
+        );
+        await shows("both-map");
+        await checkPaint(win, corner(), true, undefined, watched);
+        assert.isFalse(visible(popup()), "the old card stays closed");
+        await frames.finish();
+        if (frameError) throw frameError;
+        for (const what of [
+          "opening",
+          "longer title",
+          "window resize",
+          "splitter",
+          "larger type",
+          "growing footer",
+          "switching view",
+        ])
+          assert.isTrue(sampled.has(what), `sampled a frame during ${what}`);
+        for (const what of ["longer title", "splitter", "growing footer"])
+          assert.isTrue(
+            sampled.get(what),
+            `sampled a changed layout during ${what}`,
+          );
+      } finally {
+        frames.stop();
+      }
+    });
+
+    it("covers Paper Info on the results and on the Map, and the four citation footers", async function () {
+      await start(open, "citations");
+      const sidebar = paneFooterFor($('[data-feedback-scope="sidebar"]'))!;
+      sidebar.setStatus("surface-test", "Sidebar status");
+      await nextFrame();
+      await checkPaint(win, sidebar.element, hasMaterial(win));
+      for (const [view, scope] of [
+        ["citations", '[data-feedback-scope="detail"]'],
+        ["references", "#citation-center-references"],
+        ["both-map", map],
+      ] as const) {
+        await shows(view);
+        const foot = paneFooterFor($(scope))!;
+        assert.exists(foot, view);
+        foot.setStatus("surface-test", "View status");
+        await nextFrame();
+        await checkPaint(win, foot.element, hasMaterial(win));
+        assert.equal(css(foot.element).boxShadow, "none");
+        foot.setStatus("surface-test", null);
+        const paper = await showInfo();
+        const cut = hasMaterial(win);
+        await checkPaint(win, paper, cut);
+        const point = center(box(paper));
+        info().click();
+        await until(() => !visible(paper), "Paper Info closed");
+        assert.isFalse(paper.hasAttribute("data-cut"), view);
+        if (cut) {
+          const {
+            samples: [restored],
+          } = await stableTransmission(
+            win,
+            [paper, $(".cc-detail-pane"), $(scope)],
+            () => [point],
+          );
+          assert.isBelow(restored, 0.8, `${view}: content tint is restored`);
+        }
+      }
+    });
+
+    it("makes an open card opaque as material, transparency or forced colours change", async function () {
+      await start(open, "both-map");
+      await shows("both-map");
+      const masks = () =>
+        [...doc.querySelectorAll<HTMLElement>("#citation-center-host *")]
+          .filter((one) => one.namespaceURI === "http://www.w3.org/1999/xhtml")
+          .map((one) => css(one).maskImage)
+          .filter((mask) => mask !== "none" && mask.includes("url("));
+      const unregistered = workCardElement(doc);
+      $("#citation-center-host").append(unregistered);
+      try {
+        surfaceGround(unregistered, false);
+      } finally {
+        unregistered.remove();
+      }
+      await openNode();
+      if (!hasMaterial(win)) {
+        await checkPaint(win, popup(), false);
+        surfaceGround(corner(), false);
+        assert.isEmpty(masks(), "no cuts on this platform");
+        return;
+      }
+      const context = win.browsingContext as unknown as {
+        forcedColorsOverride: "none" | "active";
+      };
+      const prefs = Services.prefs;
+      const defaults = prefs.getDefaultBranch("");
+      const mica = "widget.windows.mica";
+      const transparency = "ui.prefersReducedTransparency";
+      const saved = prefs.prefHasUserValue(transparency)
+        ? prefs.getIntPref(transparency)
+        : undefined;
+      const originalMica = defaults.getBoolPref(mica);
+      for (const [what, disable, restore] of [
+        [
+          "Mica",
+          () => defaults.setBoolPref(mica, false),
+          () => defaults.setBoolPref(mica, originalMica),
+        ],
+        [
+          "reduced transparency",
+          () => prefs.setIntPref(transparency, 1),
+          () =>
+            saved === undefined
+              ? prefs.clearUserPref(transparency)
+              : prefs.setIntPref(transparency, saved),
+        ],
+        [
+          "forced colours",
+          () => {
+            context.forcedColorsOverride = "active";
+          },
+          () => {
+            context.forcedColorsOverride = "none";
+          },
+        ],
+      ] as const) {
+        await checkPaint(win, popup(), true);
+        disable();
+        try {
+          await until(() => !hasMaterial(win), what);
+          await nextFrame();
+          await checkPaint(win, popup(), false);
+          surfaceGround(corner(), false);
+          assert.isEmpty(masks(), what);
+        } finally {
+          restore();
+        }
+        await until(() => hasMaterial(win), `${what} restored`);
+        await nextFrame();
+        assert.isTrue(visible(popup()), "the same card remains open");
+      }
+      await checkPaint(win, popup(), true);
+    });
+
     for (const tone of ["light", "dark"] as const)
-      it(`keep every text on the glass at 4.5:1 and the focus at 3:1 over the worst place of a full Map, ${tone}`, async function () {
-        this.timeout(180_000);
-        // The colours of the Map that are farthest from those of the tone.
-        crowd = 90;
-        cites = tone === "dark" ? 10_000 : 0;
+      it(`keeps text and signs legible on the work card, Paper Info, Map controls and footer, ${tone}`, async function () {
         await start(open, "both-map");
         await shows("both-map");
         (
@@ -4056,229 +4701,22 @@ describe("The toolbar and the content of the main window", function () {
           () => win.matchMedia(`(prefers-color-scheme: ${tone})`)!.matches,
           tone,
         );
-        await until(() => footer().hidden && !main().disabled, "all is read");
-        await widen(1000);
-        type Colour = [number, number, number, number];
-        const paper = (width: number, height: number) => {
-          const canvas = doc.createElementNS(
-            "http://www.w3.org/1999/xhtml",
-            "canvas",
-          ) as HTMLCanvasElement;
-          [canvas.width, canvas.height] = [width, height];
-          return canvas.getContext("2d") as unknown as CanvasRenderingContext2D;
-        };
-        const dot = paper(1, 1);
-        /** Any colour of a style, also one that is mixed. */
-        const rgba = (colour: string): Colour => {
-          dot.clearRect(0, 0, 1, 1);
-          dot.fillStyle = colour;
-          dot.fillRect(0, 0, 1, 1);
-          const [r, g, b, a] = dot.getImageData(0, 0, 1, 1).data;
-          return [r, g, b, a / 255];
-        };
-        const over = (below: number[], top: Colour): Colour => [
-          ...([0, 1, 2].map(
-            (n) => top[n] * top[3] + below[n] * (1 - top[3]),
-          ) as [number, number, number]),
-          1,
-        ];
-        const luminance = (colour: number[]) => {
-          const [r, g, b] = colour.slice(0, 3).map((value) => {
-            const c = value / 255;
-            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-          });
-          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        };
-        const contrast = (one: number[], other: number[]) => {
-          const [high, low] = [luminance(one), luminance(other)].sort(
-            (a, b) => b - a,
-          );
-          return (high + 0.05) / (low + 0.05);
-        };
-
-        /** The places of the Map as they are below a frosted ground. */
-        const surface = $(`${map} .map-surface`);
-        const shot = async (veil?: string) => {
-          const { left, top, width, height } = box(surface);
-          const picture = await (
-            win.browsingContext as unknown as {
-              currentWindowGlobal: {
-                drawSnapshot(
-                  rect: DOMRect,
-                  scale: number,
-                  ground: string,
-                ): Promise<ImageBitmap>;
-              };
-            }
-          ).currentWindowGlobal.drawSnapshot(
-            new win.DOMRect(left, top, width, height),
-            1,
-            role("--ct-halo"),
-          );
-          const plain = paper(picture.width, picture.height);
-          plain.drawImage(picture, 0, 0);
-          if (veil) {
-            plain.fillStyle = veil;
-            plain.fillRect(0, 0, picture.width, picture.height);
-          }
-          const frosted = paper(picture.width, picture.height);
-          frosted.filter = css(doc.documentElement!)
-            .getPropertyValue("--ct-glass-frost")
-            .trim();
-          assert.match(frosted.filter, /^blur/);
-          frosted.drawImage(plain.canvas!, 0, 0);
-          // The edge of a picture is blurred with nothing beside it.
-          const edge = 90;
-          const { data } = frosted.getImageData(
-            edge,
-            edge,
-            picture.width - 2 * edge,
-            picture.height - 2 * edge,
-          );
-          const places = new Map<string, number[]>();
-          for (let n = 0; n < data.length; n += 4 * 7) {
-            assert.equal(data[n + 3], 255);
-            const place = [data[n], data[n + 1], data[n + 2]];
-            places.set(place.join(), place);
-          }
-          return [...places.values()];
-        };
-        const hides = [
-          corner(),
-          $(`${map} .map-sides`),
-          $(`${map} .map-legend`),
-        ];
-        const maps: number[][] = [];
-        const veiled: number[][] = [];
-        const veil = role("--map-popup-scrim");
-        for (const one of hides) one.style.visibility = "hidden";
-        for (const wheel of [0, 240, 240, -720]) {
-          const { left, top, width, height } = graph().getBoundingClientRect();
-          if (wheel)
-            graph().dispatchEvent(
-              new win.WheelEvent("wheel", {
-                deltaY: wheel,
-                clientX: left + width / 2,
-                clientY: top + height / 2,
-                bubbles: true,
-                cancelable: true,
-              }),
-            );
-          await Zotero.Promise.delay(100);
-          maps.push(...(await shot()));
-          veiled.push(...(await shot(veil)));
-        }
-        for (const one of hides) one.style.removeProperty("visibility");
-
-        const least: Record<string, [number, string]> = {};
-        /** Each text of a part, on what lies between it and the glass. */
-        const ask = (part: string, root: HTMLElement, places: number[][]) => {
-          const named = (name: string) => {
-            const probe = doc.createElementNS(
-              "http://www.w3.org/1999/xhtml",
-              "span",
-            ) as HTMLElement;
-            probe.style.setProperty("color", name, "important");
-            root.append(probe);
-            const { color } = css(probe);
-            probe.remove();
-            return color;
-          };
-          const glass = rgba(
-            named(
-              `color-mix(in srgb, var(--ct-glass) var(--ct-glass-tint), transparent)`,
-            ),
-          );
-          assert.isBelow(glass[3], 0.95, `${part} is glass`);
-          // Where the ground is opaque, the controls of the glass stand in.
-          root.style.setProperty(
-            "--ct-glass-control",
-            "var(--ct-glass-control-tint)",
-          );
-          const pairs = new Map<string, [Colour, Colour[], string]>();
-          const add = (colour: string, grounds: Colour[], what: string) =>
-            pairs.set(`${colour} ${grounds.join("/")} ${what === "focus"}`, [
-              rgba(colour),
-              grounds,
-              what,
-            ]);
-          for (const one of root.querySelectorAll<HTMLElement>("*")) {
-            const text = [...one.childNodes]
-              .filter(({ nodeType }) => nodeType === 3)
-              .map(({ textContent }) => textContent!.trim())
-              .join("");
-            if (!text || !visible(one)) continue;
-            // What is switched off is no text to be read.
-            if (one.closest(":disabled, [aria-disabled=true]")) continue;
-            const grounds: Colour[] = [];
-            for (
-              let element: Element | null = one;
-              element && element !== root;
-              element = element.parentElement
-            ) {
-              const ground = rgba(css(element).backgroundColor);
-              if (ground[3]) grounds.unshift(ground);
-            }
-            add(css(one).color, grounds, text);
-          }
-          for (const state of ["", "-pointer", "-pressed"])
-            add(
-              css(root).color,
-              [rgba(named(`var(--ct-control${state})`))],
-              `a control${state}`,
-            );
-          for (const name of ["secondary", "teal", "green", "blue", "amber"])
-            add(named(`var(--ct-glass-${name})`), [], name);
-          add(named("var(--ct-focus)"), [], "focus");
-          root.style.removeProperty("--ct-glass-control");
-          for (const [colour, grounds, what] of pairs.values()) {
-            const needs = what === "focus" ? 3 : 4.5;
-            for (const place of places) {
-              let ground = over(place, glass);
-              for (const one of grounds) ground = over(ground, one);
-              const found = contrast(over(ground, colour), ground);
-              const key = `${part} ${needs}`;
-              if (!least[key] || found < least[key][0])
-                least[key] = [found, `${what} over ${place.join()}`];
-            }
-          }
-        };
-        const popup = $<HTMLElement>(`${map} [data-map-card="node"]`);
+        const check = (one: HTMLElement) =>
+          checkSurfaceContrast(one, tone === "dark");
         for (const id of ["W9101", "W9102", "W9103"]) {
-          $(`${map} [data-map-node="${id}"]`).dispatchEvent(
-            new win.MouseEvent("contextmenu", { bubbles: true }),
-          );
-          await until(() => !popup.hidden, id);
-          ask("card", popup, veiled);
+          await openNode(id);
+          check(popup());
         }
+        escape();
+        check(await showInfo());
         info().click();
-        await until(() => visible(card()), "Paper Info");
-        ask("card", card(), maps);
-        info().click();
-        ask("tools", corner(), maps);
-        hold();
-        fails = () => true;
-        main().click();
-        const progress = "#citation-center-map-footer .cc-pane-progress";
-        await until(() => visible($(progress)), "the read");
-        ask("foot", footer(), maps);
-        go();
-        await until(() => stopped(), "it failed");
-        ask("foot", footer(), maps);
-        assert.sameMembers(
-          Object.keys(least),
-          ["card", "tools", "foot"].flatMap((part) => [
-            `${part} 3`,
-            `${part} 4.5`,
-          ]),
-        );
-        const said = Object.entries(least).map(
-          ([key, [ratio, what]]) => `${key}: ${ratio.toFixed(2)}, ${what}`,
-        );
-        const weak = Object.entries(least).filter(
-          ([key, [ratio]]) => ratio < Number(key.split(" ")[1]),
-        );
-        assert.isEmpty(weak, said.join("; "));
+        check(corner());
+        const foot = paneFooterFor($(map))!;
+        foot.setStatus("surface-test", "A read stopped", {
+          label: "Continue",
+          run: () => {},
+        });
+        check(foot.element);
       });
   });
 

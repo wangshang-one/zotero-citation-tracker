@@ -298,8 +298,7 @@ export function workCardElement(document: Document): HTMLElement {
   return card;
 }
 
-/** The place of a card in its pane. It has what lies directly below the frosted
- * card (citationCenter.css), and no z-index of its own. */
+/** Centre the card in the space available below the toolbar. */
 export function workCardPlace(card: HTMLElement): HTMLElement {
   const place = htmlElement(card.ownerDocument!, "div");
   place.className = "cc-card-place";

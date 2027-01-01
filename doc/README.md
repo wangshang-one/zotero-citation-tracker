@@ -81,6 +81,7 @@ and release gates remain in their owning rule documents, linked from guides.
 | [PAPER_DATA_DESIGN.md](design/PAPER_DATA_DESIGN.md)                                       | Data of papers: store, checks, service for the AI; being built, not in a release.                                     |
 | [PAPER_DATA_VIEW_DESIGN.md](design/PAPER_DATA_VIEW_DESIGN.md)                             | The view "Data": table, card and what the user changes; being built, not in a release.                                |
 | [PAPER_DATA_CHART_DESIGN.md](design/PAPER_DATA_CHART_DESIGN.md)                           | The chart of a dataset: which value counts, marks, axes, the figure and its export; being built, not in a release.    |
+| [PAPER_READING_DESIGN.md](design/PAPER_READING_DESIGN.md)                                 | How AIs read and check the data of papers: roles, course, rules, one skill; designed, not built.                      |
 | [PRODUCT_BEHAVIOR_DESIGN.md](design/PRODUCT_BEHAVIOR_DESIGN.md)                           | Current repository behavior: lifecycle, status and coverage, checks, monitoring, the Zotero Craft, the result cache.  |
 | [CITATION_WINDOW_FOCUS_DESIGN.md](design/CITATION_WINDOW_FOCUS_DESIGN.md)                 | Window focus contract and its acceptance evidence.                                                                    |
 | [SYNC_SCHEMA_V2_DESIGN.md](design/SYNC_SCHEMA_V2_DESIGN.md)                               | The v2 schema contract, up to 0.21.0; 0.25.0 was the last importer.                                                   |

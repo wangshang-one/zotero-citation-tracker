@@ -1,3 +1,4 @@
+import type { GroundLayer } from "./surfaceGround";
 import { config } from "../../package.json";
 import { getString } from "../utils/locale";
 import { citationResultFilterLabel } from "./citationResultList";
@@ -524,6 +525,7 @@ export class MapPane {
   /** The two lights around a work, each named while a drawn work has it. */
   private readonly marks: Record<"unread" | "local", HTMLElement>;
   private readonly scrim: HTMLElement;
+  readonly groundLayers: GroundLayer[];
   private readonly graph: HTMLElement;
   /** The light along the edges of the shown graph. The tooltip of Lines says
    * which way it travels. */
@@ -709,11 +711,7 @@ export class MapPane {
     this.starName.hidden = true;
     const bar = this.element("div");
     bar.className = "map-bar";
-    // The place of the controls has what lies directly below their glass.
-    const place = this.element("div");
-    place.className = "map-corner-place";
-    place.append(corner);
-    bar.append(this.starName, place);
+    bar.append(this.starName, corner);
     this.headings = this.element("div");
     this.headings.className = "map-sides";
     this.headings.hidden = true;
@@ -811,6 +809,14 @@ export class MapPane {
       workCardPlace(this.card),
     );
     container.append(this.surface);
+    this.groundLayers = [
+      { layer: this.graph },
+      { layer: legend },
+      { layer: this.top, surface: corner },
+      { layer: this.scrim },
+      { layer: footer.element, surface: footer.element },
+      { layer: this.card, surface: this.card },
+    ];
     container.addEventListener("keydown", this.keyDown);
     // The region follows the left pane and the window; the shown graph
     // keeps its centre and scale (doc/archive/MAP_REGION_PLAN.md).

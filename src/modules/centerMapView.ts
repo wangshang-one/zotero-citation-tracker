@@ -196,6 +196,10 @@ export class CenterMapView {
     document.addEventListener("keydown", this.escapeFullscreen);
   }
 
+  get groundLayers() {
+    return this.pane.groundLayers;
+  }
+
   private readonly escapeFullscreen = (event: KeyboardEvent): void => {
     if (
       !this.disposed &&

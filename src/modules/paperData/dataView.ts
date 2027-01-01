@@ -1,4 +1,5 @@
 import { htmlElement } from "../windowDom";
+import { surfaceGround, type GroundLayer } from "../surfaceGround";
 import { PaneFooter } from "../paneFooter";
 import { drawCard } from "./dataViewCard";
 import {
@@ -100,6 +101,7 @@ export function createDataView(
   let choices: string[] = [];
   let markVisit: { point: DrawnMark; first: boolean; changed: boolean } | null =
     null;
+  let ground: ReturnType<typeof surfaceGround> | undefined;
   let shown = false;
   let closed = false;
   let frame: number | null = null;
@@ -544,7 +546,9 @@ export function createDataView(
       if (!view.loading && view.part.state === "running")
         scroll.append(htmlElement(document, "p", words("choose-dataset")));
     }
-    content.append(body, footer(drawing, chartShown));
+    const foot = footer(drawing, chartShown);
+    content.append(body, foot);
+    const layers: GroundLayer[] = [{ layer: scroll }];
     if (openingFocus?.settled && !sameTarget(openingFocus.target, card))
       openingFocus = null;
     if (card) {
@@ -601,6 +605,7 @@ export function createDataView(
       place.className = "cc-card-place data-card-place";
       place.append(box);
       body.append(place);
+      layers.push({ layer: box, surface: box });
       scroll.addEventListener(
         "click",
         (event) => {
@@ -616,7 +621,8 @@ export function createDataView(
       displayedCard = editing = null;
       resetPlaces();
     }
-    drawSheet(drawing, body, seen, chart);
+    const panelBox = drawSheet(drawing, body, seen, chart);
+    if (panelBox) layers.push({ layer: panelBox, surface: panelBox });
     if (question) {
       const { text, yes } = question;
       const box = panel("alertdialog", text);
@@ -639,8 +645,11 @@ export function createDataView(
         ),
       );
       body.append(box);
+      layers.push({ layer: box, surface: box });
     }
     redrawPlaces(root);
+    layers.push({ layer: foot, surface: foot });
+    ground = surfaceGround(content, layers);
   }
 
   function cancelQuestion() {
@@ -963,6 +972,7 @@ export function createDataView(
       box.append(actions);
     } else box.append(cancel);
     body.append(box);
+    return box;
   }
 
   function footer(drawing: DataDrawing, chartShown: boolean) {
@@ -1093,6 +1103,8 @@ export function createDataView(
     if (!shown || closed || composing) return;
     const focus = captureFocus(element, document.activeElement);
     rememberScroll();
+    ground?.dispose();
+    ground = undefined;
     const next = htmlElement(document, "div");
     try {
       fill(desk.shown(), next);
@@ -1170,8 +1182,11 @@ export function createDataView(
   const headObserver =
     HeadObserver &&
     new HeadObserver(([entry]) => {
-      if (shown && entry && element.contains(entry.target))
+      if (shown && entry && element.contains(entry.target)) {
         placeBelowHead(entry.target);
+        // A taller header can move the card without resizing it.
+        ground?.update();
+      }
     });
 
   function rememberScroll() {
@@ -1212,6 +1227,8 @@ export function createDataView(
   function hide() {
     if (shown) rememberScroll();
     composing = false;
+    ground?.dispose();
+    ground = undefined;
     headObserver?.disconnect();
     shown = false;
     element.hidden = true;
