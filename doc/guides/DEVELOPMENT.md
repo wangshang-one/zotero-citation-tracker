@@ -1,7 +1,7 @@
 # Development workflow
 
 Start with [AGENTS](../../AGENTS.md), [the roadmap](../../ROADMAP.md) and
-[the handoff](../../CODEX_HANDOFF.md); the [layout guide](REPOSITORY_LAYOUT.md) says
+[the handoff](../../handoff.md); the [layout guide](REPOSITORY_LAYOUT.md) says
 where files go. Use a Node/npm version compatible with
 the package lock and installed scaffold; npm ci installs the locked dependencies.
 A local Zotero executable is needed for native tests, not for documentation checks.
@@ -19,7 +19,7 @@ A local Zotero executable is needed for native tests, not for documentation chec
 
 ## Which Zotero a version runs on
 
-Decided by the user on 2026-12-29 (`zotero-11-only` in the [roadmap](../../ROADMAP.md)).
+Decided by the user on 2026-12-29 ([`zotero-11-only`](../design/ZOTERO_11_DESIGN.md#decided-by-the-user); there also `stable-only`: never a beta).
 
 - **Up to 0.27.x: Zotero 10 only.** `strict_max_version` in `addon/manifest.json` was `10.0.*`, and all tests ran on Zotero 10.
 - **From 0.28.0 on: Zotero 11 only,** `11.0` to `11.*`. The code, the tests and CI run on Zotero 11.0. What only

@@ -1,7 +1,7 @@
 # beta.9 双设备日志分析
 
 > **历史记录，非指示。** 本文描述 beta.9 当时的状况，不代表当前行为；
-> 与源码冲突时以源码为准。当前状态见 [../CODEX_HANDOFF.md](../../CODEX_HANDOFF.md)。
+> 与源码冲突时以源码为准。当前状态见 [../CODEX_HANDOFF.md](../../handoff.md)。
 
 日期：2026-09-14。来源：用户提供的 Computer A 和 Computer B 调试导出。两份环境信息均显示 Windows 11、Zotero 10.0.2、Citation Tracker 0.17.0-beta.9。
 

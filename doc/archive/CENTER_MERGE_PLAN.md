@@ -15,7 +15,7 @@ footers for every transient message. Maintaining two windows with the same
 cards, badges, dividers, collapse toggles and progress footers had become the
 cost the user wanted to stop paying. This plan owns the decided design, the
 stage order and the completion criteria. Engineering status belongs in
-[the handoff](../../CODEX_HANDOFF.md); implemented behaviour, once a stage
+[the handoff](../../handoff.md); implemented behaviour, once a stage
 lands, belongs in [the product design](../design/PRODUCT_BEHAVIOR_DESIGN.md).
 
 ## What the two windows really differ in

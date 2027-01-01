@@ -1,6 +1,6 @@
 # Citation Center 修复与升级实施规划
 
-> **历史规划，不是当前待办。** 当前工程状态见 [CODEX_HANDOFF.md](../../CODEX_HANDOFF.md)，
+> **历史规划，不是当前待办。** 当前工程状态见 [CODEX_HANDOFF.md](../../handoff.md)，
 > 现行行为见 [产品设计](../design/PRODUCT_BEHAVIOR_DESIGN.md)。下文保留当时的方案与撤销记录。
 
 > **2026-09-18 状态更正**：多窗口候选 B 已经实现，本文与其他文档此前一直写着

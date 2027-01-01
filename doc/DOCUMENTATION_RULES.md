@@ -20,8 +20,8 @@ documents answer the same question, one of them will go stale.
 | Document                            | The question it answers                                                  |
 | ----------------------------------- | ------------------------------------------------------------------------ |
 | `AGENTS.md`                         | What must the next agent not get wrong?                                  |
-| `CODEX_HANDOFF.md`                  | What is the current item, and what is its next step?                     |
-| `ROADMAP.md`                        | What remains, in what order, and what did the user decide?               |
+| `handoff.md`                        | What is the current item, and what is its next step?                     |
+| `ROADMAP.md`                        | What is the goal, what remains, and in what order?                       |
 | `README.md`                         | What does this plugin do, for someone using it?                          |
 | `CHANGELOG.md`                      | What do users notice in a version, and what was validated for a release? |
 | `doc/README.md`                     | Which document still binds?                                              |
@@ -50,17 +50,26 @@ It reached 1932 lines on 2026-09-18, half of it session records, including a
 to be read before changing code, so the length was not a tidiness problem: it
 made a mandatory rule impossible to obey.
 
-By 2026-12-23 it had grown again, to 490 lines, although it was rewritten in
-between: a finished entry stayed because it had an open tail ("untested", "the
-user has still to look") without another home. So each kind of text has one place:
+It grew again until 2026-12-23 (490 lines: a finished entry stayed because it had an
+open tail without another home) and until 2027-01-01 (the roadmap 432 lines: every
+decision of the user stayed there for good). So each kind of text has one place, as in
+`docs/plan-files.md` of agent-craft:
 
-- **The handoff** holds the current item and its next step, with what that step
-  needs: the goal, the state of the tree and of the delivery, what is open in the
-  step, the checks and tools, and where the records are. It replaces the one before.
-- **`ROADMAP.md`** holds the user's decisions with their dates, and the remaining
-  work in order. An item has a stable name, a purpose, what it waits for, when it
-  ends, and its function (core, support or edge of the goal). A sentence that puts
-  work in an order says who decided it.
+- **The handoff** holds the current item and its next step, with what that step needs:
+  which stages and checks count already, the state of the tree and of the delivery, and
+  every open finding. It is written anew at each breakpoint, not added to.
+- **`ROADMAP.md`** holds the goals, which are only the present direction and the limits
+  common to all remaining work, and the remaining work in order. An item has a stable
+  name, a purpose, links to what the user decided on it, what it waits for, when it
+  ends, and its function (core, support or edge of the goal). Nothing that is done. A
+  sentence that puts work in an order says who decided it.
+- **What the user decided** stands once, in the design that owns the part, under
+  `Decided by the user` near its top, with its date; what they do not want stands there
+  too. Until there is a design it stands on the open item.
+- **Facts of one computer** (tools, paths, lists of records) stand in the README of its
+  records folder, not in the repository.
+- **A part that is done** leaves both files at the next breakpoint, also while its item
+  goes on.
 - **An item that ends** leaves both files in the commit that says done, superseded
   or dropped, and by whom. Its open tail joins or becomes a roadmap item, a fact
   that later work relies on goes to the document that owns it, and the rest stays in
@@ -71,7 +80,8 @@ user has still to look") without another home. So each kind of text has one plac
 History is searched (`git log -- <file>`, `git blame`), not read through.
 Grammatical tense does not determine where a fact belongs.
 
-**Checked:** `CODEX_HANDOFF.md` stays at or under 1200 lines.
+No check counts lines: a limit makes dropping the remedy, and the one of 1200 lines
+prevented nothing.
 
 ## 3. A record carries a notice; a current document does not
 

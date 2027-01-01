@@ -18,6 +18,18 @@ what is built. What the views do is owned by
 With F the window for the citations is complete. The [Data design](PAPER_DATA_VIEW_DESIGN.md) owns the Data view and its acts. Decisions of the user are
 marked **user**; they are from 2026-12-26 unless a date says otherwise.
 
+## Decided by the user
+
+Binding until the user changes it, and so is what is marked `(user, <date>)` at its place below; the rest of this document changes under the usual rules.
+
+- **`main-window`** (2026-12-26). One design language for the citations and the data of papers. A rail at the left has the two parts; while the data are off they stand there greyed. Table and chart are two displays of one dataset, as list and Map are of the citations. The ground is
+  translucent. Nothing of Zotero's own is changed. The list at the left has All, every monitored paper, and Unread, in
+  every view; it does not fold, shows the number of unread citations of a paper, and the history Recent goes. The open
+  work has no block of its own; its details come in a card on demand. In the lists each state has a dot, told apart by
+  colour; the card of a work has none. The plugin is to run on a MacBook later.
+- **`mica`** (2027-01-01). Everything that lies over content has the material of Windows' own settings (Mica), so that
+  the whole interface is one; the frosted glass before it was hard to read. [Rule 6](#6-what-lies-over-other-content).
+
 ## What it is for
 
 The reader sees at once which work is open, what of it is shown and what a control will do, in dense
@@ -374,7 +386,7 @@ say what they count, the dataset or what is shown. An inspector of 256 px (224 t
 Since the user's request of 2026-12-27, **Window size** on this computer sets the
 outer size of new windows of the plugin. **Auto** first uses 90% by 88% of the usable
 screen, at least 1044 by 720 where possible. It then restores the last ordinary
-shares and maximized state. **80%** and **90%** use that share on both axes. **100%** opens
+shares and maximized state. **80%** and **90%** use that share on both axes. **100%** (user, 2026-12-30) opens
 the window maximized and keeps the ordinary size for Restore. The last ordinary or maximized
 close counts under any setting. Snapped counts as ordinary. Each new window opens
 centered on Zotero's screen within the usable area. Reuse keeps size and position.

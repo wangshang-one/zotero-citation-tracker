@@ -7,13 +7,13 @@
 > and [focus design](../design/CITATION_WINDOW_FOCUS_DESIGN.md). Remaining native menu,
 > visual and platform acceptance belongs to the [Center checklist](../validation/CITATION_CENTER_TEST_CHECKLIST.md);
 > freezing the plan does not mark those checks passed. See the
-> [handoff](../../CODEX_HANDOFF.md) for current work. The original body is retained below.
+> [handoff](../../handoff.md) for current work. The original body is retained below.
 
 On 2026-09-22 the user decided to migrate Citations Center to the native chrome
 window architecture already used by References Center and Citations Map before
 continuing detail optimization, so later polish is done once. This plan owns
 that migration's stages, boundaries and completion criteria. Engineering status
-belongs in [the handoff](../../CODEX_HANDOFF.md); implemented behavior belongs in
+belongs in [the handoff](../../handoff.md); implemented behavior belongs in
 [the product design](../design/CITATION_CENTER_DESIGN.md#zotero-craft).
 
 ## Why migrate
@@ -98,7 +98,7 @@ from `TagElementProps` while References Center builds DOM imperatively, their
 card contents differ, and the shared stylesheet already removes the duplicated
 constants; merging the builders would be a rewrite without a second source of
 visual truth to eliminate. Revisit only if the two cards' behavior starts
-diverging. Delivery status belongs to [the handoff](../../CODEX_HANDOFF.md).
+diverging. Delivery status belongs to [the handoff](../../handoff.md).
 
 ## Unresolved questions
 

@@ -6,6 +6,18 @@ extraction changes no implementation or recorded validation outcome.
 How the window looks (scale, ground, colours, states, menus, title bar) is owned by
 [MAIN_WINDOW_DESIGN.md](MAIN_WINDOW_DESIGN.md).
 
+## Decided by the user
+
+Binding until the user changes it, and so is what is marked `(user, <date>)` at its place below; the rest of this document changes under the usual rules.
+
+- **`palette`** (2026-11-10). The colours of the indicators stay as they are; the user accepted them in their
+  environment, the green of unselected rows included. A selected or forced-colour collection mark may look the same for
+  unread and current. Since 2026-12-28 the mark is the collection's icon, in the user's choice of signs and colours. No
+  colour work starts without new evidence or a request.
+- **A digit in its status ring.** Unread numbers have no ring since 2026-11-10, and the user accepted the look. The test
+  of the digit's place is retired, its strict criteria were never met, and its centring is not taken up again
+  ([evidence](../../artifacts/status-centering/REPORT.md)).
+
 ## Zotero Craft
 
 Citation review uses one window, **Zotero Craft** (the 2026-09-23

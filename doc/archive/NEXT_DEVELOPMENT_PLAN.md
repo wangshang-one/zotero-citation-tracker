@@ -2,7 +2,7 @@
 
 > **Record, not instruction.** Nothing here describes current behaviour.
 > Where it disagrees with the source, the source is right. For what is true
-> now, read [../CODEX_HANDOFF.md](../../CODEX_HANDOFF.md).
+> now, read [../CODEX_HANDOFF.md](../../handoff.md).
 
 ## Document status
 
@@ -12,7 +12,7 @@ source and must not carry changing test totals, release claims, or the latest
 manual-validation result.
 
 For current engineering state, migration endpoint, validation evidence, and
-next actions, read [../CODEX_HANDOFF.md](../../CODEX_HANDOFF.md). Product direction
+next actions, read [../CODEX_HANDOFF.md](../../handoff.md). Product direction
 and release gates live in [../ROADMAP.md](../../ROADMAP.md).
 
 ## Preserved invariants

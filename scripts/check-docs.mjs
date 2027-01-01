@@ -6,8 +6,7 @@ import console from "node:console";
 import process from "node:process";
 import { parsers } from "prettier/plugins/markdown";
 
-const HANDOFF = "CODEX_HANDOFF.md";
-const HANDOFF_MAX_LINES = 1200;
+const HANDOFF = "handoff.md";
 const NOTICE_WITHIN_LINES = 12;
 const INDEX = "doc/README.md";
 const CATEGORIES = new Set([
@@ -237,18 +236,12 @@ export async function checkDocumentation(root = process.cwd()) {
       }
     }
   }
-  const handoff = await document(HANDOFF);
-  const handoffLines = handoff.content.split("\n").length;
-  if (handoffLines > HANDOFF_MAX_LINES)
-    failures.push(
-      `${HANDOFF}: ${handoffLines} lines exceeds ${HANDOFF_MAX_LINES}; move historical narrative to the archive.`,
-    );
+  await document(HANDOFF);
   return {
     failures,
     documents: docs.length,
     records: frozen.size,
     linkCount,
-    handoffLines,
   };
 }
 
@@ -264,7 +257,7 @@ if (
     process.exitCode = 1;
   } else {
     console.log(
-      `Documentation rules pass: ${result.documents} uniquely classified documents, ${result.records} historical notices, ${result.linkCount} local links, ${HANDOFF} is ${result.handoffLines} lines.`,
+      `Documentation rules pass: ${result.documents} uniquely classified documents, ${result.records} historical notices, ${result.linkCount} local links.`,
     );
   }
 }

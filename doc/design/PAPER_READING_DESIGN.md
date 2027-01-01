@@ -4,6 +4,19 @@ Asked for by the user on 2027-01-01: how to read, how to check, how many models,
 
 Discussed by Claude Opus 5.6 (lead) and Codex Astra medium (first answer blind). From Astra: the unit is an experiment, not a number; the list made before the values are seen; the trial of the third context. From the lead: two blind readers compared by the program, one skill, rules by role, the papers of the trial as the test set.
 
+## Decided by the user
+
+Binding until the user changes it; the rest of this document changes under the usual rules.
+
+- **`who-checks`** (2027-01-01). Not the user one by one, for then the AI is of no use. Several models read at the same
+  time and check each other at the end; the user is asked about what they cannot settle. For the trial with the twenty
+  papers, and then as a function of its own after the choice of papers and kinds.
+- **`not-said`** (2027-01-01). What a paper does not say is not inferred, continuous operation for instance: it is marked
+  as unknown or to be verified.
+- **`rules-for-ais`** (2027-01-01). How to read, how to check, how many models, who does what and which skills are an
+  architecture of its own for the plugin, apart from the rules of its development. Instructions need not be given again
+  on every computer and to every model (2026-12-27).
+
 ## Dissection
 
 **Core.** The results of a paper as they were measured: each value right, with the conditions it belongs to, and none of the experiments missing. Two mistakes are the dangerous ones, because models can agree on them and a chart then shows them as fact: values of different experiments joined in one result, and what every reader left out. Next to them: what the paper does not say, entered as if it did.

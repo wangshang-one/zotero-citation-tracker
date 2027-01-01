@@ -27,7 +27,7 @@ in the region's corner gives fullscreen, exit and "back to the paper", and
 the layout should make the citation **levels** readable (the user asked
 whether a sphere would). This plan owns the proposed design, its stages and
 completion criteria. Engineering status belongs in
-[the handoff](../../CODEX_HANDOFF.md); implemented behaviour belongs in
+[the handoff](../../handoff.md); implemented behaviour belongs in
 [the product design](../design/CITATION_MAP_DESIGN.md#map-views-and-reads); the
 graph's data contracts stay in [the Map plan](../plans/CITATION_MAP_PLAN.md) and the
 visual encoding of nodes and edges in [the UI plan](../plans/CITATION_MAP_UI_PLAN.md).

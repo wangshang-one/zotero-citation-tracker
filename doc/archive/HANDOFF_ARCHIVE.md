@@ -2,7 +2,7 @@
 
 > **Record, not instruction.** Nothing here describes current behaviour.
 > Where it disagrees with the source, the source is right. For what is true
-> now, read [../CODEX_HANDOFF.md](../../CODEX_HANDOFF.md).
+> now, read [../CODEX_HANDOFF.md](../../handoff.md).
 > **Withdrawal, 2026-11-10:** the `RuntimeSession` migration proposed below is
 > withdrawn, not deferred. Source review did not establish a need for the broad
 > refactor; the demonstrated startup/shutdown gap received a scoped fix. Its old
@@ -10,7 +10,7 @@
 > [lifecycle design](../design/PRODUCT_BEHAVIOR_DESIGN.md#runtime-lifecycle-and-startup-boundaries).
 
 Session records and the running validation narrative, removed from
-[../CODEX_HANDOFF.md](../../CODEX_HANDOFF.md) on 2026-09-18 and kept in the order
+[../CODEX_HANDOFF.md](../../handoff.md) on 2026-09-18 and kept in the order
 they were written, newest first.
 
 Read this as history. Nothing here describes current behaviour and nothing here
@@ -27,7 +27,7 @@ grown to 1932 lines, which is another way of saying it was not being read.
 This is the superseded handoff at commit `7e6b35b`, retained for decision
 context. Its chronological local/pushed/published statements describe different
 revisions and are not current status. The current checkpoint and outstanding
-acceptance are in [the handoff](../../CODEX_HANDOFF.md); dated test and release
+acceptance are in [the handoff](../../handoff.md); dated test and release
 evidence remains in [the changelog](../../CHANGELOG.md). Internal fragment links
 below retain the old handoff's spelling as historical references.
 

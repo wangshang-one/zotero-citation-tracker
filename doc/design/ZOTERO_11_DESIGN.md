@@ -4,6 +4,14 @@ Design, revision 12 (2026-12-30; 9 with what the review and the confirmation of 
 
 Requirements (the user, 2026-12-29): 0.28.0 works on Zotero 11 only; what works today goes on working and looks the same (monitoring data, the saved OpenAlex key, the sign-in, settings, windows, signs); both computers change on one day, first Zotero, then the plugin; the documents say which version needs which Zotero; after an update of the plugin a window shows the new look at once.
 
+## Decided by the user
+
+Binding until the user changes it; the rest of this document changes under the usual rules.
+
+- **`zotero-11-only`** (2026-12-29, in place of both versions of 2026-12-22). The plugin supports Zotero 11 only. The
+  version before it still supports Zotero 10 and stays on the releases page.
+- **`stable-only`** (2026-12-22). Tests run on the stable Zotero release only, here and in CI, never on a beta.
+
 ## 1. Dissection
 
 **Core**

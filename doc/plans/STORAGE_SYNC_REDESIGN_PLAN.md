@@ -9,6 +9,24 @@ on one computer are done. Stage 1 is built, behind a build switch that has been 
 build for users since 2026-12-26; what is built of stage 2 and what remains is `storage-sync` in
 [the roadmap](../../ROADMAP.md#storage-sync).
 
+## Decided by the user
+
+Binding until the user changes it; the rest of this document changes under the usual rules.
+
+The goal itself is `goal` in the [roadmap](../../ROADMAP.md#goals).
+
+- **`read-state`** (2026-12-20). A citing work marked read in one list is read in every list, also where it is found
+  later. Versions of one work count as one, and a later version of a read work does not remind again. Buttons that
+  mark many works as read were not asked for. [Design](#read-state-belongs-to-the-citing-work).
+- **`supabase-place`** (2026-12-20, last changed 2026-12-25). Zotero Craft has an organization of its own at Supabase
+  with one project; Lingo Craft was moved to another one by the user. The connection details are stored locally and
+  never read by a model, and the user types the password into the isolated test window.
+- **Order of the stages** (agreed 2026-12-19): the local store, then the synchronization against a local PostgreSQL,
+  then the hosted measurements and the final merge of the old state on the real account, before any real data moves.
+
+Not the user's, but a limit of every later change: citation baselines are never pruned, and compacting them needs an
+exact copy, a migration, mixed versions, hashes and the merge across devices to be settled first.
+
 ## Goals and boundaries
 
 The user's requirements (2026-12-01 and 2026-12-19):

@@ -4,6 +4,19 @@ The tracker store is the only state in every build since the removal of the JSON
 
 **Fact this rests on** (the user, 2026-12-27): they alone use the plugin, on two computers with the store. No computer has old data that was not taken over. The published 0.25.0 can still take it over, and Git keeps the code. Both computers were looked at with 0.26.0 on 2026-12-29: every folder, setting and log has the new name, and both have synchronized.
 
+## Decided by the user
+
+Binding until the user changes it; the rest of this document changes under the usual rules.
+
+- **`name`** (2026-12-26, changed 2026-12-28). The plugin is called Zotero Craft, also in the title bar of the window.
+  The same day the user had everything else renamed too: the GitHub repository and the local folder to `zotero-craft`,
+  the installation file to `zotero-craft.xpi`, the folders of the data, the ID, the prefix of the settings and the names
+  on the Supabase server ([the names](#the-names)). They have two computers and need nothing for older versions.
+  Zotero is a registered trademark; its [terms](https://www.zotero.org/support/terms/trademark), read on 2026-12-28,
+  neither name plugins nor clearly allow the word in their names, so README says that the plugin is independent.
+- Follows from it: GitHub leads the old addresses to the new ones, so **never make another repository under the old
+  name.** ZOTERO MCP Server has to know the new names before it is used again.
+
 ## Dissection
 
 - **Core.** The running store, its recovery and its synchronization go on, and so does what `tracker.read.api.v1` says. A lost store is never taken for a new installation: it would run empty without a word. A store that cannot be looked at is never taken for a lost one: an empty start would stand over data that is there.

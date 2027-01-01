@@ -576,7 +576,7 @@ tests and a final production build. The [document index](doc/README.md) links to
 designs and manual validation checklists.
 
 New sessions with any model should begin with [AGENTS.md](AGENTS.md),
-[ROADMAP.md](ROADMAP.md) and [CODEX_HANDOFF.md](CODEX_HANDOFF.md). Settings UI rules are in
+[ROADMAP.md](ROADMAP.md) and [handoff.md](handoff.md). Settings UI rules are in
 [doc/PREFERENCES_UI_GUIDE.md](doc/PREFERENCES_UI_GUIDE.md).
 Follow the [change recording workflow](doc/CHANGE_RECORDING_WORKFLOW.md) for
 document updates, handover, commit checks and release evidence.

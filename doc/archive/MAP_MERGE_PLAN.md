@@ -24,7 +24,7 @@ selected paper's citations or references — and the standalone Map window,
 its mode and Graph/List controls, its Back history and every cross-window
 handoff go away. This plan owns the decided design, the stage order and the
 completion criteria. Engineering status belongs in
-[the handoff](../../CODEX_HANDOFF.md); implemented behaviour belongs in
+[the handoff](../../handoff.md); implemented behaviour belongs in
 [the product design](../design/CITATION_CENTER_DESIGN.md#zotero-craft);
 the graph's data contracts stay in [the Map plan](../plans/CITATION_MAP_PLAN.md).
 

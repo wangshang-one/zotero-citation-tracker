@@ -4,6 +4,33 @@ Extracted from [PRODUCT_BEHAVIOR_DESIGN.md](PRODUCT_BEHAVIOR_DESIGN.md) on 2026-
 This document owns the following current behavior or acceptance sections;
 extraction changes no implementation or recorded validation outcome.
 
+## Decided by the user
+
+Binding until the user changes it; the rest of this document changes under the usual rules.
+
+- **`map-lines`** (2026-12-22, changed 2026-12-25). Static arrows, or a moving flow from the cited work to the work that
+  cites it, as a soft glowing point or a comet with a fading tail; a line carries one. Point and comet both stay; the
+  point is a small round light without a rim. Three choices: the state (Dynamic, Static), the style (light point or comet
+  when dynamic, arrows when static) and the colour (aurora, the default, and ice). Unread works have a smaller glow and a
+  breathing that can be seen. The models settle colour, glow, speed and the like.
+- **`map-scope`** (2026-12-22, changed 2026-12-25). Both Maps can show only the works saved in the library. The choice
+  stands in one dropdown together with All, Unread and Not in Library, not as a switch beside a filter.
+- **`map-layouts`** (2026-09-28, changed 2026-12-22 and 2026-12-25). The year rings are one set, always centred on the
+  paper of the Map, its star, and depth gets no rings of its own. Beside them stands a second, free layout by citation
+  relations, freely switchable. The two are chosen in a dropdown that stands first in the corner, each with a symbol:
+  Orbits (轨道) and Clusters (星团). [Multi-hop design](../plans/CITATION_MAP_PLAN.md#multi-hop-year-map-redesign).
+- **`map-views`** (2026-12-22, changed 2026-12-26). Citations Map and References Map are views of their own with the same
+  logic and style. A third shows both lists at once, Level 1 only, with the references and the citing works told apart by
+  colour, on the arrows and on the light; the models settle the details. Since 2026-09-23 the Map is a view of the one
+  window, without a window of its own and without Maps of collections.
+- **`map-positions`** (2026-12-26). A work in the Map is its star, a planet or a moon, and can be moved freely between the
+  three, but there is always one star. Three buttons with symbols set the position: a centre and two orbits with the own
+  place in orange. At most three levels. The years on the rings can be shown or hidden.
+- **Not wanted for now:** the connection between two papers that do not cite each other, over the works between them
+  (tried on 2026-12-26).
+
+Not the user's, but part of the scope: similarity graphs and ranked recommendations are outside the Map.
+
 ## Citation graph model
 
 The pure [graph model](../../src/modules/citationGraph.ts) owns normalized OpenAlex

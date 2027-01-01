@@ -13,7 +13,7 @@ computers without changing accepted layout and indicator semantics. It is the
 requested source audit and implementation proposal, not an implemented change or
 cross-platform acceptance claim. The current behavior remains in the
 [product design](../design/PRODUCT_BEHAVIOR_DESIGN.md); delivery and next actions remain in
-[the handoff](../../CODEX_HANDOFF.md).
+[the handoff](../../handoff.md).
 
 ## Evidence and actual gaps
 

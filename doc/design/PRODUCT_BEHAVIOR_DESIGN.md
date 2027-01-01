@@ -2,7 +2,7 @@
 
 How the current repository implementation behaves, and why. The
 [document index](../README.md) explains how current implementation differs from
-published release scope. The [handoff](../../CODEX_HANDOFF.md) owns the current item and
+published release scope. The [handoff](../../handoff.md) owns the current item and
 delivery status, the [roadmap](../../ROADMAP.md) what remains. This overview owns cross-cutting behavior; extracted Map, Center
 and local-state sections link to their authoritative specialist documents.
 

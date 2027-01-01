@@ -1,6 +1,47 @@
 # Data of papers (`paper-data`, `ai-access`): design of the first package
 
-Risk **critical** for the store, the check and the release of texts; normal for drawing and layout. The user's decisions stand in the [roadmap](../../ROADMAP.md) (`one-plugin`, `paper-data`, `main-window`). This is what is built first, so that the user can try it with twenty papers before anything is hard to change. It stays in an isolated Zotero until the trial has ended.
+Risk **critical** for the store, the check and the release of texts; normal for drawing and layout. This is what is built first, so that the user can try it with twenty papers before anything is hard to change. It stays in an isolated Zotero until the trial has ended.
+
+## Decided by the user
+
+Binding until the user changes it; the rest of this document changes under the usual rules.
+
+That there is one plugin with three parts is `one-plugin` in the [roadmap](../../ROADMAP.md#goals). On the window:
+[its design](PAPER_DATA_VIEW_DESIGN.md#decided-by-the-user); on reading and checking: [that design](PAPER_READING_DESIGN.md#decided-by-the-user).
+
+- **`results`** (2026-12-25, agreed for now). One record is one result, not one paper. A paper has a record for the best
+  result of each way of operation; the highest power and the shortest pulse are one record each. Values that follow from
+  others are computed. A value links to its place in the PDF instead of keeping the text.
+- **`datasets`** (2026-12-25, agreed for now). The library has one list of fields, which can be extended at any time;
+  datasets choose from it. Datasets and their charts are kept and can be updated at any time, by hand or by AI, in a
+  database like the citations and not in notes or files of Zotero (the user leans to it). New data are found by the rule
+  of a dataset; a new result enters by itself, and what does not fit is taken out by hand. Collections and single papers
+  can be linked. The user can see and edit the data as a table inside the plugin. An AI need not draw.
+- **`duplicate`** (2026-12-25). A paper that is in the library twice (the same DOI) is shown as a duplicate and gets no
+  data of its own.
+- **`lasers-first`** (2026-12-25). The first version takes values of lasers alone; what is taken from other papers, about
+  methods for instance, is decided after a trial.
+- **`unchecked-counts`** (2026-12-30, in place of "count only when the user has confirmed them"). Values that an AI reads
+  enter the table and the chart by themselves, marked as not checked. The program checks them, and the user looks only at
+  the doubtful ones, and before publishing a chart at its points. What the user has changed or checked no AI changes.
+- **`who-gets-text`** (2026-12-30). The full text of a paper may go to Claude and Codex only when the user has put the
+  paper into a dataset, one by one or by collection. Once a collection is linked to a dataset, a paper that is added to
+  the collection later goes to them too, without a question.
+- **`trial`** (2026-12-30 and 2027-01-01). Twenty papers that the user named. Claude Code and Codex may use the four tools
+  of the service (`get_guide`, `list_papers`, `read_paper`, `submit_readings`) in the copies of the trial Zotero alone.
+- **`choose-kinds`** (2027-01-01). Choosing papers is the first filter, and their kind in Zotero the second: journal
+  article, conference paper, thesis, patent and so on, also whether they have a DOI. Journal articles and conference
+  papers are the default, because their data are worth something; theses, patents and the like are left alone even when
+  they were chosen with the others, and cost no AI time. The user asks for a careful design of it.
+- **`choose-fields`** (2027-01-01). Which data are extracted is the third filter. The data (power, energy, pulse duration
+  and so on) are ticked and arranged in groups, so that the AI has a direction and does not extract everything. What was
+  extracted once is on record for the paper; when other data are wanted later, the AI sees what has been done and does not
+  do it again.
+- **`bound-to-item`** (2027-01-01, a proposal that the user called right). Data belong to the item of Zotero, not to a dataset and not to a PDF.
+- **`deleted`** (2027-01-01). The data of a paper deleted in Zotero need not be kept. In the trash they are gone from
+  everything that is shown and read, restored they are back; only a sure answer of Zotero counts as deleted.
+- **`merged`** (2027-01-01). When items are merged in Zotero, the data follow to the item that stays, by themselves.
+- **`bases`** (2027-01-01). Slope efficiency (斜效率) has three columns: incident (入射), launched (耦合) and absorbed (吸收).
 
 ## Dissection
 
@@ -14,7 +55,7 @@ Risk **critical** for the store, the check and the release of texts; normal for 
 
 **Support.** Fields and units, the checks by the program, the table, the chart, the guide for the AI.
 
-**Edges, with their simple answer.** No PDF, no text in it, another file than the one read: said so, the data stay. No laser result in a paper: the reading says so, and the paper is done. The item is gone or merged: its results stay, with title, author and year as they were, and are shown as without a paper.
+**Edges, with their simple answer.** No PDF, no text in it, another file than the one read: said so, the data stay. No laser result in a paper: the reading says so, and the paper is done. The item is deleted or merged in Zotero: decisions 29 and 30.
 
 ## Model
 
@@ -62,6 +103,35 @@ Not built, but measured in the trial: a second reading by another client. Claude
 15. A result is in the dataset when its paper is in it, it counts and it was not taken out. Taken out stays taken out, also when the paper is added again; the window says so and offers the way back.
 16. **Two items with the same DOI** (normalized, same library, not in the trash; asked of Zotero by the service before a submission and by the window before it shows points, not kept in the store): one that holds nothing itself while another one holds a result or a reading is a duplicate, gets no readings, and leads to the item with the data. The act that saves decides it, so of two that are submitted at once one is taken. If both have data, both stay and name each other. The user can still enter a result by hand on either. No right to read passes from one to the other.
 
+## Which data are read, and what is on record
+
+For the user's decisions of 2027-01-01 [above](#decided-by-the-user); the work is `choose-data` in the [roadmap](../../ROADMAP.md#choose-data). Discussed by Claude Opus 5.6 (lead) and Codex Astra medium, independently, and confirmed by Astra. From Astra: what is extracted apart from the columns, the coverage by PDF, fields that the user has emptied, acts on a merged paper over all its addresses. From the lead: additions beside a result, everything computed from the entries and from Zotero, nothing moved. Risk critical (P1, P4), the choice itself normal. Not built yet.
+
+**Core.** What was read once is known for the paper and is not read again; what the user has checked, corrected, emptied or removed stays as it is; "the paper does not say" is never the same as "nobody has looked". **Support.** Groups, the work list, how an item of Zotero is found again after a merge. **Edges.** Zotero gives no answer: shown as before, nothing released. A new PDF, a PDF that changed: said so, read after the user has ticked it.
+
+26. **What a dataset asks for.** `extract` in its body: ids of fields, separate from `fields`, the columns; without it `fields` holds, as "wanted" did. A change of the columns never orders a reading, and a field that is not extracted can be a column when its values are there. Always asked, and shown so: operation mode and gain medium; what else tells two experiments apart (sample, coupler, pump) stands in the name of the result. A client sends these fields and no others: another one is the fault `not-asked`, a field without an answer the fault `unanswered`, and "not reported" is an answer. An addition (28) is asked for the missing fields alone.
+    - Each field has a group, fixed in the code like its meaning: **Material and device** (gain medium, geometry, architecture), **Laser output** (operation mode, wavelength, output power, beam quality), **Pulses** (duration, repetition rate, energy, peak power, shape), **Pump and efficiency** (incident, launched, absorbed pump power, threshold, slope and optical efficiency of each basis and of none stated). Later: **Waveguide** (size, loss, index), **Fabrication** (method, writing pulse, speed, annealing), coupler and resonator.
+    - New with it: launched pump power, slope and optical efficiency against launched power (the user's three bases).
+27. **On record.** Each `reading` says which fields were asked (`asked`) and which PDFs were given whole to the client (`searched`, key and MD5). From the entries follows for each result and field, for every dataset alike: **found**; **not reported**, in the PDFs for which an entry about this result says so for this field, also one that a correction or a check has replaced, but none that was dismissed; **left empty by the user** (a `result` has `asked` too: asked and without a value); **not looked for**. What was written before has neither: a field without a value is then "not looked for". "Not reported" without the whole text given is doubtful (`unread-pages`, as for "no laser result"). "No laser result" answers every field.
+28. **Filling in.** A new kind of entry, `addition`, made by a client: paper, the result it belongs to, values, `asked`, `searched`, doubts, run, guide. It replaces nothing and is never in the chain of the result.
+    - It is taken only for a field that the row as it stands now, earlier additions included, does not have ("not looked for"), or for which an AI said "not reported" in other PDFs than those now searched. The act that saves decides it, one after the other; else the fault `already-there`. So it never touches a value, a "not reported" or an emptied field of the user.
+    - It counts beside the entry that counts for the result when it is later than this one or named in its `beside`, and this one holds nothing of the user for the field. That is asked field by field: where the user corrects or empties the duration that an addition brought, its energy goes on to count as it was. Additions are part of the `state` of a paper: a save from a view before one gives "changed".
+    - It enters by itself, also into a row that is checked or corrected: each old value keeps what it is, the new one is not checked, and the row says "checked, 2 new values". A correction writes the values of the result with the corrected ones, and names in `beside` the additions that it left alone: these stay what they are, with their PDFs and doubts, and what was checked stays checked. "Mark row as checked" writes the whole row that was shown into the result.
+    - For a result that was removed or dismissed, or that waits, nothing is added. A dismissed addition does not count, and the same value again is refused (D12). The checks of D8 and the contradictions run over the row as it will stand.
+    - **An experiment that nobody had entered** is a later submission as today: it waits (D9). When the runs of readers and checker come (`PAPER_READING_DESIGN.md`), what the checker has settled enters by itself.
+    - `list_papers` says for each paper "to read", "to complete" or "done", and for "to complete" each result with its name, its values and the fields that are missing. `submit_readings` takes new results and additions in one act. Four tools, as before.
+    - Read again is only what the user orders (then D9), or what a newly ticked PDF can add. A new version of the guide or a new model orders nothing.
+29. **Deleted in Zotero.** Asked at each look, never written: an item that its loaded library does not have, or that is in the trash, is gone with all its results from tables, charts, counts, "To look at", "add" and every answer of the service, without a sentence; restored, all is back. A library that is not loaded, or a question that failed, is no answer: the rows stay as they were and an AI gets nothing. The log keeps its lines (D18); nobody sees them. Zotero does not note that a deleted item was the twin of another one, so its data do not pass to that one. Therefore the line about two items with the same DOI (D16) says: "Merge them in Zotero, do not delete one: this one holds the data."
+30. **Merged in Zotero.** Also computed at each look and never written. Zotero 11 puts the other item into the trash and writes `dc:replaces` with its address on the one that stays; earlier ones are moved along, and the purge spares them (`mergeItems.mjs`, `relations.js`, read on 2027-01-01). So an address that is gone or in the trash leads to the living regular item of the same library that says it replaces it; none or more than one: as deleted. That holds for a merge that came by Zotero's synchronization too, and a restored item has its own data again.
+    - **Results:** those of all addresses together. Two count as one only when their values are equal (D12) and their names too; then the checked before the corrected before the read, and the others are not shown. A correction or a removal is done on each of them, with its own other values, places and checks, so that none comes out instead and each is right if the merge is undone; a check is given to the one that was shown alone. All others stay, and "To look at" says once that the paper was merged and that two results may be one. An entry about a result that exists goes on to name the address under which this result was made, also after a correction, so a restored item has its results again as they are then. New results name the item that stays.
+    - **Memberships:** in the dataset when one of the addresses is in; the results taken out stay out. "Out" was said of an item that the user did not want twice, so it does not hold for the paper that stays. An act on the merged paper (taking it out, other ticks) is written for every one of its addresses that has an entry in this dataset, in one act: nothing older comes back through another address, also after the merge is undone. The addresses are part of the `state`, and are asked anew at each of the looks of D24, the last one and that of the store included.
+    - **PDFs:** ticked is a file that the user had ticked for this dataset under one of the addresses and that belongs to the item that stays now: by key and MD5, or by the same MD5 under another key, because Zotero joins PDFs in a merge and notes it unreliably. It also joins PDFs of the same text and other bytes, and then either of the two can be the one that stays; such a file needs a new tick, and a value whose page is in the one that went says that its PDF is another one now (D5). D24 is unchanged.
+    - D9's "first submission" and D16's twins are decided over all addresses. Merges are resolved before equal DOIs.
+
+**Tests, beside those of part c.** Each state of 27 from each kind of entry, old entries included; an addition against a reading, a corrected, a checked, an emptied, a removed, a dismissed result, and one that is saved by the user meanwhile; two clients that add the same field at once, with other values; a correction of another field beside an addition, and one saved from a view before it; two results of which one lacks a field; a supplement ticked later; a row checked after an addition; killed at every step, rebuilt from the log. Trash, erase, restore, a library not loaded, a question that fails; merge here, merge that arrives by synchronization before and after the start, chain of three, undone, both with data, one in and one out, PDFs joined with the same and with other bytes; taken out or unticked after the merge, then undone, also during a request; equal values under other names; the shown one of two equal ones removed; an AI that asks for the old address. In a real Zotero 11, with its own merge.
+
+Faults: a value of an addition over one of the user; an emptied field filled; an unchecked value in a row shown as checked; "not looked for" shown as "not reported"; a paper in the trash in a chart or an answer; a failed question taken for deleted; a PDF released that was not ticked, or through the address of an item whose merge was undone; a result lost in a merge; a value that lost its check, or got one, by the correction of another.
+
 ## The store
 
 17. **Files of its own** in the plugin's folder in Zotero's data directory: `papers.sqlite` and `papers.log`. The citations' file, log and start stay untouched (P5); an older version of the plugin does not see them.
@@ -92,7 +162,7 @@ Not built, but measured in the trial: a second reading by another client. Claude
 - **1. Store, model and checks** without a window; **2. the service** on it. Both critical, one candidate each.
 - **3. The view "Data":** the table with what is checked, not checked and doubtful, "To look at", the way to the page. Pictures for the user first. The act of saving is critical, the look is normal.
 - **4. [The chart](PAPER_DATA_CHART_DESIGN.md)** of power over year and the computed values.
-- **5. The trial** in an isolated Zotero with the twenty papers, by Claude Code and by Codex; for it the user checks all values once, so that it is known how often an AI errs, how many errors the program and a second reading find, and what cannot be expressed; afterwards nobody has to check everything. The limits of "doubtful" follow from that. Then: rules and linked collections, export of the values, the second computer and the synchronization, papers that are not about lasers, and the start in the daily Zotero. For that last step a store that is missing although it has been there must be noticed, as for the citations.
+- **5. The trial** in an isolated Zotero with the twenty papers, by Claude Code and by Codex. The models check each other's values ([`who-checks`](PAPER_READING_DESIGN.md#decided-by-the-user), in place of one check of all values by the user), so that it is known where an AI errs, what the program and a second reading find, and what cannot be expressed. Still to be counted from the two readings: errors by field and by source (text, table, figure), false alarms, results left out or twice. The limits of "doubtful" follow from that. Then: rules and linked collections, export of the values, the second computer and the synchronization, papers that are not about lasers, and the start in the daily Zotero. For that last step a store that is missing although it has been there must be noticed, as for the citations.
 
 Left for later, with the reason: saved versions of a figure (needed before the user publishes one), rectangles in the PDF (Zotero gives them; first see whether the page is enough), citation lines in the chart, CSV back into the table.
 
@@ -106,6 +176,60 @@ Left for later, with the reason: saved versions of a figure (needed before the u
 - `inspect(points, pages, fields)` gives the faults and the doubts of decision 8.
 - `textBlocks(blocks)` makes the text of a page from what Zotero gives; `convert(value, field)`, `compute(result, fields)`.
 - `serviceContract.ts` holds the names of package 2: `startPaperService({ port, keys, readings, library, text, note })`, with `library` and `text` as the only ways to Zotero; the tools, their answers and refusals; `createPaperPart`, which opens the store and starts the service by the settings and gives up a start that hangs; and its place in the plugin.
+
+### Decisions 26 to 28 (with the kinds of papers: [part c](PAPER_DATA_VIEW_DESIGN.md), c1)
+
+```ts
+// contract.ts
+export type FieldGroup = "material" | "output" | "pulses" | "efficiency"
+FieldBody: group?: FieldGroup // each of FIRST_FIELDS has one; a field of the user without one stands under "Other data"
+FIRST_FIELDS + "launched-pump-power", "slope-efficiency-launched", "optical-efficiency-launched" // and "incident" says incident alone: its meaning, and its labels without "launched"
+ComputedField + "optical-efficiency-launched"
+export const ALWAYS_FIELDS: ObjectId[] // ["operation-mode", "gain-medium"]
+DatasetBody: extract?: ObjectId[] // each once, known fields; absent: `fields`
+export function extractOf(body: DatasetBody): ObjectId[] // ALWAYS_FIELDS first, then the others, each once
+
+ReadingBody: asked?: ObjectId[]; searched?: PdfFile[] // both absent in what was written before
+ResultBody (not "removed"): asked?: ObjectId[]; beside?: EntryId[]
+EntryOf<"addition", AdditionBody> // the object is the entry's own id; the one entry besides `reading` that ReadingPort writes
+export interface AdditionBody { paper: PaperPath; result: ObjectId; values: Values; asked: ObjectId[]; searched: PdfFile[]; doubts: Doubt[]; run: string; guide: string }
+
+Row: added: ObjectId[] // fields whose value comes from an addition and is not checked; `point` and `doubts` hold them too
+Row: known: Record<ObjectId, "found" | "empty" | { notReported: PdfFile[] }> // a field that is not in it: nobody has looked
+Row.state: "checked" only when the result is and `added` is empty; a row with a checked result and `added` has `checkedBefore: true`
+export function missingOf(row: Row, extract: ObjectId[], pdfs: PdfFile[]): ObjectId[] // nobody has looked, or an AI found nothing and one of these PDFs was not searched; never what the user has said
+
+Submission: dataset: ObjectId; additions: { result: ObjectId; values: Values }[]
+  // at least one of points and additions, or "no laser result" alone; the store takes `asked` from `extractOf` of the dataset in the act, `searched` from PaperNow.pages that were given whole
+FaultReason + "not-asked" | "unanswered" | "already-there" | "no-such-result" // the last for one of another paper, removed, dismissed, waiting, locked, in conflict or unknown, all alike
+Fault: addition?: number // index in `additions`, then `point` is null
+SubmitAnswer "taken": additions: { entry: EntryId; doubts: Doubt[] }[] // `waits` is said of the points alone
+PaperStore.dismiss(readings) // takes additions too; PaperStore.runs names them in `readings`
+SaveResult, check: as before; the store sets `asked` and `beside` itself: a field of an addition whose value and place stand in `point` as the view showed them stays with its addition; any other counts as corrected
+
+// serviceContract.ts
+GuideAnswer.fields: those of the dataset alone when one is named, with `group`; `wanted` goes
+PapersAnswer.papers[].state: + "to-complete" // comes before "doubtful" and "checked"
+PapersAnswer.papers[].results[]: id: ObjectId; missing: ObjectId[]
+SubmitInput: additions?: { result: string; values: … as in points }[]
+```
+
+- One submission is one act, with new results and additions; with one fault nothing is taken.
+- The same submission again gives the first answer, additions included.
+- A value that an addition brings with "not reported" needs no place, as in a reading. "Not reported" while a page of a ticked PDF was not given to this client gives the doubt `unread-pages` once for the result or addition.
+- In the act, in this order: member of this dataset and readBy; the first answer again; duplicate; the checks; each addition against the row as it stands now; `admitted`; the writing.
+- What was written before stays as it is and is read: `slope-efficiency-incident` of an old reading keeps its id.
+
+### Decisions 29 and 30 (after it, a candidate of its own)
+
+```ts
+// serviceContract.ts
+export type PaperPlace = { kind: "here" } | { kind: "gone" } | { kind: "merged"; into: PaperPath } | { kind: "unknown" }
+PaperLibrary.places(papers: PaperPath[]): Promise<Map<PaperPath, PaperPlace>>
+PaperLibrary.stands(paper: PaperPath, into: PaperPath): boolean // at once, for the last look: `into` is here and still says that it replaces `paper`, and `paper` is not here
+// contract.ts
+PaperStore, ReadingPort: every function that takes or gives papers gets the places of the papers that it is about; left out: each stands for itself
+```
 
 ## Tests
 

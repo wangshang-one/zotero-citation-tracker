@@ -106,7 +106,7 @@ Final beta.9 verification: `npm run verify` exited successfully with lint,
 517 isolated Zotero tests, TypeScript and production-bundle checks. The trace
 analyzer was exercised with a synthetic HTML export containing two attempts,
 a local mutation and a storage commit. The package manifest and both worker
-assets were verified; the current package digest is recorded in CODEX_HANDOFF.md.
+assets were verified; the current package digest is recorded in handoff.md.
 
 ## Rollback
 

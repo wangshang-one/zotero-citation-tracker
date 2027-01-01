@@ -9,7 +9,7 @@ authority, so historical proposals cannot be mistaken for instructions.
 Current designs describe this repository revision, including unreleased code.
 They are not a claim about the latest installed or published release. Consult
 [the changelog](../CHANGELOG.md) for version scope and validation, and
-[the handoff](../CODEX_HANDOFF.md) for the state of the tree and the last published
+[the handoff](../handoff.md) for the state of the tree and the last published
 version; a prepared
 version section alone does not prove publication. For an installed version,
 read the documentation at its matching release tag.
@@ -25,7 +25,7 @@ route rather than every document; the recording workflow owns what to update.
 
 - **Set up development or place files:** [development guide](guides/DEVELOPMENT.md) and [repository layout](guides/REPOSITORY_LAYOUT.md).
 - **Start a session, resume work or change models:** [shared instructions](../AGENTS.md),
-  [roadmap](../ROADMAP.md) and [current handoff](../CODEX_HANDOFF.md), then only the
+  [roadmap](../ROADMAP.md) and [current handoff](../handoff.md), then only the
   relevant route below.
 - **Work on the tracker store (the local store) or its synchronization:**
   [the redesign plan](plans/STORAGE_SYNC_REDESIGN_PLAN.md), then the specification
@@ -33,7 +33,8 @@ route rather than every document; the recording workflow owns what to update.
 - **Fix or extend behavior:** [product design](design/PRODUCT_BEHAVIOR_DESIGN.md), the
   relevant specialist design below, and its test checklist. Use the
   [recording workflow](CHANGE_RECORDING_WORKFLOW.md#choose-the-record-by-the-change)
-  to choose records; a change of direction goes into [the roadmap](../ROADMAP.md).
+  to choose records. What the user decided on a part stands in its design under
+  `Decided by the user`; a change of direction goes into [the roadmap](../ROADMAP.md).
 - **Change settings:** [preferences UI rules](PREFERENCES_UI_GUIDE.md), then the
   applicable product or sync design and validation checklist.
 - **Configure hosted sync:** [setup guide](guides/SUPABASE_SYNC_SETUP.md); for sync code,
@@ -99,7 +100,7 @@ and release gates remain in their owning rule documents, linked from guides.
 
 These describe intended stages or deferred proposals, not a verified backlog.
 `ROADMAP.md` says which of them are work that remains, and in what order;
-`CODEX_HANDOFF.md` holds the current item. Before resuming a plan,
+`handoff.md` holds the current item. Before resuming a plan,
 check its acceptance criteria against implementation and evidence.
 
 | Document                                                                             | Scope                                                                                                                                        |
@@ -139,7 +140,7 @@ descriptions of current behaviour and must not be read as instructions.
 | [CITATION_WINDOW_IMPLEMENTATION_PLAN.md](archive/CITATION_WINDOW_IMPLEMENTATION_PLAN.md)     | Historical window implementation plan and withdrawn requirements.                                                                                       |
 | [CITATION_WINDOW_UPGRADE_PLAN.md](archive/CITATION_WINDOW_UPGRADE_PLAN.md)                   | Historical window and reading-continuity review.                                                                                                        |
 | [HANDOFF_ARCHIVE.md](archive/HANDOFF_ARCHIVE.md)                                             | Superseded handoff snapshots and decision context until 2026-10-26; later ones are in Git. Nothing is added.                                            |
-| [NEXT_DEVELOPMENT_PLAN.md](archive/NEXT_DEVELOPMENT_PLAN.md)                                 | A completed plan. It redirects to `CODEX_HANDOFF.md` for anything current.                                                                              |
+| [NEXT_DEVELOPMENT_PLAN.md](archive/NEXT_DEVELOPMENT_PLAN.md)                                 | A completed plan. It redirects to `handoff.md` for anything current.                                                                                    |
 | [MULTI_ITEM_CITATION_REPAIR_PLAN.md](archive/MULTI_ITEM_CITATION_REPAIR_PLAN.md)             | beta.8 identity/migration repair and its historical observations; current rules and remaining acceptance are linked in the opening notice.              |
 | [STATE_PROJECTION_REVIEW_BETA6.md](archive/STATE_PROJECTION_REVIEW_BETA6.md)                 | beta.6 state derivation review.                                                                                                                         |
 | [SYNC_BETA9_DEVICE_LOG_REVIEW.md](archive/SYNC_BETA9_DEVICE_LOG_REVIEW.md)                   | Two-device log analysis, beta.9.                                                                                                                        |

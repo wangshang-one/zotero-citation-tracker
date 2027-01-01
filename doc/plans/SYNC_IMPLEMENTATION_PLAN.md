@@ -3,7 +3,7 @@
 > Historical record of synchronization through 0.21.0. The snapshot client has been removed. See the [store protocol](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) and the [setup guide](../guides/SUPABASE_SYNC_SETUP.md).
 
 本文保留同步优化的目标、阶段顺序和通过条件。它不是当前实现说明，也不表示所有阶段已经获得执行授权。
-后续阶段未排期，这条同步路径将由新的本地存储与同步取代，见[路线图](../../ROADMAP.md#not-scheduled)；现行机制、测试入口与证据边界见
+后续阶段未排期，这条同步路径将由新的本地存储与同步取代，见[路线图](../../ROADMAP.md#storage-sync)；现行机制、测试入口与证据边界见
 [同步设计](../design/CROSS_DEVICE_SYNC_DESIGN.md#local-state-capture-and-conflict-retries)。
 
 恢复实施前，按以下顺序核对目标与现行机制，不根据旧版本进度或模块名称判定阶段完成：

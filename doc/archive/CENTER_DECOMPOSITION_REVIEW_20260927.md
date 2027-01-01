@@ -2,7 +2,7 @@
 
 > Historical review of `4ce110c` plus the uncommitted 2026-09-27 window fixes
 > delivered as `citation-tracker_09271652.xpi`. Findings are proposals, not
-> implemented fixes. Consult [the handoff](../../CODEX_HANDOFF.md) for subsequent
+> implemented fixes. Consult [the handoff](../../handoff.md) for subsequent
 > status and [the product design](../design/PRODUCT_BEHAVIOR_DESIGN.md) for current behaviour.
 > The user subsequently authorized the A1-A15 follow-up fixes; implementation
 > and scoped validation are recorded in [Unreleased](../../CHANGELOG.md#unreleased).

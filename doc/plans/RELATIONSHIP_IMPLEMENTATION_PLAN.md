@@ -144,7 +144,7 @@ requested; implementation does not increment the version.
 
 For each code stage run targeted regressions, `npm run build` (including both
 typecheck scopes) and `npm run lint:check`. Update the affected behavior owner and
-Unreleased entry; leave exact next work in `CODEX_HANDOFF.md`. Before task
+Unreleased entry; leave exact next work in `handoff.md`. Before task
 completion run the strict record check against the task-start revision. Avoid
 retesting unaffected stages without a new change or failure that warrants it.
 

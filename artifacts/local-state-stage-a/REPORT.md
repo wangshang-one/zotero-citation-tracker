@@ -1,7 +1,7 @@
 # 本地状态迁移：阶段 A 本机验证
 
 > **历史证据（2026-09-19 补充指引）**：正文记录 2026-09-06 的运行基线、测量与当时的接入条件，不代表当前实现进度或现行发布门槛。
-> 当前存储机制见[产品设计](../../doc/design/LOCAL_STATE_DESIGN.md#local-state-storage-runtime)，工程进度见[交接文档](../../CODEX_HANDOFF.md)，待验证场景见[迁移验收矩阵](../../doc/plans/LOCAL_STATE_STORAGE_MIGRATION_PLAN.md#9-验收矩阵)。
+> 当前存储机制见[产品设计](../../doc/design/LOCAL_STATE_DESIGN.md#local-state-storage-runtime)，工程进度见[交接文档](../../handoff.md)，待验证场景见[迁移验收矩阵](../../doc/plans/LOCAL_STATE_STORAGE_MIGRATION_PLAN.md#9-验收矩阵)。
 > 本报告正文保持不变；同目录测试仍是有效测试入口，使用方式见[证据目录说明](../README.md#test-entry-directories-load-bearing)，不得因报告归档而删除或移动测试。
 
 日期：2026-09-06。运行基线：0.17.0-beta.4。

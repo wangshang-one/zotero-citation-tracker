@@ -766,6 +766,52 @@ Open of a citation has Official Page and OpenAlex; in References it has four mor
 
 These are carried-forward acceptance cases, not new passed results. The [store protocol](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) describes how records are shared.
 
+## What the user has still to look at
+
+Points that tests cannot show, for the item [`desktop-acceptance`](../../ROADMAP.md#desktop-acceptance). Open since 0.20.1
+and the work after it; the pictures of the Map were accepted on 2026-12-26.
+
+- the native dropdowns for View, Filter, Year and Level: the user's look at all four, a
+  screen reader, choosing the same entry again by keyboard, and fast switching while a
+  read is delayed ([audit](NATIVE_UI_REUSE_AUDIT.md));
+- the status symbols and their size
+  ([plan](../plans/STATUS_SYMBOL_DESIGN_PLAN.md)); the present size is a starting
+  point, not a proven best;
+- text size and scaling
+  ([checklist](#native-typography-and-scaling)),
+  and the status marks and collection icons in forced colours and in each combination of
+  scaling and theme (same checklist; untested, not defects);
+- the thin scrollbars in Zotero's colours; the inset of the selected row in the left
+  list; the balance of the arrows and the camera symbol in the corner of the Map;
+- the light and the dark theme for the shared buttons, their focus and their hover;
+- the merged window and the Map in it: drag, zoom, Fit View, growing the graph, the
+  card of a work, the region's size on a real graph;
+- the [Map theme](../plans/MAP_THEME_PLAN.md) and the
+  [Map checklist](CITATION_MAP_TEST_CHECKLIST.md): sparse and dense Maps
+  at Level 2 and 3, crossing lines of a selected work, core marks, pause, continue,
+  refresh and kept views;
+- the fold of a read paper in the left Unread list, reversing read and unread on a
+  card, and View New Citations in a fresh and in a reused window;
+- the divider (shrinking, reset, keyboard, an interrupted drag), folding and reopening,
+  maximize and restore, the Map in fullscreen, native menus, focus, large trees of
+  import destinations, several monitors
+  ([checklist](#layout-accessibility-and-themes),
+  [outstanding scenarios](#outstanding-desktop-scenarios));
+- switching the plugin off while it still starts, as Zotero itself schedules it: only an
+  isolated test of the hooks covers it;
+- recovery of the automatic check after a restart, offline, after a rate limit and after
+  a corrected key (README, Known limitations).
+
+**Measurements that are missing:** cold and warm opening, scrolling and changing papers,
+and a long run of change notices, on a large library that may be thrown away. They come
+before any redesign for speed. That the user found it smoother is an impression, not a
+measurement. Painting, memory and long use of dense Maps are not measured either: the
+drawing budgets, motion limits and data limits are safeguards, not proven capacity.
+Completeness and scale of the Map are claimed only after the coverage of the source, the
+shared request budget, cancelling and the drawing have been checked.
+
+To see a local update of the same version, restart Zotero completely first.
+
 ## Outstanding desktop scenarios
 
 - [ ] Change a selected local paper's DOI with either Map direction open:

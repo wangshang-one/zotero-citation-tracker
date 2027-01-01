@@ -1,7 +1,7 @@
 # 本地状态迁移：worker 与内存验证
 
 > **历史证据（2026-09-19 补充指引）**：正文中的“生产存储尚未切换”“阶段 C 未完成”等描述属于 2026-09-06 基线，不是当前待办或发布门槛。
-> 当前存储机制见[产品设计](../../doc/design/LOCAL_STATE_DESIGN.md#local-state-storage-runtime)，工程进度见[交接文档](../../CODEX_HANDOFF.md)，待验证场景见[迁移验收矩阵](../../doc/plans/LOCAL_STATE_STORAGE_MIGRATION_PLAN.md#9-验收矩阵)。
+> 当前存储机制见[产品设计](../../doc/design/LOCAL_STATE_DESIGN.md#local-state-storage-runtime)，工程进度见[交接文档](../../handoff.md)，待验证场景见[迁移验收矩阵](../../doc/plans/LOCAL_STATE_STORAGE_MIGRATION_PLAN.md#9-验收矩阵)。
 > 保留原始测量及正文。同目录的 worker 测试仍在使用，使用方式见[证据目录说明](../README.md#test-entry-directories-load-bearing)；历史报告不意味着测试程序已停用。
 
 日期：2026-09-06。基线：0.17.0-beta.4。生产存储尚未切换。

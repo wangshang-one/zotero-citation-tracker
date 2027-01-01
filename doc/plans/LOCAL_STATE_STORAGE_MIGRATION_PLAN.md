@@ -1,7 +1,7 @@
 # 本地状态存储迁移方案
 
 本方案保留迁移的阶段设计、恢复边界和验收场景，不维护另一份当前进度。
-现行机制见[产品设计](../design/LOCAL_STATE_DESIGN.md#local-state-storage-runtime)，未验证范围见[路线图](../../ROADMAP.md#not-scheduled)。
+现行机制见[产品设计](../design/LOCAL_STATE_DESIGN.md#local-state-storage-runtime)，未验证范围见[路线图](../../ROADMAP.md#storage-sync)。
 历史 Windows 迁移观察见[开发档案](../archive/HANDOFF_ARCHIVE.md)，测量与当时的接入条件见
 [阶段 A 报告](../../artifacts/local-state-stage-a/REPORT.md)和[worker 报告](../../artifacts/local-state-worker/REPORT.md)。
 历史接入条件不重新约束已完成的实现；当前发布要求由[发布清单](../RELEASE_CHECKLIST.md)统一规定。

@@ -1,13 +1,13 @@
 # Repository layout
 
 This guide owns file placement and cleanup boundaries. Current work belongs in
-[the handoff](../../CODEX_HANDOFF.md), remaining work in
+[the handoff](../../handoff.md), remaining work in
 [the roadmap](../../ROADMAP.md); classification belongs in [the index](../README.md).
 
 | Location                                            | Responsibility                                                                        |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Root README, LICENSE, CHANGELOG                     | Project entry, license, complete release history                                      |
-| Root AGENTS, CLAUDE, CODEX_HANDOFF, ROADMAP         | Shared rules, redirect, current item, remaining work with the user's decisions        |
+| Root AGENTS, CLAUDE, handoff, ROADMAP               | Shared rules, redirect, current item, goals and remaining work                        |
 | Root package/config/dotfiles                        | Tool entry points; do not relocate solely to shorten Explorer                         |
 | src/                                                | TypeScript runtime; modules retain their paths; see the responsibility map below      |
 | addon/                                              | Packaged chrome documents, styles, icons and localization                             |

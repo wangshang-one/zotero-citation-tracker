@@ -1,6 +1,6 @@
 # Citation Center 窗口与阅读连续性升级方案
 
-> **历史审查，不是当前待办。** 当前工程状态见 [CODEX_HANDOFF.md](../../CODEX_HANDOFF.md)，
+> **历史审查，不是当前待办。** 当前工程状态见 [CODEX_HANDOFF.md](../../handoff.md)，
 > 现行行为见 [产品设计](../design/PRODUCT_BEHAVIOR_DESIGN.md)。下文保留当时的方案与撤销记录。
 
 > **2026-09-18 状态更正**：本文开头写着「尚未实施」，其两个主要目标实际已经交付。

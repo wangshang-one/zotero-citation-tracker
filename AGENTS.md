@@ -1,7 +1,7 @@
 # Shared project instructions
 
-- At the start of a session read this file, `ROADMAP.md` (what remains, and the
-  user's decisions) and `CODEX_HANDOFF.md` (the current item and its next step).
+- At the start of a session read this file, `ROADMAP.md` (the goals and what
+  remains) and `handoff.md` (the current item and its next step).
   Read every other document only with the work that needs it;
   `doc/README.md#find-documents-by-task` says which. The past is searched, not
   read through: `git log -- <file>` for what changed a file and why, `git blame`
@@ -14,9 +14,9 @@
   Before completing a task, merging or pushing to main, run the strict
   `npm run check:records -- --base <task-start-commit>` on its complete range
   (or the staged check for a single commit). Version/release guards remain strict.
-  Refresh `CODEX_HANDOFF.md` when unfinished work or the next action changes;
+  Refresh `handoff.md` when unfinished work or the next action changes;
   a chat response is not a substitute for a repository record. An item that ends
-  leaves `ROADMAP.md` and `CODEX_HANDOFF.md` in the same commit, which says done,
+  leaves `ROADMAP.md` and `handoff.md` in the same commit, which says done,
   superseded or dropped, and by whom. What is still open of it joins or becomes a
   roadmap item. Only the user drops or narrows what the user asked for.
 
@@ -43,7 +43,8 @@
   has `beta.6 -> beta.10 -> beta.13` gaps from doing so. See
   `doc/RELEASE_CHECKLIST.md`.
 - Consult `README.md` for user behavior/setup changes, and read the applicable
-  current design before changing its code.
+  current design before changing its code. Its part `Decided by the user` binds; a new
+  decision of the user is recorded there, with its date.
 - `doc/DOCUMENTATION_RULES.md` says what each document must record and must
   not, why each rule exists, and which parts `npm run check:docs` enforces.
   Read it before adding a document or writing status into one.

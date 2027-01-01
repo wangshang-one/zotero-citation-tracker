@@ -4,6 +4,10 @@ It carries out package 4 of [the design of the data of papers](PAPER_DATA_DESIGN
 
 The user (2026-12-31): the chart is a standard figure of the data, to be used elsewhere, in papers and slides; whether a value is checked must not stand in it; the state is shown in the table and in the card that a click on a point opens. So the chart, the space around it and the text at the pointer say nothing of the state. This takes the place of the clause of D3 that a picture that leaves the program shows the state.
 
+## Decided by the user
+
+Binding until the user changes it: `data-view` in [the design of the view](PAPER_DATA_VIEW_DESIGN.md#decided-by-the-user). The chart is a standard figure, and whether a value is checked must not stand in it.
+
 ## Dissection
 
 **Core.**

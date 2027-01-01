@@ -7,7 +7,7 @@ own document responsibilities; this procedure owns when to update them.
 ## Start or resume work
 
 1. Read [AGENTS.md](../AGENTS.md), [ROADMAP.md](../ROADMAP.md) and
-   [CODEX_HANDOFF.md](../CODEX_HANDOFF.md). Read any other document only with the work
+   [handoff.md](../handoff.md). Read any other document only with the work
    that needs it, for example [README.md](../README.md) for user behavior or setup
    changes. Claude enters through
    [CLAUDE.md](../CLAUDE.md), which redirects to the same rules.
@@ -34,17 +34,17 @@ inherited evidence from checks run in the present work.
 
 ## Choose the record by the change
 
-| Change                                                    | Required record                                                                                                                                                |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Feature, bug fix or changed behavior                      | One short entry in `CHANGELOG.md` → `Unreleased`; affected current design, user instructions and checklist where their statements change.                      |
-| Refactor or dependency change                             | `Unreleased` when behavior, compatibility or release expectations change; internal maintenance may explain its purpose and verification in the commit message. |
-| Test, tooling, CI or formatting only                      | An informative maintenance commit message with relevant verification; optionally update existing validation evidence without adding a release bullet.          |
-| Documentation governance or substantive correction        | Update the owning rule/design and index if classification changes; use `Unreleased` when the change affects contributor or user expectations.                  |
-| Typo, formatting or link-only documentation correction    | The corrected document and an informative commit message are sufficient.                                                                                       |
-| Decision of the user, new direction, deferral, withdrawal | `ROADMAP.md`, with the date; the relevant plan for actionable scope; retain a dated withdrawal notice on historical proposals.                                 |
-| Work stopped, chat/model changed, or next action changed  | Refresh `CODEX_HANDOFF.md` before handing over; before other work replaces it, write the resume point on the item in `ROADMAP.md`.                             |
-| An item of the roadmap ended                              | Remove it from `ROADMAP.md` and `CODEX_HANDOFF.md` in one commit that says done, superseded or dropped, and by whom; what is still open gets its item.         |
-| Release preparation or later release acceptance           | The version's dated changelog section and its validation, following the release procedure below.                                                               |
+| Change                                                    | Required record                                                                                                                                                                                                                           |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature, bug fix or changed behavior                      | One short entry in `CHANGELOG.md` → `Unreleased`; affected current design, user instructions and checklist where their statements change.                                                                                                 |
+| Refactor or dependency change                             | `Unreleased` when behavior, compatibility or release expectations change; internal maintenance may explain its purpose and verification in the commit message.                                                                            |
+| Test, tooling, CI or formatting only                      | An informative maintenance commit message with relevant verification; optionally update existing validation evidence without adding a release bullet.                                                                                     |
+| Documentation governance or substantive correction        | Update the owning rule/design and index if classification changes; use `Unreleased` when the change affects contributor or user expectations.                                                                                             |
+| Typo, formatting or link-only documentation correction    | The corrected document and an informative commit message are sufficient.                                                                                                                                                                  |
+| Decision of the user, new direction, deferral, withdrawal | The design that owns the part, under `Decided by the user`, with the date; without one the open item in `ROADMAP.md`, and a goal there; the relevant plan for actionable scope; retain a dated withdrawal notice on historical proposals. |
+| Work stopped, chat/model changed, or next action changed  | Refresh `handoff.md` before handing over; before other work replaces it, write the resume point on the item in `ROADMAP.md`.                                                                                                              |
+| An item of the roadmap ended                              | Remove it from `ROADMAP.md` and `handoff.md` in one commit that says done, superseded or dropped, and by whom; what is still open gets its item.                                                                                          |
+| Release preparation or later release acceptance           | The version's dated changelog section and its validation, following the release procedure below.                                                                                                                                          |
 
 Each changelog bullet states in one to three lines what users notice. Beside it
 stands one short `Validation:` paragraph, one or two sentences: what was checked on
@@ -67,7 +67,7 @@ test scopes and published evidence distinct.
 
 The handoff states the current item, its next step or blocker, what is open in that
 step, evidence links and delivery state (local, pushed, published). Later work,
-open acceptances of finished work and the user's decisions stand in the roadmap
+open acceptances of finished work stand in the roadmap, the user's decisions in the designs
 ([rule 2](DOCUMENTATION_RULES.md#2-the-handoff-states-what-is-true-it-never-narrates-what-happened)).
 It is not a session transcript, a second
 test ledger or a copy of Git history. A final chat response alone is insufficient

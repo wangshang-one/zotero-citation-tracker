@@ -11,7 +11,7 @@ artwork archive and cache configuration are implemented locally. The original
 inventory and mapping below record the migration basis. Map, Center and local-state design sections and Map acceptance now have separate
 owners with preserved original heading redirects. Source-domain reorganization
 remains a separate follow-up. Twenty-three unreferenced logs were moved without
-content changes; referenced logs and legacy probes remain at their existing paths. Current local delivery remains in [the handoff](../../CODEX_HANDOFF.md).
+content changes; referenced logs and legacy probes remain at their existing paths. Current local delivery remains in [the handoff](../../handoff.md).
 
 ## Audit findings and boundaries
 

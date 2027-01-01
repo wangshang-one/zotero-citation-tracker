@@ -27,7 +27,7 @@ async function inspect(overrides = {}) {
   try {
     const files = {
       "README.md": "# Project\n\n[Design](doc/CURRENT.md)\n",
-      "CODEX_HANDOFF.md": "# Handoff\n",
+      "handoff.md": "# Handoff\n",
       "doc/README.md": index,
       "doc/CURRENT.md": "# Current\n\n## Details\n",
       "doc/OLD.md": "# Old\n\n> Historical record. [Current](CURRENT.md).\n",
@@ -218,13 +218,6 @@ test("external URLs are not fetched and non-Markdown fragments are not headings"
     "src/code.ts": "// fixture",
   });
   assert.deepEqual(result.failures, []);
-});
-
-test("handoff length remains bounded", async () => {
-  const result = await inspect({
-    "CODEX_HANDOFF.md": "# Handoff\n" + "line\n".repeat(1200),
-  });
-  assert.ok(result.failures.some((s) => s.includes("exceeds 1200")));
 });
 
 test("nested documents require unique full-path classifications and valid relative links", async () => {

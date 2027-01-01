@@ -4,6 +4,17 @@ It carries out package 3 of [the design of the data of papers](PAPER_DATA_DESIGN
 
 The user (2026-12-31): a result opens as a card over the table, neither in place nor at the side, so that nothing moves and there is room to show and to act. Its ground is that of every surface over content ([the window, rule 6](MAIN_WINDOW_DESIGN.md#6-what-lies-over-other-content)).
 
+## Decided by the user
+
+Binding until the user changes it; the rest of this document changes under the usual rules.
+
+- **`data-view`** (2026-12-31). A result opens as a card over the table, neither in place nor at the side, so that nothing
+  moves. The chart is a standard figure for papers and slides: whether a value is checked stands in the table and the
+  card, not in it.
+- **`choose-papers`** (2027-01-01). A window with the whole directory of the Zotero library, as Zotero shows it, in which
+  any collection and any single paper can be ticked, in place of one collection or what is selected in Zotero. The
+  drawing was approved the same day; its details are to be of one piece with the main window.
+
 ## Dissection
 
 **Core.** The store already keeps every act whole and refuses one on an old state. What can still go wrong lies between the store and the user:
@@ -114,11 +125,73 @@ The user (2027-01-01): a window with the whole directory of the Zotero library, 
 30. **Keys.** The focus starts in the search. Tab goes search, selector, switch, tree, list, buttons. In tree and list the arrows move, in the tree left and right close and open, Space ticks, Ctrl+A ticks what the list shows. Escape closes the menu, then empties the search, then asks nothing and closes. Afterwards the focus is on "Add papers…". Tree and list are `tree` and `grid` for a screen reader, with `aria-checked` "mixed".
 31. **Narrow, large, slow.** Below 900 author, year and kind stand below the title, the search gives way first, and the tree keeps at least 220; toolbar and footer wrap. Rows grow with the type. A name that is cut is shown whole under the pointer and with the focus. Reading a library: a bar and "Loading…", the rest stays usable. Empty: "No papers here"; no match: "Nothing found in this collection", with the way to search the whole library.
 
+32. **Which data.** In "Choose papers" and over the papers of a dataset a second selector stands beside "AI reads": "Data: 9 of 24". Its menu is the native one and stays open: the groups as headings with a tick that is full, partial or empty, the fields below them; the two that are always asked ticked and greyed, with the reason. It is written with "Add" in one act with rule and members, over the dataset at once. The footer says what comes of it: "3 more data: 12 papers will be read again for them, 8 have them already", and where whole groups are wanted anyway: nothing. Unticking keeps what is there. The rules stand in the [data of papers](PAPER_DATA_DESIGN.md), decisions 26 to 30.
+
 The sources of today, `source-collection` and `source-selected`, go. What is selected in Zotero is ticked when the window opens from Zotero's menu, if such an entry comes later; now nothing is.
 
 Tests: twenty papers of four kinds in overlapping collections and two libraries, every count of 26 and every tick of 27; search and switch against ticks; 5,000 papers drawn and ticked within a second; the rule at its four places, each kind, with and without DOI, unknown; the exception given, taken back, and taken back while a submission waits; A refuses what B allows; rule, kind and DOI changed between list, read and submit; results byte for byte after each change of the rule; several PDFs, none, one exchanged under the same key before its MD5 is taken (the new file is what is added), and between that and "Add", also with the same size and time (the MD5 of the window is written, the new file is not released and the row says so); "Add" pressed while an MD5 is missing (nothing happens), a tick taken back and set again (a new MD5), a file that cannot be read among others; rule and members in one act, also when it fails; papers taken out before, with the same DOI, with a file that cannot be read; the library changed while the window is open; keys, focus, both tones and languages, large type, narrow.
 
 With this part also (found on 2027-01-01, older than the surfaces on Mica): the footer of the data view lies over the content, as rule 6 of the main window says; today a notice of two lines makes the table and the chart smaller.
+
+### Order and interface of part c
+
+Released together: **c1** without the window (rule of kinds and data, what is on record, store, service, desk; critical), **c1b** deleted and merged papers (critical), **c2** the window (normal).
+
+**c1.**
+
+```ts
+// contract.ts
+DatasetBody: reads?: ReadRule // absent: DEFAULT_RULE
+export interface ReadRule { kinds: string[]; withDoi: boolean } // 1 to 60 names of item types of Zotero, each once
+export const DEFAULT_RULE: ReadRule // ["journalArticle", "conferencePaper"], false
+MemberBody "in": always?: true // "Read anyway"; absent in what was written before
+Membership.papers, papersOf, ReadingPort.members(): also always: boolean
+ReadingPort.ruleOf(dataset): ReadRule | null // at once, like `members`; null: no such dataset
+PaperStore.setMembers(dataset, members, seen?, reads?: ReadRule) // rule and members in one act; `members` may be empty then
+Submission: dataset: ObjectId // the store asks in the act, with `admitted`: member of this dataset, and readBy with PaperNow.kind
+PaperNow: kind: string | null
+
+// serviceContract.ts
+ZoteroPaper: kind: string | null // the name of the item type now; null: not to be found out
+PaperLibrary.still(paper, pdfs, rule?) // with a rule: also that kind and DOI fit it now, asked at once, without waiting
+read_paper { dataset, paper, pdf, pages }; submit_readings { dataset, ... }; get_guide and list_papers { dataset? }
+  // `dataset`: an id, or a name that exactly one dataset has (trimmed, NFC, case kept); an id comes first; else "not-available"
+DatasetsAnswer.datasets[].papers // those that are read
+PapersAnswer: leftOut: number // members that the rule leaves out; no title, kind or reason of them
+
+// readingRule.ts, pure
+export function readBy(rule: ReadRule, paper: { kind: string | null; doi: string | null }, always: boolean): boolean
+
+// viewContract.ts
+DatasetView.reads: ReadRule
+a paper of DatasetView: kind: string | null; read: "read" | "left-out" | "always" | "unknown" // "unknown": Zotero has not answered
+Proposal: reads: ReadRule // that of the dataset; the window changes it with the ticks
+ProposedPaper: kind: string | null; always: boolean // the window may set it
+DataDesk.propose(seen, { papers }) // asks Zotero for these papers and takes no MD5: md5 "not-asked"
+DataDesk.fingerprint(proposal, paper, key): Promise<string | null> // the MD5 of a file, two at a time over the desk; null: cannot be read
+DataDesk.add(proposal) // "not-ready" while a ticked PDF has "not-asked"; writes rule and members in one act
+DataDesk.setRule(seen: DatasetView, reads: ReadRule); DataDesk.always(seen: DatasetView, paper, on: boolean): Promise<DeskAnswer>
+
+// zoteroDesk.ts
+PaperSources.tree(): Promise<LibraryTree[]> // in the order of Zotero, no feeds
+export interface LibraryTree {
+  libraryID: number; name: string
+  collections: { key: string; name: string; depth: number; papers: PaperPath[] }[] // those that lie in it itself, not in the trash
+  papers: ListedPaper[] // every regular item of the library, each once, not in the trash
+  unfiled: PaperPath[]
+}
+export interface ListedPaper { paper: PaperPath; title: string; creator: string; year: number | null; kind: string; doi: string | null; pdfs: { key: string; name: string }[] }
+PaperSources.watch(listener): () => void // items, collections or their contents have changed
+```
+
+- What was written before is read as it is: no conversion, no new format. A body with an unknown kind is kept as it stands, and nothing of this kind is ever found.
+- The rule is asked at the same moments as the grant (D24): when the request begins, when the answer leaves, and in the act of the store before it writes. Between two of them rule, kind, DOI, membership or exception can change; the last look counts.
+- A submission that was taken before gets its first answer again only while its paper is read in the dataset that it names.
+- `GUIDE`: each call names the dataset; a list can leave papers out, and nothing has to be done about them.
+
+**c2.** `chooseWindow.ts`: `openChooseWindow(owner: Window, desk, dataset, sources): Promise<DeskAnswer | null>`, null when it was closed without adding; one for each Center, a second call brings it to the front. The page is `addon/content/choosePapers.xhtml` with the styles of the main window; `ticks.ts`, pure: the ticked papers, the state of each row of the tree, the two lines of the footer as numbers.
+
+What tests and screen readers find: `data-library`, `data-collection="<libraryID>/<key>"`, `data-unfiled` on the rows of the tree; `data-paper` in the list; `aria-checked`; `data-read` with what "AI reads" says (`read`, `left-out`, `always`, `choose-pdf`, `no-pdf`, `in-dataset`); `data-act`: `add`, `cancel`, `rule`, `show-all`, `show-ticked`, `read-anyway`, `choose-pdfs`, `tick-shown`; `data-input="search"`; `data-count` on each number of the footer with its name (`ticked`, `known`, `ready`, `skipped`, `choose`, `no-pdf`, `opened`). `add-papers` in the main window opens the window at once.
 
 ## Not in this package
 

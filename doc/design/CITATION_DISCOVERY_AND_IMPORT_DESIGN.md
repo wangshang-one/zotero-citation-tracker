@@ -1,5 +1,13 @@
 # Citation discovery and local-library integration
 
+## Decided by the user
+
+Binding until the user changes it; the rest of this document changes under the usual rules.
+
+- **`pdf-retrieval`** (withdrawn 2026-09-21). The expansion of PDF retrieval starts again only when the user raises it.
+  [Present scope](#native-retrieval-capabilities-and-research-boundary).
+- Adding a work that is already in Zotero to another collection is out of scope unless the user takes it up again.
+
 ## Scope
 
 Citation discovery has two independent dimensions:
