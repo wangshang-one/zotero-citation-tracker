@@ -25,12 +25,16 @@ with the last section of `viewContract.ts`; pictures of the real window: `packag
 under "Order". Ready since 2027-01-01: the isolated Zotero 11 (`%LOCALAPPDATA%\zotero-craft-trial\`, made by `package-5\setup.ps1` of the records; the part and its
 service are on, synchronization, updates and the way to the network are off; `package-5\smoke.ps1` starts it once without a window). The steps:
 
-1. **The user** selects the twenty papers in their Zotero and exports them as Zotero RDF with files into `zotero-craft-trial\papers\`. So nothing reads their library. **Next step; it waits for them.**
-2. The papers are imported into the isolated Zotero. The user puts them into a dataset there: this is what permits an AI to read them.
-3. Three papers first (a laser, one without a laser result, one between), by Claude Code and by Codex, each in a copy of the profile; the lead looks at what cannot be expressed. Then the rest.
+1. Done (2026-12-31 to 2027-01-01): the user exported the twenty papers; `package-5\import.ps1` took them into the isolated Zotero, each with its PDF.
+2. **The user puts them into a dataset there** (`start-trial.cmd`, dataset `Yb:YAG waveguides`): done on 2027-01-01.
+3. Done on 2027-01-01, all twenty by both. Three papers first (a laser, one without a laser result, one between), by Claude Code and by Codex, each in a copy of the profile; the lead looks at what cannot be expressed. Then the rest.
    The user agreed on 2027-01-01 that both readers use the four tools of the service for this (`get_guide`, `list_papers`, `read_paper`, `submit_readings`), in the copies of the trial Zotero alone (`read.ps1 -UserAgreed`).
-4. The user checks all values once, in one of the two. The lead counts: errors by field and by source (text, table, figure), what the program and the second reading find, false alarms, points twice or left out.
+4. **Waits for the user:** they check all values once, in Claude's copy (`check-values.cmd` in the folder of the trial). The lead counts: errors by field and by source (text, table, figure), what the program and the second reading find, false alarms, points twice or left out.
+   The thesis is not checked: the user wants theses and patents left out (next point).
 5. What only an installed run shows: the save dialog, the clipboard of Windows, a folder without the right to write, numbers at the axis that nearly touch (R4b-26), the cost of the second MD5 (Q-S1).
+6. Found by the trial: on a fresh computer with the data of papers switched on, their folder made the tracker store ask for a recovery at the start. Corrected on 2027-01-01 (Codex Sol; checked by Codex Astra).
+7. **The window for choosing papers and the filter for kinds of papers** ([`paper-data`](ROADMAP.md), the user, 2027-01-01): in design; records `package-5\kinds\`. It is built with what the two readings showed
+   (`package-5\readings\notes.md`: false doubts, launched and incident, the guide), before any more papers are read.
 
 - Records: `paper-data\findings.md` (what is shown and what is not), `paper-data\mcp-trial\` (the trial and its scripts).
 - Zotero 11 (0.28.0) runs on both computers since 2026-12-30, the item is closed. Its records: `%LOCALAPPDATA%\agent-records\zotero-craft\zotero-11\`

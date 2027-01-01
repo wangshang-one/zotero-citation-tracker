@@ -6,6 +6,7 @@
 import { config } from "../../../package.json";
 import type { FluentMessageId } from "../../../typings/i10n";
 import { getLocaleID, getString } from "../../utils/locale";
+import { PAPER_FILES } from "../paperData/contract";
 import type {
   CheckOutcome,
   CheckResult,
@@ -669,9 +670,33 @@ const inertStart = (reason: string): RuntimeStart => ({
   reason,
 });
 
+// These SQLite files belong to the paper store even during its first opening.
+// The temporary names match those cleaned up by paperFiles.ts.
+const PAPER_DATABASE_FILE = new RegExp(
+  "^" +
+    PAPER_FILES.database.replaceAll(".", "\\.") +
+    "(?:\\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.(?:check|new))?" +
+    "(?:-wal|-shm|-journal)?$",
+);
+
 async function previousState({ firstStart, store }: RuntimeEnvironment) {
   if (await look(firstStart.receipt)) return "receipt";
-  if (await look(store.directory)) return "store";
+  const directory = await look(store.directory);
+  if (directory) {
+    if (directory.type !== "directory") return "store";
+    const children = await IOUtils.getChildren(store.directory);
+    if (
+      children.some((child) => {
+        const name = PathUtils.filename(child);
+        return (
+          name !== PAPER_FILES.log &&
+          name !== PAPER_FILES.aside &&
+          !PAPER_DATABASE_FILE.test(name)
+        );
+      })
+    )
+      return "store";
+  }
   if (
     (await look(firstStart.oldFolder)) &&
     (await IOUtils.getChildren(firstStart.oldFolder)).length

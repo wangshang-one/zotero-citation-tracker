@@ -26,6 +26,8 @@ import { ZoteroSupabaseRefreshTokenStore } from "../../src/modules/supabaseCrede
  */
 import { assert } from "chai";
 import { config } from "../../package.json";
+import { PAPER_FILES } from "../../src/modules/paperData/contract";
+import { openPaperStore } from "../../src/modules/paperData/openPaperStore";
 import {
   persistCitationResultCacheWrites,
   readCitationResultCache,
@@ -42,6 +44,7 @@ import {
   subscribeTrackerAvailability,
 } from "../../src/modules/trackerStoreAccess";
 import { pluginInstance } from "../pluginInstance";
+import { DATASET, uuid } from "../paperDataFixtures";
 import {
   assertSame,
   assertUnchanged,
@@ -327,6 +330,12 @@ const REFUSED: Record<string, Refused> = {
       refuseLooking(parent(at.store.directory), at.store.directory),
     then: RUNNING,
   },
+  "for the list of the files in the shared directory": {
+    make: (at) => IOUtils.makeDirectory(at.store.directory),
+    earlier: (at) => [at.receipt],
+    refuse: (at) => refuseListing(at.store.directory),
+    then: RUNNING,
+  },
   "for the list of the files in local-state-v1": {
     make: addOldFiles,
     earlier: (at) => [at.receipt, at.store.directory],
@@ -365,11 +374,12 @@ const COMPANIONS: { of: "database" | "copy"; suffix: string; gone: boolean }[] =
 
 /** A folder of the store in which no store is, without a receipt. */
 const EMPTY_FOLDERS: Record<string, (at: Place) => Promise<void>> = {
-  "with nothing in it": async () => undefined,
   "with nothing in it, beside all that old versions left": (at) =>
     AROUND["all that old versions left"](at),
   "with nothing but a file that nobody knows": (at) =>
-    writeFile(join(at.store.directory, "unknown.txt"), "unknown"),
+    writeFile(join(at.store.directory, "papers.sqlite.notes"), "unknown"),
+  "with nothing but the tracker set-aside directory": (at) =>
+    IOUtils.makeDirectory(pathOf(at.store, "aside")),
 };
 
 const CASES: [way: string, step: Step][] = Object.entries(WAYS).flatMap(
@@ -519,6 +529,31 @@ describe("the start", function () {
   });
 
   describe("F1: a new installation", function () {
+    for (const papersFirst of [true, false])
+      it(`F1: the shared directory works with the ${papersFirst ? "paper" : "tracker"} store opening first`, async function () {
+        const at = await place();
+        const startPapers = () =>
+          openPaperStore({
+            directory: at.store.directory,
+            now: () => at.time,
+            randomId: uuid,
+          });
+        const startTracker = async () => {
+          assert.deepEqual(await begin(at).outcome(), RUNNING);
+          await assertNewReceipt(at);
+        };
+        if (!papersFirst) await startTracker();
+        const papers = await startPapers();
+        try {
+          await papers.saveDataset(null, DATASET);
+          if (papersFirst) await startTracker();
+          assert.lengthOf(await papers.datasets(), 1);
+          assert.isTrue(await exists(pathOf(at.store, "database")));
+        } finally {
+          await papers.close();
+        }
+      });
+
     for (const [how, { together, make }] of NEW_CASES)
       it(`F1: opens a store ${how}, writes a whole receipt, and finds the same store with what was written in between`, async function () {
         const at = await place(undefined, together);
@@ -767,10 +802,31 @@ describe("the start", function () {
         await assertOldStays(shot, old, "the next starts");
       });
 
-    it("F2: a new installation, killed when its folder was made and nothing in it", async function () {
+    it("F2: starts without a question after a first start left only the shared directory", async function () {
       const at = await place();
       await IOUtils.makeDirectory(at.store.directory);
-      await assertAsks(at, "missing");
+      assert.deepEqual(await begin(at).outcome(), RUNNING);
+      await assertNewReceipt(at);
+    });
+
+    it("F2: starts without a question with only paper SQLite sidecars and an unfinished paper database in the shared directory", async function () {
+      const at = await place();
+      const paperFiles = [
+        `${PAPER_FILES.database}-wal`,
+        `${PAPER_FILES.database}-shm`,
+        `${PAPER_FILES.database}.${uuid()}.new`,
+      ];
+      for (const name of paperFiles)
+        await writeFile(join(at.store.directory, name), "paper store");
+      const before = await treeOf(at.store.directory);
+      assert.deepEqual(await begin(at).outcome(), RUNNING);
+      await assertNewReceipt(at);
+      await assertKept(at.store.directory, before, "the paper store files");
+      assert.equal(
+        await IOUtils.readUTF8(join(at.store.directory, paperFiles[1])),
+        "paper store",
+        "the shared memory file stays too",
+      );
     });
 
     // The writing of the receipt itself cannot be cut in a test; these are what it leaves.
@@ -1103,6 +1159,13 @@ describe("the start", function () {
   });
 
   describe("F4: a receipt, and the store is gone", function () {
+    it("F4: a receipt still requires recovery when only the paper store is present", async function () {
+      const at = await place();
+      await writeFile(at.receipt, USUAL);
+      await writeFile(join(at.store.directory, PAPER_FILES.database), "papers");
+      await assertAsks(at, "missing");
+    });
+
     async function lost(gone: string, receipt = USUAL): Promise<Place> {
       const at = await place();
       // Without an account: a linked store is restored without a question.
@@ -1357,7 +1420,7 @@ describe("the start", function () {
         const at = await place();
         await make(at);
         const held =
-          then === RUNNING && (await exists(at.store.directory))
+          then === RUNNING && (await exists(pathOf(at.store, "database")))
             ? await heldIn(at)
             : undefined;
         const before = await treeOf(at.root);
@@ -1443,19 +1506,25 @@ describe("the start", function () {
         const start = begin(at);
         const outcome = await start.outcome();
         const { reason } = outcome;
-        assert.include(
-          ["no-access", "locked", "io-error"],
-          reason,
-          `${time}: ${JSON.stringify(outcome)}`,
-        );
-        assert.deepEqual(
-          outcome,
-          inert(reason!, {
-            kind: "store-stopped",
-            reason: reason as "no-access" | "locked" | "io-error",
-          }),
-          time,
-        );
+        // Without a receipt, Windows refuses the initial directory listing.
+        if (Zotero.isWin && !receipt) {
+          assert.deepEqual(outcome, LOOK_FAILED, time);
+          assertOnlyLooked(start);
+        } else {
+          assert.include(
+            ["no-access", "locked", "io-error"],
+            reason,
+            `${time}: ${JSON.stringify(outcome)}`,
+          );
+          assert.deepEqual(
+            outcome,
+            inert(reason!, {
+              kind: "store-stopped",
+              reason: reason as "no-access" | "locked" | "io-error",
+            }),
+            time,
+          );
+        }
         assertNothingRuns();
         assert.equal(
           await folder(),

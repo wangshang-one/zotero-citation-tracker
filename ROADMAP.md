@@ -70,6 +70,12 @@ changed on evidence.
   a paper that is added to the collection later goes to them too, without a question (the user, 2026-12-30).
   The first version takes values of lasers alone;
   what is taken from other papers, about methods for instance, is decided after a trial.
+  **Which kinds of papers are read** (the user, 2027-01-01): choosing papers is the first filter, and a setting for their kind in Zotero is
+  the second: journal article, conference paper, thesis, patent and so on, also whether they have a DOI. Journal articles and conference
+  papers are the default, because their data are worth something; theses, patents and the like are left alone even when they were chosen
+  with the others, and cost no AI time. The user asks for a careful design of it.
+  **How papers are chosen** (the user, 2027-01-01): a window with the whole directory of the Zotero library, as Zotero shows it, in which
+  any collection and any single paper can be ticked; in place of today's two ways (one collection, or what is selected in Zotero).
 
 **Storage and synchronization**
 

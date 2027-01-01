@@ -94,8 +94,9 @@ export type RuntimeNotice =
 
 /**
  * `startTrackerRuntime`, in this order:
- * 1. The receipt directly under the profile, the store folder or any entry
- *    in zotero-craft/local-state-v1 under the profile means expectExisting.
+ * 1. The receipt directly under the profile, any entry in the store folder
+ *    that does not belong to the store of the papers, or any entry in
+ *    zotero-craft/local-state-v1 under the profile means expectExisting.
  *    A failed look stops the start.
  * 2. Open the store and write any missing receipt before publication.
  *    A failed receipt closes the store. Already-open is quiet.
