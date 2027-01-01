@@ -31,6 +31,7 @@ import {
 } from "../paperDataFixtures";
 import {
   cleanupService,
+  fixturePlaces,
   gate,
   keyStorage,
   start,
@@ -105,7 +106,11 @@ function makePart(
     environment: env,
     settings: { enabled: () => enabled, service: () => false, port: () => 0 },
     keys: createPaperKeys(keyStorage()),
-    library: { paper: async () => null, still: () => false },
+    library: {
+      paper: async () => null,
+      still: () => false,
+      places: (paths) => fixturePlaces(paths, () => false),
+    },
     text: { md5: async () => null, read: async () => null },
     startService: start,
   });

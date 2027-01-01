@@ -1,5 +1,5 @@
 import { normalizeCitationDoi } from "../citationIdentifiers";
-import { readBy, type PaperPath } from "./contract";
+import { readBy, type PaperPlace, type PaperPath } from "./contract";
 import type { PaperLibrary, ZoteroPaper } from "./serviceContract";
 
 /** From what Zotero holds in memory; null if the item cannot be found there. */
@@ -58,8 +58,67 @@ export function pdfAt(path: PaperPath, key: string): Zotero.Item | null {
     : null;
 }
 
+/** A single synchronous look, including predecessors which have no membership. */
+function places(papers: PaperPath[]) {
+  const answers = new Map<PaperPath, PaperPlace>();
+  const groups = new Map<string, Set<PaperPath>>();
+  for (const path of papers) {
+    const [name] = path.split("/items/");
+    const paths = groups.get(name) ?? new Set<PaperPath>();
+    groups.set(name, paths.add(path));
+  }
+  let loaded: Map<number, Zotero.Item[]> | undefined;
+  for (const [name, paths] of groups) {
+    try {
+      const library = paperLibrary([...paths][0]);
+      if (!library?.getDataLoaded("item")) {
+        for (const path of paths) answers.set(path, { kind: "unknown" });
+        continue;
+      }
+      const { libraryID } = library;
+      const prefix = Zotero.URI.getLibraryURI(libraryID) + "/items/";
+      const predecessors = (item: Zotero.Item) =>
+        item
+          .getRelationsByPredicate("dc:replaces")
+          .filter((uri) => uri.startsWith(prefix))
+          .map((uri) => name + "/items/" + uri.slice(prefix.length));
+      let claims: Map<PaperPath, PaperPath | null> | undefined;
+      // Iterating a Set visits the addresses added by the living items too.
+      for (const path of paths) {
+        const key = path.split("/items/")[1];
+        const item = Zotero.Items.getByLibraryAndKey(libraryID, key) || null;
+        if (isPaper(item)) {
+          answers.set(path, { kind: "here" });
+          for (const old of predecessors(item)) paths.add(old);
+          continue;
+        }
+        if (!claims) {
+          claims = new Map();
+          loaded ??= Map.groupBy(
+            Zotero.Items.getLoaded(),
+            (item) => item.libraryID,
+          );
+          for (const candidate of loaded.get(libraryID) ?? []) {
+            if (!isPaper(candidate)) continue;
+            const into = name + "/items/" + candidate.key;
+            for (const old of predecessors(candidate))
+              claims.set(old, claims.has(old) ? null : into);
+          }
+        }
+        const into = claims.get(path);
+        answers.set(path, into ? { kind: "merged", into } : { kind: "gone" });
+        if (into) paths.add(into);
+      }
+    } catch {
+      for (const path of paths) answers.set(path, { kind: "unknown" });
+    }
+  }
+  return answers;
+}
+
 export function zoteroPapers(): PaperLibrary {
   return {
+    places,
     async paper(path) {
       if (!(await loadPaperItems(path))) return null;
       const item = itemAt(path);

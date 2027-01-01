@@ -71,6 +71,7 @@ describe("The view of the data: datasets and table", function () {
 
   it("lists the datasets with their counts, and opens one by mouse and by keys", async function () {
     const f = await deskFixture();
+    f.papers.set(C, libraryPaper("Paper in both datasets", []));
     const other = await f.store.saveDataset(null, {
       ...DATASET,
       name: "Fibres",
@@ -251,6 +252,10 @@ describe("The view of the data: datasets and table", function () {
       ]),
     ];
     const f = await tableOf([power]);
+    const unavailable = new Set<string>();
+    const metadata = f.partsForDesk.library.paper;
+    f.partsForDesk.library.paper = (path) =>
+      unavailable.has(path) ? Promise.resolve(null) : metadata(path);
     const drawn: { object: string; counts: number | null; label: string }[] =
       [];
     for (const [index, [stored, live, counts]] of cases.entries()) {
@@ -258,11 +263,11 @@ describe("The view of the data: datasets and table", function () {
         "users/7/items/YEAR22" + "23456789"[index >> 3] + (2 + (index & 7));
       const known = libraryPaper("Paper " + index);
       const snapshot = { ...known.snapshot, firstAuthor: "Smith" };
-      if (live !== undefined)
-        f.papers.set(paper, {
-          ...known,
-          snapshot: { ...snapshot, year: live },
-        });
+      f.papers.set(paper, {
+        ...known,
+        snapshot: { ...snapshot, year: live ?? null },
+      });
+      if (live === undefined) unavailable.add(paper);
       const before = await f.store.paper(paper);
       const answer = await f.store.saveResult({
         paper,
@@ -404,7 +409,7 @@ describe("The view of the data: datasets and table", function () {
     );
   });
 
-  it("has a row for a paper to be read, without a result, gone and duplicate", async function () {
+  it("hides a gone paper and distinguishes papers to read, without a result and with a duplicate", async function () {
     const f = await deskFixture();
     // One title and one author, so that what differs is said of the state.
     const same = () => libraryPaper(SNAPSHOT.title);
@@ -433,15 +438,24 @@ describe("The view of the data: datasets and table", function () {
 
     f.papers.delete(D);
     f.papers.set(E, { ...same(), sameDoi: [A] });
+    const added = "users/7/items/JJJJ9999";
+    f.papers.set(added, same());
     // Zotero is asked again when a membership has changed.
-    await f.store.setMembers(f.dataset, [
-      { of: "users/7/items/JJJJ9999", body: { state: "in" } },
-    ]);
-    await until(() => page.rows.length === 6, "one more paper");
+    await f.store.setMembers(f.dataset, [{ of: added, body: { state: "in" } }]);
+    await until(
+      () => page.rows.some((row) => row.dataset.paper === added),
+      "the new paper",
+    );
     await page.drawn();
-    assert.notEqual(say(D), say(C), "not in Zotero any more");
-    assert.include(say(D), SNAPSHOT.title);
+    assert.isFalse(
+      page.rows.some((row) => row.dataset.paper === D),
+      "gone from Zotero",
+    );
     assert.notEqual(say(E), say(B), "a duplicate");
+    assert.include(
+      page.words(page.paperRow(E)),
+      "These items have the same DOI. Merge them in Zotero, do not delete any. The items listed below hold data.",
+    );
 
     const nothing = f.displayed().toLookAt.find(({ paper }) => paper === C)!;
     await f.desk.dismiss([nothing.nothing!.entry]);

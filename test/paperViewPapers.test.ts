@@ -68,6 +68,12 @@ describe("The view of the data: papers and drafts", function () {
   /** The list of papers, of one paper of each kind: they are chosen in Zotero. */
   async function listed() {
     const f = await deskFixture();
+    const places = f.partsForDesk.library.places!;
+    f.partsForDesk.library.places = (paths) => {
+      const answer = new Map(places(paths));
+      if (paths.includes(UNKNOWN)) answer.set(UNKNOWN, { kind: "unknown" });
+      return answer;
+    };
     await submit(f.store);
     f.hashes.set(SECOND.key, SECOND.md5);
     for (const [path, keys, sameDoi] of [
@@ -88,7 +94,7 @@ describe("The view of the data: papers and drafts", function () {
     await f.settled();
     const papers = [
       ...[A, B, C, D, DUPLICATE, OUT, NO_PDF],
-      UNKNOWN, // Zotero does not have it.
+      UNKNOWN, // Zotero did not answer about this address.
     ];
     const sheet = preparedSheet(f);
     const page = await openView(sheet.desk, {

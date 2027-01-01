@@ -31,7 +31,8 @@ import {
   type StoredEntry,
   type Submission,
   type SubmitAnswer,
-  type Value,
+  type PaperPlaceLook,
+  type Row,
   type Values,
 } from "./contract";
 import { contradictions, inspect, valueFault } from "./inspect";
@@ -39,6 +40,8 @@ import { openPaperFiles, stoppedBy, type PaperFiles } from "./paperFiles";
 import {
   memberOf,
   sameAsks,
+  sameValues,
+  sameValue,
   PaperModel,
   type Reading,
   type StandingResult,
@@ -57,7 +60,7 @@ import {
   sameFile,
   same,
 } from "./shapes";
-import { COMPUTED_WITH, convert, unitFactor } from "./values";
+import { COMPUTED_WITH, unitFactor } from "./values";
 
 /** Opens the data of papers. Every rejection is a `PaperStoreStopped`. */
 export async function openPaperStore(
@@ -173,14 +176,18 @@ function createStore(
   /** An act of the user on a paper, if it is still as the user has seen it. */
   function onSeen(
     { paper, state }: { paper: PaperPath; state: string },
-    work: () => Promise<unknown>,
+    places: PaperPlaceLook | undefined,
+    work: (look: PaperModel) => Promise<unknown>,
   ): Promise<ActAnswer> {
     return act(async () => {
       if (!isPaperPath(paper)) wrong("Not a paper");
-      const view = model.view(paper);
-      if (view.state !== state) return copy({ kind: "changed", view });
-      await work();
-      return copy({ kind: "saved", view: model.view(paper) });
+      const answer = places?.([paper]);
+      const look = model.project(answer);
+      const view = look.view(paper);
+      if (look.destination(paper) !== paper || view.state !== state)
+        return copy({ kind: "changed", view });
+      await work(look);
+      return copy({ kind: "saved", view: model.project(answer).view(paper) });
     });
   }
 
@@ -242,13 +249,44 @@ function createStore(
         });
         return entry.object;
       }),
-    setMembers: (dataset, members, seen, asks) =>
+    setMembers: (dataset, members, seen, asks, places) =>
       act(async () => {
         knownDataset(dataset);
-        const drafts = members.map(({ of, body }): Draft => {
+        const paths = model.memberPaths(dataset);
+        const requested = members.map(({ of }) => of).filter(isPaperPath);
+        const look = model.project(
+          places?.([...new Set([...paths, ...requested])]),
+        );
+        if (
+          requested.some((path) => look.destination(path) !== path) ||
+          (seen !== undefined && seen !== look.membership(dataset).state)
+        )
+          return "changed" as const;
+        const points = new Set<ObjectId>();
+        const expanded = members.flatMap(({ of, body }) => {
           if (!isMemberBody(body)) wrong("Not a membership");
-          if (!isPaperPath(of) && !model.standing(of))
-            wrong("Neither a paper nor a point");
+          if (!isPaperPath(of)) {
+            if (!model.standing(of)) wrong("Neither a paper nor a point");
+            return look
+              .pointTargets(dataset, of, body.state)
+              .flatMap((object) => {
+                if (points.has(object)) return [];
+                points.add(object);
+                return [{ of: object, body }];
+              });
+          }
+          const addresses = look.addresses(of);
+          if (addresses.length > 1) {
+            const targets = addresses.filter((path) =>
+              body.state === "out"
+                ? paths.includes(path)
+                : model.member(dataset, path).state === "in",
+            );
+            if (targets.length) return targets.map((of) => ({ of, body }));
+          }
+          return [{ of, body }];
+        });
+        const drafts = expanded.map(({ of, body }): Draft => {
           const object = memberOf(dataset, of);
           free(object);
           const previous = ids(model.heads(object, "member"));
@@ -264,8 +302,6 @@ function createStore(
         });
         if (new Set(members.map(({ of }) => of)).size !== members.length)
           wrong("The same one twice");
-        if (seen !== undefined && seen !== model.membership(dataset).state)
-          return "changed" as const;
         if (asks !== undefined) {
           if (!isAsks(asks)) wrong("Invalid reading choices");
           const current = model.dataset(dataset)!;
@@ -282,26 +318,30 @@ function createStore(
         if (drafts.length) await byUser(...drafts);
         return "saved" as const;
       }),
-    papersOf: (dataset) => read(() => model.papersOf(dataset)),
+    papersOf: (dataset, places) =>
+      read(() => model.project(places).papersOf(dataset)),
 
-    paper: (path) => read(() => model.view(path)),
-    rows: (dataset) => read(() => model.rows(dataset)),
-    toLookAt: (dataset) => read(() => model.toLookAt(dataset)),
-    membership: (dataset) => read(() => model.membership(dataset)),
-    runs: (dataset) => read(() => model.runs(dataset)),
-    holdings: (papers) =>
-      read(() =>
-        Object.fromEntries(
+    paper: (path, places) => read(() => model.project(places).view(path)),
+    rows: (dataset, places) => read(() => model.project(places).rows(dataset)),
+    toLookAt: (dataset, places) =>
+      read(() => model.project(places).toLookAt(dataset)),
+    membership: (dataset, places) =>
+      read(() => model.project(places).membership(dataset)),
+    runs: (dataset, places) => read(() => model.project(places).runs(dataset)),
+    holdings: (papers, places) =>
+      read(() => {
+        const look = model.project(places);
+        return Object.fromEntries(
           papers.map((paper) => [
             paper,
-            model.isUntouched(paper)
+            look.isUntouched(paper)
               ? "untouched"
-              : model.holds(paper)
+              : look.holds(paper)
                 ? "data"
                 : "emptied",
           ]),
-        ),
-      ),
+        );
+      }),
     failed: () => stopped?.reason ?? null,
     watch(listener) {
       // Each call is one of its own, also with a function that watches already.
@@ -311,24 +351,37 @@ function createStore(
     },
     history: (object) => read(() => model.history(object)),
 
-    saveResult: (change) =>
-      onSeen(change, async () => {
-        await byUser(resultOf(change, model));
+    saveResult: (change, places) =>
+      onSeen(change, places, async (look) => {
+        const row = look
+          .all(change.paper)
+          .rows.find((one) => one.object === change.object);
+        if (!row) return byUser(resultOf(change, look));
+        return byUser(
+          ...look
+            .equals(change.paper, row)
+            .map((other) =>
+              resultOf(
+                other === row ? change : correction(change, row, other),
+                look,
+              ),
+            ),
+        );
       }),
-    check: (change) =>
-      onSeen(change, async () => {
+    check: (change, places) =>
+      onSeen(change, places, async (look) => {
         const { object, paper } = change;
         free(object);
-        const row = model.view(paper).rows.find((one) => one.object === object);
+        const row = look.all(paper).rows.find((one) => one.object === object);
         if (!row) return wrong("Not a point of this paper");
         if (row.state === "checked") return;
-        const { heads, results, reading } = model.standing(object, paper)!;
+        const { heads, results, reading } = look.standing(object, paper)!;
         await byUser({
           kind: "result",
           object,
           previous: heads.length ? ids(heads) : [reading!.id],
           body: {
-            paper,
+            paper: row.paper,
             snapshot: row.snapshot,
             point: row.point,
             asked: Object.keys(row.known),
@@ -371,39 +424,58 @@ function createStore(
     return {
       fields: () => read(() => model.fields()),
       datasets: () => read(() => model.datasets()),
-      papers: (dataset, inventory) =>
-        read(() =>
-          model.papersOf(dataset).map(({ paper }) => ({
+      papers: (dataset, inventory, places) =>
+        read(() => {
+          const look = model.project(places, true);
+          return look.papersOf(dataset).map(({ paper }) => ({
             paper,
-            ...model.progress(
+            ...look.progress(
               dataset,
               paper,
               inventory?.get(paper) ?? (inventory ? [] : undefined),
             ),
-          })),
-        ),
-      members: (dataset) => {
+          }));
+        }),
+      members: (dataset, places) => {
         open();
-        return copy(model.members(dataset));
+        return copy(model.project(places, true).members(dataset));
       },
       ruleOf: (dataset) => {
         open();
         return copy(model.ruleOf(dataset));
       },
-      isDuplicate: (paper, twins) => read(() => isDuplicate(paper, twins)),
+      isDuplicate: (paper, twins, places) =>
+        read(() => isDuplicate(model.project(places, true), paper, twins)),
       submit: async (submission, now) => {
         if (!isSubmission(submission)) wrong("Not a submission");
         const sent = copy(submission);
-        return act(() => submit(client, sent, now));
+        return act(() => {
+          const paths = [
+            sent.paper,
+            ...now.twins,
+            ...model.memberPaths(sent.dataset),
+          ];
+          return submit(
+            model.project(now.places?.([...new Set(paths)]), true),
+            client,
+            sent,
+            now,
+          );
+        });
       },
     };
   }
 
-  function isDuplicate(paper: PaperPath, twins: PaperPath[]): boolean {
+  function isDuplicate(
+    model: PaperModel,
+    paper: PaperPath,
+    twins: PaperPath[],
+  ): boolean {
     return !model.holds(paper) && twins.some((twin) => model.holds(twin));
   }
 
   async function submit(
+    model: PaperModel,
     client: string,
     submission: Submission,
     now: PaperNow,
@@ -413,11 +485,11 @@ function createStore(
       kind: "refused",
       faults: [{ point: null, field: null, reason }],
     });
-    const member = model.member(dataset, paper);
+    const member = model.members(dataset).find((one) => one.paper === paper);
     const rule = model.ruleOf(dataset);
     if (
       !rule ||
-      member.state !== "in" ||
+      !member ||
       !readBy(rule, { kind: now.kind, doi: now.snapshot.doi }, !!member.always)
     )
       return refusal("not-a-member");
@@ -426,7 +498,7 @@ function createStore(
       .find((entries) => isSame(submission, entries));
     if (first) return now.admitted() ? receipt(first) : refusal("not-a-member");
 
-    if (isDuplicate(paper, now.twins)) return refusal("duplicate");
+    if (isDuplicate(model, paper, now.twins)) return refusal("duplicate");
 
     const { seen, sources } = submission;
     if (
@@ -491,7 +563,7 @@ function createStore(
     for (const [addition, { result, values }] of additions.entries()) {
       const where = { point: null, addition };
       const row = model
-        .shown(dataset, paper)
+        .view(paper, dataset)
         .rows.find((one) => one.object === result);
       if (!row || row.locked) {
         faults.push({ ...where, field: null, reason: "no-such-result" });
@@ -531,7 +603,7 @@ function createStore(
         kind: "addition",
         object: null,
         body: {
-          paper,
+          paper: row.paper,
           result,
           values,
           asked: wanted,
@@ -691,6 +763,31 @@ function checkDataset(
   }
 }
 
+/** Apply only the user's changes to a hidden equal result. */
+function correction(change: SaveResult, shown: Row, other: Row): SaveResult {
+  const next = { ...change, object: other.object, snapshot: other.snapshot };
+  if (change.point === "removed") return next;
+  const values: Values = {};
+  for (const [id, held] of Object.entries(change.point.values)) {
+    const before = shown.point.values[id];
+    const own = other.point.values[id];
+    values[id] =
+      before &&
+      own &&
+      !change.taken?.includes(id) &&
+      same(before.place, held.place)
+        ? same(before.value, held.value)
+          ? own
+          : { ...held, place: own.place }
+        : held;
+  }
+  return {
+    ...next,
+    point: { ...other.point, name: change.point.name, values },
+    confirmed: [],
+  };
+}
+
 /** A correction, a point by hand or a removal (decision 11). */
 function resultOf(change: SaveResult, model: PaperModel): Draft {
   const {
@@ -711,7 +808,7 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
       if (!Object.hasOwn(fields, id) || valueFault(value, fields[id]))
         wrong(`Not a value of the field ${id}`);
   }
-  const view = model.view(paper);
+  const view = model.all(paper);
   const free = (id: ObjectId) => {
     if (view.locked.includes(id))
       wrong("Something of it is of another version of the program");
@@ -739,6 +836,7 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
   let readings: EntryId[] = [];
   let before: { point: OperatingPoint; doubts: Doubt[]; checked: boolean }[] =
     [];
+  let original = paper;
   let selected: StandingResult["body"] | undefined;
   if (object !== null) {
     free(object);
@@ -749,6 +847,7 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
     const standing = shown ? model.standing(object, paper) : null;
     if (!standing) return wrong("Not a point of this paper");
     const { heads, results, reading } = standing;
+    original = heads[0]?.body.paper ?? reading!.body.paper;
     if (heads.length > 1 && point !== "removed" && chosen === undefined)
       wrong("Choose a result of this contradiction");
     if (heads.length) {
@@ -772,7 +871,7 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
     kind: "result",
     object,
     previous,
-    body,
+    body: { ...body, paper: original },
   });
   if (chosen !== undefined) {
     if (
@@ -882,36 +981,4 @@ function withPlace({ value, place }: Held, earlier: Held[]): Held {
   return place && earlier.some((held) => same(held.place, place))
     ? { value, place, placeOfEarlier: true }
     : { value, place };
-}
-
-/** Equal but for the client, the run and the spelling of units (decision 12). */
-function sameValues(
-  a: Values,
-  b: Values,
-  fields: Record<ObjectId, FieldBody>,
-): boolean {
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every(
-      (id) =>
-        Object.hasOwn(b, id) &&
-        Object.hasOwn(fields, id) &&
-        sameValue(a[id].value, b[id].value, fields[id]),
-    )
-  );
-}
-function sameValue(a: Value, b: Value, field: FieldBody): boolean {
-  const [one, other] = [convert(a, field), convert(b, field)];
-  if (!one || !other) return same(a, b);
-  const near = (x?: number, y?: number) =>
-    x === y ||
-    (x !== undefined &&
-      y !== undefined &&
-      Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y)));
-  return (
-    one.sign === other.sign &&
-    near(one.value, other.value) &&
-    near(one.to, other.to)
-  );
 }

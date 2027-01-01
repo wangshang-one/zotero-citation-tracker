@@ -2,6 +2,7 @@ import { assert } from "chai";
 import type {
   PdfFile,
   PaperPath,
+  PaperPlaces,
   PaperStopReason,
   ReadingPort,
 } from "../src/modules/paperData/contract";
@@ -33,6 +34,15 @@ import {
 } from "./paperDataFixtures";
 
 export const start: StartPaperService = startPaperService;
+
+export function fixturePlaces(
+  paths: PaperPath[],
+  has: (path: PaperPath) => boolean,
+): PaperPlaces {
+  return new Map(
+    paths.map((path) => [path, { kind: has(path) ? "here" : "gone" }]),
+  );
+}
 
 /** Reproduce each refusal of the package 1 opening without using live Zotero files. */
 export async function stopPaperOpening(
@@ -383,6 +393,7 @@ export async function serviceFixture(
   );
   const library: PaperLibrary = {
     paper: async (path) => papers.get(path) ?? null,
+    places: (paths) => fixturePlaces(paths, (path) => papers.has(path)),
     still: (path, pdfs) =>
       pdfs.every((pdf) =>
         papers.get(path)?.pdfs.some(({ key }) => key === pdf),

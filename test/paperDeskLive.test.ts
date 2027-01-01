@@ -268,8 +268,13 @@ describe("Paper desk: drafts and live views", function () {
     const hang = "users/7/items/RRRR8888";
     const late = "users/7/items/SSSS9999";
     const goneWithoutData = "users/7/items/TTTT2222";
-    const withData = await savePoint(f.store);
+    await savePoint(f.store);
     f.papers.delete(A);
+    for (const path of [fail, hang, late])
+      f.papers.set(
+        path,
+        libraryPaper("Known address with unavailable metadata"),
+      );
     f.papers.set(C, { ...libraryPaper("Duplicate"), sameDoi: [B, D] });
     f.papers.set(B, { ...libraryPaper("Also has data"), sameDoi: [C, D] });
     f.papers.set(D, { ...libraryPaper("Another with data"), sameDoi: [B, C] });
@@ -309,14 +314,11 @@ describe("Paper desk: drafts and live views", function () {
           twins: null,
         });
       }
-      assert.deepInclude(get(A), {
-        library: "gone",
-        snapshot: withData.rows[0].snapshot,
-      });
-      assert.deepInclude(get(goneWithoutData), {
-        library: "gone",
-        snapshot: null,
-      });
+      assert.isUndefined(get(A), "a gone address with data is hidden");
+      assert.isUndefined(
+        get(goneWithoutData),
+        "a gone address without data is hidden",
+      );
       assert.equal(get(C)?.library, "there");
       assert.isTrue(get(C)?.twins?.duplicate);
       assert.sameMembers(get(C)?.twins?.papers ?? [], [B, D]);

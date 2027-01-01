@@ -566,6 +566,18 @@ export interface PaperMember {
   always: boolean;
 }
 
+export type PaperPlace =
+  | { kind: "here" }
+  | { kind: "gone" }
+  | { kind: "merged"; into: PaperPath }
+  | { kind: "unknown" };
+
+/** One look at Zotero. Unspecified addresses stand for themselves. */
+export type PaperPlaces = ReadonlyMap<PaperPath, PaperPlace>;
+
+/** Read again inside the serialized act, before comparing state or writing. */
+export type PaperPlaceLook = (papers: PaperPath[]) => PaperPlaces;
+
 /** All that the window can do. */
 export interface PaperStore {
   readonly notices: PaperNotices;
@@ -594,19 +606,20 @@ export interface PaperStore {
     /** `Membership.state` as the user saw it; compared in the act. When it is another one now, nothing is written ("changed"). */
     seen?: string,
     asks?: Asks,
+    places?: PaperPlaceLook,
   ): Promise<"saved" | "changed">;
   /**
    * Papers that are in the dataset, in the order in which they were first put in.
    */
-  papersOf(dataset: ObjectId): Promise<PaperMember[]>;
+  papersOf(dataset: ObjectId, places?: PaperPlaces): Promise<PaperMember[]>;
 
-  paper(path: PaperPath): Promise<PaperView>;
+  paper(path: PaperPath, places?: PaperPlaces): Promise<PaperView>;
   /** Points of the dataset's papers that count and were not taken out. */
-  rows(dataset: ObjectId): Promise<Rows>;
+  rows(dataset: ObjectId, places?: PaperPlaces): Promise<Rows>;
   /** Papers of the dataset with a doubt, a waiting reading, a conflict, or something that is locked. */
-  toLookAt(dataset: ObjectId): Promise<PaperPath[]>;
+  toLookAt(dataset: ObjectId, places?: PaperPlaces): Promise<PaperPath[]>;
   /** The memberships of the dataset, all from one moment. */
-  membership(dataset: ObjectId): Promise<Membership>;
+  membership(dataset: ObjectId, places?: PaperPlaces): Promise<Membership>;
   /**
    * What each run of a client has brought to papers of the dataset and still stands as it
    * came: rows, what waits, and "no laser result". Not dismissed, without a result of the
@@ -614,6 +627,7 @@ export interface PaperStore {
    */
   runs(
     dataset: ObjectId,
+    places?: PaperPlaces,
   ): Promise<{ client: string; run: string; readings: EntryId[] }[]>;
   /**
    * "untouched": no reading and no result has ever come. "data": a result, a removed one
@@ -621,6 +635,7 @@ export interface PaperStore {
    */
   holdings(
     papers: PaperPath[],
+    places?: PaperPlaces,
   ): Promise<Record<PaperPath, "untouched" | "data" | "emptied">>;
   /**
    * Why acts are refused since one has failed, of the user or of a client; null: none has. What
@@ -640,13 +655,12 @@ export interface PaperStore {
    * is protected from the AI; one that was checked stays checked unless `uses` is given; a
    * new point by hand is. With `uses` the doubts of both sources stay where they apply.
    */
-  saveResult(change: SaveResult): Promise<ActAnswer>;
+  saveResult(change: SaveResult, places?: PaperPlaceLook): Promise<ActAnswer>;
   /** Marks the row, exactly as this state showed it, as checked. */
-  check(change: {
-    paper: PaperPath;
-    state: string;
-    object: ObjectId;
-  }): Promise<ActAnswer>;
+  check(
+    change: { paper: PaperPath; state: string; object: ObjectId },
+    places?: PaperPlaceLook,
+  ): Promise<ActAnswer>;
   /**
    * Exactly these readings and additions in one act. Nothing else can have
    * changed them, so no state is asked for. A point with a result of the user stays.
@@ -685,6 +699,8 @@ export interface PaperNow {
   pages: PdfPages[];
   /** Other items of the library with the same DOI (decision 16). */
   twins: PaperPath[];
+  /** The last look at the addresses in this act, including DOI twins. */
+  places?: PaperPlaceLook;
   /**
    * Asked in the act, directly before it writes; false: nothing is written, refused as
    * "not-a-member". An act that has begun to write ends. The service asks there whether it
@@ -748,6 +764,7 @@ export interface ReadingPort {
   papers(
     dataset: ObjectId,
     pdfs?: ReadonlyMap<PaperPath, readonly PdfFile[]>,
+    places?: PaperPlaces,
   ): Promise<
     {
       paper: PaperPath;
@@ -761,12 +778,16 @@ export interface ReadingPort {
    * has succeeded, once; with a dataset those of that
    * one, none for a dataset that is not there. After `close` it throws.
    */
-  members(dataset?: ObjectId): PaperMember[];
+  members(dataset?: ObjectId, places?: PaperPlaces): PaperMember[];
   /**
    * The paper has no result and no reading that is not dismissed, and one of `twins` has
    * one, a removed result included.
    */
-  isDuplicate(paper: PaperPath, twins: PaperPath[]): Promise<boolean>;
+  isDuplicate(
+    paper: PaperPath,
+    twins: PaperPath[],
+    places?: PaperPlaces,
+  ): Promise<boolean>;
   /**
    * A submission with the same content, `run` included and without the printed labels of the
    * pages, which the client does not send, of the same client and dataset for the same

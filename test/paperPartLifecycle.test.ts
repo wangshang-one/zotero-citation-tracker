@@ -30,6 +30,7 @@ import {
 } from "./paperDataFixtures";
 import {
   cleanupService,
+  fixturePlaces,
   gate,
   keyStorage,
   stopPaperOpening,
@@ -56,7 +57,11 @@ async function partFixture(startService: StartPaperService = start) {
       service: () => settings.service,
       port: () => settings.port,
     },
-    library: { paper: async () => null, still: () => false },
+    library: {
+      paper: async () => null,
+      still: () => false,
+      places: (paths) => fixturePlaces(paths, () => false),
+    },
     text: { md5: async () => null, read: async () => null },
     startService,
   };
@@ -391,7 +396,11 @@ describe("Paper part: independent store and service lifetime", function () {
           readings: () => {
             throw new Error("A pre-aborted service cannot dispatch");
           },
-          library: { paper: async () => null, still: () => false },
+          library: {
+            paper: async () => null,
+            still: () => false,
+            places: (paths) => fixturePlaces(paths, () => false),
+          },
           text: { md5: async () => null, read: async () => null },
           note() {},
         },

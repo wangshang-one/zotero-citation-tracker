@@ -1,6 +1,12 @@
 import { version } from "../../../package.json";
-import type { ObjectId, PaperPath, ReadingPort } from "./contract";
-import { GivenPages, PAPER_TOOLS, type Holds, type Ready } from "./paperTools";
+import type { ObjectId, PaperPath, PaperPlaces, ReadingPort } from "./contract";
+import {
+  placesOf,
+  GivenPages,
+  PAPER_TOOLS,
+  type Holds,
+  type Ready,
+} from "./paperTools";
 import {
   MCP_VERSIONS,
   PaperServiceStopped,
@@ -218,9 +224,27 @@ export const startPaperService: StartPaperService = async (parts, signal) => {
     if (keys.clientOf(key) !== client) return void end(401, "taken-back");
     let released: object;
     try {
+      const assembled = ready?.assembled;
+      let places: PaperPlaces | undefined;
+      const changed = new Set<PaperPath>();
+      function lost(before: PaperPlaces, after: PaperPlaces) {
+        for (const [path, place] of before) {
+          if (place.kind !== "merged") continue;
+          const now = after.get(path);
+          if (now?.kind !== "merged" || now.into !== place.into)
+            changed.add(place.into);
+        }
+      }
       function scope(dataset: ObjectId) {
+        if (!places) {
+          places = placesOf(readings, library);
+          if (assembled) {
+            lost(assembled, places);
+            lost(places, assembled);
+          }
+        }
         const members = new Map(
-          readings.members(dataset).map((one) => [one.paper, one]),
+          readings.members(dataset, places).map((one) => [one.paper, one]),
         );
         const rule = readings.ruleOf(dataset);
         return { members, rule };
@@ -239,6 +263,7 @@ export const startPaperService: StartPaperService = async (parts, signal) => {
           const member = members.get(paper);
           return (
             !!member &&
+            !changed.has(paper) &&
             !!rule &&
             library.still(paper, [], member.always ? undefined : rule)
           );

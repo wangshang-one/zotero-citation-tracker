@@ -268,7 +268,9 @@ describe("The view of the data: acts on a card", function () {
     // A lookup can lose its title after the paper row was drawn.
     page.key("Escape");
     await until(() => !page.card, "the point card closes");
-    f.papers.delete(B);
+    const metadata = f.partsForDesk.library.paper;
+    f.partsForDesk.library.paper = (path) =>
+      path === B ? Promise.resolve(null) : metadata(path);
     page.press(page.act("by-hand", page.paperRow(B)));
     await until(() => page.card, "the point card reopens");
     await page.drawn();

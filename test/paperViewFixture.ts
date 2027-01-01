@@ -34,7 +34,7 @@ import { windowAddress } from "../src/modules/windowAddress";
 import { keyboard } from "./keyboard";
 import { A, environment, savePoint } from "./paperDataFixtures";
 import { cleanupDesk } from "./paperDeskFixtures";
-import { keyStorage, within } from "./paperServiceFixtures";
+import { fixturePlaces, keyStorage, within } from "./paperServiceFixtures";
 import { pluginInstance } from "./pluginInstance";
 import { forgetWindowSize } from "./settingsPage";
 import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
@@ -803,6 +803,7 @@ export async function emptyDesk(): Promise<DataDesk> {
   const library: PaperLibrary = {
     paper: async () => null,
     still: () => false,
+    places: (paths) => fixturePlaces(paths, () => false),
   };
   const text = { md5: async () => null, read: async () => null };
   const part = createPaperPart({

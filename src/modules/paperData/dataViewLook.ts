@@ -38,7 +38,12 @@ export function drawLook(
     identify(section, { paper, object: null });
     const snapshot =
       seen.papers.find((one) => one.paper === paper)?.snapshot ?? null;
-    if (look.nothing || look.locked.length || look.conflicts.length)
+    if (
+      look.merged ||
+      look.nothing ||
+      look.locked.length ||
+      look.conflicts.length
+    )
       section.append(
         htmlElement(
           document,
@@ -46,6 +51,8 @@ export function drawLook(
           authorYear(snapshot) || paperName(snapshot),
         ),
       );
+    if (look.merged)
+      section.append(htmlElement(document, "p", words("merged")));
     for (const row of look.doubtful) {
       const entry = result(drawing, row);
       const actions = actionBar(document, entry);

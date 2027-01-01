@@ -690,7 +690,7 @@ describe("C1 dataset read rule over HTTP", function () {
     let pause = false;
     let unknown = false;
     const f = await live.service({
-      still: (...args) => real.still(...args),
+      ...real,
       async paper(path) {
         const answer = await real.paper(path);
         if (pause) await lookup.hold();
@@ -743,6 +743,7 @@ describe("C1 dataset read rule over HTTP", function () {
   it("Read anyway bypasses an unknown kind only while the actual paper and PDF are available", async function () {
     const real = zoteroPapers();
     const f = await live.service({
+      ...real,
       async paper(path) {
         const answer = await real.paper(path);
         // Simulate an unavailable type lookup without replacing Zotero's item or PDF checks.

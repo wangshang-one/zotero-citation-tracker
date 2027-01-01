@@ -170,6 +170,8 @@ export interface ShownOut {
 /** One paper under "To look at". */
 export interface LookAt {
   paper: PaperPath;
+  /** One notice for a merged paper, even when nothing else needs a look. */
+  merged?: true;
   /** Of the view of the paper that this shows; the acts send it. */
   state: string;
   doubtful: Row[];

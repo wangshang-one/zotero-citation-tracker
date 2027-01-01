@@ -18,7 +18,11 @@ import type { TrackerRuntime } from "../src/modules/trackerStore/runtimeContract
 import { getString } from "../src/utils/locale";
 import { environment } from "./paperDataFixtures";
 import { cleanupDesk, deskFixture } from "./paperDeskFixtures";
-import { keyStorage, stopPaperOpening } from "./paperServiceFixtures";
+import {
+  fixturePlaces,
+  keyStorage,
+  stopPaperOpening,
+} from "./paperServiceFixtures";
 import { until } from "./paperViewFixture";
 import { pluginInstance } from "./pluginInstance";
 import {
@@ -356,7 +360,11 @@ describe("The view of the data: the rail and the citations", function () {
       environment: env,
       settings: { enabled: () => true, service: () => false, port: () => 0 },
       keys: createPaperKeys(keyStorage()),
-      library: { paper: async () => null, still: () => false },
+      library: {
+        paper: async () => null,
+        still: () => false,
+        places: (paths) => fixturePlaces(paths, () => false),
+      },
       text: { md5: async () => null, read: async () => null },
       startService: async () => {
         throw new Error("No service belongs to this case");

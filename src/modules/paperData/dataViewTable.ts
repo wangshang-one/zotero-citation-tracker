@@ -265,6 +265,7 @@ function twins(
   focusPaper: (paper: string) => void,
 ) {
   const list = htmlElement(drawing.document, "div");
+  list.append(htmlElement(drawing.document, "small", words("same-doi")));
   for (const paper of other) {
     const member = seen.papers.find((other) => other.paper === paper);
     const row = rows.find(({ row }) => row.paper === paper)?.row;

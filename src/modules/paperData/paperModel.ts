@@ -18,6 +18,9 @@ import {
   type ObjectId,
   type OperatingPoint,
   type PaperPath,
+  type PaperPlaces,
+  type Values,
+  type Value,
   type PaperView,
   type PdfFile,
   type ReadingBody,
@@ -29,9 +32,20 @@ import {
   type UnknownEntry,
   type WaitingReading,
 } from "./contract";
+import { convert } from "./values";
 import { contradictions } from "./inspect";
 import { sha256Hex } from "../syncHash";
 import { same, unknownIn, versionOf } from "./shapes";
+
+/** The desk needs the notice decided before rows are labelled with the survivor. */
+export type DatasetRows = Rows & { merged?: PaperPath[] };
+
+function needsMergeReview({ rows }: PaperView) {
+  return (
+    rows.some((row) => row.paper !== rows[0].paper) &&
+    rows.some((row) => row.state !== "checked")
+  );
+}
 
 type Of<Kind extends Entry["kind"]> = Extract<Entry, { kind: Kind }>;
 export type Reading = Of<"reading">;
@@ -86,8 +100,57 @@ export class PaperModel {
   /** Every entry on a membership of a dataset, in the order of the acts. */
   private readonly memberEntries = new Map<ObjectId, StoredEntry[]>();
   /** What `view` has given since the last act; nobody changes it. */
-  private readonly views = new Map<PaperPath, PaperView>();
+  private views = new Map<PaperPath, PaperView>();
   notUnderstood = 0;
+  private service = false;
+  private places?: PaperPlaces;
+  private groups = new Map<PaperPath, PaperPath[]>();
+
+  /** Share the log indexes, never the views of another look. */
+  project(places?: PaperPlaces, service = false): PaperModel {
+    if (!places?.size) return this;
+
+    const look: PaperModel = Object.create(this);
+    look.views = new Map();
+    look.groups = new Map();
+    look.places = places;
+    look.service = service;
+    for (const [path, place] of places) {
+      if (place.kind !== "merged") continue;
+      const group = look.groups.get(place.into) ?? [place.into];
+      group.push(path);
+      look.groups.set(place.into, group);
+    }
+    return look;
+  }
+  destination(path: PaperPath) {
+    const place = this.places?.get(path);
+    if (place?.kind === "gone" || (this.service && place?.kind === "unknown"))
+      return null;
+    return place?.kind === "merged" ? place.into : path;
+  }
+  addresses(paper: PaperPath) {
+    if (this.destination(paper) !== paper) return [];
+    return this.groups.get(paper) ?? [paper];
+  }
+  private pointsOf(paper: PaperPath) {
+    const addresses = this.addresses(paper);
+    const objects = addresses.flatMap((path) => [
+      ...(this.points.get(path) ?? []),
+    ]);
+    if (addresses.length < 2) return objects;
+    const first = (object: ObjectId) => {
+      const entry = this.history(object)[0];
+      return this.order.get("unknown" in entry ? entry.stored.id : entry.id)!;
+    };
+    return [...new Set(objects)].sort((a, b) => first(a) - first(b));
+  }
+  memberPaths(dataset: ObjectId) {
+    const paths = (this.memberEntries.get(dataset) ?? []).map(({ object }) =>
+      object.slice(memberOf(dataset, "").length),
+    );
+    return [...new Set(paths.filter((path) => path.includes("/")))];
+  }
 
   add(act: Act): void {
     this.views.clear();
@@ -227,15 +290,18 @@ export class PaperModel {
   }
   papersOf(dataset: ObjectId): PaperMember[] {
     const prefix = memberOf(dataset, "");
-    const papers: PaperMember[] = [];
+    const papers = new Map<PaperPath, PaperMember>();
     for (const object of this.included) {
       if (!object.startsWith(prefix)) continue;
-      const paper = object.slice(prefix.length);
-      const body = this.member(dataset, paper);
-      if (paper.includes("/") && body.state === "in")
-        papers.push({ paper, always: !!body.always });
+      const path = object.slice(prefix.length);
+      const paper = this.destination(path);
+      if (!paper || !paper.includes("/") || this.destination(paper) !== paper)
+        continue;
+      const body = this.member(dataset, path);
+      if (body.state === "in" && (!papers.has(paper) || body.always))
+        papers.set(paper, { paper, always: !!body.always });
     }
-    return papers;
+    return [...papers.values()];
   }
 
   /** The memberships of a dataset, with a name for all of them together. */
@@ -247,30 +313,43 @@ export class PaperModel {
       (entry, i) => i === 0 || !sameAsks(entry.body, versions[i - 1].body),
     );
     const papers = this.papersOf(dataset);
-    const out = [...new Set(entries.map(({ object }) => object))].filter(
-      (object) => {
-        const paper = object.slice(memberOf(dataset, "").length);
-        if (!paper.includes("/")) return false;
-        const heads = this.heads(object, "member");
-        // Two that contradict each other permit nothing: the way back is the same.
-        return (
-          this.member(dataset, paper).state !== "in" &&
-          heads.length > 0 &&
-          (heads.length > 1 || heads[0].body.state !== "undecided")
-        );
-      },
-    );
+    const inside = new Set(papers.map(({ paper }) => paper));
+    const out = new Set<PaperPath>();
+    for (const path of this.memberPaths(dataset)) {
+      const paper = this.destination(path);
+      if (!paper || inside.has(paper)) continue;
+      const heads = this.heads(memberOf(dataset, path), "member");
+      // Two that contradict each other permit nothing: the way back is the same.
+      if (
+        heads.length > 1 ||
+        (heads.length && heads[0].body.state !== "undecided")
+      )
+        out.add(paper);
+    }
+    const addresses = (paper: PaperPath) => [
+      paper,
+      ...this.addresses(paper).slice(1).sort(),
+    ];
     return {
       state: sha256Hex(
-        JSON.stringify([dataset, settings?.id, ...entries.map(({ id }) => id)]),
+        JSON.stringify([
+          dataset,
+          settings?.id,
+          ...entries.map(({ id }) => id),
+          [...inside].map(addresses),
+          [...out].map(addresses),
+        ]),
       ),
       papers,
       out: {
-        papers: out.map((object) => object.slice(memberOf(dataset, "").length)),
+        papers: [...out],
         points: papers.flatMap(({ paper }) =>
-          this.view(paper).rows.filter(
-            ({ object }) => !this.includes(dataset, object),
-          ),
+          this.representatives(
+            paper,
+            this.all(paper).rows.filter(
+              ({ object }) => !this.includes(dataset, object),
+            ),
+          ).map((row) => ({ ...row, paper })),
         ),
       },
     };
@@ -290,8 +369,10 @@ export class PaperModel {
   }
 
   private readings(paper: PaperPath): Reading[] {
-    return [...(this.points.get(paper) ?? [])].flatMap((object) =>
-      this.of(object, "reading").filter(({ body }) => body.paper === paper),
+    return this.pointsOf(paper).flatMap((object) =>
+      this.of(object, "reading").filter(
+        ({ body }) => this.destination(body.paper) === paper,
+      ),
     );
   }
   /**
@@ -300,7 +381,8 @@ export class PaperModel {
    */
   private results(object: ObjectId, paper?: PaperPath): Result[] {
     return this.of(object, "result").filter(
-      ({ body }) => paper === undefined || body.paper === paper,
+      ({ body }) =>
+        paper === undefined || this.destination(body.paper) === paper,
     );
   }
 
@@ -318,9 +400,9 @@ export class PaperModel {
   private submitted(paper: PaperPath): (Reading | AdditionEntry)[] {
     return [
       ...this.readings(paper),
-      ...[...(this.points.get(paper) ?? [])].flatMap((object) =>
+      ...this.pointsOf(paper).flatMap((object) =>
         this.of(object, "addition").filter(
-          (entry) => entry.body.paper === paper,
+          (entry) => this.destination(entry.body.paper) === paper,
         ),
       ),
     ];
@@ -336,10 +418,10 @@ export class PaperModel {
 
   /** Only the currently counting readings may be named by a reread. */
   replacements(paper: PaperPath, hasPoints: boolean): EntryId[] | null {
-    const objects = [...(this.points.get(paper) ?? [])];
+    const objects = this.pointsOf(paper);
     const datasets = this.datasets();
     if (
-      this.unclear.has(paper) ||
+      this.addresses(paper).some((path) => this.unclear.has(path)) ||
       objects.some(
         (object) =>
           this.results(object, paper).length ||
@@ -350,7 +432,7 @@ export class PaperModel {
       this.submitted(paper).some((one) => this.dismissed.has(one.id))
     )
       return null;
-    const { rows, nothing } = this.view(paper);
+    const { rows, nothing } = this.all(paper);
     if (!hasPoints && rows.length) return null;
     return [
       ...rows.map((row) => row.entry),
@@ -374,15 +456,18 @@ export class PaperModel {
 
   /** The paper holds nothing at all yet: no reading, no result (decision 9). */
   isUntouched(paper: PaperPath): boolean {
-    return !this.points.has(paper) && !this.unclear.has(paper);
+    return (
+      !this.pointsOf(paper).length &&
+      !this.addresses(paper).some((path) => this.unclear.has(path))
+    );
   }
 
   /** The paper has a result, a removed one included, or a reading that is not dismissed. */
   holds(paper: PaperPath): boolean {
     return (
-      this.unclear.has(paper) ||
+      this.addresses(paper).some((path) => this.unclear.has(path)) ||
       this.readings(paper).some(({ id }) => !this.dismissed.has(id)) ||
-      [...(this.points.get(paper) ?? [])].some(
+      this.pointsOf(paper).some(
         (object) => this.results(object, paper).length > 0,
       )
     );
@@ -394,7 +479,7 @@ export class PaperModel {
   ): { client: string; run: string; readings: EntryId[] }[] {
     const readings = this.papersOf(dataset)
       .flatMap(({ paper }) => {
-        const { rows, waiting, nothing } = this.shown(dataset, paper);
+        const { rows, waiting, nothing } = this.view(paper, dataset);
         const standing = new Set([...rows, ...waiting].map((one) => one.entry));
         if (nothing) standing.add(nothing.entry);
         for (const row of rows)
@@ -443,7 +528,7 @@ export class PaperModel {
     const dismissed = this.readings(paper)
       .filter(({ id }) => this.dismissed.has(id))
       .map(({ body }) => body.point);
-    const removed = [...(this.points.get(paper) ?? [])].flatMap((object) =>
+    const removed = this.pointsOf(paper).flatMap((object) =>
       unreplaced(this.results(object, paper))
         .filter((result) => !stands(result))
         .flatMap((removal) => [
@@ -452,7 +537,7 @@ export class PaperModel {
           ...this.history(object).flatMap((entry) =>
             "kind" in entry &&
             (entry.kind === "result" || entry.kind === "reading") &&
-            entry.body.paper === paper &&
+            this.destination(entry.body.paper) === paper &&
             entry.body.point &&
             removal.previous.includes(entry.id)
               ? [entry.body.point]
@@ -469,7 +554,10 @@ export class PaperModel {
     const results = heads.filter(stands);
     const reading =
       this.of(object, "reading")
-        .filter(({ body }) => paper === undefined || body.paper === paper)
+        .filter(
+          ({ body }) =>
+            paper === undefined || this.destination(body.paper) === paper,
+        )
         .at(-1) ?? null;
     const counts = heads.length
       ? results.length > 0
@@ -478,7 +566,11 @@ export class PaperModel {
   }
 
   hasResult({ id, object, body }: Reading): boolean {
-    return this.used.has(id) || this.results(object, body.paper).length > 0;
+    const paper = this.destination(body.paper);
+    return (
+      this.used.has(id) ||
+      (paper !== null && this.results(object, paper).length > 0)
+    );
   }
 
   private waits(reading: Reading): boolean {
@@ -489,7 +581,8 @@ export class PaperModel {
     );
   }
 
-  view(paper: PaperPath): PaperView {
+  /** Keep the original address on each result for edits and undo. */
+  all(paper: PaperPath): PaperView {
     const known = this.views.get(paper);
     if (known) return known;
     const view = this.viewOf(paper);
@@ -630,7 +723,7 @@ export class PaperModel {
   private viewOf(paper: PaperPath): PaperView {
     const rows: Row[] = [];
     const conflicts: PaperView["conflicts"] = [];
-    const objects = [...(this.points.get(paper) ?? [])];
+    const objects = this.pointsOf(paper);
     const readings = this.readings(paper);
     const hidden = this.replaced(readings);
     for (const object of objects) {
@@ -672,15 +765,17 @@ export class PaperModel {
       snapshot: shown.at(-1)?.snapshot ?? null,
       // Everything that is known of the paper, so that nothing can change unseen.
       state: sha256Hex(
-        JSON.stringify(
-          objects.map((object) =>
+        JSON.stringify([
+          paper,
+          [...this.addresses(paper)].sort(),
+          ...objects.map((object) =>
             this.history(object).map((entry) =>
               "unknown" in entry
                 ? entry
                 : [entry.id, this.dismissed.has(entry.id)],
             ),
           ),
-        ),
+        ]),
       ),
       rows,
       conflicts,
@@ -690,12 +785,66 @@ export class PaperModel {
     };
   }
 
-  rows(dataset: ObjectId): Rows {
-    const shown = this.papersOf(dataset).map(({ paper }) =>
-      this.shown(dataset, paper),
+  equals(paper: PaperPath, row: Row, rows = this.all(paper).rows) {
+    if (!this.groups.has(paper)) return [row];
+    const fields = this.fields();
+    return rows.filter(
+      (other) =>
+        other === row ||
+        (other.point.name === row.point.name &&
+          sameValues(other.point.values, row.point.values, fields)),
     );
+  }
+  pointTargets(
+    dataset: ObjectId,
+    object: ObjectId,
+    state: MemberBody["state"],
+  ) {
+    if (!this.groups.size || state === "in") return [object];
+    const standing = this.standing(object);
+    const path =
+      standing?.results[0]?.body.paper ?? standing?.reading?.body.paper;
+    const paper = path && this.destination(path);
+    if (!paper || !this.groups.has(paper)) return [object];
+    const row = this.all(paper).rows.find((one) => one.object === object);
+    if (!row) return [object];
+    return this.equals(paper, row)
+      .filter((one) => this.includes(dataset, one.object) === (state === "out"))
+      .map((one) => one.object);
+  }
+
+  private representatives(paper: PaperPath, rows: Row[]) {
+    if (!this.groups.has(paper)) return rows;
+    const rank = (row: Row) =>
+      row.state === "checked" ? 2 : row.by.kind === "user" ? 1 : 0;
+    const hidden = new Set<Row>();
+    for (const row of rows) {
+      if (hidden.has(row)) continue;
+      const group = this.equals(paper, row, rows);
+      const best = group.reduce((a, b) => (rank(a) >= rank(b) ? a : b));
+      for (const one of group) if (one !== best) hidden.add(one);
+    }
+    return rows.filter((row) => !hidden.has(row));
+  }
+  view(paper: PaperPath, dataset?: ObjectId): PaperView {
+    const view = this.all(paper);
+    if (dataset === undefined && !this.groups.has(paper)) return view;
+    const inside = ({ object }: { object: ObjectId }) =>
+      dataset === undefined || this.includes(dataset, object);
+    const rows = this.representatives(paper, view.rows.filter(inside));
+    return { ...view, rows, conflicts: view.conflicts.filter(inside) };
+  }
+
+  rows(dataset: ObjectId): DatasetRows {
+    const shown = this.papersOf(dataset).map(({ paper }) =>
+      this.view(paper, dataset),
+    );
+    const merged = shown.filter(needsMergeReview).map((view) => view.paper);
     return {
-      rows: shown.flatMap(({ rows }) => rows),
+      ...(merged.length && { merged }),
+      rows: shown.flatMap(({ paper, rows }) =>
+        rows.map((row) => ({ ...row, paper })),
+      ),
       conflicts: shown.flatMap(({ conflicts }) =>
         conflicts.map(({ object }) => object),
       ),
@@ -713,24 +862,15 @@ export class PaperModel {
     );
   }
 
-  /** The view of a paper without the points that were taken out of the dataset. */
-  shown(dataset: ObjectId, paper: PaperPath): PaperView {
-    const view = this.view(paper);
-    const inside = ({ object }: { object: ObjectId }) =>
-      this.includes(dataset, object);
-    return {
-      ...view,
-      rows: view.rows.filter(inside),
-      conflicts: view.conflicts.filter(inside),
-    };
-  }
-
   toLookAt(dataset: ObjectId): PaperPath[] {
     return this.papersOf(dataset)
-      .map(({ paper }) => this.shown(dataset, paper))
+      .map(({ paper }) => this.view(paper, dataset))
       .filter(
         (view) =>
-          view.waiting.length > 0 || view.locked.length > 0 || isDoubtful(view),
+          needsMergeReview(view) ||
+          view.waiting.length > 0 ||
+          view.locked.length > 0 ||
+          isDoubtful(view),
       )
       .map(({ paper }) => paper);
   }
@@ -745,7 +885,7 @@ export class PaperModel {
       "no-pdf" | "to-complete" | "to-read" | "read" | "doubtful" | "checked";
     rows: Row[];
   } {
-    const view = this.shown(dataset, paper);
+    const view = this.view(paper, dataset);
     const { rows } = view;
     const extract = extractOf(this.dataset(dataset)!);
     const state =
@@ -774,3 +914,35 @@ const isDoubtful = ({ rows, conflicts, nothing }: PaperView) =>
 type RowSource =
   | StandingResult
   | (Reading & { body: ReadingBody & { point: OperatingPoint } });
+
+/** Equal but for the client, the run and the spelling of units (decision 12). */
+export function sameValues(
+  a: Values,
+  b: Values,
+  fields: Record<ObjectId, FieldBody>,
+): boolean {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (id) =>
+        Object.hasOwn(b, id) &&
+        Object.hasOwn(fields, id) &&
+        sameValue(a[id].value, b[id].value, fields[id]),
+    )
+  );
+}
+export function sameValue(a: Value, b: Value, field: FieldBody): boolean {
+  const [one, other] = [convert(a, field), convert(b, field)];
+  if (!one || !other) return same(a, b);
+  const near = (x?: number, y?: number) =>
+    x === y ||
+    (x !== undefined &&
+      y !== undefined &&
+      Math.abs(x - y) <= 1e-9 * Math.max(Math.abs(x), Math.abs(y)));
+  return (
+    one.sign === other.sign &&
+    near(one.value, other.value) &&
+    near(one.to, other.to)
+  );
+}

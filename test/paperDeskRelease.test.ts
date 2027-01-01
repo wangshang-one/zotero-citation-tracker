@@ -136,6 +136,8 @@ describe("Paper desk: release only the drawn item membership", function () {
     const f = await deskFixture({ limit: 500 });
     const fail = "users/7/items/NNNN5555";
     const hang = "users/7/items/PPPP6666";
+    f.papers.set(fail, libraryPaper("Known address with failed metadata"));
+    f.papers.set(hang, libraryPaper("Known address with hanging metadata"));
     f.papers.set(C, libraryPaper("Readable neighbour"));
     f.papers.set(D, libraryPaper("Hash hangs", [extra.key]));
     const lookup = f.partsForDesk.library.paper;

@@ -1,6 +1,12 @@
 import { DEFAULT_RULE, extractOf } from "./contract";
 import { copy } from "./shapes";
-import type { MemberBody, Membership, PaperPath, PaperStore } from "./contract";
+import type {
+  MemberBody,
+  Membership,
+  PaperPlaceLook,
+  PaperPath,
+  PaperStore,
+} from "./contract";
 import type { ZoteroPaper } from "./serviceContract";
 import type {
   AddSource,
@@ -42,8 +48,9 @@ export async function proposalOf(
   dataset: string,
   source: AddSource,
   ask: Ask,
+  remembered: PaperPlaceLook,
 ): Promise<Proposal | null> {
-  const [membership, datasets] = await Promise.all([
+  const [raw, datasets] = await Promise.all([
     store.membership(dataset),
     store.datasets(),
   ]);
@@ -55,17 +62,30 @@ export async function proposalOf(
       : await ask(() => papersIn(source.collection));
   if (!paths) return null;
 
+  const places = remembered([
+    ...paths.answer,
+    ...raw.papers.map((one) => one.paper),
+    ...raw.out.papers,
+  ]);
+  const membership = await store.membership(dataset, places);
+  const selectedPaths = paths.answer.flatMap((path) => {
+    const place = places.get(path);
+    return place?.kind === "gone"
+      ? []
+      : [place?.kind === "merged" ? place.into : path];
+  });
   const papers = await Promise.all(
-    [...new Set(paths.answer)].map(async (paper) => {
+    [...new Set(selectedPaths)].map(async (paper) => {
       const known = (await ask(() => library.paper(paper)))?.answer ?? null;
       return { paper, known };
     }),
   );
-  const holdings = await store.holdings([
+  const all = [
     ...new Set(
       papers.flatMap(({ paper, known }) => [paper, ...(known?.sameDoi ?? [])]),
     ),
-  ]);
+  ];
+  const holdings = await store.holdings(all, remembered(all));
   return {
     dataset,
     membership: membership.state,

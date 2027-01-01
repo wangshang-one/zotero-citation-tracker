@@ -4,6 +4,7 @@ import type {
   ObjectId,
   PaperNow,
   PaperPath,
+  PaperPlaces,
   PdfFile,
   PdfPages,
   ReadingPort,
@@ -78,6 +79,8 @@ type Answer =
   | TakenAnswer;
 /** An answer that is ready, but for what no longer holds when it leaves (decision 24). */
 export interface Ready {
+  /** The addresses from which list_papers assembled its results. */
+  assembled?: PaperPlaces;
   /** The PDFs that it names; their files are looked at once more. */
   names: { paper: PaperPath; pdf: PdfFile }[];
   answer(holds: Holds): Answer;
@@ -153,6 +156,28 @@ function fits(
   );
 }
 
+/** A missing library answer must never become an implicit permission in the store. */
+function servicePlaces(library: PaperLibrary, paths: PaperPath[]): PaperPlaces {
+  const places = new Map(library.places(paths));
+  for (const path of paths)
+    if (!places.has(path)) places.set(path, { kind: "unknown" });
+  for (const place of places.values())
+    if (place.kind === "merged" && !places.has(place.into))
+      places.set(place.into, { kind: "unknown" });
+  return places;
+}
+
+export function placesOf(
+  port: ReadingPort,
+  library: PaperLibrary,
+  dataset?: ObjectId,
+  twins: PaperPath[] = [],
+) {
+  return servicePlaces(library, [
+    ...new Set([...port.members(dataset).map((one) => one.paper), ...twins]),
+  ]);
+}
+
 async function member(
   name: PaperName,
   requested: string,
@@ -161,7 +186,7 @@ async function member(
   const dataset = resolveDataset(requested, await port.datasets())?.object;
   if (!dataset) return null;
   const matches = port
-    .members(dataset)
+    .members(dataset, placesOf(port, library, dataset))
     .filter(({ paper }) => nameOf(paper) === name && library.still(paper, []));
   if (matches.length !== 1) return null;
   const [entry] = matches;
@@ -235,7 +260,11 @@ async function listPapers(
   if (!dataset) return notAvailable;
   const id = dataset.object;
   const extract = extractOf(dataset.body);
-  const named = new Map(port.members(id).map((one) => [one.paper, one]));
+  const named = new Map(
+    port
+      .members(id, placesOf(port, library, id))
+      .map((one) => [one.paper, one]),
+  );
   const excluded: PaperPath[] = [];
   const inventories = new Map<
     PaperPath,
@@ -258,9 +287,16 @@ async function listPapers(
     sameAs: PaperPath[];
     paper: Omit<PapersAnswer["papers"][number], "paper" | "pdfs" | "sameAs">;
   }[] = [];
+  const places = placesOf(
+    port,
+    library,
+    id,
+    [...allowed.values()].flatMap((one) => one.sameDoi),
+  );
   for (const { paper: path, state, rows } of await port.papers(
     id,
     inventories,
+    places,
   )) {
     const paper = allowed.get(path);
     if (!paper) continue;
@@ -275,7 +311,8 @@ async function listPapers(
         year,
         doi,
         state:
-          paper.sameDoi.length && (await port.isDuplicate(path, paper.sameDoi))
+          paper.sameDoi.length &&
+          (await port.isDuplicate(path, paper.sameDoi, places))
             ? "duplicate"
             : state,
         results: rows.map((row) => ({
@@ -297,6 +334,7 @@ async function listPapers(
     });
   }
   return {
+    assembled: places,
     names: listed.flatMap(({ path, pdfs }) =>
       pdfs.map(({ key, md5 }) => ({ paper: path, pdf: { key, md5 } })),
     ),
@@ -471,6 +509,7 @@ async function submitReadings(
     kind: latest.kind,
     snapshot: latest.snapshot,
     twins: latest.sameDoi,
+    places: (paths) => servicePlaces(library, paths),
     pages: files.map(({ pdf, pages }) => ({
       pdf,
       pages,
@@ -478,7 +517,9 @@ async function submitReadings(
     })),
     admitted: () => {
       const rule = port.ruleOf(dataset);
-      const member = port.members(dataset).find((one) => one.paper === paper);
+      const member = port
+        .members(dataset, placesOf(port, library, dataset))
+        .find((one) => one.paper === paper);
       return (
         admitted() &&
         !!rule &&

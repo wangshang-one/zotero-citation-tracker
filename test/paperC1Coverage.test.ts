@@ -11,6 +11,7 @@ import {
 } from "../src/modules/paperData/contract";
 import { GivenPages, PAPER_TOOLS } from "../src/modules/paperData/paperTools";
 import { compute } from "../src/modules/paperData/values";
+import { fixturePlaces } from "./paperServiceFixtures";
 import {
   A,
   B,
@@ -81,6 +82,7 @@ async function listFromTool(store: PaperStore, dataset: string) {
             }
           : null,
       still: (path) => path === A,
+      places: (paths) => fixturePlaces(paths, (path) => path === A),
     },
     text: {
       md5: async (path, key) =>

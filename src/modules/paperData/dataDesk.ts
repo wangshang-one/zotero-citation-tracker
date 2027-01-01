@@ -10,9 +10,10 @@ import {
   type Membership,
   type ObjectId,
   type PaperPath,
+  type PaperPlace,
+  type PaperPlaces,
   type PaperStore,
   type PaperView,
-  type Rows,
   type SaveResult,
 } from "./contract";
 import {
@@ -36,6 +37,7 @@ import {
   type Picture,
   type Target,
 } from "./deskCard";
+import type { DatasetRows } from "./paperModel";
 import type { ZoteroPaper } from "./serviceContract";
 import { copy, isPaperPath, same } from "./shapes";
 import type {
@@ -62,7 +64,7 @@ interface Seen {
     object: ObjectId;
     body: DatasetBody;
     membership: Membership;
-    rows: Rows;
+    rows: DatasetRows;
     toLookAt: PaperPath[];
     runs: DatasetView["runs"];
   } | null;
@@ -84,6 +86,28 @@ export const createDataDesk: CreateDataDesk = (parts) => {
   const listeners = new Set<() => void>();
   const drafts = new Map<string, Draft>();
   const looks = new Map<PaperPath, Look>();
+  const last = new Map<PaperPath, PaperPlace>();
+  function askPlaces(paths: PaperPath[]): PaperPlaces {
+    try {
+      return library.places(paths);
+    } catch {
+      return new Map(paths.map((path) => [path, { kind: "unknown" }]));
+    }
+  }
+  /** Only the window may keep the last answer when a library is unavailable. */
+  function remembered(paths: PaperPath[]) {
+    const asked = new Set(paths);
+    for (const [path, place] of last)
+      if (place.kind === "merged" && asked.has(place.into)) asked.add(path);
+    const places = new Map<PaperPath, PaperPlace>();
+    for (const [path, place] of askPlaces([...asked])) {
+      if (place.kind === "here") last.delete(path);
+      else if (place.kind !== "unknown") last.set(path, place);
+      const answer = last.get(path);
+      if (answer) places.set(path, answer);
+    }
+    return places;
+  }
   let watched: { store: PaperStore; end: () => void } | null = null;
   let seen: Seen | null = null;
   let openId: ObjectId | null = null;
@@ -154,12 +178,30 @@ export const createDataDesk: CreateDataDesk = (parts) => {
       store.fields(),
       store.datasets(),
     ]);
+    const twins = [...looks.values()].flatMap(({ answer }) =>
+      typeof answer === "string" ? [] : answer.sameDoi,
+    );
+    const extra = [
+      ...[...drafts.values()].map(({ paper }) => paper),
+      ...(card ? [card.picture.paper] : []),
+    ];
+    const raw = await Promise.all(
+      bodies.map(({ object }) => store.membership(object)),
+    );
+    const places = remembered([
+      ...raw.flatMap(({ papers, out }) => [
+        ...papers.map((one) => one.paper),
+        ...out.papers,
+      ]),
+      ...extra,
+      ...twins,
+    ]);
     const datasets = await Promise.all(
       bodies.map(async ({ object, body }) => {
         const [papers, rows, toLookAt] = await Promise.all([
-          store.papersOf(object),
-          store.rows(object),
-          store.toLookAt(object),
+          store.papersOf(object, places),
+          store.rows(object, places),
+          store.toLookAt(object, places),
         ]);
         return {
           shown: {
@@ -176,20 +218,16 @@ export const createDataDesk: CreateDataDesk = (parts) => {
     );
     const found = datasets.find(({ shown }) => shown.object === asked);
     const [membership, runs] = found
-      ? await Promise.all([store.membership(asked!), store.runs(asked!)])
+      ? await Promise.all([
+          store.membership(asked!, places),
+          store.runs(asked!, places),
+        ])
       : [null, null];
     const inside = membership?.papers.map(({ paper }) => paper) ?? [];
-    const papers = new Set([
-      ...inside,
-      ...[...drafts.values()].map(({ paper }) => paper),
-      ...(card ? [card.picture.paper] : []),
-    ]);
-    const twins = [...looks.values()].flatMap(({ answer }) =>
-      typeof answer === "string" ? [] : answer.sameDoi,
-    );
+    const papers = new Set([...inside, ...extra]);
     const [views, holdings] = await Promise.all([
-      Promise.all([...papers].map((paper) => store.paper(paper))),
-      store.holdings([...new Set([...papers, ...twins])]),
+      Promise.all([...papers].map((paper) => store.paper(paper, places))),
+      store.holdings([...new Set([...papers, ...twins])], places),
     ]);
     // Overtaken: something has changed while it was read.
     if (dirty) return;
@@ -231,7 +269,7 @@ export const createDataDesk: CreateDataDesk = (parts) => {
       const said = await ask(() => library.paper(paper));
       look.pending = null;
       if (looks.get(paper) !== look) return;
-      look.answer = said ? (said.answer ?? "gone") : "unknown";
+      look.answer = said?.answer ?? "unknown";
       // Whether the others with its DOI hold data, the store has to say.
       if (said?.answer?.sameDoi.length) await refresh();
       else tell();
@@ -292,6 +330,7 @@ export const createDataDesk: CreateDataDesk = (parts) => {
     return {
       paper,
       state,
+      ...(rows.merged?.includes(paper) && { merged: true as const }),
       doubtful: rows.rows.filter(
         (row) => row.paper === paper && row.state === "doubtful",
       ),
@@ -373,6 +412,34 @@ export const createDataDesk: CreateDataDesk = (parts) => {
 
   /* ----------------------------------------------------------- the card --- */
 
+  // The dataset can show an equal result hidden in the paper's own view.
+  async function cardView(
+    store: PaperStore,
+    { paper, object }: Target,
+    answer?: PaperView,
+  ) {
+    if (answer && (!object || answer.rows.some((row) => row.object === object)))
+      return answer;
+    const places = remembered([paper]);
+    if (
+      !object ||
+      !openId ||
+      ![...places.values()].some(
+        (place) => place.kind === "merged" && place.into === paper,
+      )
+    )
+      return answer ?? store.paper(paper, places);
+    const [view, rows] = await Promise.all([
+      store.paper(paper, places),
+      store.rows(openId, places),
+    ]);
+    const row = rows.rows.find(
+      (one) => one.paper === paper && one.object === object,
+    );
+    if (row && !view.rows.some((one) => one.object === object))
+      view.rows.push(row);
+    return view;
+  }
   /** Draws the present state of a target; what is typed for it stays beside it. */
   function draw(target: Target, view: PaperView): void {
     const draft = drafts.get(keyOf(target));
@@ -464,7 +531,9 @@ export const createDataDesk: CreateDataDesk = (parts) => {
     const store = ready();
     if (!store) return { kind: "not-now" };
     try {
-      return await work(store);
+      const answer = await work(store);
+      if (answer.kind === "changed") await refresh();
+      return answer;
     } catch (error) {
       if (error instanceof PaperInputError) return { kind: "refused" };
       // One that waited behind the act that failed was never begun.
@@ -490,8 +559,10 @@ export const createDataDesk: CreateDataDesk = (parts) => {
       const { kind, view } = await work(store);
       try {
         if (kind === "saved") saved(here());
-        if (here()) draw(drawn, view);
-        else tell();
+        if (here()) {
+          const next = await cardView(store, drawn, view);
+          if (here()) draw(drawn, next);
+        } else tell();
       } catch {
         // The store has answered; an error in drawing it changes nothing of that.
       }
@@ -526,12 +597,15 @@ export const createDataDesk: CreateDataDesk = (parts) => {
     if (!change || drawn.locked.includes(object)) return answered("refused");
     return act(async (store) => {
       const { paper, state } = drawn;
-      const { kind } = await store.saveResult({
-        paper,
-        state,
-        object,
-        ...change,
-      });
+      const { kind } = await store.saveResult(
+        {
+          paper,
+          state,
+          object,
+          ...change,
+        },
+        askPlaces,
+      );
       return { kind };
     });
   }
@@ -601,7 +675,7 @@ export const createDataDesk: CreateDataDesk = (parts) => {
         const { paper, object } = target;
         const turn = cardTurn;
         void inCard(async () => {
-          const view = await store.paper(paper);
+          const view = await cardView(store, { paper, object });
           if (turn !== cardTurn || present() !== store) return;
           const shown =
             object === null ||
@@ -698,7 +772,7 @@ export const createDataDesk: CreateDataDesk = (parts) => {
       if (!store || !isOpen(target)) return;
       const turn = ++cardTurn;
       await inCard(async () => {
-        const view = await store.paper(target.paper);
+        const view = await cardView(store, target);
         if (turn === cardTurn && isOpen(target) && present() === store)
           draw(target, view);
       });
@@ -720,7 +794,7 @@ export const createDataDesk: CreateDataDesk = (parts) => {
       if (typeof change === "string") return answered(change);
       return onCard(
         drawn,
-        (store) => store.saveResult(change),
+        (store) => store.saveResult(change, askPlaces),
         () => {
           // What was typed since the card was drawn has another revision, and stays.
           if (drafts.get(keyOf(drawn))?.revision !== drawn.revision) return;
@@ -732,19 +806,22 @@ export const createDataDesk: CreateDataDesk = (parts) => {
     },
     check: (given) =>
       onWhole(given, (store, { paper, state, object }) =>
-        store.check({ paper, state, object: object! }),
+        store.check({ paper, state, object: object! }, askPlaces),
       ),
     remove: (given) =>
       onWhole(
         given,
         (store, { paper, state, object, snapshot }) =>
-          store.saveResult({
-            paper,
-            state,
-            object,
-            snapshot: snapshot!,
-            point: "removed",
-          }),
+          store.saveResult(
+            {
+              paper,
+              state,
+              object,
+              snapshot: snapshot!,
+              point: "removed",
+            },
+            askPlaces,
+          ),
         (here) => {
           if (here && !drafts.has(keyOf(given))) closeCard();
         },
@@ -792,6 +869,8 @@ export const createDataDesk: CreateDataDesk = (parts) => {
           object,
           [{ of, body: { state: "out" } }],
           membership,
+          undefined,
+          askPlaces,
         ),
       })),
     putBack: ({ object, membership }, point) =>
@@ -802,13 +881,22 @@ export const createDataDesk: CreateDataDesk = (parts) => {
               object,
               [{ of: point, body: { state: "undecided" } }],
               membership,
+              undefined,
+              askPlaces,
             ),
       })),
     async propose({ object }, source) {
       const store = attach();
       if (!store) return null;
       try {
-        return await proposalOf(parts, store, object, copy(source), ask);
+        return await proposalOf(
+          parts,
+          store,
+          object,
+          copy(source),
+          ask,
+          remembered,
+        );
       } catch {
         return null;
       }
@@ -816,12 +904,18 @@ export const createDataDesk: CreateDataDesk = (parts) => {
     setAsks({ object, membership }, asks) {
       const choices = copy(asks);
       return act(async (store) => ({
-        kind: await store.setMembers(object, [], membership, choices),
+        kind: await store.setMembers(
+          object,
+          [],
+          membership,
+          choices,
+          askPlaces,
+        ),
       }));
     },
     always({ object, membership }, paper, on) {
       return act(async (store) => {
-        const now = await store.membership(object);
+        const now = await store.membership(object, last);
         if (now.state !== membership) return { kind: "changed" as const };
         const member = now.papers.find((one) => one.paper === paper);
         if (!member) return { kind: "refused" as const };
@@ -838,6 +932,8 @@ export const createDataDesk: CreateDataDesk = (parts) => {
               },
             ],
             membership,
+            undefined,
+            askPlaces,
           ),
         };
       });
@@ -846,15 +942,21 @@ export const createDataDesk: CreateDataDesk = (parts) => {
       const proposal = copy(given);
       return act(async (store) => {
         const { dataset, membership: drawn } = proposal;
-        const now = await store.membership(dataset);
+        const now = await store.membership(dataset, last);
         if (now.state !== drawn) return { kind: "changed" as const };
         const members = membersOf(proposal, now);
         if (typeof members === "string") return { kind: members };
         return {
-          kind: await store.setMembers(dataset, members, drawn, {
-            reads: proposal.reads,
-            extract: proposal.extract,
-          }),
+          kind: await store.setMembers(
+            dataset,
+            members,
+            drawn,
+            {
+              reads: proposal.reads,
+              extract: proposal.extract,
+            },
+            askPlaces,
+          ),
         };
       });
     },
