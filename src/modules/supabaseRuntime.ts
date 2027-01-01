@@ -1,4 +1,11 @@
-import { loginsSettled, SavedLoginError } from "./loginStore";
+import { config as plugin } from "../../package.json";
+import {
+  inCurrentTurn,
+  loginsSettled,
+  queueLogin,
+  SavedLoginError,
+  saveWithReadback,
+} from "./loginStore";
 import { SyncOperationCancelledError } from "./syncOperation";
 import { getPref, setPref } from "../utils/prefs";
 import { ZoteroSupabaseRefreshTokenStore } from "./supabaseCredentialStore";
@@ -12,20 +19,32 @@ interface HostedSyncRuntime {
 
 let runtime: HostedSyncRuntime | undefined;
 let sessionEpoch = 0;
-let transitioning = false;
+let signInAttempt = 0;
+let signOutEpoch = 0;
+let signingOut = 0;
+let publishing = false;
+let previousLoginLeft = false;
 let stopping: Promise<void> | undefined;
 /** Keep a failed removal available for retry when settings reopen. */
 let signedOut: boolean | SavedLoginError = false;
-let sessionMutationQueue: Promise<void> = Promise.resolve();
+const pending = new Set<Promise<unknown>>();
+const credentials = new ZoteroSupabaseRefreshTokenStore(inCurrentTurn);
+type Configuration = ReturnType<typeof configuration>;
+const cancelledSaves = new Map<
+  string,
+  {
+    projectUrl: string;
+    email: string;
+    token: string;
+  }
+>();
 
-function invalidateSession(): number {
-  sessionEpoch += 1;
-  return sessionEpoch;
-}
+const transitioning = () =>
+  publishing || signingOut > 0 || stopping !== undefined;
 
 function assertRuntimeCurrent(current: HostedSyncRuntime, epoch: number): void {
   if (
-    transitioning ||
+    transitioning() ||
     epoch !== sessionEpoch ||
     runtime !== current ||
     current.signature !== JSON.stringify(configuration())
@@ -34,35 +53,24 @@ function assertRuntimeCurrent(current: HostedSyncRuntime, epoch: number): void {
   }
 }
 
-// Credential changes are serialized. Invalidation happens at request time,
-// before waiting: a late sign-in must not restore a signed-out runtime.
-function changeSession(
-  action: (epoch: number) => Promise<void>,
-  supersedable = true,
-): Promise<void> {
-  if (stopping) return Promise.reject(new SyncOperationCancelledError());
-  const epoch = invalidateSession();
-  transitioning = true;
-  const operation = sessionMutationQueue.then(async () => {
-    if (supersedable && epoch !== sessionEpoch) {
-      throw new SyncOperationCancelledError();
-    }
-    await action(epoch);
-  });
-  // Capture the old requests before sign-out clears them. The button need
-  // only wait for removal, but shutdown must wait for their replies too.
-  sessionMutationQueue = Promise.allSettled([
-    operation,
-    restorePromise,
-    runtime?.session.settled(),
-  ]).then(() => undefined);
-  notifyHostedSyncSessionState();
-  return operation.finally(() => {
-    if (epoch === sessionEpoch) {
-      transitioning = false;
-      notifyHostedSyncSessionState();
-    }
-  });
+function track<T>(operation: Promise<T>): Promise<T> {
+  pending.add(operation);
+  const clear = () => {
+    pending.delete(operation);
+  };
+  void operation.then(clear, clear);
+  return operation;
+}
+
+function discardRuntime(): void {
+  ++sessionEpoch;
+  if (restorePromise) track(restorePromise);
+  if (runtime) {
+    track(runtime.session.settled());
+    runtime.session.invalidate();
+  }
+  runtime = undefined;
+  restorePromise = undefined;
 }
 
 let restorePromise: Promise<boolean> | undefined;
@@ -73,7 +81,7 @@ const sessionListeners = new Set<HostedSyncSessionListener>();
 
 export function getHostedSyncSessionState(): HostedSyncSessionState {
   if (!hostedAccountIsConfigured()) return "unconfigured";
-  if (transitioning) return "signed-out";
+  if (transitioning()) return "signed-out";
   if (runtime?.session.isSignedIn) return "signed-in";
   if (restorePromise) return "restoring";
   return "signed-out";
@@ -110,7 +118,7 @@ function configuration(): {
 }
 
 function configuredRuntime(): HostedSyncRuntime {
-  if (transitioning) throw new SyncOperationCancelledError();
+  if (transitioning()) throw new SyncOperationCancelledError();
   const config = configuration();
   if (!config.projectUrl || !config.publishableKey || !config.email) {
     throw new SupabaseSyncError(
@@ -120,7 +128,7 @@ function configuredRuntime(): HostedSyncRuntime {
   }
   const signature = JSON.stringify(config);
   if (runtime?.signature === signature) return runtime;
-  if (runtime) invalidateSession();
+  if (runtime) discardRuntime();
   const client = new SupabaseSyncClient(config);
   runtime = {
     signature,
@@ -144,7 +152,7 @@ export function hostedSyncUser(): { id: string; email: string } | null {
   const session = runtime?.session.currentSession;
   const config = configuration();
   return session &&
-    !transitioning &&
+    !transitioning() &&
     runtime?.signature === JSON.stringify(config)
     ? { id: session.userId, email: config.email }
     : null;
@@ -157,26 +165,45 @@ export function hostedSyncSignedOut(): boolean {
   return !session?.isSignedIn && (!!signedOut || session?.isSignedOut === true);
 }
 
-async function endSession(
-  config: ReturnType<typeof configuration>,
-): Promise<void> {
-  runtime?.session.invalidate();
-  signedOut = true;
-  runtime = undefined;
-  restorePromise = undefined;
-  if (!config.projectUrl || !config.email) return;
-  try {
-    await new ZoteroSupabaseRefreshTokenStore().remove(
-      config.projectUrl,
-      config.email,
-    );
-  } catch (error) {
-    signedOut =
-      error instanceof SavedLoginError
-        ? error
-        : new SavedLoginError("failed", true);
-    throw signedOut;
+export class HostedSyncSettingsLockedError extends Error {
+  constructor() {
+    super("A hosted synchronization preference is locked.");
   }
+}
+
+const signInPreferences = [
+  "supabaseProjectUrl",
+  "supabasePublishableKey",
+  "supabaseEmail",
+] as const;
+
+function checkWritable(
+  values: Record<(typeof signInPreferences)[number], string>,
+): void {
+  for (const key of signInPreferences) {
+    if (
+      values[key] !== getPref(key) &&
+      Services.prefs.prefIsLocked(`${plugin.prefsPrefix}.${key}`)
+    )
+      throw new HostedSyncSettingsLockedError();
+  }
+}
+
+function loginKey({
+  projectUrl,
+  email,
+}: Pick<Configuration, "projectUrl" | "email">): string {
+  if (!projectUrl || !email) return "";
+  try {
+    return JSON.stringify([new URL(projectUrl).origin, email]);
+  } catch {
+    return JSON.stringify([projectUrl, email]);
+  }
+}
+
+/** The last successful sign-in left a previous account's login behind. */
+export function hostedSyncPreviousLoginLeft(): boolean {
+  return previousLoginLeft;
 }
 
 export async function configureAndSignInHostedSync(
@@ -185,48 +212,101 @@ export async function configureAndSignInHostedSync(
   email: string,
   password: string,
 ): Promise<void> {
-  return changeSession(async (epoch) => {
-    const normalizedEmail = email.trim().toLowerCase();
-    const client = new SupabaseSyncClient({ projectUrl, publishableKey });
-    const session = new SupabaseSessionManager(
-      projectUrl,
-      client,
-      new ZoteroSupabaseRefreshTokenStore(),
-    );
-    const previous = configuration();
-    try {
-      await endSession(previous);
-    } catch (error) {
-      // Saving for this same login can still replace a spent token that
-      // could not be removed. A failed search still stops the operation.
-      if (
-        !(error instanceof SavedLoginError) ||
-        (!error.writing && error.reason !== "left") ||
-        previous.email !== normalizedEmail ||
-        new URL(previous.projectUrl).origin !== new URL(projectUrl).origin
-      )
+  if (publishing || stopping) throw new SyncOperationCancelledError();
+  const attempt = ++signInAttempt;
+  const values = {
+    supabaseProjectUrl: projectUrl.trim(),
+    supabasePublishableKey: publishableKey.trim(),
+    supabaseEmail: email.trim().toLowerCase(),
+  };
+  checkWritable(values);
+  if (!values.supabaseEmail) throw new Error("An email address is required.");
+  const client = new SupabaseSyncClient({ projectUrl, publishableKey });
+  const session = new SupabaseSessionManager(projectUrl, client, credentials);
+  const next = {
+    projectUrl: new URL(projectUrl).origin,
+    email: values.supabaseEmail,
+  };
+  return track(
+    (async () => {
+      let answer;
+      try {
+        answer = await client.signInWithPassword(next.email, password);
+      } catch (error) {
+        if (attempt !== signInAttempt) throw new SyncOperationCancelledError();
         throw error;
-    }
-    if (epoch !== sessionEpoch) throw new SyncOperationCancelledError();
-    await session.signIn(normalizedEmail, password);
-    if (epoch !== sessionEpoch) {
-      // No later credential mutation can overtake this cleanup.
-      await session.signOut();
-      throw new SyncOperationCancelledError();
-    }
-    setPref("supabaseProjectUrl", projectUrl.trim());
-    setPref("supabasePublishableKey", publishableKey.trim());
-    setPref("supabaseEmail", normalizedEmail);
-    runtime = {
-      signature: JSON.stringify(configuration()),
-      session,
-    };
-    signedOut = false;
-    restorePromise = undefined;
-  });
+      }
+      return queueLogin(async () => {
+        if (attempt !== signInAttempt) throw new SyncOperationCancelledError();
+        checkWritable(values);
+        const previous = configuration();
+        const previousKey = loginKey(previous);
+        const nextKey = loginKey(next);
+        // An admitted save is part of this turn. Only Sign Out can
+        // interrupt its publication once the write has begun.
+        const out = signOutEpoch;
+        const failure = await saveWithReadback(
+          answer.refreshToken,
+          (token) => credentials.save(next.projectUrl, next.email, token),
+          () => credentials.load(next.projectUrl, next.email),
+        );
+        if (out !== signOutEpoch) {
+          if (!failure || failure.saved === undefined)
+            cancelledSaves.set(nextKey, {
+              ...next,
+              token: answer.refreshToken,
+            });
+          throw new SyncOperationCancelledError();
+        }
+        if (failure) {
+          const current = configuration();
+          if (
+            failure.saved === undefined &&
+            nextKey === loginKey(current) &&
+            runtime?.signature === JSON.stringify(current)
+          )
+            runtime.session.verifyBeforeRefresh();
+          throw failure.error;
+        }
+
+        // Locked during the save: the new session would stand under the
+        // address of the former one. Nothing below waits.
+        checkWritable(values);
+
+        // The schedule must close the former notices and see the new session
+        // arrive. Both notifications are synchronous, with no restore in between.
+        publishing = true;
+        try {
+          discardRuntime();
+          notifyHostedSyncSessionState();
+          for (const key of signInPreferences) {
+            if (values[key] !== getPref(key)) setPref(key, values[key]);
+          }
+          session.acceptSignIn(next.email, answer);
+          runtime = { signature: JSON.stringify(configuration()), session };
+          signedOut = false;
+          previousLoginLeft = false;
+          cancelledSaves.delete(nextKey);
+        } finally {
+          publishing = false;
+        }
+        notifyHostedSyncSessionState();
+
+        if (previousKey && previousKey !== nextKey) {
+          try {
+            await credentials.remove(previous.projectUrl, previous.email);
+          } catch {
+            previousLoginLeft = true;
+            notifyHostedSyncSessionState();
+          }
+        }
+      });
+    })(),
+  );
 }
 
 export async function restoreHostedSyncSession(): Promise<boolean> {
+  if (publishing) throw new SyncOperationCancelledError();
   if (!hostedAccountIsConfigured()) return false;
   const current = configuredRuntime();
   if (signedOut instanceof SavedLoginError) throw signedOut;
@@ -234,12 +314,16 @@ export async function restoreHostedSyncSession(): Promise<boolean> {
   if (current.session.isSignedIn) return true;
   if (!restorePromise) {
     signedOut = false;
-    const pending = current.session
-      .restore(configuration().email)
-      .then((restored) => {
+    const pending = current.session.restore(configuration().email).then(
+      (restored) => {
         assertRuntimeCurrent(current, epoch);
         return restored;
-      });
+      },
+      (error: unknown) => {
+        assertRuntimeCurrent(current, epoch);
+        throw error;
+      },
+    );
     restorePromise = pending;
     const clear = () => {
       if (restorePromise === pending) {
@@ -254,31 +338,74 @@ export async function restoreHostedSyncSession(): Promise<boolean> {
 }
 
 export async function signOutHostedSync(): Promise<void> {
+  if (publishing || stopping) throw new SyncOperationCancelledError();
   const config = configuration();
-  return changeSession(() => endSession(config), false);
+  ++signInAttempt;
+  ++signOutEpoch;
+  ++signingOut;
+  discardRuntime();
+  signedOut = true;
+  const removal = queueLogin(async () => {
+    let failed: SavedLoginError | undefined;
+    try {
+      if (loginKey(config)) {
+        await credentials.remove(config.projectUrl, config.email);
+        cancelledSaves.delete(loginKey(config));
+      }
+    } catch (error) {
+      failed = removalError(error);
+    }
+    for (const [key, { projectUrl, email, token }] of cancelledSaves) {
+      if (key === loginKey(config)) continue; // Already attempted above.
+      try {
+        await credentials.exchange(projectUrl, email, token, null);
+        cancelledSaves.delete(key);
+      } catch (error) {
+        failed ??= removalError(error);
+      }
+    }
+    if (failed) {
+      signedOut = failed;
+      throw failed;
+    }
+    signedOut = true;
+    previousLoginLeft = false;
+  });
+  notifyHostedSyncSessionState();
+  return track(
+    removal.finally(() => {
+      --signingOut;
+      notifyHostedSyncSessionState();
+    }),
+  );
 }
 
-/** Let a refresh finish storing its replacement before the next instance
- * can restore. The order of reads, writes and sign-out is unchanged. */
+function removalError(error: unknown): SavedLoginError {
+  return error instanceof SavedLoginError
+    ? error
+    : new SavedLoginError("failed", true);
+}
+
+/** Drain admitted requests and give an unsaved rotation one last save. */
 export function stopHostedSyncSessionRuntime(
   // Block new restores until the synchronizer has also stopped making requests.
   until: Promise<void> = Promise.resolve(),
 ): Promise<void> {
   if (stopping) return stopping;
-  invalidateSession();
-  transitioning = true;
-  const restoring = restorePromise;
-  const session = runtime?.session;
+  ++signInAttempt;
+  ++sessionEpoch;
+  if (restorePromise) track(restorePromise);
+  if (runtime) track(runtime.session.settled());
   stopping = (async () => {
-    await sessionMutationQueue;
-    await restoring?.catch(() => undefined);
-    await session?.settled();
+    await Promise.allSettled(pending);
     await until;
+    await runtime?.session.retryUnsavedRotation().catch(() => undefined);
     await loginsSettled();
     runtime = undefined;
     restorePromise = undefined;
     signedOut = false;
-    transitioning = false;
+    previousLoginLeft = false;
+    cancelledSaves.clear();
     stopping = undefined;
   })();
   return stopping;
@@ -307,8 +434,8 @@ export async function hostedRealtimeConnection(forceRefresh = false): Promise<{
   try {
     accessToken = await current.session.getAccessToken(forceRefresh);
   } catch (error) {
-    if (!current.session.isSignedIn && runtime === current)
-      notifyHostedSyncSessionState();
+    assertRuntimeCurrent(current, epoch);
+    if (!current.session.isSignedIn) notifyHostedSyncSessionState();
     throw error;
   }
   assertRuntimeCurrent(current, epoch);

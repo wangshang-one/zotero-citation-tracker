@@ -1,4 +1,4 @@
-import { queueLogin, inCurrentTurn, SavedLoginError } from "./loginStore";
+import { queueLogin, inCurrentTurn, saveWithReadback } from "./loginStore";
 import { ZoteroSupabaseRefreshTokenStore } from "./supabaseCredentialStore";
 import {
   SupabaseSyncError,
@@ -50,6 +50,12 @@ export class SupabaseSessionManager {
   private needsSignIn = false;
   private operationVersion = 0;
   private readonly credentials: TokenRecords;
+  private signInAttempt = 0;
+  private writingEmail: string | null = null;
+  // Includes the last saved token and any successors we held while storage
+  // was uncertain. Only the latest token in this.session goes to the server.
+  private unsavedRotation: Set<string> | null = null;
+  private checkSavedBeforeRefresh = false;
 
   constructor(
     projectUrl: string,
@@ -84,26 +90,45 @@ export class SupabaseSessionManager {
   }
 
   async signIn(email: string, password: string): Promise<void> {
-    const normalizedEmail = normalizeEmail(email);
-    const operationVersion = ++this.operationVersion;
-    this.email = normalizedEmail;
-    this.session = null;
-    this.refreshPromise = null;
-    const session = await this.client.signInWithPassword(
-      normalizedEmail,
-      password,
-    );
+    const normalized = normalizeEmail(email);
+    const attempt = ++this.signInAttempt;
+    const session = await this.client.signInWithPassword(normalized, password);
     await queueLogin(async () => {
-      this.assertCurrentOperation(operationVersion);
-      await this.credentials.save(
-        this.projectUrl,
-        normalizedEmail,
-        session.refreshToken,
-      );
-      this.assertCurrentOperation(operationVersion);
-      this.needsSignIn = false;
-      this.session = session;
+      if (attempt !== this.signInAttempt) throw changedSession();
+      const version = this.operationVersion;
+      this.writingEmail = normalized;
+      try {
+        const failure = await saveWithReadback(
+          session.refreshToken,
+          (token) => this.credentials.save(this.projectUrl, normalized, token),
+          () => this.credentials.load(this.projectUrl, normalized),
+        );
+        this.assertCurrentOperation(version);
+        if (failure) {
+          if (failure.saved === undefined && normalized === this.email)
+            this.verifyBeforeRefresh();
+          throw failure.error;
+        }
+        this.acceptSignIn(normalized, session);
+      } finally {
+        this.writingEmail = null;
+      }
     });
+  }
+
+  /** Called in the login queue after the password sign-in has been saved. */
+  acceptSignIn(email: string, session: SupabaseSyncSession): void {
+    ++this.operationVersion;
+    this.email = email;
+    this.refreshPromise = null;
+    this.unsavedRotation = null;
+    this.checkSavedBeforeRefresh = false;
+    this.session = session;
+    this.needsSignIn = false;
+  }
+
+  verifyBeforeRefresh(): void {
+    this.checkSavedBeforeRefresh = true;
   }
 
   async restore(email: string): Promise<boolean> {
@@ -119,6 +144,8 @@ export class SupabaseSessionManager {
     this.email = normalized;
     this.session = null;
     this.refreshPromise = null;
+    this.unsavedRotation = null;
+    this.checkSavedBeforeRefresh = false;
     const token = await queueLogin(async () => {
       this.assertCurrentOperation(version);
       const saved = await this.credentials.load(this.projectUrl, normalized);
@@ -151,6 +178,9 @@ export class SupabaseSessionManager {
 
   invalidate(): void {
     ++this.operationVersion;
+    ++this.signInAttempt;
+    this.unsavedRotation = null;
+    this.checkSavedBeforeRefresh = false;
     this.needsSignIn = true;
     this.email = null;
     this.session = null;
@@ -158,10 +188,12 @@ export class SupabaseSessionManager {
   }
 
   async signOut(): Promise<void> {
-    const email = this.email;
+    const emails = new Set([this.email, this.writingEmail]);
     this.invalidate();
-    if (email)
-      await queueLogin(() => this.credentials.remove(this.projectUrl, email));
+    await queueLogin(async () => {
+      for (const email of emails)
+        if (email) await this.credentials.remove(this.projectUrl, email);
+    });
   }
 
   async settled(): Promise<void> {
@@ -189,6 +221,37 @@ export class SupabaseSessionManager {
     return refreshPromise;
   }
 
+  async retryUnsavedRotation(): Promise<void> {
+    const { email, session, unsavedRotation, operationVersion } = this;
+    if (!email || !session || !unsavedRotation) return;
+    await queueLogin(() =>
+      this.reconcileSaved(email, session.refreshToken, operationVersion),
+    );
+  }
+
+  /** Verify the saved token and try to persist a pending rotation in one turn. */
+  private async reconcileSaved(
+    email: string,
+    token: string,
+    version: number,
+  ): Promise<void> {
+    this.assertCurrentOperation(version);
+    const saved = await this.credentials
+      .load(this.projectUrl, email)
+      .catch(() => undefined);
+    this.assertCurrentOperation(version);
+    if (saved === undefined) return;
+
+    const owned = this.unsavedRotation ?? new Set([token]);
+    if (saved === null || !owned.has(saved)) this.savedSessionChanged();
+    this.checkSavedBeforeRefresh = false;
+    if (
+      saved === token ||
+      !(await this.saveRotation(email, saved, token, owned, version))
+    )
+      this.unsavedRotation = null;
+  }
+
   private async exchange(
     email: string,
     used: string,
@@ -203,18 +266,50 @@ export class SupabaseSessionManager {
     return true;
   }
 
+  private async saveRotation(
+    email: string,
+    saved: string,
+    token: string,
+    owned: ReadonlySet<string>,
+    version: number,
+  ) {
+    let matched = true;
+    const failure = await saveWithReadback(
+      token,
+      async (next) => {
+        matched = await this.exchange(email, saved, next);
+      },
+      () => this.credentials.load(this.projectUrl, email),
+    );
+    this.assertCurrentOperation(version);
+    if (
+      !matched ||
+      (failure?.saved !== undefined &&
+        (failure.saved === null || !owned.has(failure.saved)))
+    )
+      this.savedSessionChanged();
+    return failure;
+  }
+
   private async refreshSession(
     email: string,
     refreshToken: string,
     operationVersion: number,
   ): Promise<SupabaseSyncSession> {
+    if (this.unsavedRotation || this.checkSavedBeforeRefresh) {
+      await queueLogin(() =>
+        this.reconcileSaved(email, refreshToken, operationVersion),
+      );
+      this.assertCurrentOperation(operationVersion);
+    }
+
     let session: SupabaseSyncSession;
     try {
       session = await this.client.refreshSession(refreshToken);
     } catch (error) {
+      this.assertCurrentOperation(operationVersion);
       if (!(error instanceof SupabaseSyncError)) throw error;
-      // A key or gateway denial says nothing about the refresh token. Let
-      // sync and Realtime retry as for other temporary service failures.
+      // A key or gateway denial says nothing about the refresh token.
       if (error.status === 401 || error.status === 403)
         throw new SupabaseSyncError(
           "server",
@@ -224,14 +319,25 @@ export class SupabaseSessionManager {
       if (error.status === 400 || error.status === 422) {
         await queueLogin(async () => {
           this.assertCurrentOperation(operationVersion);
-          this.session = null;
-          // Only a mismatch means another saved token can be tried. A
-          // failed cleanup must not hide the server's refusal.
           const removed = await this.exchange(email, refreshToken, null).catch(
             () => undefined,
           );
           this.assertCurrentOperation(operationVersion);
-          this.needsSignIn = removed !== false;
+          // Only the refused token may be removed. A spent predecessor must
+          // not be used by a later automatic restore in this instance.
+          let needsSignIn = removed !== false;
+          if (!needsSignIn && this.unsavedRotation) {
+            const saved = await this.credentials
+              .load(this.projectUrl, email)
+              .catch(() => undefined);
+            this.assertCurrentOperation(operationVersion);
+            needsSignIn =
+              saved === undefined ||
+              (saved !== null && this.unsavedRotation.has(saved));
+          }
+          this.needsSignIn = needsSignIn;
+          this.session = null;
+          this.unsavedRotation = null;
         });
       }
       throw error;
@@ -241,52 +347,57 @@ export class SupabaseSessionManager {
       this.assertCurrentOperation(operationVersion);
       if (this.session && session.userId !== this.session.userId) {
         this.session = null;
+        this.unsavedRotation = null;
         throw new SupabaseSyncError(
           "authentication",
           "The refreshed session changed account identity.",
         );
       }
 
-      const exchange = (next: string | null) =>
-        this.exchange(email, refreshToken, next);
-      let saved;
-      try {
-        saved = await exchange(session.refreshToken);
-      } catch (error) {
-        this.assertCurrentOperation(operationVersion);
-        this.session = null;
-        this.needsSignIn = true;
-        // A successful refresh spent T. Even the cleanup must not remove
-        // another instance's newer sign-in.
-        // An inconclusive read is never authority to delete anything.
-        if (!(error instanceof SavedLoginError) || error.writing)
-          await exchange(null).catch(() => false);
-        throw new SupabaseSyncError(
-          "authentication",
-          "Sign in again. The refreshed session could not be saved.",
-        );
-      }
+      const owned = this.unsavedRotation ?? new Set([refreshToken]);
+      const saved = this.unsavedRotation
+        ? await this.credentials
+            .load(this.projectUrl, email)
+            .catch(() => undefined)
+        : refreshToken;
       this.assertCurrentOperation(operationVersion);
-      if (!saved) {
-        this.session = null;
-        throw new SupabaseSyncError(
-          "authentication",
-          "The saved session changed while refreshing.",
-        );
-      }
+      if (saved !== undefined && (saved === null || !owned.has(saved)))
+        this.savedSessionChanged();
+      const durable =
+        saved !== undefined &&
+        !(await this.saveRotation(
+          email,
+          saved,
+          session.refreshToken,
+          owned,
+          operationVersion,
+        ));
+      if (!durable) owned.add(session.refreshToken);
+      this.unsavedRotation = durable ? null : owned;
       this.session = session;
       return session;
     });
   }
 
-  private assertCurrentOperation(operationVersion: number): void {
-    if (operationVersion !== this.operationVersion) {
-      throw new SupabaseSyncError(
-        "authentication",
-        "The authentication session changed while the request was running.",
-      );
-    }
+  private savedSessionChanged(): never {
+    this.session = null;
+    this.unsavedRotation = null;
+    throw new SupabaseSyncError(
+      "authentication",
+      "The saved session changed while refreshing.",
+    );
   }
+
+  private assertCurrentOperation(operationVersion: number): void {
+    if (operationVersion !== this.operationVersion) throw changedSession();
+  }
+}
+
+function changedSession(): SupabaseSyncError {
+  return new SupabaseSyncError(
+    "authentication",
+    "The authentication session changed while the request was running.",
+  );
 }
 
 function normalizeEmail(email: string): string {

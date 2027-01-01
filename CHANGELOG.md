@@ -15,10 +15,15 @@ and so do the tags, releases, pull requests and runs up to 0.20.1.
 - **A long entry of the change log is safe on the disk as a whole.** Of an entry over 64 KB only its last part was forced onto the disk before the database
   took the change. After a sudden loss of power the log could have lacked the rest; the database had it.
 
+- **A working sign-in for the synchronization is kept until another one stands in its place.** Signing in again removed the saved sign-in first, so that a
+  wrong password or a missing connection left you signed out. Now the synchronization goes on until the new sign-in is saved.
+- **When a renewed sign-in could not be saved, Zotero Craft tries again,** before the next renewal and when the plugin is stopped. Before, you had to sign in
+  again at once. If Zotero ends before it could be saved, you may still have to.
+
 - **Prepared, not usable yet:** the data of papers and a service on this computer through which Claude Code or Codex reads the papers of a dataset
   and submits values. Both settings are off and stand in no window.
 
-Validation: On 2026-12-31, with Zotero 11.0 and made-up data in isolated profiles: the tests of the store, with one that watches every write of a long entry; the tests of the service over the real socket; reading by a real Codex. A real loss of power and a submission by a real client were not tried. On 2027-01-01, for the changed DOI: every test on Windows 11 (two files failed beside other test runs and passed by themselves), 2,778 on Ubuntu and 315 of the synchronization against a throwaway PostgreSQL; a real change of a DOI in the user's library was not tried.
+Validation: On 2026-12-31, with Zotero 11.0 and made-up data in isolated profiles: the tests of the store, with one that watches every write of a long entry; the tests of the service over the real socket; reading by a real Codex. A real loss of power and a submission by a real client were not tried. On 2027-01-01, for the changed DOI: every test on Windows 11 (two files failed beside other test runs and passed by themselves), 2,778 on Ubuntu and 315 of the synchronization against a throwaway PostgreSQL; a real change of a DOI in the user's library was not tried. For the sign-in: every test on Windows 11 (seven files ran out of time while the computer was busy and passed by themselves), 2,811 on Ubuntu and 315 of the synchronization against a throwaway PostgreSQL; the real account of the user was not tried.
 
 ## 0.29.0 - 2026-12-30
 

@@ -207,7 +207,7 @@ describe("the settings page on the real client and server", function () {
       }
     });
 
-  for (const failure of ["search", "change and removal"])
+  for (const failure of ["search", "save"])
     for (const outcome of ["refused", "refused with removal blocked", "reused"])
       it(`restarts with the spent token after failed ${failure}: ${outcome}`, async function () {
         here = await Installed.create({ nativeTokens: true });
@@ -256,10 +256,7 @@ describe("the settings page on the real client and server", function () {
               interceptLogin(method, async (run, args) => {
                 if ((args[0] as nsILoginInfo).origin !== PROJECT) return run();
                 attempts.push(method);
-                if (
-                  here.refreshInputs.length === 1 &&
-                  failure === "change and removal"
-                )
+                if (here.refreshInputs.length === 1 && failure === "save")
                   throw new Error("fixture write failure");
                 if (
                   here.refreshInputs.length === 2 &&
@@ -273,18 +270,16 @@ describe("the settings page on the real client and server", function () {
           await here.restartPlugin();
           const page = await here.open();
           assert.deepEqual(here.refreshInputs, [token]);
-          assert.isNull(hostedSyncUser());
+          assert.deepEqual(hostedSyncUser(), { id: here.account.id, email: X });
           assert.deepEqual(await loginsOf(PROJECT), original);
           if (failure === "search") {
             assert.include(attempts, "search");
             assert.isTrue(attempts.every((attempt) => attempt === "search"));
-          } else
-            assert.deepEqual(attempts, [
-              "modifyLoginAsync",
-              "removeLoginAsync",
-            ]);
-          page.assertLine({ id: "store-sync-sign-in-again" });
-          assert.equal(page.action, "sign-in");
+          } else assert.deepEqual(attempts, ["modifyLoginAsync"]);
+          assert.isNull(page.action);
+          // Block persistence through the stop attempt as well, then allow
+          // the new instance to read T and handle the server's answer.
+          await stopHostedSyncSessionRuntime();
           attempts.length = 0;
           firstStart = false;
           await here.restartPlugin();
@@ -319,7 +314,7 @@ describe("the settings page on the real client and server", function () {
         }
       });
 
-  it("a spent refresh token whose replacement failed asks for sign-in in settings", async function () {
+  it("an unsaved rotation keeps settings signed in when reopened", async function () {
     here = await Installed.create();
     await here.start();
     await here.link();
@@ -329,14 +324,11 @@ describe("the settings page on the real client and server", function () {
     assert.isString(spent);
     const asked = here.asked;
     const previous = here.refreshInputs.slice();
-    const exchange = tokens.exchange;
+    const save = tokens.save;
     let attempted = 0;
-    tokens.exchange = async function (...args: Parameters<typeof exchange>) {
-      if (args[3] !== null) {
-        attempted++;
-        throw new Error("fixture storage failure");
-      }
-      return exchange.apply(this, args);
+    tokens.save = async () => {
+      attempted++;
+      throw new Error("fixture storage failure");
     };
     try {
       await here.restart();
@@ -344,18 +336,17 @@ describe("the settings page on the real client and server", function () {
       assert.equal(attempted, 1);
       assert.equal(here.asked, asked + 1);
       assert.deepEqual(here.refreshInputs, [...previous, spent]);
-      page.assertLine({ id: "store-sync-sign-in-again" });
-      assert.equal(page.action, "sign-in");
+      assert.isNull(page.action);
+      assert.equal(here.saved.get(X), spent);
       const requests = here.requests.slice();
       const reopened = await here.open();
       assert.equal(here.asked, asked + 1);
       assert.deepEqual(here.refreshInputs, [...previous, spent]);
       assert.equal(attempted, 1);
-      reopened.assertLine({ id: "store-sync-sign-in-again" });
-      assert.equal(reopened.action, "sign-in");
+      assert.isNull(reopened.action);
       assert.deepEqual(here.requests, requests);
     } finally {
-      tokens.exchange = exchange;
+      tokens.save = save;
     }
   });
 

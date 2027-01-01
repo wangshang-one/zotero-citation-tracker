@@ -4,17 +4,26 @@ import {
   clearOpenAlexCredentialCache,
 } from "../src/modules/openAlexCredentialStore";
 import { assert } from "chai";
+import { createSyncSchedule } from "../src/modules/trackerStore/syncSchedule";
 import {
   configureAndSignInHostedSync,
+  getHostedSyncSessionState,
   hostedRealtimeConnection,
   hostedSyncUser,
+  hostedSyncPreviousLoginLeft,
+  restoreHostedSyncSession,
+  subscribeHostedSyncSessionState,
   signOutHostedSync,
   stopHostedSyncSessionRuntime,
 } from "../src/modules/supabaseRuntime";
 import { gate, fixtureExchange } from "./logins";
 import { SavedLoginError } from "../src/modules/loginStore";
 import { ZoteroSupabaseRefreshTokenStore } from "../src/modules/supabaseCredentialStore";
-import { SupabaseSyncClient } from "../src/modules/supabaseSyncClient";
+import { config as plugin } from "../package.json";
+import {
+  SupabaseSyncClient,
+  SupabaseSyncError,
+} from "../src/modules/supabaseSyncClient";
 import { SyncOperationCancelledError } from "../src/modules/syncOperation";
 import { getPref, setPref } from "../src/utils/prefs";
 
@@ -134,10 +143,8 @@ describe("hosted runtime identity boundaries", function () {
           email,
           "fixture-password",
         );
-        // Let the replacement take its turn in the session queue.
-        await Promise.resolve();
-        server.release();
         await signingIn;
+        server.release();
         if (restore) assert.isNull(await restore);
         assert.deepEqual(hostedSyncUser(), { id: second.userId, email });
         assert.deepEqual(
@@ -151,84 +158,561 @@ describe("hosted runtime identity boundaries", function () {
     });
   }
 
-  it("can sign in again as A after the rotated token could not be saved", async function () {
-    await signIn();
-    tokenPrototype.exchange = async function (
-      ...args: Parameters<typeof fixtureExchange>
-    ) {
-      if (args[3] !== null) throw new Error("cannot save rotation");
-      return fixtureExchange.apply(this, args);
-    };
-    authPrototype.refreshSession = async () => ({
-      ...session,
-      refreshToken: "rotated-A",
+  const emailB = "second@example.com";
+  const savedB = () => config.supabaseProjectUrl + "|" + emailB;
+
+  for (const failure of ["password", "network", "save", "unclear"] as const) {
+    it(`keeps A and its concurrent rotation when B's ${failure} fails`, async function () {
+      await signIn();
+      const attempt = gate();
+      const save = tokenPrototype.save;
+      const load = tokenPrototype.load;
+      authPrototype.signInWithPassword = async () => {
+        await attempt.hold();
+        if (failure === "password" || failure === "network")
+          throw new SupabaseSyncError(
+            failure === "password" ? "authentication" : "network",
+            "fixture refusal",
+          );
+        return { ...session, refreshToken: "new-B" };
+      };
+      tokenPrototype.save = async (project, email, token) => {
+        if (email === emailB) throw new SavedLoginError("failed", true);
+        await save(project, email, token);
+      };
+      tokenPrototype.load = async (project, email) => {
+        if (email === emailB && failure === "unclear")
+          throw new SavedLoginError("unreadable");
+        return load(project, email);
+      };
+      authPrototype.refreshSession = async () => ({
+        ...session,
+        accessToken: "rotated-access",
+        refreshToken: "rotated-A",
+      });
+      const signingIn = signIn(emailB).catch((error: unknown) => error);
+      try {
+        await attempt.entered;
+        assert.equal(getHostedSyncSessionState(), "signed-in");
+        assert.equal(hostedSyncUser()?.email, config.supabaseEmail);
+        assert.equal(
+          (await hostedRealtimeConnection(true)).accessToken,
+          "rotated-access",
+        );
+        attempt.release();
+        assert.instanceOf(await signingIn, Error);
+        assert.equal(getPref("supabaseEmail"), config.supabaseEmail);
+        assert.equal(
+          (await hostedRealtimeConnection()).accessToken,
+          "rotated-access",
+        );
+        assert.deepEqual([...tokens], [[savedA(), "rotated-A"]]);
+      } finally {
+        attempt.release();
+        await signingIn;
+      }
     });
-    assert.instanceOf(
-      await hostedRealtimeConnection(true).catch((e: unknown) => e),
-      Error,
+  }
+
+  for (const sameAccount of [true, false]) {
+    it(`reopens synchronization notices after replacing ${sameAccount ? "the same account" : "another account"}`, async function () {
+      const notices: string[] = [];
+      const cycles: string[] = [];
+      const connections: Promise<void>[] = [];
+      const restoreAttempts: Promise<unknown>[] = [];
+      const stopListening = subscribeHostedSyncSessionState((state) => {
+        if (state === "signed-out")
+          restoreAttempts.push(
+            restoreHostedSyncSession().catch((error: unknown) => error),
+          );
+      });
+      const schedule = createSyncSchedule({
+        sync: {
+          status: {
+            linked: true,
+            running: false,
+            problem: "other-account",
+            differs: false,
+            conflicts: [],
+            pending: true,
+            lastSuccess: null,
+            ended: 1,
+          },
+          async syncNow() {
+            cycles.push(hostedSyncUser()!.email);
+          },
+          async link() {},
+          async unlink() {},
+          subscribe: () => () => {},
+          stop() {},
+        },
+        settings: {
+          automatic: () => true,
+          signedIn: () => getHostedSyncSessionState() === "signed-in",
+          subscribe: subscribeHostedSyncSessionState,
+        },
+        changes: () => () => {},
+        notices: () => {
+          const email = hostedSyncUser()!.email;
+          connections.push(
+            hostedRealtimeConnection().then(({ accessToken }) => {
+              notices.push(`opened ${email} with ${accessToken}`);
+            }),
+          );
+          return { stop: () => notices.push(`closed ${email}`) };
+        },
+        timers: { set: () => null, clear: () => {} },
+        now: () => 0,
+      });
+      try {
+        await signIn();
+        await Promise.all(connections);
+        await Promise.all(restoreAttempts);
+        restoreAttempts.length = 0;
+        cycles.length = 0;
+        const email = sameAccount ? config.supabaseEmail : emailB;
+        authPrototype.signInWithPassword = async () => ({
+          ...session,
+          accessToken: "replacement-access",
+          refreshToken: "replacement",
+        });
+        await signIn(email);
+        await Promise.all(connections);
+        assert.deepEqual(notices, [
+          `opened ${config.supabaseEmail} with ${session.accessToken}`,
+          `closed ${config.supabaseEmail}`,
+          `opened ${email} with replacement-access`,
+        ]);
+        assert.deepEqual(cycles, [email]);
+        assert.lengthOf(restoreAttempts, 1);
+        assert.instanceOf(
+          await restoreAttempts[0],
+          SyncOperationCancelledError,
+        );
+      } finally {
+        schedule.stop();
+        stopListening();
+        await Promise.allSettled([...connections, ...restoreAttempts]);
+      }
+    });
+  }
+
+  it("checks a locked change before asking the server", async function () {
+    await signIn();
+    const name = `${plugin.prefsPrefix}.supabaseEmail`;
+    let asked = false;
+    authPrototype.signInWithPassword = async () => {
+      asked = true;
+      return session;
+    };
+    const defaults = Services.prefs.getDefaultBranch("");
+    const previousDefault = defaults.getStringPref(name);
+    defaults.setStringPref(name, config.supabaseEmail);
+    Services.prefs.lockPref(name);
+    try {
+      assert.instanceOf(
+        await signIn(emailB).catch((error: unknown) => error),
+        Error,
+      );
+      assert.isFalse(asked);
+      assert.equal(hostedSyncUser()?.email, config.supabaseEmail);
+      assert.deepEqual([...tokens], [[savedA(), session.refreshToken]]);
+      await signIn();
+      assert.isTrue(asked, "a locked preference can keep its current value");
+    } finally {
+      Services.prefs.unlockPref(name);
+      defaults.setStringPref(name, previousDefault);
+    }
+  });
+
+  // Fault: B's session under A's address, and A's saved login removed.
+  it("keeps A when its address is locked while B's login is being saved", async function () {
+    await signIn();
+    const name = `${plugin.prefsPrefix}.supabaseEmail`;
+    const defaults = Services.prefs.getDefaultBranch("");
+    const previousDefault = defaults.getStringPref(name);
+    const save = tokenPrototype.save;
+    tokenPrototype.save = async (...values) => {
+      await save(...values);
+      defaults.setStringPref(name, config.supabaseEmail);
+      Services.prefs.lockPref(name);
+    };
+    authPrototype.signInWithPassword = async () => ({
+      ...session,
+      userId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      refreshToken: "refresh-B",
+    });
+    try {
+      assert.instanceOf(
+        await signIn(emailB).catch((error: unknown) => error),
+        Error,
+      );
+      assert.deepEqual(hostedSyncUser(), {
+        id: session.userId,
+        email: config.supabaseEmail,
+      });
+      assert.equal(tokens.get(savedA()), session.refreshToken);
+    } finally {
+      Services.prefs.unlockPref(name);
+      defaults.setStringPref(name, previousDefault);
+    }
+  });
+
+  it("never removes the login on a successful sign-in to the same account", async function () {
+    await signIn();
+    const remove = tokenPrototype.remove;
+    const removed: string[] = [];
+    tokenPrototype.remove = async (project, email) => {
+      removed.push(email);
+      await remove(project, email);
+    };
+    authPrototype.signInWithPassword = async () => ({
+      ...session,
+      refreshToken: "new-A",
+    });
+    await configureAndSignInHostedSync(
+      config.supabaseProjectUrl + "/",
+      config.supabasePublishableKey,
+      " Fixture@Example.com ",
+      "fixture-password",
     );
-    assert.isNull(hostedSyncUser());
-    tokenPrototype.exchange = fixtureExchange;
+    assert.isEmpty(removed);
+    assert.deepEqual([...tokens], [[savedA(), "new-A"]]);
+  });
+
+  it("removes the old project's login when the address stays the same", async function () {
+    await signIn();
+    const project = "https://other-test.supabase.co";
+    await configureAndSignInHostedSync(
+      project,
+      config.supabasePublishableKey,
+      config.supabaseEmail,
+      "fixture-password",
+    );
+    assert.equal(getPref("supabaseProjectUrl"), project);
+    assert.deepEqual(
+      [...tokens],
+      [[project + "|" + config.supabaseEmail, session.refreshToken]],
+    );
+  });
+
+  for (const [reason, writing] of [
+    ["failed", true],
+    ["left", false],
+    ["failed", false],
+  ] as const) {
+    it(`publishes B with a warning when removing A reports ${reason}, writing: ${writing}`, async function () {
+      await signIn();
+      const remove = tokenPrototype.remove;
+      const removals: unknown[] = [];
+      tokenPrototype.remove = async (url, email) => {
+        removals.push([email, hostedSyncUser()?.email, tokens.get(savedB())]);
+        if (reason === "left") await remove(url, email);
+        throw new SavedLoginError(reason, writing);
+      };
+      authPrototype.signInWithPassword = async () => ({
+        ...session,
+        refreshToken: "replacement",
+      });
+      try {
+        await signIn(emailB);
+        assert.isTrue(hostedSyncPreviousLoginLeft());
+        assert.deepEqual(removals, [
+          [config.supabaseEmail, emailB, "replacement"],
+        ]);
+        assert.equal(hostedSyncUser()?.email, emailB);
+        assert.equal(
+          tokens.get(savedA()),
+          reason === "left" ? undefined : session.refreshToken,
+        );
+      } finally {
+        tokenPrototype.remove = remove;
+      }
+    });
+  }
+
+  it("accepts a reported write failure when the new sign-in is already saved", async function () {
+    await signIn();
+    const save = tokenPrototype.save;
+    tokenPrototype.save = async (...args) => {
+      await save(...args);
+      throw new SavedLoginError("failed", true);
+    };
     authPrototype.signInWithPassword = async () => ({
       ...session,
       refreshToken: "new-A",
     });
     await signIn();
+    assert.equal(tokens.get(savedA()), "new-A");
     assert.equal(hostedSyncUser()?.email, config.supabaseEmail);
+  });
+
+  it("checks storage before refreshing A after an unclear replacement write", async function () {
+    await signIn();
+    const save = tokenPrototype.save;
+    const load = tokenPrototype.load;
+    let hidden = false;
+    tokenPrototype.save = async (...args) => {
+      await save(...args);
+      hidden = true;
+      throw new SavedLoginError("failed", true);
+    };
+    tokenPrototype.load = async (...args) => {
+      if (hidden) throw new SavedLoginError("unreadable");
+      return load(...args);
+    };
+    authPrototype.signInWithPassword = async () => ({
+      ...session,
+      refreshToken: "new-A",
+    });
+    assert.instanceOf(
+      await signIn().catch((error: unknown) => error),
+      SavedLoginError,
+    );
+    assert.equal(
+      (await hostedRealtimeConnection()).accessToken,
+      session.accessToken,
+    );
+    hidden = false;
+    const used: string[] = [];
+    authPrototype.refreshSession = async (token) => {
+      used.push(token);
+      return session;
+    };
+    assert.instanceOf(
+      await hostedRealtimeConnection(true).catch((error: unknown) => error),
+      Error,
+    );
+    assert.isEmpty(used);
     assert.equal(tokens.get(savedA()), "new-A");
   });
 
-  const emailB = "second@example.com";
-  const savedB = () => config.supabaseProjectUrl + "|" + emailB;
-  for (const [reason, writing] of [
-    ["failed", true],
-    ["left", false],
-    // The search itself failed: what is saved is not known, so nobody replaces it.
-    ["failed", false],
-  ] as const) {
-    for (const same of [true, false])
-      it(`after removal reports ${reason}, writing: ${writing}, a sign-in for ${same ? "A" : "B"}`, async function () {
-        const goesOn = same && (writing || reason === "left");
-        const email = same ? config.supabaseEmail : emailB;
-        const error = new SavedLoginError(reason, writing);
-        await signIn();
-        tokens.set(savedB(), "saved-B");
-        const remove = tokenPrototype.remove;
-        const asked: string[] = [];
-        const removals: string[] = [];
-        tokenPrototype.remove = async (url, email) => {
-          removals.push(url + "|" + email);
-          if (error.reason === "left") await remove(url, email);
-          throw error;
-        };
-        authPrototype.signInWithPassword = async (email) => {
-          asked.push(email);
-          return { ...session, refreshToken: "replacement" };
-        };
-        try {
-          const result = await signIn(email).catch((e: unknown) => e);
-          assert.include(removals, savedA());
-          assert.notInclude(removals, savedB());
-          if (goesOn) {
-            assert.isUndefined(result);
-            assert.deepEqual(asked, [config.supabaseEmail]);
-            assert.equal(hostedSyncUser()?.email, config.supabaseEmail);
-            assert.equal(tokens.get(savedA()), "replacement");
-          } else {
-            assert.instanceOf(result, Error);
-            assert.isEmpty(asked, "the server is not asked");
-            assert.isNull(hostedSyncUser());
-            assert.equal(
-              tokens.get(savedA()),
-              error.reason === "left" ? undefined : session.refreshToken,
-            );
-          }
-          assert.equal(tokens.get(savedB()), "saved-B");
-        } finally {
-          tokenPrototype.remove = remove;
-        }
+  for (const pending of [false, true]) {
+    it(`refreshes through an unclear verification ${pending ? "with an unsaved rotation" : "after an unclear password sign-in"}`, async function () {
+      await signIn();
+      const save = tokenPrototype.save;
+      const load = tokenPrototype.load;
+      const used: string[] = [];
+      let reads = 0;
+      const readsAtRequest: number[] = [];
+      authPrototype.refreshSession = async (token) => {
+        readsAtRequest.push(reads);
+        used.push(token);
+        return { ...session, refreshToken: "rotated-" + used.length };
+      };
+      tokenPrototype.save = async () => {
+        throw new SavedLoginError("failed", true);
+      };
+      if (pending) await hostedRealtimeConnection(true);
+      tokenPrototype.load = async () => {
+        reads++;
+        throw new SavedLoginError("unreadable");
+      };
+      authPrototype.signInWithPassword = async () => ({
+        ...session,
+        refreshToken: "replacement",
       });
+      assert.instanceOf(
+        await signIn().catch((error: unknown) => error),
+        SavedLoginError,
+      );
+      reads = 0;
+      await hostedRealtimeConnection(true);
+      assert.equal(
+        readsAtRequest.at(-1),
+        1,
+        "one preflight read when storage is unclear",
+      );
+      assert.deepEqual(
+        used,
+        pending ? [session.refreshToken, "rotated-1"] : [session.refreshToken],
+      );
+      assert.equal(hostedSyncUser()?.email, config.supabaseEmail);
+
+      // Verification is still due. A certain mismatch ends the session before another request.
+      tokenPrototype.load = load;
+      tokenPrototype.save = save;
+      tokens.set(savedA(), "unrelated");
+      const requests = used.length;
+      assert.instanceOf(
+        await hostedRealtimeConnection(true).catch((error: unknown) => error),
+        SupabaseSyncError,
+      );
+      assert.lengthOf(used, requests);
+      assert.equal(tokens.get(savedA()), "unrelated");
+    });
   }
+
+  for (const otherAddress of [false, true]) {
+    it(`does not verify A before refresh after an unclear sign-in to another ${otherAddress ? "address" : "origin"}`, async function () {
+      await signIn();
+      const save = tokenPrototype.save;
+      const load = tokenPrototype.load;
+      const project = otherAddress
+        ? config.supabaseProjectUrl
+        : "https://other-test.supabase.co";
+      const email = otherAddress ? emailB : config.supabaseEmail;
+      const candidate = project + "|" + email;
+      const events: string[] = [];
+      tokenPrototype.save = async (...args) => {
+        if (args[0] + "|" + args[1] === candidate)
+          throw new SavedLoginError("failed", true);
+        return save(...args);
+      };
+      tokenPrototype.load = async (...args) => {
+        if (args[0] + "|" + args[1] === candidate)
+          throw new SavedLoginError("unreadable");
+        events.push("compared A");
+        return load(...args);
+      };
+      authPrototype.refreshSession = async () => {
+        events.push("refreshed A");
+        return { ...session, refreshToken: "rotated-A" };
+      };
+      const result = await configureAndSignInHostedSync(
+        project,
+        config.supabasePublishableKey,
+        email,
+        "fixture-password",
+      ).catch((error: unknown) => error);
+      assert.instanceOf(result, SavedLoginError);
+      await hostedRealtimeConnection(true);
+      assert.deepEqual(events, ["refreshed A", "compared A"]);
+      assert.equal(tokens.get(savedA()), "rotated-A");
+    });
+  }
+
+  for (const clearWithSignOut of [false, true]) {
+    it(`keeps the cleanup warning in the runtime until ${clearWithSignOut ? "Sign Out" : "the next clean sign-in"}`, async function () {
+      await signIn();
+      const remove = tokenPrototype.remove;
+      tokenPrototype.remove = async (project, email) => {
+        if (email === config.supabaseEmail)
+          throw new SavedLoginError("failed", true);
+        await remove(project, email);
+      };
+      await signIn(emailB);
+      assert.isTrue(hostedSyncPreviousLoginLeft());
+      tokenPrototype.remove = remove;
+      if (clearWithSignOut) await signOutHostedSync();
+      else await signIn(emailB);
+      assert.isFalse(hostedSyncPreviousLoginLeft());
+    });
+  }
+
+  it("keeps an unsaved rotation usable until another sign-in for A succeeds", async function () {
+    await signIn();
+    const save = tokenPrototype.save;
+    tokenPrototype.save = async () => {
+      throw new SavedLoginError("failed", true);
+    };
+    authPrototype.refreshSession = async () => ({
+      ...session,
+      accessToken: "rotated-access",
+      refreshToken: "rotated-A",
+    });
+    assert.equal(
+      (await hostedRealtimeConnection(true)).accessToken,
+      "rotated-access",
+    );
+    tokenPrototype.save = save;
+    const server = gate();
+    authPrototype.signInWithPassword = async () => {
+      await server.hold();
+      return { ...session, accessToken: "new-access", refreshToken: "new-A" };
+    };
+    const signingIn = signIn();
+    try {
+      await server.entered;
+      assert.equal(
+        (await hostedRealtimeConnection()).accessToken,
+        "rotated-access",
+      );
+      assert.deepEqual([...tokens], [[savedA(), session.refreshToken]]);
+    } finally {
+      server.release();
+      await signingIn;
+    }
+    assert.equal((await hostedRealtimeConnection()).accessToken, "new-access");
+    assert.deepEqual([...tokens], [[savedA(), "new-A"]]);
+  });
+
+  it("lets the later sign-in finish while the earlier server reply is held", async function () {
+    await signIn();
+    const earlier = gate();
+    const later = gate();
+    authPrototype.signInWithPassword = async (email) => {
+      await (email === emailB ? earlier : later).hold();
+      return { ...session, refreshToken: email };
+    };
+    const first = signIn(emailB).catch((error: unknown) => error);
+    let second: Promise<unknown> | undefined;
+    try {
+      await earlier.entered;
+      second = signIn().catch((error: unknown) => error);
+      await later.entered;
+      later.release();
+      assert.isUndefined(await second);
+      earlier.release();
+      assert.instanceOf(await first, SyncOperationCancelledError);
+      assert.deepEqual([...tokens], [[savedA(), config.supabaseEmail]]);
+    } finally {
+      earlier.release();
+      later.release();
+      await Promise.all([first, second]);
+    }
+  });
+
+  it("signs out both the current account and a replacement whose save was in progress", async function () {
+    await signIn();
+    const writing = gate();
+    const save = tokenPrototype.save;
+    tokenPrototype.save = async (...args) => {
+      if (args[1] === emailB) await writing.hold();
+      await save(...args);
+    };
+    const signingIn = signIn(emailB).catch((error: unknown) => error);
+    try {
+      await writing.entered;
+      assert.equal(hostedSyncUser()?.email, config.supabaseEmail);
+      const signingOut = signOutHostedSync();
+      assert.isNull(hostedSyncUser());
+      writing.release();
+      await signingOut;
+      assert.instanceOf(await signingIn, SyncOperationCancelledError);
+      assert.equal(getPref("supabaseEmail"), config.supabaseEmail);
+      assert.isEmpty(tokens);
+    } finally {
+      writing.release();
+      await signingIn;
+    }
+  });
+
+  it("saves an unsaved rotation at stop before the next restore", async function () {
+    await signIn();
+    const save = tokenPrototype.save;
+    tokenPrototype.save = async () => {
+      throw new SavedLoginError("failed", true);
+    };
+    const used: string[] = [];
+    authPrototype.refreshSession = async (token) => {
+      used.push(token);
+      return { ...session, refreshToken: token + "-next" };
+    };
+    assert.equal(
+      (await hostedRealtimeConnection(true)).accessToken,
+      session.accessToken,
+    );
+    assert.equal(tokens.get(savedA()), session.refreshToken);
+    tokenPrototype.save = save;
+    await stopHostedSyncSessionRuntime();
+    assert.equal(tokens.get(savedA()), session.refreshToken + "-next");
+    await hostedRealtimeConnection();
+    assert.deepEqual(used, [
+      session.refreshToken,
+      session.refreshToken + "-next",
+    ]);
+  });
 
   for (const restoring of [true, false])
     it(
@@ -292,8 +776,15 @@ describe("hosted runtime identity boundaries", function () {
           else assert.isUndefined(result);
           if (restoring) assert.isNull(hostedSyncUser());
           else assert.equal(hostedSyncUser()?.email, emailB);
-          const expected = [[savedB(), restoring ? "saved-B" : "new-B"]];
-          assert.deepEqual([...tokens], expected);
+          assert.deepEqual(
+            [...tokens],
+            restoring
+              ? [
+                  [savedA(), "saved-A"],
+                  [savedB(), "saved-B"],
+                ]
+              : [[savedB(), "new-B"]],
+          );
           const stopped = stopHostedSyncSessionRuntime().then(() =>
             events.push("stopped"),
           );
@@ -301,9 +792,29 @@ describe("hosted runtime identity boundaries", function () {
           assert.notInclude(events, "stopped");
           server.release();
           await stopped;
-          assert.instanceOf(await pending, Error);
-          assert.deepEqual(events, [emailB, "reply", "discarded", "stopped"]);
-          assert.deepEqual([...tokens], expected);
+          assert.instanceOf(await pending, SyncOperationCancelledError);
+          assert.deepEqual(
+            events,
+            restoring
+              ? [
+                  emailB,
+                  "reply",
+                  "exchange",
+                  "late save",
+                  "discarded",
+                  "stopped",
+                ]
+              : [emailB, "reply", "discarded", "stopped"],
+          );
+          assert.deepEqual(
+            [...tokens],
+            restoring
+              ? [
+                  [savedA(), "late-A"],
+                  [savedB(), "saved-B"],
+                ]
+              : [[savedB(), "new-B"]],
+          );
           assert.isNull(hostedSyncUser());
         } finally {
           server.release();
@@ -437,12 +948,13 @@ describe("hosted runtime identity boundaries", function () {
 
   for (const ending of ["sign-out", "shutdown"] as const) {
     it(`does not install a late sign-in after ${ending}`, async function () {
+      await signIn();
       let release!: () => void;
       authPrototype.signInWithPassword = () =>
         new Promise((resolve) => {
-          release = () => resolve({ ...session });
+          release = () => resolve({ ...session, refreshToken: "late-B" });
         });
-      const signingIn = signIn().catch((error: unknown) => error);
+      const signingIn = signIn(emailB).catch((error: unknown) => error);
       while (!release) await Promise.resolve();
       const stopping =
         ending === "shutdown"
@@ -452,7 +964,10 @@ describe("hosted runtime identity boundaries", function () {
       assert.instanceOf(await signingIn, SyncOperationCancelledError);
       await stopping;
       assert.isNull(hostedSyncUser());
-      assert.equal(tokens.size, 0);
+      assert.deepEqual(
+        [...tokens],
+        ending === "shutdown" ? [[savedA(), session.refreshToken]] : [],
+      );
       authPrototype.signInWithPassword = async () => ({ ...session });
       await signIn();
       assert.isNotNull(hostedSyncUser());

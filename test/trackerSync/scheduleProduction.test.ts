@@ -21,6 +21,7 @@ import {
   configureAndSignInHostedSync,
   getHostedSyncSessionState,
   hostedAccountIsConfigured,
+  hostedRealtimeConnection,
   signOutHostedSync,
 } from "../../src/modules/supabaseRuntime";
 import { SupabaseSyncClient } from "../../src/modules/supabaseSyncClient";
@@ -386,14 +387,29 @@ describe("C11 the synchronization as the plugin runs it", function () {
     requests = [];
     const before = await other.digest();
 
+    const first = server.last;
     await signIn(OTHER);
+    assert.equal(first.readyState, 3);
+    const replacement = server.last;
+    assert.notEqual(replacement, first);
+    assert.deepEqual(
+      replacement.joined.map(({ accessToken }) => accessToken),
+      [(await hostedRealtimeConnection()).accessToken],
+    );
     await clock.pass(60 * MINUTES);
     assert.equal(trackerSync()!.sync.status.problem, "other-account");
     assert.isEmpty(requests);
     assert.deepEqual(await other.digest(), before);
     assert.deepEqual(await store.outbox(1000), waiting);
 
+    const otherChannel = server.last;
     await signIn(prefs.supabaseEmail);
+    assert.equal(otherChannel.readyState, 3);
+    assert.notEqual(server.last, otherChannel);
+    assert.deepEqual(
+      server.last.joined.map(({ accessToken }) => accessToken),
+      [(await hostedRealtimeConnection()).accessToken],
+    );
     assert.deepEqual(await arrived(account), [own(1)]);
     assert.isEmpty(await store.outbox(1000));
   });

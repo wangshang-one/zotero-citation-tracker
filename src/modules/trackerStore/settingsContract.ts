@@ -32,7 +32,8 @@
  *   (`messageSyncState`; none while an act runs, and none for "manual", which the choice
  *   says), then as further sentences the messages `store-sync-failure-fields-locked` when
  *   `SyncSettingsView.fieldsLocked` and `store-sync-failure-not-linked` when
- *   `SyncSettingsView.notLinked`;
+ *   `SyncSettingsView.notLinked`; a successful sign-in may also report that the
+ *   previous account still has a saved login;
  * - `action`: the main button, `SyncSettingsView.action`. Its label is the attribute
  *   `label` of the message `store-sync-action-<action>`;
  * - `merge`: the message `SyncSettingsView.merge`, that this computer's data is merged into
@@ -69,6 +70,7 @@ export interface SignedInUser {
  * - "no-functions": PGRST202 or PGRST205;
  * - "sign-in": an error of the kind `authentication` or `authorization`, one whose own
  *   `problem` is `signed-out`, and an empty e-mail or password;
+ * - "settings-locked": a synchronization preference that sign-in would change is locked;
  * - "address": any other error of the kind `configuration`;
  * - "no-answer": one of the kind `network` or `server`;
  * - "other". The error itself is in Zotero's log.
@@ -87,7 +89,8 @@ export type SyncSettingsFailure =
   | "login-unreadable"
   | "login-failed"
   | "login-left"
-  | "sign-out";
+  | "sign-out"
+  | "settings-locked";
 
 export interface SyncSettingsState {
   /** There is a client: the runtime runs with its synchronization. */
@@ -211,6 +214,7 @@ export interface TrackerSyncControllerOptions {
       email: string,
       password: string,
     ): Promise<void>;
+    hostedSyncPreviousLoginLeft(): boolean;
     signOutHostedSync(): Promise<void>;
     hostedSyncUser(): SignedInUser | null;
   };

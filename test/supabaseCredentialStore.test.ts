@@ -169,7 +169,7 @@ describe("Supabase credential storage", function () {
           );
         }
 
-    it("a 0.27 login rotates once and a failed rotation demands sign-in before another request", async function () {
+    it("a 0.27 login keeps an unsaved rotation and retries it before the next request", async function () {
       await addLogins(ONE, ...OTHERS);
       const used: string[] = [];
       const client = {
@@ -192,41 +192,15 @@ describe("Supabase credential storage", function () {
         throw new Error(rotated);
       });
       try {
-        assert.instanceOf(
-          await manager.getAccessToken(true).catch((e: unknown) => e),
-          Error,
-        );
-        assert.isFalse(manager.isSignedIn);
-        assert.isTrue(manager.isSignedOut);
-        assert.instanceOf(
-          await manager.getAccessToken().catch((e: unknown) => e),
-          Error,
-        );
-        assert.deepEqual(used, [ONE[3], rotated]);
+        assert.equal(await manager.getAccessToken(true), "secret-access-token");
+        assert.isTrue(manager.isSignedIn);
+        assert.deepEqual(await all(), saved(rotated));
       } finally {
         release();
       }
-      const automatic = new SupabaseSessionManager(
-        SITE,
-        client,
-        new ZoteroSupabaseRefreshTokenStore(),
-      );
-      assert.isFalse(await automatic.restore(EMAIL).catch(() => false));
-      assert.deepEqual(
-        used,
-        [ONE[3], rotated],
-        "automatic restore never resubmits a spent token",
-      );
-      assert.isNull(automatic.currentSession);
-      await manager.signIn(EMAIL, "fixture");
-      assert.deepEqual(await all(), saved(signed));
-      for (const secret of [
-        rotated,
-        signed,
-        "secret-access-token",
-        "secret-lost-result",
-      ])
-        assert.deepEqual(watch.holds(secret), []);
+      assert.equal(await manager.getAccessToken(true), "secret-access-token");
+      assert.deepEqual(used, [ONE[3], rotated, "secret-lost-result"]);
+      assert.deepEqual(await all(), saved("secret-lost-result"));
     });
 
     it("sign-out during a held native write and during refresh leaves no token on reopening", async function () {

@@ -28,6 +28,7 @@ service are on, synchronization, updates and the way to the network are off; `pa
 1. **The user** selects the twenty papers in their Zotero and exports them as Zotero RDF with files into `zotero-craft-trial\papers\`. So nothing reads their library. **Next step; it waits for them.**
 2. The papers are imported into the isolated Zotero. The user puts them into a dataset there: this is what permits an AI to read them.
 3. Three papers first (a laser, one without a laser result, one between), by Claude Code and by Codex, each in a copy of the profile; the lead looks at what cannot be expressed. Then the rest.
+   The user agreed on 2027-01-01 that both readers use the four tools of the service for this (`get_guide`, `list_papers`, `read_paper`, `submit_readings`), in the copies of the trial Zotero alone (`read.ps1 -UserAgreed`).
 4. The user checks all values once, in one of the two. The lead counts: errors by field and by source (text, table, figure), what the program and the second reading find, false alarms, points twice or left out.
 5. What only an installed run shows: the save dialog, the clipboard of Windows, a folder without the right to write, numbers at the axis that nearly touch (R4b-26), the cost of the second MD5 (Q-S1).
 
@@ -46,9 +47,9 @@ Families, 2027-01-01 11:55: Claude usable (session 4 %, week 29 %, Fable 22 %, r
   moment of opening miss what Gecko does right after `load`; look again a while later.
 - Before a push run on Linux here what CI runs, `npm test -- --exit-on-finish` (`linux-local\README.md`; it begins with `test:node`; since 2026-12-28
   without Chinese fonts, as the runner of GitHub has none), and `test:parallel` on Windows.
-- **While package 5 waits for the user** the work goes on with the next items (the user, 2027-01-01: "现在同步推进zotero后面的工作"). `doi-corrected` is done (2027-01-01; the
-  records `doi-corrected\`). **Now `sign-in-safety`:** the design is settled with Codex Sol and confirmed (`sign-in-safety\design.md` of the records); next step: Codex Sol writes tests and code by
-  `sign-in-safety\brief-build.md`, Codex Astra checks both.
+- **While package 5 waits for the user** the work goes on with the next items (the user, 2027-01-01: "现在同步推进zotero后面的工作"). `doi-corrected` and
+  `sign-in-safety` are done (2027-01-01; records `doi-corrected\`, `sign-in-safety\`). **Now [`maintenance`](ROADMAP.md#maintenance):** the five update pull requests, one at a time with their
+  checks; first the group of small updates (#1), which fails in `lint`.
 - **The old server tables are gone** (2026-12-26, by the user). Their backup `public.dump` stays in
   `%LOCALAPPDATA%\zotero-citation-tracker\old-tables-backup-20261226-113847\`; no model reads it. The old
   decisions are in the table `zotero_craft_old_decisions`, which stays.

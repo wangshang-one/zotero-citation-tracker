@@ -1,4 +1,5 @@
 import { fixtureExchange } from "./logins";
+import { SavedLoginError } from "../src/modules/loginStore";
 import { assert } from "chai";
 import {
   SupabaseSessionManager,
@@ -94,7 +95,7 @@ describe("SupabaseSessionManager", function () {
     assert.equal(manager.currentSession?.accessToken, "access-secret");
   });
 
-  it("clears the active session while a replacement sign-in fails", async function () {
+  it("keeps the active session when a replacement sign-in fails", async function () {
     const store = new MemoryTokenStore();
     const client = new FakeAuthClient(session("old-access", "old-refresh"));
     const manager = new SupabaseSessionManager(PROJECT_URL, client, store);
@@ -103,8 +104,70 @@ describe("SupabaseSessionManager", function () {
 
     await assertRejects(manager.signIn(EMAIL, "new-password"), "Offline");
 
-    assert.isFalse(manager.isSignedIn);
+    assert.equal(await manager.getAccessToken(), "old-access");
     assert.equal(store.tokens.get(key(EMAIL)), "old-refresh");
+  });
+
+  it("does not verify the active login after a different address has an unclear sign-in save", async function () {
+    const store = new MemoryTokenStore();
+    const client = new FakeAuthClient(session("first-access", "first"));
+    const manager = new SupabaseSessionManager(PROJECT_URL, client, store);
+    await manager.signIn(EMAIL, "password");
+    const save = store.save.bind(store);
+    const load = store.load.bind(store);
+    const other = "other@example.com";
+    const events: string[] = [];
+    store.save = async (url, email, token) => {
+      if (email === other) throw new SavedLoginError("failed", true);
+      await save(url, email, token);
+    };
+    store.load = async (url, email) => {
+      if (email === other) throw new SavedLoginError("unreadable");
+      events.push("compared");
+      return load(url, email);
+    };
+    assert.instanceOf(
+      await manager.signIn(other, "password").catch((error: unknown) => error),
+      SavedLoginError,
+    );
+    const refresh = client.refreshSession.bind(client);
+    client.refreshSession = async (token) => {
+      events.push("refreshed");
+      return refresh(token);
+    };
+    client.nextSession = session("second-access", "second");
+    assert.equal(await manager.getAccessToken(true), "second-access");
+    assert.deepEqual(events, ["refreshed", "compared"]);
+  });
+
+  it("keeps verification due when it was unclear even though the refresh saved a rotation", async function () {
+    const store = new MemoryTokenStore();
+    const client = new FakeAuthClient(session("first-access", "first"));
+    const manager = new SupabaseSessionManager(PROJECT_URL, client, store);
+    await manager.signIn(EMAIL, "password");
+    const save = store.save.bind(store);
+    store.save = async () => {
+      throw new SavedLoginError("failed", true);
+    };
+    const load = store.load.bind(store);
+    let unclear = 2;
+    store.load = async (...args) => {
+      if (unclear-- > 0) throw new SavedLoginError("unreadable");
+      return load(...args);
+    };
+    client.nextSession = session("replacement-access", "replacement");
+    assert.instanceOf(
+      await manager.signIn(EMAIL, "password").catch((error: unknown) => error),
+      SavedLoginError,
+    );
+    store.save = save;
+    client.nextSession = session("second-access", "second");
+    assert.equal(await manager.getAccessToken(true), "second-access");
+    assert.equal(await load(PROJECT_URL, EMAIL), "second");
+
+    store.tokens.set(key(EMAIL), "unrelated");
+    await assertRejects(manager.getAccessToken(true), "saved session changed");
+    assert.deepEqual(client.refreshTokens, ["first"]);
   });
 
   it("restores a session and persists a rotated refresh token", async function () {
@@ -177,6 +240,164 @@ describe("SupabaseSessionManager", function () {
       "new-access",
     ]);
     assert.equal(client.refreshCount, 1);
+  });
+
+  for (const stored of [
+    "old",
+    "rotated",
+    "replaced",
+    "removed",
+    "unclear",
+  ] as const) {
+    it(`reconciles an unsaved rotation when storage is ${stored} before the next refresh`, async function () {
+      const store = new MemoryTokenStore();
+      const client = new FakeAuthClient(session("first-access", "first"));
+      const manager = new SupabaseSessionManager(PROJECT_URL, client, store);
+      await manager.signIn(EMAIL, "password");
+      const save = store.save.bind(store);
+      const load = store.load.bind(store);
+      store.save = async () => {
+        throw new SavedLoginError("failed", true);
+      };
+      client.nextSession = session("second-access", "second");
+      assert.equal(await manager.getAccessToken(true), "second-access");
+      assert.equal(await store.load(PROJECT_URL, EMAIL), "first");
+      assert.equal(await manager.getAccessToken(), "second-access");
+      store.save = save;
+      if (stored === "rotated") await save(PROJECT_URL, EMAIL, "second");
+      if (stored === "replaced") await save(PROJECT_URL, EMAIL, "unrelated");
+      if (stored === "removed") await store.remove(PROJECT_URL, EMAIL);
+      if (stored === "unclear")
+        store.load = async () => {
+          throw new SavedLoginError("unreadable");
+        };
+      const writes: string[] = [];
+      store.save = async (project, email, token) => {
+        writes.push(token);
+        await save(project, email, token);
+      };
+      client.nextSession = session("third-access", "third");
+      if (stored === "removed" || stored === "replaced") {
+        assert.instanceOf(
+          await manager.getAccessToken(true).catch((error: unknown) => error),
+          Error,
+        );
+        assert.isFalse(manager.isSignedIn);
+        assert.deepEqual(client.refreshTokens, ["first"]);
+        assert.isEmpty(writes);
+        assert.equal(
+          await load(PROJECT_URL, EMAIL),
+          stored === "replaced" ? "unrelated" : null,
+        );
+        return;
+      }
+      assert.equal(await manager.getAccessToken(true), "third-access");
+      assert.deepEqual(client.refreshTokens, ["first", "second"]);
+      if (stored === "unclear") {
+        assert.isEmpty(writes);
+        assert.equal(await load(PROJECT_URL, EMAIL), "first");
+        store.load = load;
+        client.nextSession = session("fourth-access", "fourth");
+        assert.equal(await manager.getAccessToken(true), "fourth-access");
+        assert.deepEqual(writes, ["third", "fourth"]);
+        assert.deepEqual(client.refreshTokens, ["first", "second", "third"]);
+      } else {
+        assert.deepEqual(
+          writes,
+          stored === "old" ? ["second", "third"] : ["third"],
+        );
+        assert.equal(await load(PROJECT_URL, EMAIL), "third");
+      }
+    });
+  }
+
+  it("can save the latest rotation against an earlier ambiguously saved successor", async function () {
+    const store = new MemoryTokenStore();
+    const client = new FakeAuthClient(session("first-access", "first"));
+    const manager = new SupabaseSessionManager(PROJECT_URL, client, store);
+    await manager.signIn(EMAIL, "password");
+    const save = store.save.bind(store);
+    const load = store.load.bind(store);
+    store.save = async (...args) => {
+      await save(...args);
+      store.load = async () => {
+        throw new SavedLoginError("unreadable");
+      };
+      throw new SavedLoginError("failed", true);
+    };
+    client.nextSession = session("second-access", "second");
+    assert.equal(await manager.getAccessToken(true), "second-access");
+    client.nextSession = session("third-access", "third");
+    assert.equal(await manager.getAccessToken(true), "third-access");
+    assert.equal(await load(PROJECT_URL, EMAIL), "second");
+    store.save = save;
+    store.load = load;
+    client.nextSession = session("fourth-access", "fourth");
+    assert.equal(await manager.getAccessToken(true), "fourth-access");
+    assert.deepEqual(client.refreshTokens, ["first", "second", "third"]);
+    assert.equal(await store.load(PROJECT_URL, EMAIL), "fourth");
+  });
+
+  for (const replaced of [true, false]) {
+    it(`ends the session when readback finds a ${replaced ? "replaced" : "removed"} login after a failed rotation`, async function () {
+      const store = new MemoryTokenStore();
+      const client = new FakeAuthClient(session("first-access", "first"));
+      const manager = new SupabaseSessionManager(PROJECT_URL, client, store);
+      await manager.signIn(EMAIL, "password");
+      const remove = store.remove.bind(store);
+      let removals = 0;
+      store.remove = async (...args) => {
+        removals++;
+        await remove(...args);
+      };
+      store.save = async () => {
+        if (replaced) store.tokens.set(key(EMAIL), "unrelated");
+        else store.tokens.delete(key(EMAIL));
+        throw new SavedLoginError("failed", true);
+      };
+      client.nextSession = session("second-access", "second");
+      await assertRejects(
+        manager.getAccessToken(true),
+        "saved session changed",
+      );
+      assert.isFalse(manager.isSignedIn);
+      assert.equal(
+        await store.load(PROJECT_URL, EMAIL),
+        replaced ? "unrelated" : null,
+      );
+      assert.equal(removals, 0);
+    });
+  }
+
+  it("recognizes a rotation that was written before the login manager reported failure", async function () {
+    const store = new MemoryTokenStore();
+    const client = new FakeAuthClient(session("first-access", "first"));
+    const manager = new SupabaseSessionManager(PROJECT_URL, client, store);
+    await manager.signIn(EMAIL, "password");
+    const save = store.save.bind(store);
+    store.save = async (...args) => {
+      await save(...args);
+      throw new SavedLoginError("failed", true);
+    };
+    client.nextSession = session("second-access", "second");
+    assert.equal(await manager.getAccessToken(true), "second-access");
+    assert.equal(await store.load(PROJECT_URL, EMAIL), "second");
+    store.save = save;
+    const events: string[] = [];
+    const load = store.load.bind(store);
+    store.load = async (...args) => {
+      events.push("compare");
+      return load(...args);
+    };
+    const refresh = client.refreshSession.bind(client);
+    client.refreshSession = async (token) => {
+      events.push(token);
+      return refresh(token);
+    };
+    client.nextSession = session("third-access", "third");
+    assert.equal(await manager.getAccessToken(true), "third-access");
+    assert.deepEqual(events, ["second", "compare"]);
+    assert.equal(await load(PROJECT_URL, EMAIL), "third");
   });
 
   it("clears rejected credentials", async function () {

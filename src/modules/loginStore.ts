@@ -8,6 +8,30 @@ export class SavedLoginError extends Error {
   }
 }
 
+/** A native write can report failure after changing the login. Read once
+ * before deciding whether the new token is durable. Undefined is inconclusive. */
+export async function saveWithReadback(
+  token: string,
+  save: (token: string) => Promise<void>,
+  load: () => Promise<string | null>,
+): Promise<
+  { error: SavedLoginError; saved: string | null | undefined } | undefined
+> {
+  try {
+    await save(token);
+  } catch (error) {
+    const saved = await load().catch(() => undefined);
+    if (saved !== token)
+      return {
+        error:
+          error instanceof SavedLoginError
+            ? error
+            : new SavedLoginError("failed", true),
+        saved,
+      };
+  }
+}
+
 let tail = Promise.resolve();
 
 export async function loginsSettled(): Promise<void> {

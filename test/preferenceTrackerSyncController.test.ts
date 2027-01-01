@@ -19,7 +19,10 @@ import {
  * test/trackerSync/settings.test.ts has the same page on the real ones.
  */
 import { assert } from "chai";
-import type { HostedSyncSessionState } from "../src/modules/supabaseRuntime";
+import {
+  HostedSyncSettingsLockedError,
+  type HostedSyncSessionState,
+} from "../src/modules/supabaseRuntime";
 import {
   SupabaseSyncError,
   type SupabaseSyncErrorKind,
@@ -123,6 +126,8 @@ class Plugin {
     for (const listener of [...this.statusListeners]) listener(this.state);
   }
 
+  previousLoginLeft = false;
+
   signIn(user: SignedInUser | null): void {
     this.user = user;
     this.tellSession();
@@ -217,10 +222,16 @@ class Plugin {
           keep(url, key, email);
           this.signIn(email === X.email ? X : Y);
         },
+        hostedSyncPreviousLoginLeft: () => this.previousLoginLeft,
         signOutHostedSync: async () => {
           // The real one forgets the session before it removes the saved one.
           this.user = null;
-          await this.act("sign-out").finally(() => this.tellSession());
+          try {
+            await this.act("sign-out");
+            this.previousLoginLeft = false;
+          } finally {
+            this.tellSession();
+          }
         },
         hostedSyncUser: () => this.user,
       },
@@ -544,6 +555,56 @@ describe("the page of the synchronization", function () {
       assert.equal(prefs.get("syncMode"), "manual");
       page.leave();
     }
+  });
+
+  for (const linked of [false, true]) {
+    it(`shows the previous-login warning after ${linked ? "Synchronize" : "Link"} follows sign-in`, async function () {
+      await open(new Plugin(linked ? { linked: linkedTo(X) } : {}));
+      plugin.previousLoginLeft = true;
+      page.fill({ ...FIELDS, email: X.email });
+      page.click("action");
+      await settle();
+      assert.deepEqual(plugin.calls, [
+        "restore",
+        "sign-in",
+        linked ? "syncNow" : "join",
+      ]);
+      assert.match(page.line, /previous account|先前账户/);
+      assert.equal(page.password, "");
+    });
+  }
+
+  it("shows the cleanup warning after closing settings during sign-in, then clears it on Sign Out", async function () {
+    await open(new Plugin({ linked: linkedTo(X) }));
+    const signingIn = deferred();
+    plugin.held.set("sign-in", signingIn.promise);
+    plugin.previousLoginLeft = true;
+    page.fill({ ...FIELDS, email: X.email });
+    page.click("action");
+    page.leave();
+    signingIn.resolve();
+    await settle();
+    await open(plugin);
+    assert.include(
+      page.line,
+      getString("store-sync-warning-previous-login-left"),
+    );
+    page.click("signOut");
+    await settle();
+    assert.notInclude(
+      page.line,
+      getString("store-sync-warning-previous-login-left"),
+    );
+  });
+
+  it("explains that a synchronization setting is locked", async function () {
+    await open(new Plugin({ linked: linkedTo(X) }));
+    plugin.held.set("sign-in", failed(new HostedSyncSettingsLockedError()));
+    page.fill({ ...FIELDS, email: X.email });
+    page.click("action");
+    await settle();
+    page.assertLine({ id: "store-sync-failure-settings-locked" });
+    assert.deepEqual(plugin.calls, ["restore", "sign-in"]);
   });
 
   // C6.3. Faults: linking in spite of a "no"; a question that does not say whose data

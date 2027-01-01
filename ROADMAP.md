@@ -347,16 +347,6 @@ The packages inside stage 2 and the places of all other items are the lead's.
 - **Ends when** an AI client has filled a dataset for the user this way.
 - **Function:** support.
 
-### `sign-in-safety`
-
-- **Purpose.** Three cases end in a new sign-in for the synchronization although none is needed: signing in anew removes the saved
-  sign-in before the new one has succeeded; a token that could not be saved is not saved later; settings and saved sign-in are not
-  written as one. Found on 2026-12-30 by the design of Zotero 11 ([design](doc/design/ZOTERO_11_DESIGN.md), section 3), which
-  neither causes nor widens them.
-- **Order.** Next. No data are lost, and the user can sign in again.
-- **Ends when** each of the three is covered by a test and keeps a usable sign-in.
-- **Function:** edge.
-
 ### `center-decomposition`
 
 - **Purpose.** The code of the window can be changed in parts. Steps 0 to 5 of

@@ -44,6 +44,8 @@ const isRefusedSignIn = (error: unknown) =>
   (error.kind === "authentication" || error.kind === "authorization");
 
 function failureOf(error: unknown): SyncSettingsFailure {
+  if (error instanceof supabaseRuntime.HostedSyncSettingsLockedError)
+    return "settings-locked";
   if (error instanceof SavedLoginError) return `login-${error.reason}`;
   const { databaseCode, kind, problem } = (error ?? {}) as Partial<
     SupabaseSyncError & { problem: unknown }
@@ -101,8 +103,6 @@ export function registerPreferenceTrackerSyncController(
   let failedLink = false;
   /** The setup SQL is on the clipboard, and nothing has been done since. */
   let copied = false;
-  /** Whose account the fields name. */
-  let filledFor: string | undefined;
   let action: SyncSettingsAction | null = null;
   let closed = false;
 
@@ -148,10 +148,11 @@ export function registerPreferenceTrackerSyncController(
     if (closed) return;
     const state = currentState();
     const { signedIn } = state;
-    if (signedIn && signedIn.id !== filledFor) fillFields();
-    filledFor = signedIn?.id;
-    // Nobody could take it out of the locked field.
-    if (signedIn) fields.password.value = "";
+    if (signedIn) {
+      fillFields();
+      // Nobody could take it out of the locked field.
+      fields.password.value = "";
+    }
     const view = syncSettingsView(state);
 
     const locked = !!signedIn || acting || session === "restoring";
@@ -166,6 +167,8 @@ export function registerPreferenceTrackerSyncController(
     if (view.fieldsLocked)
       line.push(getString("store-sync-failure-fields-locked"));
     if (view.notLinked) line.push(getString("store-sync-failure-not-linked"));
+    if (options.session.hostedSyncPreviousLoginLeft())
+      line.push(getString("store-sync-warning-previous-login-left"));
     const says = part("store-sync-status");
     says.textContent = joinSentences(line);
     const sync = messageSyncState(id);

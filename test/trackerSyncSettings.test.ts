@@ -422,6 +422,7 @@ const RAIL: Partial<Record<SyncSettingsMessage["id"], RailSyncState>> = {
 };
 
 const FAILURES: SyncSettingsFailure[] = [
+  "settings-locked",
   "sign-in",
   "address",
   "no-functions",
@@ -593,6 +594,7 @@ describe("the settings of the synchronization: what each state shows", function 
       ["store-sync-merge-automatic", { button: "Start" }],
       ["store-sync-failure-fields-locked", {}],
       ["store-sync-failure-not-linked", {}],
+      ["store-sync-warning-previous-login-left", {}],
       ["store-sync-copy-sql-note", {}],
       ["store-sync-copy-sql-copied", {}],
       // Of a store that could not be opened (trackerStore/runtime.ts).
