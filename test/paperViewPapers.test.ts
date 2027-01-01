@@ -30,16 +30,21 @@ import { checkPaint, hasMaterial } from "./surfacePixels";
 
 const DUPLICATE = "users/7/items/HHHH8888";
 const OUT = "users/7/items/JJJJ9999";
-const UNREADABLE = "users/7/items/KKKK2222";
+const NO_PDF = "users/7/items/KKKK2222";
 const UNKNOWN = "users/7/items/LLLL3333";
 const SECOND = { key: "MMMM4444", md5: "c".repeat(32) };
 /** Papers and files have one name each, so that what differs is said of their state. */
 const paper = (keys: string[], sameDoi: string[] = []): ZoteroPaper => ({
+  kind: "journalArticle",
   snapshot: { ...SNAPSHOT },
   authors: ["Test Author"],
-  pdfs: keys.map((key) => ({ key, name: "Full text" })),
+  pdfs: keys.map((key) => ({ key, name: "Full text", added: "2027-01-01" })),
   sameDoi,
 });
+
+function preparedSheet(f: Awaited<ReturnType<typeof deskFixture>>) {
+  return { desk: f.desk, propose: f.desk.propose.bind(f.desk) };
+}
 
 /** The list of papers that may be read, and the drafts. */
 describe("The view of the data: papers and drafts", function () {
@@ -61,11 +66,10 @@ describe("The view of the data: papers and drafts", function () {
   }
 
   /** The list of papers, of one paper of each kind: they are chosen in Zotero. */
-  async function listed(replaced = false) {
+  async function listed() {
     const f = await deskFixture();
     await submit(f.store);
     f.hashes.set(SECOND.key, SECOND.md5);
-    if (replaced) f.hashes.set(PDF2.key, SECOND.md5);
     for (const [path, keys, sameDoi] of [
       [A, [PDF.key]],
       [B, [PDF2.key]],
@@ -73,21 +77,21 @@ describe("The view of the data: papers and drafts", function () {
       [D, [PDF.key, SECOND.key]],
       [DUPLICATE, [PDF.key], [A]],
       [OUT, [PDF.key]],
-      [UNREADABLE, [PDF2.key]],
+      [NO_PDF, []],
     ] as [string, string[], string[]?][])
       f.papers.set(path, paper(keys, sameDoi));
-    const pdfs = [PDF];
     await f.store.setMembers(f.dataset, [
-      { of: B, body: { state: "in", pdfs: [PDF2] } },
-      { of: OUT, body: { state: "in", pdfs } },
+      { of: B, body: { state: "in" } },
+      { of: OUT, body: { state: "in" } },
     ]);
     await f.store.setMembers(f.dataset, [{ of: OUT, body: { state: "out" } }]);
     await f.settled();
     const papers = [
-      ...[A, B, C, D, DUPLICATE, OUT, UNREADABLE],
+      ...[A, B, C, D, DUPLICATE, OUT, NO_PDF],
       UNKNOWN, // Zotero does not have it.
     ];
-    const page = await openView(f.desk, {
+    const sheet = preparedSheet(f);
+    const page = await openView(sheet.desk, {
       collections: () => [],
       selected: () => papers,
     });
@@ -101,83 +105,66 @@ describe("The view of the data: papers and drafts", function () {
     await until(() => page.listed.length, "the list of papers");
     belowHeaders(page);
     assert.deepEqual(page.listed, papers);
-    const proposal = (await f.desk.propose(f.displayed(), { papers }))!;
+    const proposal = (await sheet.propose(f.displayed(), { papers }))!;
     return { f, page, proposal };
   }
   const ofPaper = (proposal: Proposal, path: string) =>
     proposal.papers.find((one) => one.paper === path)!;
 
-  it("shows the list with the ticks and files as the desk proposes it", async function () {
+  it("shows one tick per item and says No PDF for an item without attachments", async function () {
     const { page, proposal } = await listed();
-    for (const {
-      paper: path,
-      snapshot,
-      now,
-      ticked,
-      pdfs,
-    } of proposal.papers) {
-      const ticks = page.ticks(page.proposed(path));
+    for (const { paper, ticked, snapshot } of proposal.papers) {
+      const ticks = page.ticks(page.proposed(paper));
       assert.deepEqual(
         ticks.map(({ checked }) => checked),
-        [ticked, ...pdfs.map((pdf) => (ticked || now === "in") && pdf.ticked)],
-        `${path}: the paper, then its files`,
+        [ticked],
+        paper,
       );
-      assert.equal(page.usable(ticks[0]), snapshot !== null, path);
-      for (const [n, { md5 }] of pdfs.entries())
-        assert.equal(page.usable(ticks[n + 1]), ticked && !!md5, path);
+      assert.equal(page.usable(ticks[0]), snapshot !== null, paper);
     }
-    // What the test relies on is in the list.
     assert.isNull(ofPaper(proposal, UNKNOWN).snapshot);
-    assert.isNull(ofPaper(proposal, B).pdfs[0].md5);
     assert.deepEqual(ofPaper(proposal, DUPLICATE).duplicateOf, [A]);
-
-    const words = (path: string) => page.words(page.proposed(path));
-    const kinds = [A, C, DUPLICATE, OUT].map(words);
-    assert.lengthOf(
-      [...new Set(kinds)],
-      4,
-      `in, new, duplicate, taken out: ${kinds.join("\n")}`,
-    );
-    // Of a paper that is in, more is said of the file than that it could not be read.
-    const pieces = (path: string) => page.pieces(page.proposed(path));
-    const known = new Set([...pieces(A), ...pieces(UNREADABLE)]);
-    assert.notDeepEqual(pieces(UNREADABLE), pieces(C), "it cannot be read");
-    assert.isNotEmpty(
-      pieces(B).filter((piece) => !known.has(piece)),
-      "accepting takes away what the AI may read of it, if it may now",
-    );
+    assert.match(page.words(page.proposed(NO_PDF)), /No PDF|无 PDF|没有 PDF/i);
   });
 
   for (const by of WAYS)
-    it(`writes exactly the papers and files that are ticked, by ${by}`, async function () {
+    it(`writes the ticked items, including one with no PDF, by ${by}`, async function () {
       const { f, page } = await listed();
-      const tick = (path: string, n: number) => {
-        const box = page.ticks(page.proposed(path))[n];
-        const was = box.checked;
+      const box = page.ticks(page.proposed(NO_PDF))[0];
+      if (!box.checked) {
         if (by === "mouse") page.press(box);
         else page.key(" ", box);
-        assert.equal(page.ticks(page.proposed(path))[n].checked, !was);
-      };
-      tick(C, 0);
-      tick(D, 2);
+      }
+      assert.isTrue(page.ticks(page.proposed(NO_PDF))[0].checked);
+      const before = (await f.store.membership(f.dataset)).papers.find(
+        ({ paper }) => paper === A,
+      );
+      assert.isDefined(before);
+      const alreadyIn = page.ticks(page.proposed(A))[0];
+      assert.isTrue(alreadyIn.checked);
+      if (by === "mouse") page.press(alreadyIn);
+      else page.key(" ", alreadyIn);
+      assert.isFalse(page.ticks(page.proposed(A))[0].checked);
       page.use(page.act("accept"), by);
       await until(() => page.answers().includes("saved"), "it is written");
       const { papers, out } = await f.store.membership(f.dataset);
-      assert.sameDeepMembers(papers, [
-        { paper: A, pdfs: [PDF] },
-        { paper: B, pdfs: [] },
-        { paper: D, pdfs: [SECOND] },
-        { paper: UNREADABLE, pdfs: [] },
-      ]);
+      assert.include(
+        papers.map(({ paper }) => paper),
+        NO_PDF,
+      );
       assert.deepEqual(out.papers, [OUT]);
-      await until(
-        () => page.rows.some(({ dataset }) => dataset.paper === D),
-        "the new paper is in the table",
+      assert.deepEqual(
+        papers.find(({ paper }) => paper === A),
+        before,
       );
     });
 
   it("writes nothing from a list that an act on the dataset has overtaken, and says so", async function () {
     const { f, page } = await listed();
+    const tick = (paper: string) => page.ticks(page.proposed(paper))[0];
+    const choice = !tick(D).checked;
+    page.key(" ", tick(D));
+    assert.equal(tick(D).checked, choice);
     await f.store.setMembers(f.dataset, [{ of: B, body: { state: "out" } }]);
     await page.drawn();
     const before = await logText(f.env);
@@ -188,145 +175,8 @@ describe("The view of the data: papers and drafts", function () {
       () => page.listed.includes(B) && !page.ticks(page.proposed(B))[0].checked,
       "the fresh list shows that B was taken out",
     );
+    assert.equal(tick(D).checked, choice, "keeps the explicit item choice");
     assert.equal(await logText(f.env), before, "refresh does not grant access");
-  });
-
-  const boxes = (page: Page, path: string) => page.ticks(page.proposed(path));
-  const checked = (page: Page, path: string) =>
-    boxes(page, path).map(({ checked }) => checked);
-
-  for (const replaced of [false, true])
-    it(`explains the preserved grant when a member's PDF is ${replaced ? "replaced" : "unreadable"}`, async function () {
-      const { page } = await listed(replaced);
-      const words = () => page.words(page.proposed(B));
-      const hint = /Tick it to allow reading this file|勾选后才允许读取此文件/;
-      if (replaced)
-        assert.match(words(), hint, "the replaced PDF is selectable");
-      page.key(" ", boxes(page, B)[0]);
-      await page.drawn();
-      assert.isFalse(page.usable(boxes(page, B)[1]));
-      assert.match(
-        words(),
-        /already allowed.*becomes available again|已获准读取.*重新可用/,
-      );
-      assert.notMatch(words(), hint, "the PDF cannot be ticked");
-      if (replaced) {
-        assert.match(words(), /PDF has changed|PDF 已更换/);
-        page.key(" ", boxes(page, B)[0]);
-        await page.drawn();
-        assert.match(words(), hint, "the PDF can be ticked again");
-      }
-    });
-
-  for (const withdraw of [false, true])
-    it(`${withdraw ? "withdraws an unticked PDF" : "keeps visible grants of an unticked member"} on Accept`, async function () {
-      const { f, page } = await listed();
-      page.key(" ", boxes(page, A)[withdraw ? 1 : 0]);
-      assert.deepEqual(
-        checked(page, A),
-        withdraw ? [true, false] : [false, true],
-      );
-      if (!withdraw) {
-        assert.isFalse(page.usable(boxes(page, A)[1]));
-        assert.match(
-          page.words(page.proposed(A)),
-          /permissions.*stay|权限.*不变/i,
-        );
-      }
-      const tickedFiles = boxes(page, A)[1].checked ? [PDF] : [];
-      page.key("Enter", page.act("accept"));
-      await until(() => page.answers().includes("saved"), "it is written");
-      for (const client of ["Claude", "Codex"] as const)
-        assert.deepEqual(
-          f.store
-            .readings(client)
-            .members(f.dataset)
-            .find(({ paper }) => paper === A),
-          { paper: A, pdfs: tickedFiles },
-        );
-    });
-
-  it("only edits PDFs of ticked papers and restores the proposed or edited ticks", async function () {
-    const { f, page } = await listed();
-    const toggle = async (path: string, n = 0) => {
-      page.key(" ", boxes(page, path)[n]);
-      await page.drawn();
-    };
-    await toggle(C, 1);
-    for (const [path, proposed] of [
-      [C, false],
-      [OUT, false],
-      [DUPLICATE, true],
-    ] as const) {
-      if (path === C) await toggle(path);
-      assert.deepEqual(checked(page, path), [false, false], path);
-      assert.isFalse(page.usable(boxes(page, path)[1]), path);
-      await toggle(path);
-      assert.deepEqual(checked(page, path), [true, proposed], path);
-      assert.isTrue(page.usable(boxes(page, path)[1]), path);
-    }
-    await toggle(A, 1);
-    await toggle(A);
-    assert.deepEqual(
-      checked(page, A),
-      [false, true],
-      "the stored grant is shown",
-    );
-    await toggle(A);
-    assert.deepEqual(
-      checked(page, A),
-      [true, false],
-      "the user's choice comes back",
-    );
-    const accepted = [A, C, OUT, DUPLICATE].map((paper) => ({
-      paper,
-      pdfs: boxes(page, paper)[1].checked ? [PDF] : [],
-    }));
-    page.key("Enter", page.act("accept"));
-    await until(() => page.answers().includes("saved"), "it is written");
-    assert.sameDeepMembers(
-      f.store
-        .readings("Claude")
-        .members(f.dataset)
-        .filter(({ paper }) => accepted.some((entry) => entry.paper === paper)),
-      accepted,
-    );
-  });
-
-  it("carries only explicit choices for the same paper and PDF into a refreshed proposal", async function () {
-    const { f, page } = await listed();
-    for (const [path, index] of [
-      [A, 1],
-      [C, 0],
-      [D, 2],
-      [DUPLICATE, 0],
-    ] as const) {
-      page.key(" ", boxes(page, path)[index]);
-      await page.drawn();
-    }
-    await f.store.setMembers(f.dataset, [{ of: B, body: { state: "out" } }]);
-    f.hashes.set(SECOND.key, "d".repeat(32));
-    await page.drawn();
-    page.press(page.act("accept"));
-    await until(
-      () => page.answers().includes("changed"),
-      "the list was overtaken",
-    );
-    await until(
-      () =>
-        page.listed.includes(B) &&
-        !boxes(page, B)[0].checked &&
-        page.usable(page.act("accept")),
-      "the refreshed list is ready",
-    );
-    assert.deepEqual(checked(page, A), [true, false], "the same file");
-    assert.deepEqual(checked(page, C), [false, false], "the same paper");
-    assert.deepEqual(checked(page, D), [true, false, false], "a replaced file");
-    assert.deepEqual(
-      checked(page, DUPLICATE),
-      [true, true],
-      "the proposed PDF comes along",
-    );
   });
 
   it("keeps the source sheet and table usable if the collections cannot be read", async function () {
@@ -421,7 +271,7 @@ describe("The view of the data: papers and drafts", function () {
           },
         ];
         let selected: string[] = [];
-        const page = await openView(f.desk, {
+        const page = await openView(preparedSheet(f).desk, {
           collections: () => collections,
           selected: () => selected,
         });
@@ -500,7 +350,10 @@ describe("The view of the data: papers and drafts", function () {
         const { papers } = await f.store.membership(f.dataset);
         assert.sameDeepMembers(
           papers,
-          [A, B, C].map((path) => ({ paper: path, pdfs: [PDF] })),
+          [A, B, C].map((path) => ({
+            paper: path,
+            always: false,
+          })),
         );
         await until(() => !page.listed.length, "the list is done");
         assert.exists(page.paperRow(C));

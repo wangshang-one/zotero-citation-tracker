@@ -51,11 +51,12 @@ what the goal needs before what supports it, what waits keeps its place.
   papers, which data. What has been extracted is on record for the paper and is not
   extracted again. Papers deleted or merged in Zotero are followed.
 - **Decided by the user:** `choose-papers` ([the window](doc/design/PAPER_DATA_VIEW_DESIGN.md#decided-by-the-user)); `choose-kinds`,
-  `choose-fields`, `bound-to-item`, `deleted`, `merged`, `duplicate`, `bases` ([the data](doc/design/PAPER_DATA_DESIGN.md#decided-by-the-user)).
-- **Parts.** (1) What is read and what is on record, without a window. (2) Deleted and
-  merged papers. (3) The window, in one piece with the main window; with it the footer of the
-  data view lies over the content.
-  Design: [decisions 26 to 30](doc/design/PAPER_DATA_DESIGN.md), [the window](doc/design/PAPER_DATA_VIEW_DESIGN.md#part-c-choosing-papers-and-which-kinds-an-ai-reads).
+  `choose-fields`, `bound-to-item`, `item-with-its-files`, `version-label`, `linked-collections`, `once-then-add`, `deleted`, `merged`, `duplicate`, `bases` ([the data](doc/design/PAPER_DATA_DESIGN.md#decided-by-the-user)).
+- **Parts left.** (2) Deleted and merged papers. (3) The window, in one piece with the main
+  window, with linked collections, through which new papers come in by themselves; with it the
+  table says how many new values a checked result got, the window hears of a changed kind or
+  DOI, and the footer of the data view lies over the content.
+  Design: [decisions 26 to 31](doc/design/PAPER_DATA_DESIGN.md), [the window](doc/design/PAPER_DATA_VIEW_DESIGN.md#part-c-choosing-papers-and-which-kinds-an-ai-reads).
 - **Limit.** No more papers are read before it is built.
 - **Ends when** the user has chosen papers, kinds and data in the window of the trial Zotero, and a second round extracts only what was missing.
 - **Function:** core.
@@ -85,7 +86,6 @@ what the goal needs before what supports it, what waits keeps its place.
     without the right to write, numbers at the axis that nearly touch, the cost of the second MD5.
   - More fields, for waveguides, single-crystal fibres and amplifiers; then what is taken
     from papers that are not about lasers.
-  - Linked collections.
   - Before the daily Zotero: a paper keeps its datasets when the user signs in to Zotero,
     which changes the path of the personal library; a store that is missing although it was there is noticed.
   - The card alone is drawn at a key press when datasets become larger (40 ms with 300 results).

@@ -54,6 +54,9 @@ const NEVER_MORE: [ObjectId, ObjectId][] = [
   ["output-power", "absorbed-pump-power"],
   ["output-power", "incident-pump-power"],
   ["absorbed-pump-power", "incident-pump-power"],
+  ["output-power", "launched-pump-power"],
+  ["absorbed-pump-power", "launched-pump-power"],
+  ["launched-pump-power", "incident-pump-power"],
   ["output-power", "peak-power"],
 ];
 
@@ -135,15 +138,14 @@ function numberDoubt(
   return another ? "other-quantity" : null;
 }
 
-export const inspect: Inspect = (points, pages, fields) => {
+export const inspect: Inspect = (points, pages, fields, base) => {
+  const read =
+    pages.length > 0 &&
+    pages.every(
+      ({ pages, given }) =>
+        pages.length > 0 && pages.every((page, i) => given[i] && hasText(page)),
+    );
   if (!points.length) {
-    const read =
-      pages.length > 0 &&
-      pages.every(
-        ({ pages: all, given }) =>
-          all.length > 0 &&
-          all.every((page, index) => given[index] && hasText(page)),
-      );
     return {
       faults: [],
       doubts: [read ? [] : [{ field: null, reason: "unread-pages" }]],
@@ -175,8 +177,17 @@ export const inspect: Inspect = (points, pages, fields) => {
       }
       if (outsideLimits(held.value, fields[id])) doubt("outside-limits");
     }
-    for (const field of contradictions(values, fields))
-      found.push({ field, reason: "contradiction" });
+    for (const field of contradictions(
+      base ? { ...base, ...values } : values,
+      fields,
+    ))
+      if (Object.hasOwn(values, field))
+        found.push({ field, reason: "contradiction" });
+    if (
+      !read &&
+      Object.values(values).some((held) => held.value.kind === "not-reported")
+    )
+      found.push({ field: null, reason: "unread-pages" });
     return found;
   });
   return { faults, doubts };
@@ -200,7 +211,7 @@ function placed(
   const pdf = pages.find(
     ({ pdf: { key, md5 } }) => key === place.pdf.key && md5 === place.pdf.md5,
   );
-  if (!pdf) refuse("other-pdf");
+  if (!pdf) refuse("other-pdfs");
   else if (place.page < 0 || place.page >= pdf.pages.length)
     refuse("no-such-page");
   else return pdf.pages[place.page];

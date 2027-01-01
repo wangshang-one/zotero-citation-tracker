@@ -593,6 +593,33 @@ describe("Paper data: Zotero page blocks and field checks", function () {
     );
   });
 
+  for (const [lower, higher] of [
+    ["output-power", "launched-pump-power"],
+    ["absorbed-pump-power", "launched-pump-power"],
+    ["launched-pump-power", "incident-pump-power"],
+  ])
+    it(`finds a contradiction when ${lower} exceeds ${higher}`, function () {
+      const source = "made-comma";
+      const pages = input(source);
+      // Author-made readings isolate one comparison at a time.
+      pages[0].pages[0]!.blocks = [{ type: "paragraph", text: "1 W and 2 W." }];
+      const a = reading(lower, num("2", "W"), 0, source);
+      const b = reading(higher, num("1", "W"), 0, source);
+      const findings = (point: OperatingPoint) =>
+        inspect([point], pages, FIRST_FIELDS)
+          .doubts[0].filter(({ reason }) => reason === "contradiction")
+          .map(({ field }) => field);
+      assert.sameMembers(
+        findings({ ...a, values: { ...a.values, ...b.values } }),
+        [lower, higher],
+      );
+      a.values[lower].value = num("1", "W");
+      assert.deepEqual(
+        findings({ ...a, values: { ...a.values, ...b.values } }),
+        [],
+      );
+    });
+
   it("finds contradictions within a point and respects overlapping and disjoint bounds", function () {
     const power = (number: string, sign: "=" | ">", end?: string) =>
       reading("output-power", num(number, "mW", sign, end), 0, "made-comma");

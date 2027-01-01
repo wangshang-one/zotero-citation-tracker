@@ -20,6 +20,7 @@ import {
   prepared,
   submission,
   submit,
+  askFor,
 } from "./paperDataFixtures";
 
 const convert: Convert = convertValue;
@@ -219,6 +220,11 @@ describe("Paper data: units and computed quantities", function () {
 
   it("keeps reported values and the provenance of a computed value from an unchecked row", async function () {
     const { store, dataset } = await prepared(await environment());
+    await askFor(store, dataset, [
+      "output-power",
+      "repetition-rate",
+      "pulse-energy",
+    ]);
     const current = now();
     current.pages[0].pages[0]!.blocks.push(
       { type: "paragraph", text: "Repetition rate: 2 MHz." },

@@ -63,9 +63,7 @@ describe("Paper MCP: submissions and previously released text", function () {
     const [row] = (await f.store.paper(A)).rows;
     assert.equal(row.point.values["output-power"].place?.label, "folio v");
     file = replacement;
-    await f.store.setMembers(f.dataset, [
-      { of: A, body: { state: "in", pdfs: [replacement] } },
-    ]);
+    await f.store.setMembers(f.dataset, [{ of: A, body: { state: "in" } }]);
     assert.deepEqual(
       tool<PagesAnswer>(await f.send(pageRequest())).pdf,
       replacement,
@@ -86,7 +84,7 @@ describe("Paper MCP: submissions and previously released text", function () {
       f.dataset,
       [second, group].map((of) => ({
         of,
-        body: { state: "in", pdfs: [PDF] },
+        body: { state: "in" },
       })),
     );
     const canonical = unavailable(await f.send(pageRequest("UNKNOWN1")));
@@ -269,6 +267,7 @@ describe("Paper MCP: submissions and previously released text", function () {
           ...good.points[0],
           name: "Broken",
           values: {
+            ...good.points[0].values,
             "missing-field": value,
             "output-power": {
               ...value,
@@ -307,7 +306,7 @@ describe("Paper MCP: submissions and previously released text", function () {
 
   for (const second of ["replaced", "missing", "as named"] as const) {
     it(
-      "counts every named PDF for no laser result when the second file is " +
+      "checks only sources for no laser result when the other file is " +
         second,
       async function () {
         const hash =
@@ -317,7 +316,11 @@ describe("Paper MCP: submissions and previously released text", function () {
               ? "c".repeat(32)
               : PDF2.md5;
         const f = await serviceFixture(({ parts, papers, text }) => {
-          papers.get(A)!.pdfs.push({ key: PDF2.key, name: "Second PDF" });
+          papers.get(A)!.pdfs.push({
+            key: PDF2.key,
+            name: "Second PDF",
+            added: "2027-01-01",
+          });
           parts.text = {
             async md5(path, key) {
               if (path === A && key === PDF2.key) return hash;
@@ -331,9 +334,7 @@ describe("Paper MCP: submissions and previously released text", function () {
             },
           };
         });
-        await f.store.setMembers(f.dataset, [
-          { of: A, body: { state: "in", pdfs: [PDF, PDF2] } },
-        ]);
+        await f.store.setMembers(f.dataset, [{ of: A, body: { state: "in" } }]);
         for (const file of second === "as named" ? [PDF, PDF2] : [PDF]) {
           const read = tool<PagesAnswer>(
             await f.send(pageRequest(nameOf(A), file.key)),
@@ -350,16 +351,18 @@ describe("Paper MCP: submissions and previously released text", function () {
           await f.send(
             call(
               "submit_readings",
-              draft(version, { points: [], noLaserResult: true }),
+              draft(version, {
+                points: [],
+                noLaserResult: true,
+                seen: hash ? [PDF, { key: PDF2.key, md5: hash }] : [PDF],
+                sources: [{ ...PDF, version: "published" }],
+              }),
             ),
           ),
         );
         assert.isFalse(receipt.waits);
         assert.lengthOf(receipt.taken, 1);
-        const doubts: Doubt[] =
-          second === "as named"
-            ? []
-            : [{ field: null, reason: "unread-pages" }];
+        const doubts: Doubt[] = [];
         assert.deepEqual(receipt.taken[0].doubts, doubts);
         assert.deepEqual((await f.store.paper(A)).nothing, {
           entry: receipt.taken[0].id,
@@ -392,16 +395,30 @@ describe("Paper MCP: submissions and previously released text", function () {
       ...DATASET,
       name: "Group dataset",
     });
-    await f.store.setMembers(second, [
-      { of: group, body: { state: "in", pdfs: [PDF] } },
-    ]);
+    await f.store.setMembers(second, [{ of: group, body: { state: "in" } }]);
     const version = tool<GuideAnswer>(await f.send(call("get_guide"))).version;
     const none = async (paper: string, run: string) =>
       tool<TakenAnswer>(
         await f.send(
           call(
             "submit_readings",
-            draft(version, { paper, run, points: [], noLaserResult: true }),
+            draft(version, {
+              dataset: paper === group ? second : f.dataset,
+              paper,
+              run,
+              points: [],
+              noLaserResult: true,
+              seen: [
+                { key: PDF.key, md5: paper === nameOf(A) ? hash : PDF.md5 },
+              ],
+              sources: [
+                {
+                  key: PDF.key,
+                  md5: paper === nameOf(A) ? hash : PDF.md5,
+                  version: "published",
+                },
+              ],
+            }),
           ),
         ),
       );
@@ -419,9 +436,7 @@ describe("Paper MCP: submissions and previously released text", function () {
       unread,
     );
     hash = newHash;
-    await f.store.setMembers(f.dataset, [
-      { of: A, body: { state: "in", pdfs: [{ ...PDF, md5: newHash }] } },
-    ]);
+    await f.store.setMembers(f.dataset, [{ of: A, body: { state: "in" } }]);
     assert.deepEqual(
       (await none(nameOf(A), "newly released file")).taken[0].doubts,
       unread,

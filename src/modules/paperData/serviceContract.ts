@@ -18,8 +18,11 @@ import type {
   PaperPath,
   PaperStopReason,
   PaperStore,
+  PdfFile,
   ReadingPort,
+  ReadRule,
   Snapshot,
+  Source,
   TextBlock,
 } from "./contract";
 
@@ -50,10 +53,11 @@ export type CreatePaperKeys = (storage: KeyStorage) => PaperKeys;
 /* --------------------------------------------------------- ways to Zotero --- */
 
 export interface ZoteroPaper {
+  kind: string | null;
   snapshot: Snapshot;
   authors: string[];
-  /** Its PDFs now, not those in the trash. `name`: the title that Zotero shows. */
-  pdfs: { key: string; name: string }[];
+  /** Its PDFs now, excluding the trash. `name` is the title that Zotero shows. */
+  pdfs: { key: string; name: string; added: string }[];
   /** Other regular items of the same library, not in the trash, with the same normalized DOI. */
   sameDoi: PaperPath[];
 }
@@ -65,7 +69,7 @@ export interface PaperLibrary {
    * At once, from what Zotero holds in memory: the item is there and not in the trash, and
    * so are these PDFs of it.
    */
-  still(path: PaperPath, pdfs: string[]): boolean;
+  still(path: PaperPath, pdfs: string[], rule?: ReadRule): boolean;
 }
 
 export interface PaperText {
@@ -191,9 +195,9 @@ export class PaperServiceStopped extends Error {
  * "not-a-member" of the store, for a paper taken out while the submission waited, becomes
  * "not-available".
  *
- * What was given (decision 9). The service remembers, until it ends, each page whose text
- * has left in an answer: by client, path of the paper, key of the PDF, MD5 and page. A page
- * without text, and an answer that was stopped at the release, count for nothing.
+ * What was given (decision 27). The service remembers, until it ends, each page whose
+ * answer has left, with or without text, by client, paper path, PDF key, MD5 and page.
+ * An answer stopped at release counts for nothing.
  */
 
 /**
@@ -220,11 +224,11 @@ export type Refusal =
 export interface GuideAnswer {
   version: string;
   guide: string;
-  fields: ({ id: ObjectId; wanted: boolean } & Pick<
+  fields: ({ id: ObjectId } & Pick<
     FieldBody,
-    "name" | "meaning" | "type"
+    "name" | "meaning" | "type" | "group"
   >)[];
-  /** Of the dataset that was asked for; its fields are `wanted`. */
+  /** Of the dataset that was asked for; only its extracted fields are listed. */
   dataset?: { id: ObjectId; name: string; instructions: string };
 }
 
@@ -233,6 +237,7 @@ export interface DatasetsAnswer {
   datasets: { id: ObjectId; name: string; papers: number }[];
 }
 export interface PapersAnswer {
+  leftOut: number;
   papers: {
     paper: PaperName;
     title: string;
@@ -240,21 +245,32 @@ export interface PapersAnswer {
     year: number | null;
     doi: string | null;
     /** "duplicate": decision 16; it takes no submission. */
-    state: "to-read" | "read" | "doubtful" | "checked" | "duplicate";
+    state:
+      | "no-pdf"
+      | "to-read"
+      | "read"
+      | "doubtful"
+      | "checked"
+      | "duplicate"
+      | "to-complete";
     /** Items with the same DOI, in any state, as far as they are in a dataset now. */
     sameAs?: PaperName[];
-    pdfs: { key: string; name: string; md5: string }[];
+    /** Present files, newest first. */
+    pdfs: { key: string; name: string; added: string; md5: string }[];
     /** The points that count, with the unit and the number as they stand. */
     results: {
+      id: ObjectId;
+      missing: ObjectId[];
       name: string;
       state: "checked" | "not-checked" | "doubtful";
       values: Record<ObjectId, string>;
+      preprint?: true;
     }[];
   }[];
 }
 
 /**
- * `read_paper { paper, pdf, pages }`: `pdf` is a key of `list_papers`; numbers from 1, at
+ * `read_paper { dataset, paper, pdf, pages }`: `pdf` is a key of `list_papers`; numbers from 1, at
  * most `PAGES_AT_ONCE`. A duplicate can be read like any other paper of a dataset.
  */
 export interface PagesAnswer {
@@ -275,11 +291,18 @@ export interface PagesAnswer {
  * service sets the label of the page, title, author, year and DOI.
  */
 export interface SubmitInput {
+  dataset: string;
+  sources: Source[];
+  seen: PdfFile[];
+  additions?: {
+    result: string;
+    values: SubmitInput["points"][number]["values"];
+  }[];
   paper: PaperName;
   run: string;
   /** `GuideAnswer.version`; another one is the fault "old-guide". */
   guide: string;
-  /** Empty only with `noLaserResult: true`, and then it must be. */
+  /** Empty for additions alone or for `noLaserResult: true`. */
   points: {
     name: string;
     why: "highest-power" | "shortest-pulse" | "both" | "other";
@@ -300,6 +323,10 @@ export interface SubmitInput {
   noLaserResult?: true;
 }
 export interface TakenAnswer {
+  additions?: {
+    id: string;
+    doubts: { field: ObjectId | null; reason: string }[];
+  }[];
   taken: {
     id: string;
     doubts: { field: ObjectId | null; reason: string }[];
@@ -307,6 +334,7 @@ export interface TakenAnswer {
   waits: boolean;
 }
 export interface ToolFault {
+  addition?: number;
   /** From 0, as in `points`; null: the whole submission. */
   point: number | null;
   field: ObjectId | null;

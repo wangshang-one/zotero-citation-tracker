@@ -1,8 +1,9 @@
+import { versionOf } from "./shapes";
 import { htmlElement } from "../windowDom";
-import { snapshotOf, valueOf } from "./chartModel";
+import { fieldState, snapshotOf, valueOf } from "./chartModel";
 import type { Values } from "./contract";
 import type { CardField, CardView, DatasetView } from "./viewContract";
-import { hasEarlierPlace } from "./deskCard";
+import { hasEarlierPlace, type Picture } from "./deskCard";
 import {
   actionSign,
   choiceText,
@@ -56,7 +57,10 @@ export function drawCard(
   controls.className = "data-actions data-card-navigation";
   if (card.rowState) {
     dialog.dataset.state = card.rowState;
-    controls.append(stateMark(document, card.rowState));
+    const label = card.checkedBefore
+      ? words("state-checked-added", { count: card.added.length })
+      : undefined;
+    controls.append(stateMark(document, card.rowState, label));
   }
   if (card.locked) controls.append(stateMark(document, "locked"));
   else if (card.gone)
@@ -123,6 +127,8 @@ export function drawCard(
   );
   const saved = card.rowState && {
     state: card.rowState,
+    added: card.added,
+    checkedBefore: card.checkedBefore,
     doubts: [...card.doubts, ...card.fields.flatMap(({ doubts }) => doubts)],
     point: { values },
   };
@@ -150,6 +156,9 @@ export function drawCard(
       field,
       editing,
       sources.has(field.field),
+      saved?.checkedBefore && field.value && !field.draft
+        ? fieldState(saved, field.field)
+        : null,
     );
     const computed = calculations.get(field.field);
     if (computed) {
@@ -205,6 +214,9 @@ export function drawCard(
           " · ",
           displayedValue(field, held.value),
         );
+        const version =
+          held.place && versionOf(waiting.body.sources, held.place.pdf);
+        if (version) label.append(" · ", words("version-" + version));
         line.append(label);
         if (held.place)
           placeControl(
@@ -319,10 +331,11 @@ export function drawCard(
 
 function drawField(
   drawing: DataDrawing,
-  card: CardView,
+  card: CardView & Partial<Pick<Picture, "versions">>,
   field: CardField,
   editing: boolean,
   usedAsSource: boolean,
+  state: ReturnType<typeof fieldState> | null,
 ) {
   const { document, desk, button } = drawing;
   const { draft, value, settled } = field;
@@ -332,6 +345,15 @@ function drawField(
   const name = fieldName(drawing.view.fields, field.field);
   const label = htmlElement(document, "span", name);
   label.className = "data-field-label";
+  const version =
+    draft?.kind === "taken" && draft.held.place
+      ? versionOf(
+          card.waiting.find((one) => one.entry === card.uses)?.body.sources,
+          draft.held.place.pdf,
+        )
+      : !draft && card.versions?.[field.field];
+  if (version) label.append(" · ", words("version-" + version));
+  if (state) label.append(" · ", stateMark(document, state));
   line.append(label);
   const typed = draft?.kind === "text" ? draft.typed : null;
   const held = draft?.kind === "taken" ? draft.held : null;

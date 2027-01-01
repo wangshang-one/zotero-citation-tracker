@@ -10,7 +10,6 @@ import {
   type StartPaperService,
 } from "./serviceContract";
 import { plain } from "./shapes";
-import { sameFile } from "./submitInput";
 import { withinLimit } from "./withinLimit";
 
 /** What this needs of Gecko's HTTP server, which has no types. */
@@ -194,12 +193,11 @@ export const startPaperService: StartPaperService = async (parts, signal) => {
     if (!tool.takes(input)) return error(-32602, "Invalid arguments");
 
     let ready: Ready | undefined;
-    let members: ReadingPort["members"] | undefined;
+    let readings: ReadingPort;
     const files = new Map<string, string | null>();
     const fileOf = (paper: PaperPath, pdf: string) => `${paper} ${pdf}`;
     try {
-      const readings = parts.readings(client);
-      ({ members } = readings);
+      readings = parts.readings(client);
       ready = await tool.run(input as never, {
         client,
         port: readings,
@@ -220,31 +218,40 @@ export const startPaperService: StartPaperService = async (parts, signal) => {
     if (keys.clientOf(key) !== client) return void end(401, "taken-back");
     let released: object;
     try {
-      const membersOf = (dataset?: ObjectId) =>
-        new Map(
-          members!(dataset).map(({ paper, pdfs }) => [paper, pdfs] as const),
+      function scope(dataset: ObjectId) {
+        const members = new Map(
+          readings.members(dataset).map((one) => [one.paper, one]),
         );
-      const now = membersOf();
-      const inDataset = new Map<ObjectId, typeof now>();
-      const membersIn = (dataset: ObjectId) => {
-        const among = inDataset.get(dataset) ?? membersOf(dataset);
-        inDataset.set(dataset, among);
-        return among;
-      };
+        const rule = readings.ruleOf(dataset);
+        return { members, rule };
+      }
+      const scopes = new Map<ObjectId, ReturnType<typeof scope>>();
+      function current(dataset: ObjectId) {
+        const found = scopes.get(dataset) ?? scope(dataset);
+        scopes.set(dataset, found);
+        return found;
+      }
       const holds: Holds = {
-        paper: (paper, dataset) =>
-          (dataset === undefined ? now : membersIn(dataset)).has(paper) &&
-          library.still(paper, []),
+        present: (paper, dataset) =>
+          current(dataset).members.has(paper) && library.still(paper, []),
+        paper: (paper, dataset) => {
+          const { members, rule } = current(dataset);
+          const member = members.get(paper);
+          return (
+            !!member &&
+            !!rule &&
+            library.still(paper, [], member.always ? undefined : rule)
+          );
+        },
         papers: (dataset) =>
-          [...membersIn(dataset).keys()].filter((paper) =>
-            library.still(paper, []),
+          [...current(dataset).members.keys()].filter((path) =>
+            holds.paper(path, dataset),
           ).length,
-        named: (paper, pdf) =>
-          !!now.get(paper)?.some((one) => sameFile(one, pdf)) &&
-          library.still(paper, [pdf.key]),
-        pdf: (paper, pdf) =>
+        named: (paper, pdf, dataset) =>
+          holds.paper(paper, dataset) && library.still(paper, [pdf.key]),
+        pdf: (paper, pdf, dataset) =>
           files.get(fileOf(paper, pdf.key)) === pdf.md5 &&
-          holds.named(paper, pdf),
+          holds.named(paper, pdf, dataset),
       };
       released = ready!.answer(holds);
     } catch {

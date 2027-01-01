@@ -38,9 +38,26 @@ describe("Paper MCP: keys and wire protocol", function () {
       'A "not-checked" result or a doubt needs no further work from you',
       "returns the same receipt, with the same IDs",
       "Follow the dataset's instructions about which results to take",
-      "Fill every field the paper gives for the point, starting with the wanted fields",
     ])
       assert.include(guide, instruction);
+  });
+
+  it("explains dataset-scoped calls, additions, to-complete and excluded papers in the guide", async function () {
+    const f = await serviceFixture();
+    const { guide } = tool<GuideAnswer>(
+      await f.send(call("get_guide", { dataset: f.dataset })),
+    );
+    assert.match(
+      guide,
+      /\b(?:each|every|all)\b[^.!?\n]*\bdataset\b|\bdataset\b[^.!?\n]*\b(?:each|every|all)\b/i,
+    );
+    assert.match(guide, /\badditions\b/i);
+    assert.include(guide, "to-complete");
+    assert.include(guide, "list_papers");
+    assert.match(
+      guide,
+      /\bleftOut\b|\bleft out\b|\b(?:omit|exclude|skip)\w*\b[^.!?\n]*\bpapers\b|\bpapers\b[^.!?\n]*\b(?:omitted|excluded|skipped)\b/i,
+    );
   });
 
   it("stores digests, rejects damaged storage as a whole, and revokes loaded keys", async function () {

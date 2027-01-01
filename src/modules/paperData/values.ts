@@ -211,10 +211,12 @@ export const COMPUTED_WITH: ObjectId[] = [
   "pulse-duration",
   "pulse-shape",
   "incident-pump-power",
+  "launched-pump-power",
   "absorbed-pump-power",
   "pulse-energy",
   "peak-power",
   "optical-efficiency-incident",
+  "optical-efficiency-launched",
   "optical-efficiency-absorbed",
 ];
 
@@ -284,7 +286,7 @@ export const compute: Compute = (
       ["pulse-shape"],
     );
   }
-  for (const basis of ["incident", "absorbed"] as const)
+  for (const basis of ["incident", "launched", "absorbed"] as const)
     add(
       `optical-efficiency-${basis}`,
       ["output-power", `${basis}-pump-power`],

@@ -119,7 +119,7 @@ export function stateMark(
     icon.setAttribute("aria-hidden", "true");
     mark.append(icon, " ");
   }
-  mark.append(label);
+  mark.append(htmlElement(document, "span", label));
   return mark;
 }
 

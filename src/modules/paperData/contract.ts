@@ -37,6 +37,7 @@ export interface Act {
 
 /** An entry as it lies in both homes; its kind and body may be of a later version. */
 export interface StoredEntry {
+  dataset?: ObjectId;
   id: EntryId;
   kind: string;
   object: ObjectId;
@@ -63,6 +64,8 @@ export type EntryId = string;
 export type Author = { kind: "user" } | { kind: "client"; client: string };
 
 interface EntryOf<Kind extends string, Body> {
+  /** Dataset of the original client request, for replay only. */
+  dataset?: ObjectId;
   id: EntryId;
   kind: Kind;
   object: ObjectId;
@@ -77,6 +80,7 @@ interface EntryOf<Kind extends string, Body> {
 
 export type Entry =
   | EntryOf<"field", FieldBody>
+  | AdditionEntry
   | EntryOf<"reading", ReadingBody>
   | EntryOf<"result", ResultBody>
   /** The object is the entry's own id. */
@@ -116,7 +120,10 @@ export const BASE_UNITS: Record<Quantity, string | null> = {
   plain: null,
 };
 
+export type FieldGroup = "material" | "output" | "pulses" | "efficiency";
+
 export interface FieldBody {
+  group?: FieldGroup;
   /** Shown to the user. */
   name: string;
   /** What is measured, and against what. */
@@ -159,6 +166,10 @@ export interface PdfFile {
   key: string;
   /** MD5 of the file, lower-case hex. */
   md5: string;
+}
+
+export interface Source extends PdfFile {
+  version: "published" | "accepted" | "preprint" | "supplement";
 }
 
 export interface Place {
@@ -235,6 +246,11 @@ export interface Doubt {
 }
 
 export interface ReadingBody {
+  asked?: ObjectId[];
+  sources?: Source[];
+  seen?: PdfFile[];
+  /** Readings replaced by this entering submission. */
+  replaces?: EntryId[];
   paper: PaperPath;
   snapshot: Snapshot;
   /** null: no laser result in this paper. */
@@ -243,12 +259,28 @@ export interface ReadingBody {
   /** Given by the client: names one working session of it. */
   run: string;
   guide: string;
-  /** The first submission for a paper without anything of the user (decision 9). */
+  /** The first reading or a replacement that enters without an act of the user. */
   enters: boolean;
 }
 
+export interface AdditionBody {
+  paper: PaperPath;
+  result: ObjectId;
+  values: Values;
+  asked: ObjectId[];
+  sources: Source[];
+  seen: PdfFile[];
+  doubts: Doubt[];
+  run: string;
+  guide: string;
+}
+
+export type AdditionEntry = EntryOf<"addition", AdditionBody>;
+
 export type ResultBody =
   | {
+      asked?: ObjectId[];
+      beside?: EntryId[];
       paper: PaperPath;
       snapshot: Snapshot;
       point: OperatingPoint;
@@ -268,7 +300,31 @@ export type ResultBody =
       readings: EntryId[];
     };
 
+export interface ReadRule {
+  kinds: string[];
+  withDoi: boolean;
+}
+
+export interface Asks {
+  reads?: ReadRule;
+  extract?: ObjectId[];
+}
+
+export const DEFAULT_RULE: ReadRule = {
+  kinds: ["journalArticle", "conferencePaper"],
+  withDoi: false,
+};
+export const ALWAYS_FIELDS: ObjectId[] = ["operation-mode", "gain-medium"];
+
+export { readBy } from "./readingRule";
+
+export function extractOf(body: DatasetBody): ObjectId[] {
+  return [...new Set([...ALWAYS_FIELDS, ...(body.extract ?? body.fields)])];
+}
+
 export interface DatasetBody {
+  reads?: ReadRule;
+  extract?: ObjectId[];
   name: string;
   /** In the order of the columns. */
   fields: ObjectId[];
@@ -289,7 +345,7 @@ export interface DatasetBody {
 }
 
 export type MemberBody =
-  { state: "in"; pdfs: PdfFile[] } | { state: "out" } | { state: "undecided" };
+  { state: "in"; always?: true } | { state: "out" } | { state: "undecided" };
 
 /* ------------------------------------------------------------ the store --- */
 
@@ -382,9 +438,16 @@ export interface PaperNotices {
 }
 
 export type RowState = "checked" | "not-checked" | "doubtful";
+export type KnownField = "found" | "not-reported" | "empty";
 
 /** One operating point that counts. */
 export interface Row {
+  locked?: true;
+  added: ObjectId[];
+  known: Record<ObjectId, KnownField>;
+  /** The version of the source at each value's place. */
+  versions: Partial<Record<ObjectId, Source["version"]>>;
+  checkedBefore?: true;
   /** The object of the `reading` and `result` entries. */
   object: ObjectId;
   entry: EntryId;
@@ -395,6 +458,12 @@ export interface Row {
   state: RowState;
   /** Of the values that still stand as an AI gave them; none in a row that is checked. */
   doubts: Doubt[];
+}
+
+/** Only fields that nobody has looked for. */
+export function missingOf(row: Row, extract: ObjectId[]): ObjectId[] {
+  if (row.locked) return [];
+  return extract.filter((field) => !Object.hasOwn(row.known, field));
 }
 
 /** An entry whose kind, format or body this version does not understand. */
@@ -484,12 +553,17 @@ export interface SaveResult {
 }
 
 export interface Membership {
-  /** Names all memberships of the dataset, of papers and of points; another one after each act that changes one. */
+  /** Changes with the dataset's memberships, read rule or extraction fields. */
   state: string;
   /** As `papersOf`. */
-  papers: { paper: PaperPath; pdfs: PdfFile[] }[];
+  papers: PaperMember[];
   /** Taken out and not put back: papers, and points of papers that are in it. */
   out: { papers: PaperPath[]; points: Row[] };
+}
+
+export interface PaperMember {
+  paper: PaperPath;
+  always: boolean;
 }
 
 /** All that the window can do. */
@@ -507,19 +581,24 @@ export interface PaperStore {
   saveField(object: ObjectId | null, body: FieldBody): Promise<ObjectId>;
 
   datasets(): Promise<{ object: ObjectId; body: DatasetBody }[]>;
-  saveDataset(object: ObjectId | null, body: DatasetBody): Promise<ObjectId>;
+  saveDataset(
+    object: ObjectId | null,
+    body: DatasetBody,
+    /** The desk edits columns without changing the latest reading choices. */
+    keepAsks?: boolean,
+  ): Promise<ObjectId>;
   /** One act for all papers given: a collection, for example. */
   setMembers(
     dataset: ObjectId,
     members: { of: PaperPath | ObjectId; body: MemberBody }[],
     /** `Membership.state` as the user saw it; compared in the act. When it is another one now, nothing is written ("changed"). */
     seen?: string,
+    asks?: Asks,
   ): Promise<"saved" | "changed">;
   /**
-   * Papers that are in the dataset, with the PDFs an AI may read, in the order in which
-   * they were first put in.
+   * Papers that are in the dataset, in the order in which they were first put in.
    */
-  papersOf(dataset: ObjectId): Promise<{ paper: PaperPath; pdfs: PdfFile[] }[]>;
+  papersOf(dataset: ObjectId): Promise<PaperMember[]>;
 
   paper(path: PaperPath): Promise<PaperView>;
   /** Points of the dataset's papers that count and were not taken out. */
@@ -569,7 +648,7 @@ export interface PaperStore {
     object: ObjectId;
   }): Promise<ActAnswer>;
   /**
-   * Exactly these readings, of one paper or several, in one act. Nothing else can have
+   * Exactly these readings and additions in one act. Nothing else can have
    * changed them, so no state is asked for. A point with a result of the user stays.
    */
   dismiss(readings: EntryId[]): Promise<void>;
@@ -584,20 +663,25 @@ export interface PaperStore {
 /* -------------------------------------------------- the part for the AI --- */
 
 export interface Submission {
+  dataset: ObjectId;
+  sources: Source[];
+  /** All PDFs that were present in the client's list, whether used or not. */
+  seen: PdfFile[];
+  additions: { result: ObjectId; values: Values }[];
   paper: PaperPath;
   run: string;
   guide: string;
-  /** All operating points of the paper; empty: no laser result. */
+  /** New operating points. Both lists empty means no laser result. */
   points: OperatingPoint[];
 }
 
 /** What the service itself knows of the paper; nothing of it comes from the client. */
 export interface PaperNow {
+  kind: string | null;
   snapshot: Snapshot;
-  /**
-   * Of the PDFs that the entry of the paper names, those whose file is still the one with
-   * the MD5 of the entry, with the text of that file. One that is left out counts as not read.
-   */
+  /** PDFs of the item that are present now, by attachment key and file identity. */
+  pdfs: PdfFile[];
+  /** Pages of the sources alone. */
   pages: PdfPages[];
   /** Other items of the library with the same DOI (decision 16). */
   twins: PaperPath[];
@@ -618,15 +702,21 @@ export type FaultReason =
   | "other-unit"
   | "no-place"
   | "no-such-page"
-  /** A PDF that the entry of the paper does not name, or another file of it. */
-  | "other-pdf"
+  /** The current PDFs disagree with the submission's `seen` list or its places. */
+  | "other-pdfs"
   | "too-long"
   | "not-a-member"
   /** The paper holds nothing, and one of `twins` has data (decision 16). */
   | "duplicate"
-  | "refused-by-user";
+  | "refused-by-user"
+  | "not-asked"
+  | "unanswered"
+  | "already-there"
+  | "read-again"
+  | "no-such-result";
 
 export interface Fault {
+  addition?: number;
   /** Index in `Submission.points`; null: the whole submission. */
   point: number | null;
   field: ObjectId | null;
@@ -638,6 +728,7 @@ export type SubmitAnswer =
       kind: "taken";
       /** In the order of `Submission.points`; one for "no laser result". */
       readings: { entry: EntryId; object: ObjectId; doubts: Doubt[] }[];
+      additions: { entry: EntryId; doubts: Doubt[] }[];
       /** Not in the chart until the user decides (decision 9). */
       waits: boolean;
     }
@@ -645,27 +736,32 @@ export type SubmitAnswer =
   | { kind: "refused"; faults: Fault[] };
 
 /**
- * All that the service can reach. It writes `reading` entries and nothing else; the
+ * All that the service can reach. It writes only readings and additions. The
  * store sets client, ids, `previous`, `at` and `enters` itself.
  */
 // Its functions are its own properties and need no `this`.
 export interface ReadingPort {
+  ruleOf(dataset: ObjectId): ReadRule | null;
   fields(): Promise<Record<ObjectId, FieldBody>>;
   datasets(): Promise<{ object: ObjectId; body: DatasetBody }[]>;
-  /** Empty for a dataset that there is not. */
-  papers(dataset: ObjectId): Promise<
+  /** Empty for an unknown dataset. A supplied inventory is the PDFs present at this look. */
+  papers(
+    dataset: ObjectId,
+    pdfs?: ReadonlyMap<PaperPath, readonly PdfFile[]>,
+  ): Promise<
     {
       paper: PaperPath;
-      state: "to-read" | "read" | "doubtful" | "checked";
+      state:
+        "no-pdf" | "to-read" | "read" | "doubtful" | "checked" | "to-complete";
       rows: Row[];
     }[]
   >;
   /**
    * At once, and not as a promise: every paper that is in a dataset after the last act that
-   * has succeeded, once, with the PDFs that its entries name; with a dataset those of that
+   * has succeeded, once; with a dataset those of that
    * one, none for a dataset that is not there. After `close` it throws.
    */
-  members(dataset?: ObjectId): { paper: PaperPath; pdfs: PdfFile[] }[];
+  members(dataset?: ObjectId): PaperMember[];
   /**
    * The paper has no result and no reading that is not dismissed, and one of `twins` has
    * one, a removed result included.
@@ -673,7 +769,7 @@ export interface ReadingPort {
   isDuplicate(paper: PaperPath, twins: PaperPath[]): Promise<boolean>;
   /**
    * A submission with the same content, `run` included and without the printed labels of the
-   * pages, which the client does not send, of the same client for the same
+   * pages, which the client does not send, of the same client and dataset for the same
    * paper gives the first answer again and writes nothing, also after a new opening and
    * when its readings were dismissed since. For a paper that is not in a dataset now it is
    * refused as any other. The order in the act: member now; the first answer again; then
@@ -700,7 +796,7 @@ export interface PdfPages {
   pdf: PdfFile;
   /** One for each page; null: it could not be read. A scanned page has no blocks. */
   pages: ({ label: string | null; blocks: TextBlock[] } | null)[];
-  /** For each page: the service has given its text, of this file, to this client. */
+  /** For each page: an answer for this file has left for this client, with or without text. */
   given: boolean[];
 }
 
@@ -713,6 +809,7 @@ export type Inspect = (
   points: OperatingPoint[],
   pages: PdfPages[],
   fields: Record<ObjectId, FieldBody>,
+  base?: Values,
 ) => Inspection;
 
 /** A number in the base unit of its field, with its bounds. */
@@ -729,6 +826,7 @@ export type ComputedField =
   | "pulse-energy"
   | "peak-power"
   | "optical-efficiency-incident"
+  | "optical-efficiency-launched"
   | "optical-efficiency-absorbed";
 export interface Computed {
   field: ComputedField;
@@ -747,6 +845,7 @@ export type Compute = (
 /* ------------------------------------------------------ the first fields --- */
 
 const number = (
+  group: FieldGroup,
   name: string,
   meaning: string,
   quantity: Quantity,
@@ -755,6 +854,7 @@ const number = (
   high: number,
   labels: string[],
 ): FieldBody => ({
+  group,
   name,
   meaning,
   type: {
@@ -766,21 +866,22 @@ const number = (
   },
 });
 const choice = (
+  group: FieldGroup,
   name: string,
   meaning: string,
   choices: string[],
-): FieldBody => ({ name, meaning, type: { kind: "choice", choices } });
+): FieldBody => ({ group, name, meaning, type: { kind: "choice", choices } });
 
 /** For lasers. A field that the user saves under the same id takes its place. */
 export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
-  "operation-mode": choice("Operation mode", "Temporal operation", [
+  "operation-mode": choice("output", "Operation mode", "Temporal operation", [
     "CW",
     "Q-switched",
     "mode-locked",
     "gain-switched",
     "other",
   ]),
-  geometry: choice("Geometry", "Form of the gain medium", [
+  geometry: choice("material", "Geometry", "Form of the gain medium", [
     "waveguide",
     "bulk",
     "thin disk",
@@ -790,16 +891,18 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     "other",
   ]),
   "gain-medium": {
+    group: "material",
     name: "Gain medium",
     meaning: "Dopant and host, for example Nd:YAG",
     type: { kind: "text" },
   },
-  architecture: choice("Architecture", "Oscillator or amplifier", [
+  architecture: choice("material", "Architecture", "Oscillator or amplifier", [
     "oscillator",
     "amplifier",
     "other",
   ]),
   wavelength: number(
+    "output",
     "Laser wavelength",
     "Centre wavelength of the output",
     "length",
@@ -815,6 +918,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ],
   ),
   "output-power": number(
+    "output",
     "Average output power",
     "Average power of the output; for CW its power",
     "power",
@@ -824,20 +928,27 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ["output power", "average power", "laser power"],
   ),
   "incident-pump-power": number(
+    "efficiency",
     "Incident pump power",
-    "Pump power in front of the gain medium, or launched",
+    "Pump power in front of the gain medium",
     "power",
     "W",
     1e-6,
     1e6,
-    [
-      "incident pump power",
-      "launched pump power",
-      "pump power",
-      "pumping power",
-    ],
+    ["incident pump power", "pump power", "pumping power"],
+  ),
+  "launched-pump-power": number(
+    "efficiency",
+    "Launched pump power",
+    "Pump power coupled into the device",
+    "power",
+    "W",
+    1e-6,
+    1e6,
+    ["launched pump power", "launched pumping power"],
   ),
   "absorbed-pump-power": number(
+    "efficiency",
     "Absorbed pump power",
     "Pump power that the gain medium absorbs at this result",
     "power",
@@ -847,6 +958,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ["absorbed pump power", "absorbed pumping power", "absorbed power"],
   ),
   "threshold-power": number(
+    "efficiency",
     "Threshold",
     "Pump power at which the laser starts",
     "power",
@@ -856,8 +968,19 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ["threshold"],
   ),
   "slope-efficiency-incident": number(
+    "efficiency",
     "Slope efficiency, incident pump power",
-    "Against the incident or launched pump power",
+    "Against the incident pump power",
+    "ratio",
+    "%",
+    1e-4,
+    100,
+    ["slope efficiency"],
+  ),
+  "slope-efficiency-launched": number(
+    "efficiency",
+    "Slope efficiency, launched pump power",
+    "Against the launched pump power",
     "ratio",
     "%",
     1e-4,
@@ -865,6 +988,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ["slope efficiency"],
   ),
   "slope-efficiency-absorbed": number(
+    "efficiency",
     "Slope efficiency, absorbed pump power",
     "Against the absorbed pump power",
     "ratio",
@@ -874,6 +998,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ["slope efficiency"],
   ),
   "slope-efficiency": number(
+    "efficiency",
     "Slope efficiency, basis not stated",
     "The paper does not say against which pump power",
     "ratio",
@@ -883,8 +1008,23 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ["slope efficiency"],
   ),
   "optical-efficiency-incident": number(
+    "efficiency",
     "Optical efficiency, incident pump power",
-    "Against the incident or launched pump power",
+    "Against the incident pump power",
+    "ratio",
+    "%",
+    1e-4,
+    100,
+    [
+      "optical-to-optical efficiency",
+      "optical efficiency",
+      "conversion efficiency",
+    ],
+  ),
+  "optical-efficiency-launched": number(
+    "efficiency",
+    "Optical efficiency, launched pump power",
+    "Against the launched pump power",
     "ratio",
     "%",
     1e-4,
@@ -896,6 +1036,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ],
   ),
   "optical-efficiency-absorbed": number(
+    "efficiency",
     "Optical efficiency, absorbed pump power",
     "Against the absorbed pump power",
     "ratio",
@@ -909,6 +1050,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ],
   ),
   "optical-efficiency": number(
+    "efficiency",
     "Optical efficiency, basis not stated",
     "The paper does not say against which pump power",
     "ratio",
@@ -922,6 +1064,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ],
   ),
   "pulse-duration": number(
+    "pulses",
     "Pulse duration",
     "Full width at half maximum",
     "time",
@@ -931,6 +1074,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ["pulse duration", "pulse width", "pulse length"],
   ),
   "repetition-rate": number(
+    "pulses",
     "Repetition rate",
     "Pulses for each second",
     "frequency",
@@ -940,6 +1084,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ["repetition rate", "repetition frequency", "pulse rate"],
   ),
   "pulse-energy": number(
+    "pulses",
     "Pulse energy",
     "Energy of one pulse",
     "energy",
@@ -949,6 +1094,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     ["pulse energy"],
   ),
   "peak-power": number(
+    "pulses",
     "Peak power",
     "Highest power within a pulse",
     "power",
@@ -957,12 +1103,14 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     1e17,
     ["peak power"],
   ),
-  "pulse-shape": choice("Pulse shape", "Needed to compute the peak power", [
-    "gaussian",
-    "sech2",
-    "other",
-  ]),
+  "pulse-shape": choice(
+    "pulses",
+    "Pulse shape",
+    "Needed to compute the peak power",
+    ["gaussian", "sech2", "other"],
+  ),
   "beam-quality": number(
+    "output",
     "Beam quality M²",
     "Dimensionless, 1 is the best",
     "plain",

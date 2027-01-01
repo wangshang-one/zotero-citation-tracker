@@ -6,7 +6,6 @@ import {
   A,
   B,
   DATASET,
-  PDF,
   SNAPSHOT,
   now,
   num,
@@ -225,7 +224,7 @@ describe("The view of the data: datasets and table", function () {
       const snapshot = { ...paper.snapshot, firstAuthor, year };
       f.papers.set(A, { ...paper, snapshot });
       await f.store.setMembers(f.dataset, [
-        { of: added, body: { state: "in", pdfs: [] } },
+        { of: added, body: { state: "in" } },
       ]);
       await until(() => said().includes(firstAuthor), "the author of now");
       await page.drawn();
@@ -279,7 +278,7 @@ describe("The view of the data: datasets and table", function () {
       assert.equal(answer.kind, "saved");
       const { rows } = await f.store.paper(paper);
       await f.store.setMembers(f.dataset, [
-        { of: paper, body: { state: "in", pdfs: [] } },
+        { of: paper, body: { state: "in" } },
       ]);
       drawn.push({
         object: rows[0].object,
@@ -412,7 +411,7 @@ describe("The view of the data: datasets and table", function () {
     for (const paper of [A, B, C, D, E]) f.papers.set(paper, same());
     await f.store.setMembers(
       f.dataset,
-      [C, D, E].map((of) => ({ of, body: { state: "in", pdfs: [PDF] } })),
+      [C, D, E].map((of) => ({ of, body: { state: "in" } })),
     );
     await submit(f.store);
     for (const paper of [C, D])
@@ -436,7 +435,7 @@ describe("The view of the data: datasets and table", function () {
     f.papers.set(E, { ...same(), sameDoi: [A] });
     // Zotero is asked again when a membership has changed.
     await f.store.setMembers(f.dataset, [
-      { of: "users/7/items/JJJJ9999", body: { state: "in", pdfs: [] } },
+      { of: "users/7/items/JJJJ9999", body: { state: "in" } },
     ]);
     await until(() => page.rows.length === 6, "one more paper");
     await page.drawn();

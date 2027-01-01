@@ -20,6 +20,7 @@ import { startPaperService } from "../src/modules/paperData/paperService";
 import {
   A,
   B,
+  DATASET,
   PDF,
   SNAPSHOT,
   environment,
@@ -292,15 +293,23 @@ export function unavailable(response: Awaited<ReturnType<typeof wire>>) {
 
 export const nameOf = (path: PaperPath) =>
   path.startsWith("users/") ? path.split("/").at(-1)! : path;
-export const pageRequest = (paper = nameOf(A), pdf = PDF.key, pages = [1]) =>
-  call("read_paper", { paper, pdf, pages });
+export const pageRequest = (
+  paper = nameOf(A),
+  pdf = PDF.key,
+  pages = [1],
+  dataset = DATASET.name,
+) => call("read_paper", { dataset, paper, pdf, pages });
 
 export function draft(
   guide: string,
   overrides: Partial<SubmitInput> = {},
 ): SubmitInput {
   const { name, why, values } = point();
+  const place = { pdf: PDF, page: 1, source: "text" } as const;
   return {
+    dataset: DATASET.name,
+    seen: [PDF],
+    sources: [{ ...PDF, version: "published" }],
     paper: nameOf(A),
     run: "wire run",
     guide,
@@ -309,9 +318,17 @@ export function draft(
         name,
         why,
         values: {
+          "operation-mode": {
+            value: { kind: "choice", choice: "CW" },
+            place: { ...place },
+          },
+          "gain-medium": {
+            value: { kind: "text", text: "Nd:YAG" },
+            place: { ...place },
+          },
           "output-power": {
             value: values["output-power"].value,
-            place: { pdf: PDF, page: 1, source: "text" },
+            place,
           },
         },
       },
@@ -327,9 +344,14 @@ export function draftAt(
   number: string,
 ) {
   const input = draft(guide, { paper });
+  input.seen = [pdf];
+  input.sources = [{ ...pdf, version: "published" }];
+  const place = { pdf, page: 1, source: "text" } as const;
+  for (const held of Object.values(input.points[0].values))
+    held.place = { ...place };
   input.points[0].values["output-power"] = {
     value: { kind: "number", number, unit: "mW" },
-    place: { pdf, page: 1, source: "text" },
+    place,
   };
   return input;
 }
@@ -351,9 +373,10 @@ export async function serviceFixture(
     [A, B].map((path) => [
       path,
       {
+        kind: "journalArticle",
         snapshot: { ...SNAPSHOT, title: "Released " + nameOf(path) },
         authors: [SNAPSHOT.firstAuthor],
-        pdfs: [{ key: PDF.key, name: "Released PDF" }],
+        pdfs: [{ key: PDF.key, name: "Released PDF", added: "2027-01-01" }],
         sameDoi: [],
       },
     ]),

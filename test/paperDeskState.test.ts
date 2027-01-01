@@ -12,6 +12,8 @@ import {
   savePoint,
   submission,
   submit,
+  askFor,
+  readingPoint,
 } from "./paperDataFixtures";
 import {
   cleanupDesk,
@@ -76,6 +78,8 @@ describe("Paper desk: acts use the drawn state", function () {
         async function () {
           const f = await deskFixture({ conflict: act === "settleConflict" });
           const { store, desk } = f;
+          if (act === "settleConflict")
+            await askFor(store, f.dataset, [power, "absorbed-pump-power"]);
           // The conflict fixture has already removed a 38 mW output.
           const otherPoint =
             act === "settleConflict"
@@ -176,6 +180,7 @@ describe("Paper desk: acts use the drawn state", function () {
             assert.isUndefined(row);
             assert.propertyVal(last.body, "removed", true);
           } else {
+            const original = readingPoint(point());
             const expected =
               act === "take"
                 ? freshEntry.waiting.find(
@@ -195,17 +200,18 @@ describe("Paper desk: acts use the drawn state", function () {
                         },
                       }
                     : {
-                        ...point(),
+                        ...original,
                         values:
                           act === "save"
                             ? {
-                                ...point().values,
+                                ...original.values,
                                 [hidden]: {
+                                  ...original.values[hidden],
                                   value: { kind: "text", text: "Nd:YAG" },
-                                  place: null,
+                                  placeOfEarlier: true,
                                 },
                               }
-                            : point().values,
+                            : original.values,
                       };
             assert.deepEqual(row?.point, expected);
             assert.deepEqual(last.body.point, expected);
@@ -220,7 +226,7 @@ describe("Paper desk: acts use the drawn state", function () {
 
   it("requires a second check when a hidden field of the drawn row changes", async function () {
     const f = await deskFixture();
-    const first = point();
+    const first = readingPoint(point());
     first.values[hidden] = {
       value: { kind: "text", text: "Nd:YAG" },
       place: first.values[power].place,
@@ -271,7 +277,7 @@ describe("Paper desk: acts use the drawn state", function () {
 
   it("saves exactly the drawn revision while a later reading and later typing leave it stale", async function () {
     const f = await deskFixture();
-    const initial = point();
+    const initial = readingPoint(point());
     initial.values[hidden] = {
       value: { kind: "text", text: "Yb:YAG" },
       place: initial.values[power].place,
@@ -306,6 +312,7 @@ describe("Paper desk: acts use the drawn state", function () {
     await f.settled();
     const last = (await resultHistory(f.store, object)).at(-1)!;
     assert.deepEqual(last.body.point.values, {
+      ...initial.values,
       [power]: {
         value: num("121", "mW"),
         place: initial.values[power].place,

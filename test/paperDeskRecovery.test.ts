@@ -5,13 +5,14 @@ import {
   B,
   ACT_STEPS,
   DATASET,
-  PDF,
   acts,
   logText,
   now,
   point,
   submission,
   submit,
+  askFor,
+  readingPoint,
 } from "./paperDataFixtures";
 import {
   C,
@@ -57,6 +58,8 @@ describe("Paper desk: failed acts and real recovery", function () {
             conflict: action === "settleConflict",
           });
           const { store, desk, dataset } = f;
+          if (action === "settleConflict")
+            await askFor(store, dataset, [power, "absorbed-pump-power"]);
           const [first] = (await submit(store)).readings;
           // The conflict fixture has already removed a 38 mW output.
           const waitingPoint =
@@ -90,6 +93,7 @@ describe("Paper desk: failed acts and real recovery", function () {
           const proposal =
             action === "add" ? await desk.propose(seen, { papers: [C] }) : null;
           const datasetBody = { ...DATASET, name: "New dataset" };
+          const failedPoint = readingPoint(point("47"));
 
           const calls = {
             save: () => desk.save(card),
@@ -108,7 +112,10 @@ describe("Paper desk: failed acts and real recovery", function () {
             submit: () =>
               store
                 .readings("Codex")
-                .submit(submission([point("47")], "failed client"), now()),
+                .submit(
+                  { ...submission([failedPoint], "failed client"), dataset },
+                  now(),
+                ),
           };
           const before = await acts(f.env);
           const beforeView = await store.paper(A);
@@ -224,7 +231,7 @@ describe("Paper desk: failed acts and real recovery", function () {
               case "take":
                 assert.deepInclude(
                   paper.rows.find(({ object }) => object === waiting.object),
-                  { point: waitingPoint, state: "not-checked" },
+                  { point: readingPoint(waitingPoint), state: "not-checked" },
                 );
                 break;
               case "dismiss":
@@ -243,7 +250,10 @@ describe("Paper desk: failed acts and real recovery", function () {
                 });
                 break;
               case "add":
-                assert.deepInclude(members, { paper: C, pdfs: [PDF] });
+                assert.deepInclude(members, {
+                  paper: C,
+                  always: false,
+                });
                 assert.deepEqual(members, membership.papers);
                 break;
               case "takeOutPaper":
@@ -263,7 +273,7 @@ describe("Paper desk: failed acts and real recovery", function () {
               case "submit":
                 assert.deepInclude(
                   paper.waiting.map(({ body }) => body.point),
-                  point("47"),
+                  failedPoint,
                 );
             }
           }

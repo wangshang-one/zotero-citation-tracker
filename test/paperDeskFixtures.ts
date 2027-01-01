@@ -25,6 +25,8 @@ import {
   close,
   environment,
   prepared,
+  handwrittenReading,
+  readingPoint,
   resultEntry,
   append,
   point,
@@ -48,9 +50,14 @@ export const sourcePlace = {
 
 export function libraryPaper(title: string, keys = [PDF.key]): ZoteroPaper {
   return {
+    kind: "journalArticle",
     snapshot: { ...SNAPSHOT, title },
     authors: ["Author of " + title],
-    pdfs: keys.map((key) => ({ key, name: title + " PDF " + key })),
+    pdfs: keys.map((key) => ({
+      key,
+      name: title + " PDF " + key,
+      added: "2027-01-01",
+    })),
     sameDoi: [],
   };
 }
@@ -95,7 +102,14 @@ export async function deskFixture(
   if (options.equalConflict) {
     seededObject = await seedEqualConflict(env, seed);
   } else if (options.conflict || options.locked) {
-    const [row] = (await savePoint(seed)).rows;
+    const [row] = (
+      await savePoint(
+        seed,
+        options.conflict
+          ? handwrittenReading(point("38", "By hand"))
+          : undefined,
+      )
+    ).rows;
     seededObject = row.object;
     const base = { paper: A, snapshot: SNAPSHOT, readings: [] };
     const last = (await acts(env)).at(-1)!.number;
@@ -108,7 +122,9 @@ export async function deskFixture(
     const corrected = resultEntry(
       {
         ...base,
-        point: point("53", "Other head", power, null),
+        point: options.conflict
+          ? handwrittenReading(point("53", "Other head"))
+          : point("53", "Other head", power, null),
         checked: true,
         doubts: [],
       },
@@ -180,7 +196,8 @@ export async function deskFixture(
       part,
       library: {
         paper: (paper) => partsForDesk.library.paper(paper),
-        still: (paper, keys) => partsForDesk.library.still(paper, keys),
+        still: (paper, keys, rule) =>
+          partsForDesk.library.still(paper, keys, rule),
       },
       text: { md5: (paper, key) => partsForDesk.text.md5(paper, key) },
       papersIn: (collection) => partsForDesk.papersIn(collection),
@@ -250,7 +267,7 @@ export async function seedEqualConflict(
   const base = {
     paper: A,
     snapshot: row.snapshot,
-    point: point(),
+    point: readingPoint(point()),
   };
   const checked = resultEntry(
     { ...base, checked: true, doubts: [], readings: [one.entry] },

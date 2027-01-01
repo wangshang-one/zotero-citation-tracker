@@ -15,6 +15,8 @@ import {
   point,
   submission,
   submit,
+  askFor,
+  readingPoint,
 } from "./paperDataFixtures";
 import {
   cleanupDesk,
@@ -63,6 +65,7 @@ describe("Paper desk: values, doubt, provenance and conflicts", function () {
       "shows " + reason + " on the row, whole card and To look at",
       async function () {
         const f = await deskFixture();
+        await askFor(f.store, f.dataset, Object.keys(draft.values));
         // Synthetic dependency blocks isolate projection; recorded PDF parsing is tested by package 1.
         const pages = now();
         if (blank) pages.pages[0].pages[0]!.blocks = [];
@@ -219,7 +222,7 @@ describe("Paper desk: values, doubt, provenance and conflicts", function () {
           assert.deepInclude(view.rows[0], {
             state: "doubtful",
             doubts,
-            point: point(),
+            point: readingPoint(point()),
           });
           assert.deepEqual(
             view.waiting.map(({ entry }) => entry),
@@ -267,6 +270,7 @@ describe("Paper desk: values, doubt, provenance and conflicts", function () {
         settlement,
       async function () {
         const f = await deskFixture();
+        await askFor(f.store, f.dataset, [power, "wavelength"]);
         const initial = point();
         initial.values.wavelength = {
           value: num("99", "nm"),
@@ -391,6 +395,7 @@ describe("Paper desk: values, doubt, provenance and conflicts", function () {
   it("confirms only the selected field's earlier place", async function () {
     const f = await deskFixture();
     const pump = "absorbed-pump-power";
+    await askFor(f.store, f.dataset, [power, pump]);
     const pumpPlace = { ...sourcePlace, page: 1, label: "2" };
     const initial = point();
     initial.values[pump] = { value: num("210", "mW"), place: pumpPlace };
@@ -423,7 +428,10 @@ describe("Paper desk: values, doubt, provenance and conflicts", function () {
       },
     } satisfies OperatingPoint["values"];
     const [saved] = (await f.store.paper(A)).rows;
-    assert.deepEqual(saved.point.values, expected);
+    assert.deepEqual(saved.point.values, {
+      ...readingPoint(initial).values,
+      ...expected,
+    });
 
     const redrawn = await f.openCard(reading.object);
     assert.deepInclude(
@@ -538,9 +546,13 @@ describe("Paper desk: values, doubt, provenance and conflicts", function () {
             const retry = point();
             retry.values[power].value = num(number, "W");
             const before = await logText(f.env);
-            const answer = await f.store
-              .readings("Codex")
-              .submit(submission([retry], "return " + index), now());
+            const answer = await f.store.readings("Codex").submit(
+              {
+                ...submission([retry], "return " + index),
+                dataset: f.dataset,
+              },
+              now(),
+            );
             assert.equal(answer.kind, "refused");
             if (answer.kind === "refused")
               assert.include(
@@ -581,7 +593,7 @@ describe("Paper desk: values, doubt, provenance and conflicts", function () {
       seen.waiting.map(({ entry }) => entry),
       [waiting.entry],
     );
-    assert.deepEqual(seen.waiting[0].body.point, point());
+    assert.deepEqual(seen.waiting[0].body.point, readingPoint(point()));
   });
 
   it("shows a locked result and refuses to edit, check or remove it", async function () {

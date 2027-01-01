@@ -138,7 +138,6 @@ export function drawProposal(
 ) {
   const { document } = drawing;
   const group = htmlElement(document, "div");
-  group.append(htmlElement(document, "p", words("grant")));
   for (const entry of proposal.papers) {
     const { paper, snapshot, now, duplicateOf, pdfs } = entry;
     const section = htmlElement(document, "section");
@@ -152,7 +151,6 @@ export function drawProposal(
       paperName(snapshot),
       (checked) => {
         choices.set(paper, checked);
-        syncTicks();
         drawing.redraw();
       },
     );
@@ -160,82 +158,24 @@ export function drawProposal(
     if (from === "add-papers" || now !== "in")
       title.append(htmlElement(document, "small", words(`proposal-${now}`)));
     section.append(title);
-    const note = htmlElement(
-      document,
-      "small",
-      words(
-        pdfs.some(({ md5, otherFile }) => !md5 || otherFile)
-          ? "grants-stay-file"
-          : "grants-stay",
-      ),
-    );
-    note.className = "data-secondary";
-    if (now === "in") section.append(note);
+    if (snapshot && !pdfs)
+      title.append(htmlElement(document, "small", words("no-pdf")));
     if (duplicateOf?.length)
       section.append(htmlElement(document, "p", words("duplicate-grant")));
-    const files = pdfs.map((pdf) => {
-      const row = htmlElement(document, "div");
-      row.className = "data-proposed-pdf";
-      const fileTick = tick(document, pdf.key, pdf.name, (checked) => {
-        choices.set(pdfChoice(paper, pdf), checked);
-        drawing.redraw();
-      });
-      row.append(fileTick.label);
-      const changedPdf = pdf.otherFile ? htmlElement(document, "small") : null;
-      if (changedPdf) row.append(changedPdf);
-      const unreadableGrant =
-        !pdf.md5 && now === "in"
-          ? htmlElement(document, "small", words("unreadable-grant"))
-          : null;
-      if (!pdf.md5)
-        row.append(htmlElement(document, "small", words("unreadable-pdf")));
-      if (unreadableGrant) row.append(unreadableGrant);
-      section.append(row);
-      return { input: fileTick.input, changedPdf, unreadableGrant };
-    });
-    function syncTicks() {
-      const drawn = paperWithTicks(entry, choices);
-      paperTick.input.checked = drawn.ticked;
-      paperTick.input.disabled = pending || !snapshot;
-      note.hidden = drawn.ticked;
-      for (const [
-        index,
-        { input, changedPdf, unreadableGrant },
-      ] of files.entries()) {
-        const pdf = drawn.pdfs[index];
-        input.checked = pdf.ticked;
-        input.disabled = pending || !drawn.ticked || !pdf.md5;
-        if (changedPdf)
-          changedPdf.textContent = words(
-            input.disabled ? "changed-pdf-disabled" : "changed-pdf",
-          );
-        if (unreadableGrant) unreadableGrant.hidden = !drawn.ticked;
-      }
-    }
-    syncTicks();
+    paperTick.input.checked = paperWithTicks(entry, choices).ticked;
+    paperTick.input.disabled = pending || !snapshot;
     group.append(section);
   }
+  group.append(htmlElement(document, "p", words("grant")));
   return group;
 }
-
-const pdfChoice = (paper: string, pdf: ProposedPaper["pdfs"][number]) =>
-  JSON.stringify([paper, pdf.key, pdf.md5]);
 
 export function keepProposalChoices(
   proposal: Proposal,
   choices: Map<string, boolean>,
 ) {
   const keys = new Set(
-    proposal.papers.flatMap(({ paper, snapshot, pdfs }) =>
-      snapshot
-        ? [
-            paper,
-            ...pdfs
-              .filter(({ md5 }) => md5 !== null)
-              .map((pdf) => pdfChoice(paper, pdf)),
-          ]
-        : [],
-    ),
+    proposal.papers.flatMap(({ paper, snapshot }) => (snapshot ? [paper] : [])),
   );
   for (const key of choices.keys()) if (!keys.has(key)) choices.delete(key);
 }
@@ -254,17 +194,9 @@ function paperWithTicks(
   entry: ProposedPaper,
   choices: Map<string, boolean>,
 ): ProposedPaper {
-  const { snapshot, paper, now, pdfs } = entry;
-  const ticked = !!snapshot && (choices.get(paper) ?? entry.ticked);
   return {
     ...entry,
-    ticked,
-    pdfs: pdfs.map((pdf) => ({
-      ...pdf,
-      ticked: ticked
-        ? !!pdf.md5 && (choices.get(pdfChoice(paper, pdf)) ?? pdf.ticked)
-        : now === "in" && pdf.ticked,
-    })),
+    ticked: !!entry.snapshot && (choices.get(entry.paper) ?? entry.ticked),
   };
 }
 

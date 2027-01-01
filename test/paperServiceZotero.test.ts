@@ -9,6 +9,7 @@ import { zoteroPapers } from "../src/modules/paperData/zoteroPapers";
 import { zoteroDesk } from "../src/modules/paperData/zoteroDesk";
 import { zoteroText } from "../src/modules/paperData/zoteroText";
 import { DATASET, environment, logText, rejection } from "./paperDataFixtures";
+import { absent, duration, medium, mode, power } from "./paperC1Fixtures";
 import { realDelay } from "./testClock";
 import {
   call,
@@ -115,6 +116,202 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
     assert.isString(filePath);
     return { attachment, key: attachment.key, filePath: filePath as string };
   }
+
+  const unread = [{ field: null, reason: "unread-pages" }];
+  async function negativeReport(
+    f: Awaited<ReturnType<typeof serviceFixture>>,
+    path: string,
+    seen: { key: string; md5: string }[],
+    sources = seen,
+    doubts = unread,
+  ) {
+    const paper = nameOf(path);
+    const guide = tool<GuideAnswer>(await f.send(call("get_guide"))).version;
+    const form = draft(guide, {
+      paper,
+      seen,
+      sources: sources.map((pdf) => ({ ...pdf, version: "published" })),
+    });
+    form.points[0].values = Object.fromEntries(
+      [power, medium, mode, duration].map((field) => [field, absent]),
+    );
+    const answer = tool<TakenAnswer>(
+      await f.send(call("submit_readings", form)),
+    );
+    assert.deepEqual(answer.taken[0].doubts, doubts);
+    const view = await f.store.paper(path);
+    const object = view.rows[0].object;
+    const list = async () =>
+      tool<PapersAnswer>(
+        await f.send(call("list_papers", { dataset: f.dataset })),
+      ).papers.find((entry) => entry.paper === paper)!;
+    const retry = async () => {
+      const before = await logText(f.env);
+      const result = await f.send(
+        call("submit_readings", {
+          ...form,
+          run: "retry negative",
+          points: [],
+          additions: [{ result: object, values: { [duration]: absent } }],
+        }),
+      );
+      assert.deepEqual(tool(result, true), {
+        refused: "faults",
+        faults: [
+          {
+            point: null,
+            addition: 0,
+            field: duration,
+            reason: "already-there",
+          },
+        ],
+      });
+      assert.equal(await logText(f.env), before);
+    };
+    return { view, object, list, retry };
+  }
+
+  for (const scenario of [
+    "last blank",
+    "first blank",
+    "all blank",
+    "null page",
+    "unasked page",
+    "stopped blank",
+  ] as const)
+    it(`accounts for released page answers with ${scenario}`, async function () {
+      const paper = await item("Coverage specimen", "");
+      const path = pathOf(paper);
+      const first = ["first blank", "all blank"].includes(scenario)
+        ? ""
+        : released;
+      const second = scenario === "first blank" ? released : "";
+      const file = await attachment(paper, first, second);
+      const text = zoteroText();
+      const pdf = { key: file.key, md5: (await text.md5(path, file.key))! };
+      const pause = gate();
+      let stopping = false;
+      const library = zoteroPapers();
+      const f = await serviceFixture(({ parts }) => {
+        parts.library = library;
+        parts.text = {
+          ...text,
+          async read(of, key) {
+            const read = await text.read(of, key);
+            if (stopping) await pause.hold();
+            if (read && scenario === "null page")
+              return { ...read, pages: [read.pages[0], null] };
+            return read;
+          },
+        };
+      });
+      await f.store.saveDataset(f.dataset, {
+        ...DATASET,
+        extract: [power, duration],
+      });
+      const grant = () =>
+        f.store.setMembers(f.dataset, [{ of: path, body: { state: "in" } }]);
+      await grant();
+      const read = (pages: number[]) =>
+        f.send(pageRequest(nameOf(path), pdf.key, pages));
+      if (scenario === "stopped blank") {
+        const { pages } = tool<PagesAnswer>(await read([1]));
+        assert.equal(pages[0].state, "text");
+        stopping = true;
+        const response = read([2]);
+        void response.catch(() => {});
+        try {
+          await pause.entered();
+          await f.store.setMembers(f.dataset, [
+            { of: path, body: { state: "out" } },
+          ]);
+        } finally {
+          pause.release();
+          await Promise.allSettled([response]);
+        }
+        unavailable(await response);
+        stopping = false;
+        await grant();
+      } else {
+        const { pages } = tool<PagesAnswer>(
+          await read(scenario === "unasked page" ? [1] : [1, 2]),
+        );
+        assert.deepEqual(
+          pages.map(({ state }) => state),
+          {
+            "last blank": ["text", "no-text"],
+            "first blank": ["no-text", "text"],
+            "all blank": ["no-text", "no-text"],
+            "null page": ["text", "unreadable"],
+            "unasked page": ["text"],
+          }[scenario],
+        );
+      }
+      const { view, list, retry } = await negativeReport(f, path, [pdf]);
+      assert.equal(view.rows[0].known[duration], "not-reported");
+      const shown = await list();
+      assert.equal(shown.state, "doubtful");
+      assert.deepEqual(shown.results[0].missing, []);
+      await retry();
+    });
+
+  for (const finish of ["check", "disappearance"] as const)
+    it(`preserves the known negative answer beside an unreadable PDF through ${finish}`, async function () {
+      const paper = await item("Unreadable coverage specimen", "");
+      const path = pathOf(paper);
+      const good = await attachment(paper, released);
+      const broken = await attachment(paper, released);
+      await IOUtils.writeUTF8(broken.filePath, "These bytes are not a PDF");
+      const text = zoteroText();
+      const pdfs = await Promise.all(
+        [good, broken].map(async ({ key }) => ({
+          key,
+          md5: (await text.md5(path, key))!,
+        })),
+      );
+      const f = await serviceFixture(({ parts }) => {
+        parts.library = zoteroPapers();
+        parts.text = text;
+      });
+      await f.store.saveDataset(f.dataset, {
+        ...DATASET,
+        extract: [power, duration],
+      });
+      await f.store.setMembers(f.dataset, [
+        { of: path, body: { state: "in" } },
+      ]);
+      assert.equal(
+        tool<PagesAnswer>(await f.send(pageRequest(nameOf(path), good.key)))
+          .pages[0].state,
+        "text",
+      );
+      assert.deepEqual(
+        tool(await f.send(pageRequest(nameOf(path), broken.key)), true),
+        { refused: "unreadable-pdf" },
+      );
+      const { view, object, list, retry } = await negativeReport(
+        f,
+        path,
+        pdfs,
+        [pdfs[0]],
+        [],
+      );
+      assert.equal(view.rows[0].known[duration], "not-reported");
+      assert.equal(view.rows[0].state, "not-checked");
+      assert.equal((await list()).state, "read");
+      assert.deepEqual((await list()).results[0].missing, []);
+      await retry();
+      if (finish === "check")
+        assert.equal(
+          (await f.store.check({ paper: path, object, state: view.state }))
+            .kind,
+          "saved",
+        );
+      else await IOUtils.remove(broken.filePath);
+      const shown = await list();
+      assert.deepEqual(shown.results[0].missing, []);
+      assert.equal(shown.state, finish === "check" ? "checked" : "read");
+    });
 
   it("loads a cold group for each asynchronous paper lookup and keeps the synchronous check immediate", async function () {
     let groupID = 2100000000;
@@ -317,7 +514,7 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
     }
   });
 
-  it("refuses trash, a moved attachment, an unselected attachment, a collection addition and a missing file", async function () {
+  it("releases both PDFs of a member and refuses trash, moved or foreign attachments, collection additions and missing files", async function () {
     const library = zoteroPapers();
     const text = zoteroText();
     const paper = await item("Fixture released", "10.1234/zotero-craft-test-a");
@@ -354,7 +551,7 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
     await f.store.setMembers(dataset, [
       {
         of: path,
-        body: { state: "in", pdfs: [{ key: selected.key, md5: hash! }] },
+        body: { state: "in" },
       },
     ]);
     other.addToCollection(collection.id);
@@ -364,7 +561,7 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
       [paper.key, other.key],
     );
     const baseline = unavailable(
-      await f.send(pageRequest("UNKNOWN1", selected.key)),
+      await f.send(pageRequest("UNKNOWN1", selected.key, [1], dataset)),
     );
     const listed = tool<PapersAnswer>(
       await f.send(call("list_papers", { dataset })),
@@ -377,13 +574,24 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
       title: "Fixture released",
       authors: ["Optics Group"],
     });
-    assert.deepEqual(
-      listed.papers[0].pdfs.map(({ key }) => key),
-      [selected.key],
+    const extraHash = await text.md5(path, extra.key);
+    assert.match(extraHash!, /^[0-9a-f]{32}$/);
+    assert.sameDeepMembers(
+      listed.papers[0].pdfs.map(({ key, md5 }) => ({ key, md5 })),
+      [
+        { key: selected.key, md5: hash! },
+        { key: extra.key, md5: extraHash! },
+      ],
     );
     assert.notInclude(listed.papers[0].sameAs ?? [], nameOf(pathOf(twin)));
-    const read = () => f.send(pageRequest(paper.key, selected.key));
+    const read = () =>
+      f.send(pageRequest(paper.key, selected.key, [1], dataset));
     assert.include(JSON.stringify(tool<PagesAnswer>(await read())), released);
+    const second = tool<PagesAnswer>(
+      await f.send(pageRequest(paper.key, extra.key, [1], dataset)),
+    );
+    assert.deepEqual(second.pdf, { key: extra.key, md5: extraHash! });
+    assert.include(JSON.stringify(second.pages), "PRIVATE_EXTRA_871");
     const guide = tool<GuideAnswer>(await f.send(call("get_guide"))).version;
     const input = draftAt(
       guide,
@@ -391,6 +599,8 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
       { key: selected.key, md5: hash! },
       "102",
     );
+    input.dataset = dataset;
+    input.seen = listed.papers[0].pdfs.map(({ key, md5 }) => ({ key, md5 }));
     assert.lengthOf(
       tool<TakenAnswer>(await f.send(call("submit_readings", input))).taken,
       1,
@@ -405,11 +615,10 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
       state: "not-checked",
     });
     for (const request of [
-      pageRequest(twin.key, unattachedToMember.key),
-      pageRequest(other.key, selected.key),
-      pageRequest(paper.key, unattachedToMember.key),
-      pageRequest(paper.key, extra.key),
-      pageRequest(paper.key, selected.key, [2]),
+      pageRequest(twin.key, unattachedToMember.key, [1], dataset),
+      pageRequest(other.key, selected.key, [1], dataset),
+      pageRequest(paper.key, unattachedToMember.key, [1], dataset),
+      pageRequest(paper.key, selected.key, [2], dataset),
     ]) {
       const response = await f.send(request);
       assert.equal(unavailable(response), baseline);
@@ -434,6 +643,12 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
     const otherPath = pathOf(other);
     assert.isTrue(library.still(otherPath, [selected.key]));
     assert.equal(unavailable(await read()), baseline);
+    assert.equal(
+      unavailable(
+        await f.send(pageRequest(other.key, selected.key, [1], dataset)),
+      ),
+      baseline,
+    );
     selected.attachment.parentItemID = paper.id;
     await selected.attachment.saveTx();
     assert.isTrue(library.still(path, [selected.key]));
@@ -446,7 +661,7 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
     assert.isFalse(library.still(otherPath, []));
   });
 
-  it("reads a genuine empty page without counting it and rejects replacements before, during and after extraction", async function () {
+  it("reads an empty page and refuses stale inventory or a replacement during extraction", async function () {
     const library = zoteroPapers();
     const text = zoteroText();
     const paper = await item("Fixture pages", "");
@@ -471,7 +686,7 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
     await f.store.setMembers(f.dataset, [
       {
         of: path,
-        body: { state: "in", pdfs: [{ key: specimen.key, md5: md5! }] },
+        body: { state: "in" },
       },
     ]);
     const read = (pages = [1, 2]) =>
@@ -482,9 +697,9 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
         pdf("Output power 773 mW. " + changed, ""),
       );
     await replace();
-    const wrong = await read();
-    const refusal = unavailable(wrong);
-    assert.notInclude(wrong.raw, changed);
+    const refusal = unavailable(
+      await f.send(pageRequest("UNKNOWN1", specimen.key)),
+    );
     const version = tool<GuideAnswer>(await f.send(call("get_guide"))).version;
     const before = await logText(f.env);
     for (const value of ["773", "774"]) {
@@ -499,33 +714,28 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
           ),
         ),
       );
-      assert.equal(unavailable(rejected), refusal);
+      assert.deepEqual(tool(rejected, true), {
+        refused: "faults",
+        faults: [{ point: null, field: null, reason: "other-pdfs" }],
+      });
       assert.notInclude(rejected.raw, changed);
     }
     assert.equal(await logText(f.env), before);
-    // Consent to the new hash must give the new bytes even if Zotero cached old text.
+    // A new call may read the current attachment without changing membership.
     const newHash = await text.md5(path, specimen.key);
     assert.match(newHash!, /^[0-9a-f]{32}$/);
     assert.notEqual(newHash, md5);
     await f.store.setMembers(f.dataset, [
       {
         of: path,
-        body: { state: "in", pdfs: [{ key: specimen.key, md5: newHash! }] },
+        body: { state: "in" },
       },
     ]);
     assert.include(JSON.stringify(tool<PagesAnswer>(await read([1]))), changed);
     await IOUtils.write(specimen.filePath, original);
-    assert.equal(
-      unavailable(await read()),
-      refusal,
-      "changed after an earlier answer",
-    );
-    await f.store.setMembers(f.dataset, [
-      {
-        of: path,
-        body: { state: "in", pdfs: [{ key: specimen.key, md5: md5! }] },
-      },
-    ]);
+    const restored = tool<PagesAnswer>(await read());
+    assert.equal(restored.pdf.md5, md5);
+    assert.notInclude(JSON.stringify(restored), changed);
     wait = true;
     const pending = read();
     void pending.catch(() => {});
@@ -558,6 +768,8 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
           "submit_readings",
           draft(version, {
             paper: nameOf(path),
+            seen: [pages.pdf],
+            sources: [{ ...pages.pdf, version: "published" }],
             points: [],
             noLaserResult: true,
           }),
@@ -573,7 +785,7 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
     await f.store.setMembers(f.dataset, [
       {
         of: path,
-        body: { state: "in", pdfs: [{ key: specimen.key, md5: invalidHash! }] },
+        body: { state: "in" },
       },
     ]);
     assert.deepEqual(tool(await read([1]), true), {
@@ -656,7 +868,7 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
           };
         });
         await f.store.setMembers(f.dataset, [
-          { of: path, body: { state: "in", pdfs: [consent] } },
+          { of: path, body: { state: "in" } },
         ]);
         const listRequest = call("list_papers", { dataset: f.dataset });
         const readRequest = pageRequest(nameOf(path), key);
@@ -701,19 +913,24 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
             scenario === "before reading" ||
             scenario === "before submitting"
           ) {
-            // A changed PDF's display name must disappear from the list too.
-            if (scenario === "before listing") {
-              specimen.attachment.setField("title", changed);
-              await specimen.attachment.saveTx();
-            }
             await writeVersion(replacementPDF);
           }
           if (scenario === "before listing") {
             const answer = await f.send(listRequest);
             replies.push(answer);
-            assert.isEmpty(listed(answer).pdfs);
+            const current = listed(answer).pdfs;
+            assert.lengthOf(current, 1);
+            assert.equal(current[0].key, key);
+            assert.notEqual(current[0].md5, consent.md5);
           } else if (scenario === "before reading") {
-            replies.push(await f.send(readRequest));
+            const current = await f.send(readRequest);
+            if (JSON.parse(current.body).result?.isError)
+              assert.equal(unavailable(current), canonical);
+            else {
+              const extracted = tool<PagesAnswer>(current);
+              assert.notEqual(extracted.pdf.md5, consent.md5);
+              assert.include(JSON.stringify(extracted.pages), changed);
+            }
           } else if (scenario === "after extracting a page for read_paper") {
             const pending = f.send(readRequest);
             void pending.catch(() => {});
@@ -750,10 +967,19 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
           ])
             assert.notInclude(evidence, changed);
           assert.equal(log, before);
-          if (scenario !== "before listing") {
+          if (
+            scenario === "before submitting" ||
+            scenario === "while extracting text for submit_readings"
+          ) {
+            for (const reply of replies)
+              assert.deepEqual(tool(reply, true), {
+                refused: "faults",
+                faults: [{ point: null, field: null, reason: "other-pdfs" }],
+              });
+          }
+          if (scenario === "after extracting a page for read_paper")
             for (const reply of replies)
               assert.equal(unavailable(reply), canonical);
-          }
         } finally {
           Zotero.debug = debug;
           Zotero.logError = logError;

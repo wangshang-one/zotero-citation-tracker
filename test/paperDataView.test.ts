@@ -8,8 +8,6 @@ import {
   A,
   B,
   DATASET,
-  PDF,
-  PDF2,
   SNAPSHOT,
   acts,
   append,
@@ -27,6 +25,9 @@ import {
   savePoint,
   submission,
   submit,
+  askFor,
+  handwrittenReading,
+  readingPoint,
 } from "./paperDataFixtures";
 import { gate } from "./paperServiceFixtures";
 
@@ -83,7 +84,7 @@ describe("Paper store: view contract", function () {
       dataset,
       [
         { of: A, body: { state: "out" } },
-        { of: B, body: { state: "in", pdfs: [PDF2] } },
+        { of: B, body: { state: "in" } },
       ],
       old.state,
     );
@@ -106,7 +107,7 @@ describe("Paper store: view contract", function () {
     assert.equal(await competing, "changed");
     const after = await store.membership(dataset);
     assert.notEqual(after.state, old.state);
-    assert.deepEqual(after.papers, [{ paper: B, pdfs: [PDF2] }]);
+    assert.deepEqual(after.papers, [{ paper: B, always: false }]);
     assert.deepEqual(after.out, { papers: [A], points: [] });
     const observed = await reading;
     assert.deepEqual(observed, observed?.state === old.state ? old : after);
@@ -143,7 +144,7 @@ describe("Paper store: view contract", function () {
         dataset,
         [
           { of: A, body: { state: "out" } },
-          { of: B, body: { state: "in", pdfs: [PDF2] } },
+          { of: B, body: { state: "in" } },
         ],
         initial.state,
       ),
@@ -157,7 +158,7 @@ describe("Paper store: view contract", function () {
         dataset,
         [
           { of: A, body: { state: "out" } },
-          { of: B, body: { state: "in", pdfs: [PDF2] } },
+          { of: B, body: { state: "in" } },
         ],
         pointOut.state,
       ),
@@ -167,7 +168,7 @@ describe("Paper store: view contract", function () {
     versions.push(paperOut.state);
     assert.lengthOf(await acts(env), writes + 1);
     assert.deepEqual(paperOut.out, { papers: [A], points: [] });
-    assert.deepEqual(paperOut.papers, [{ paper: B, pdfs: [PDF2] }]);
+    assert.deepEqual(paperOut.papers, [{ paper: B, always: false }]);
     assert.deepEqual(
       store.readings("Claude").members(dataset),
       paperOut.papers,
@@ -176,7 +177,7 @@ describe("Paper store: view contract", function () {
     assert.equal(
       await store.setMembers(
         dataset,
-        [{ of: A, body: { state: "in", pdfs: [PDF] } }],
+        [{ of: A, body: { state: "in" } }],
         paperOut.state,
       ),
       "saved",
@@ -327,7 +328,7 @@ describe("Paper store: view contract", function () {
         "saved",
       );
       assert.deepEqual(calls, [
-        { failed: null, members: [{ paper: B, pdfs: [PDF] }] },
+        { failed: null, members: [{ paper: B, always: false }] },
       ]);
       await submit(store, submission([point()], "healthy client", B));
       assert.lengthOf(calls, 2);
@@ -342,9 +343,12 @@ describe("Paper store: view contract", function () {
       assert.deepInclude(error as object, { reason: "disk-full" });
       assert.equal(store.failed(), "disk-full");
       assert.deepEqual(calls, [
-        { failed: null, members: [{ paper: B, pdfs: [PDF] }] },
-        { failed: null, members: [{ paper: B, pdfs: [PDF] }] },
-        { failed: "disk-full", members: [{ paper: B, pdfs: [PDF] }] },
+        { failed: null, members: [{ paper: B, always: false }] },
+        { failed: null, members: [{ paper: B, always: false }] },
+        {
+          failed: "disk-full",
+          members: [{ paper: B, always: false }],
+        },
       ]);
       assert.equal(await logText(env), frozen);
       await rejection(() => store.saveDataset(null, DATASET));
@@ -404,23 +408,25 @@ describe("Paper store: view contract", function () {
       );
     assert.equal(await logText(env), before);
     assert.isNull(store.failed());
+    const adopted = readingPoint(point());
     assert.equal(
-      (await store.saveResult({ ...seen, point: point() })).kind,
+      (await store.saveResult({ ...seen, point: adopted })).kind,
       "saved",
     );
     const after = await store.paper(A);
     assert.isEmpty(after.waiting);
     assert.deepInclude(after.rows[0], {
-      point: point(),
+      point: adopted,
       doubts: waiting.doubts,
       state: "doubtful",
     });
   });
 
   it("does not guess the provenance of an equal field omitted from taken, and confirms only the named place", async function () {
-    const { store } = await prepared(await environment());
+    const { store, dataset } = await prepared(await environment());
+    await askFor(store, dataset, [power, "wavelength"]);
     const field = "wavelength";
-    const firstPoint = point();
+    const firstPoint = readingPoint(point());
     firstPoint.values[field] = {
       value: num("99", "nm"),
       place: point().values[power].place,
@@ -473,8 +479,10 @@ describe("Paper store: view contract", function () {
 
   it("refuses every value a removal replaced, also after reopening and under a new client and run", async function () {
     const env = await environment();
-    const { store } = await prepared(env);
-    const [row] = (await savePoint(store)).rows;
+    const { store, dataset } = await prepared(env);
+    const [row] = (
+      await savePoint(store, handwrittenReading(point("38", "By hand")))
+    ).rows;
     const base = { paper: A, snapshot: SNAPSHOT, readings: [] };
     const end = (await acts(env)).at(-1)!.number;
     await close(store);
@@ -488,7 +496,7 @@ describe("Paper store: view contract", function () {
         ...base,
         checked: true,
         doubts: [],
-        point: point("53", "Conflict", power, null),
+        point: handwrittenReading(point("53", "Conflict")),
       },
       row.object,
       [row.entry],
@@ -524,7 +532,10 @@ describe("Paper store: view contract", function () {
     for (const number of ["38", "53"]) {
       const answer = await recovered
         .readings("Codex")
-        .submit(submission([point(number)], "return " + number), now());
+        .submit(
+          { ...submission([point(number)], "return " + number), dataset },
+          now(),
+        );
       if (answer.kind !== "refused") assert.fail("A replaced value returned");
       assert.include(
         answer.faults.map(({ reason }) => reason),

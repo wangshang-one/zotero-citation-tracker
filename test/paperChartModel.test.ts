@@ -65,7 +65,6 @@ import {
   A,
   B,
   DATASET,
-  PDF,
   SNAPSHOT,
   acts,
   append,
@@ -82,6 +81,7 @@ import {
   savePoint,
   submission,
   submit,
+  askFor,
 } from "./paperDataFixtures";
 
 const valueOf: ValueOf = valueOfField;
@@ -2765,6 +2765,7 @@ describe("Paper data: what the chart says of its rows", function () {
 
   it("carries the doubt of a source to a computed value until it is corrected and checked", async function () {
     const { store, dataset } = await prepared(await environment());
+    await askFor(store, dataset, [power, "repetition-rate"]);
     const chart = chartWith(energy, "nJ");
     const draft = point();
     const { place } = draft.values[power];
@@ -2846,7 +2847,7 @@ describe("Paper data: what the chart says of its rows", function () {
 
   it("refuses a submission with a number that does not count, and writes nothing", async function () {
     const env = await environment();
-    const { store } = await prepared(env);
+    const { store, dataset } = await prepared(env);
     const port = store.readings("Claude");
     const before = await logText(env);
     // More than 1e100 W, less than 1e-100 W, read as zero, and two ends that are read as one.
@@ -2859,7 +2860,10 @@ describe("Paper data: what the chart says of its rows", function () {
       const outside = point("38", "Outside");
       outside.values[power].value = value;
       assert.deepEqual(
-        await port.submit(submission([point(), outside]), now()),
+        await port.submit(
+          { ...submission([point(), outside]), dataset },
+          now(),
+        ),
         {
           kind: "refused",
           faults: [{ point: 1, field: power, reason: "bad-number" }],
@@ -2874,6 +2878,7 @@ describe("Paper data: what the chart says of its rows", function () {
 
   it("counts a result of a paper without a year, and one without the value", async function () {
     const { store, dataset } = await prepared(await environment());
+    await askFor(store, dataset, [power, "absorbed-pump-power"]);
     const [drawn, without] = (
       await submit(
         store,
@@ -2900,9 +2905,7 @@ describe("Paper data: what the chart says of its rows", function () {
       (await shown(store, dataset, DATASET.chart)).view.notDrawn,
       [{ reason: "no-y", object: without.object }],
     );
-    await store.setMembers(dataset, [
-      { of: B, body: { state: "in", pdfs: [PDF] } },
-    ]);
+    await store.setMembers(dataset, [{ of: B, body: { state: "in" } }]);
     assert.lengthOf(
       (await shown(store, dataset, DATASET.chart)).view.notDrawn,
       2,

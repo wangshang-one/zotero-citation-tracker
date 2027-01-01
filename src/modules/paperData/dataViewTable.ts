@@ -140,6 +140,8 @@ export function drawTable(
     });
     const state = htmlElement(document, "td");
     state.append(stateMark(document, row.state));
+    if (Object.values(row.versions).includes("preprint"))
+      state.append(htmlElement(document, "div", words("version-preprint")));
     if (draft) state.append(htmlElement(document, "div", words("unsaved")));
     if (item?.locked) state.append(stateMark(document, "locked"));
     const snapshot = snapshotOf(row, item ? [item] : []);
@@ -209,6 +211,8 @@ export function drawTable(
             : paper.state,
       ),
     );
+    if (paper.library === "there" && !paper.pdfs)
+      state.append(htmlElement(document, "div", words("no-pdf")));
     if (paper.locked) state.append(" ", stateMark(document, "locked"));
     if (handDraft) state.append(htmlElement(document, "div", words("unsaved")));
     const title = htmlElement(

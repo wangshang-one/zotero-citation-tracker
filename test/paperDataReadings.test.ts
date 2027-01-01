@@ -9,7 +9,6 @@ import {
   A,
   rejection,
   B,
-  PDF,
   PDF2,
   SNAPSHOT,
   acts,
@@ -25,6 +24,8 @@ import {
   savePoint,
   submission,
   submit,
+  askFor,
+  readingPoint,
 } from "./paperDataFixtures";
 
 describe("Paper data: readings and decisions", function () {
@@ -37,33 +38,45 @@ describe("Paper data: readings and decisions", function () {
     const { store, dataset } = await prepared(env);
     const port = store.readings("Claude");
     const before = await logText(env);
+    const invalid = point("38", "Invalid");
+    invalid.values["unknown-field"] = point("3").values["output-power"];
     const rejected = await port.submit(
-      submission([point(), point("3", "Invalid", "unknown-field")]),
+      {
+        ...submission([point(), invalid]),
+        dataset,
+      },
       now(),
     );
     assert.equal(rejected.kind, "refused");
     assert.equal(await logText(env), before);
     assert.isEmpty((await store.paper(A)).rows);
-    const points = [point(), point("38", "Second")];
+    const points = [readingPoint(point()), readingPoint(point("38", "Second"))];
     const first = await submit(store, submission(points));
     assert.isFalse(first.waits);
     assert.lengthOf(first.readings, 2);
     for (const [index, reading] of first.readings.entries()) {
       const history = await store.history(reading.object);
-      assert.deepInclude(
-        history.find((entry) => "id" in entry && entry.id === reading.entry),
-        {
-          body: {
-            paper: A,
-            snapshot: SNAPSHOT,
-            point: points[index],
-            doubts: reading.doubts,
-            run: "first",
-            guide: "1",
-            enters: true,
-          },
-        },
+      const entry = history.find(
+        (entry) => "id" in entry && entry.id === reading.entry,
       );
+      if (!entry || !("kind" in entry) || entry.kind !== "reading")
+        assert.fail("Expected the submitted reading in history");
+      const {
+        asked: _asked,
+        seen: _seen,
+        sources: _sources,
+        replaces: _replaces,
+        ...body
+      } = entry.body;
+      assert.deepEqual(body, {
+        paper: A,
+        snapshot: SNAPSHOT,
+        point: points[index],
+        doubts: reading.doubts,
+        run: "first",
+        guide: "1",
+        enters: true,
+      });
     }
     assert.lengthOf((await acts(env)).at(-1)!.entries, 2);
     const visible = (await store.rows(dataset)).rows;
@@ -146,7 +159,8 @@ describe("Paper data: readings and decisions", function () {
   it("protects a corrected unchecked row, retains untouched doubts and imports doubts when using a waiting value", async function () {
     const env = await environment();
     const { store, dataset } = await prepared(env);
-    const original = point();
+    await askFor(store, dataset, ["output-power", "wavelength"]);
+    const original = readingPoint(point());
     original.values.wavelength = {
       ...point("1100").values["output-power"],
       value: { kind: "number", number: "1100", unit: "nm", sign: "=" },
@@ -219,11 +233,12 @@ describe("Paper data: readings and decisions", function () {
       snapshot: SNAPSHOT,
       object: row.object,
       uses: waiting.entry,
+      taken: ["output-power"],
       point: {
         ...checked.view.rows[0].point,
         values: {
           ...checked.view.rows[0].point.values,
-          ...waiting.body.point!.values,
+          "output-power": waiting.body.point!.values["output-power"],
         },
       },
     });
@@ -249,7 +264,7 @@ describe("Paper data: readings and decisions", function () {
       state: before.state,
       object,
       snapshot: SNAPSHOT,
-      point: point("101"),
+      point: readingPoint(point("101")),
     });
     assert.equal(corrected.kind, "saved");
     assert.equal(corrected.view.rows[0].state, "not-checked");
@@ -264,7 +279,8 @@ describe("Paper data: readings and decisions", function () {
   });
 
   it("clears a contradiction from the untouched value after the other value is corrected", async function () {
-    const { store } = await prepared(await environment());
+    const { store, dataset } = await prepared(await environment());
+    await askFor(store, dataset, ["output-power", "absorbed-pump-power"]);
     const draft = point();
     const place = draft.values["output-power"].place;
     draft.values["absorbed-pump-power"] = {
@@ -314,7 +330,7 @@ describe("Paper data: readings and decisions", function () {
     const view = await store.paper(A);
     const object = view.rows[0].object;
     const base = { paper: A, object, snapshot: SNAPSHOT };
-    const pointAtOldPlace = point("101");
+    const pointAtOldPlace = readingPoint(point("101"));
     const corrected = await store.saveResult({
       ...base,
       state: view.state,
@@ -358,7 +374,7 @@ describe("Paper data: readings and decisions", function () {
       object,
       snapshot: SNAPSHOT,
       state: seen.state,
-      point: point("101"),
+      point: readingPoint(point("101")),
     });
     assert.equal(reply.kind, "saved");
     const [row] = reply.view.rows;
@@ -391,7 +407,7 @@ describe("Paper data: readings and decisions", function () {
       after.waiting.map(({ entry }) => entry),
       late.readings.map(({ entry }) => entry),
     );
-    await assertRefusedEquivalent(env, store, "0.038", "Second");
+    await assertRefusedEquivalent(env, store, dataset, "0.038", "Second");
     assert.deepEqual((await store.rows(dataset)).rows, after.rows);
   });
 
@@ -417,7 +433,7 @@ describe("Paper data: readings and decisions", function () {
         act.entries.some(({ kind }) => kind === "dismiss"),
       ),
     );
-    await assertRefusedEquivalent(env, store, "0.102", "CW");
+    await assertRefusedEquivalent(env, store, dataset, "0.102", "CW");
     assert.isTrue(
       (
         await submit(
@@ -432,7 +448,7 @@ describe("Paper data: readings and decisions", function () {
   it("returns the original answer for a dismissed submission but refuses its exact resend out of the dataset", async function () {
     const env = await environment();
     const { store, dataset } = await prepared(env);
-    const draft = submission();
+    const draft = { ...submission(), dataset };
     const original = await submit(store, draft);
     await store.dismiss(original.readings.map(({ entry }) => entry));
     const dismissed = await logText(env);
@@ -524,13 +540,13 @@ describe("Paper data: readings and decisions", function () {
 
   it("refuses run and guide labels over LABEL_LENGTH without writing", async function () {
     const env = await environment();
-    const { store } = await prepared(env);
+    const { store, dataset } = await prepared(env);
     const port = store.readings("Claude");
     const prefix = await logText(env);
     const tooLong = "x".repeat(LABEL_LENGTH + 1);
     for (const key of ["run", "guide"] as const) {
       assert.deepEqual(
-        await port.submit({ ...submission(), [key]: tooLong }, now()),
+        await port.submit({ ...submission(), dataset, [key]: tooLong }, now()),
         {
           kind: "refused",
           faults: [{ point: null, field: null, reason: "too-long" }],
@@ -553,7 +569,7 @@ describe("Paper data: readings and decisions", function () {
   it("takes a waiting reading as a distinct, unchecked point of its own", async function () {
     const { store, dataset } = await prepared(await environment());
     const initial = (await savePoint(store)).rows[0];
-    const draft = point("102", "Waiting");
+    const draft = readingPoint(point("102", "Waiting"));
     const result = await submit(store, submission([draft]));
     const [waiting] = result.readings;
     const view = await store.paper(A);
@@ -608,15 +624,15 @@ describe("Paper data: readings and decisions", function () {
     it(
       "marks a no-result submission doubtful when " + missing,
       async function () {
-        const { store, dataset } = await prepared(await environment());
+        const env = await environment();
+        const { store, dataset } = await prepared(env);
         const current = now();
         if (missing === "empty text") current.pages[0].pages[0]!.blocks = [];
         if (missing === "unreadable") current.pages[0].pages[0] = null;
         if (missing === "never requested") current.pages[0].given[0] = false;
         if (missing === "second PDF unread") {
-          await store.setMembers(dataset, [
-            { of: A, body: { state: "in", pdfs: [PDF, PDF2] } },
-          ]);
+          await store.setMembers(dataset, [{ of: A, body: { state: "in" } }]);
+          current.pdfs.push(PDF2);
           current.pages.push({
             ...current.pages[0],
             pdf: PDF2,
@@ -624,15 +640,18 @@ describe("Paper data: readings and decisions", function () {
           });
         }
         if (missing === "none named") {
-          await store.setMembers(dataset, [
-            { of: A, body: { state: "in", pdfs: [] } },
-          ]);
+          await store.setMembers(dataset, [{ of: A, body: { state: "in" } }]);
           current.pages = [];
+          current.pdfs = [];
         }
         const answer = await submit(store, submission([]), current);
         assert.deepEqual(answer.readings[0].doubts, [
           { field: null, reason: "unread-pages" },
         ]);
+        const [reading] = (await acts(env)).at(-1)!.entries;
+        assert.deepInclude(reading.body, {
+          seen: current.pdfs,
+        });
         assert.deepEqual(
           (await store.paper(A)).nothing?.doubts,
           answer.readings[0].doubts,
@@ -647,6 +666,7 @@ describe("Paper data: readings and decisions", function () {
 async function assertRefusedEquivalent(
   env: PaperEnvironment,
   store: PaperStore,
+  dataset: string,
   number: string,
   name: string,
 ) {
@@ -656,7 +676,7 @@ async function assertRefusedEquivalent(
   const frozen = await logText(env);
   const retry = await store
     .readings("Codex")
-    .submit(submission([draft], "New run"), now());
+    .submit({ ...submission([draft], "New run"), dataset }, now());
   assert.equal(retry.kind, "refused");
   if (retry.kind === "refused")
     assert.include(

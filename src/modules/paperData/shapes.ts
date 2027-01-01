@@ -7,6 +7,8 @@ import {
   type MemberBody,
   type OperatingPoint,
   type Snapshot,
+  type PdfFile,
+  type Source,
   type StoredEntry,
   type Submission,
   type UnknownEntry,
@@ -72,9 +74,18 @@ export const isValue = either(
   record({ kind: only("text"), text }),
   record({ kind: only("not-reported") }),
 );
-export const isPdfFile = record({
+const file: Record<string, Is> = {
   key: (key) => text(key) && /^[A-Z0-9]{8}$/.test(key as string),
   md5: (md5) => text(md5) && /^[0-9a-f]{32}$/.test(md5 as string),
+};
+export const isPdfFile = record(file);
+export const sameFile = (a: PdfFile, b: PdfFile) =>
+  a.key === b.key && a.md5 === b.md5;
+export const versionOf = (sources: Source[] | undefined, pdf: PdfFile) =>
+  sources?.find((one) => sameFile(one, pdf))?.version;
+export const isSource = record({
+  ...file,
+  version: only("published", "accepted", "preprint", "supplement"),
 });
 const place = record(
   {
@@ -115,56 +126,92 @@ const doubts = list(
     ),
   }),
 );
-const field = record({
-  name: text,
-  meaning: text,
-  type: either(
-    record(
-      {
-        kind: only("number"),
-        quantity: (quantity) => Object.hasOwn(BASE_UNITS, quantity as string),
-        unit: either(text, nothing),
-        labels: list(text),
-      },
-      { limits: record({ low: finite, high: finite }) },
+const field = record(
+  {
+    name: text,
+    meaning: text,
+    type: either(
+      record(
+        {
+          kind: only("number"),
+          quantity: (quantity) => Object.hasOwn(BASE_UNITS, quantity as string),
+          unit: either(text, nothing),
+          labels: list(text),
+        },
+        { limits: record({ low: finite, high: finite }) },
+      ),
+      record({ kind: only("choice"), choices: list(text) }),
+      record({ kind: only("text") }),
     ),
-    record({ kind: only("choice"), choices: list(text) }),
-    record({ kind: only("text") }),
-  ),
-});
-const dataset = record({
-  name: text,
-  fields: list(text),
-  instructions: text,
-  chart: either(
-    record({
-      x: text,
-      y: text,
-      unit: either(text, nothing),
-      scale: only("linear", "log"),
-      group: either(text, nothing),
-    }),
-    nothing,
-  ),
-});
+  },
+  { group: only("material", "output", "pulses", "efficiency") },
+);
+const kinds: Is = (value) =>
+  Array.isArray(value) &&
+  value.length >= 1 &&
+  value.length <= 60 &&
+  new Set(value).size === value.length &&
+  value.every((k) => typeof k === "string" && /^[a-zA-Z][a-zA-Z0-9]*$/.test(k));
+const asks = { reads: record({ kinds, withDoi: flag }), extract: list(text) };
+export const isAsks = record({}, asks);
+const dataset = record(
+  {
+    name: text,
+    fields: list(text),
+    instructions: text,
+    chart: either(
+      record({
+        x: text,
+        y: text,
+        unit: either(text, nothing),
+        scale: only("linear", "log"),
+        group: either(text, nothing),
+      }),
+      nothing,
+    ),
+  },
+  asks,
+);
 const member = either(
-  record({ state: only("in"), pdfs: list(isPdfFile) }),
+  record({ state: only("in") }, { pdfs: list(isPdfFile), always: only(true) }),
   record({ state: only("out", "undecided") }),
 );
 const result = { paper, snapshot, point, readings: list(text) };
 const BODIES: Record<Entry["kind"], Is> = {
   field,
-  reading: record({
+  reading: record(
+    {
+      paper,
+      snapshot,
+      point: either(sentPoint, nothing),
+      doubts,
+      run: text,
+      guide: text,
+      enters: flag,
+    },
+    {
+      asked: list(text),
+      sources: list(isSource),
+      seen: list(isPdfFile),
+      replaces: list(text),
+    },
+  ),
+  addition: record({
     paper,
-    snapshot,
-    point: either(sentPoint, nothing),
+    result: text,
+    values: each(record(held)),
+    asked: list(text),
+    sources: list(isSource),
+    seen: list(isPdfFile),
     doubts,
     run: text,
     guide: text,
-    enters: flag,
   }),
   result: either(
-    record({ ...result, checked: flag, doubts }),
+    record(
+      { ...result, checked: flag, doubts },
+      { asked: list(text), beside: list(text) },
+    ),
     record({ ...result, removed: only(true) }),
   ),
   dismiss: record({ readings: list(text) }),
@@ -175,9 +222,13 @@ const user = record({ kind: only("user") });
 const client = record({ kind: only("client"), client: text });
 
 export const isSubmission = record({
+  sources: Array.isArray,
+  seen: list(isPdfFile),
   paper,
   run: text,
   guide: text,
+  dataset: text,
+  additions: list(record({ result: text, values: each(record(held)) })),
   points: list(sentPoint),
 }) as (value: unknown) => value is Submission;
 export const isPoint = point as (value: unknown) => value is OperatingPoint;
@@ -216,8 +267,13 @@ export function unknownIn(
   if (entry.format !== ENTRY_FORMAT) return "format";
   if (!Object.hasOwn(BODIES, entry.kind)) return "kind";
   const kind = entry.kind as Entry["kind"];
-  // Only the user makes anything else than a reading, whatever a file says.
-  const by = kind === "reading" ? client : user;
+  if (
+    kind === "addition" &&
+    (entry.object !== entry.id || entry.previous.length)
+  )
+    return "body";
+  if (entry.dataset !== undefined && !text(entry.dataset)) return "body";
+  const by = kind === "reading" || kind === "addition" ? client : user;
   return by(entry.by) && BODIES[kind](entry.body) ? null : "body";
 }
 

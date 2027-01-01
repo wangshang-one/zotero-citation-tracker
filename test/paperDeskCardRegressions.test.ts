@@ -133,7 +133,7 @@ describe("Paper desk: card confirmation regressions", function () {
                 });
           if (dataset !== f.dataset)
             await f.store.setMembers(dataset, [
-              { of: A, body: { state: "in", pdfs: [] } },
+              { of: A, body: { state: "in" } },
             ]);
           const original = await f.openCard(reading.object);
           if (act === "save")

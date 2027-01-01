@@ -10,6 +10,7 @@ import {
   type PaperView,
   type Place,
   type RowState,
+  type Row,
   type SaveResult,
   type Snapshot,
   type Value,
@@ -52,6 +53,9 @@ export interface Picture extends Target {
   state: string;
   snapshot: Snapshot | null;
   rowState: RowState | null;
+  versions: Row["versions"];
+  added: ObjectId[];
+  checkedBefore?: true;
   name: string;
   why: OperatingPoint["why"];
   values: Values;
@@ -76,6 +80,9 @@ export function pictureOf(
     state: view.state,
     snapshot: row?.snapshot ?? null,
     rowState: row?.state ?? null,
+    versions: row?.versions ?? {},
+    added: row?.added ?? [],
+    checkedBefore: row?.checkedBefore,
     name: row?.point.name ?? (object === null ? "" : (last?.name ?? "")),
     why: row?.point.why ?? (object === null ? "other" : (last?.why ?? "other")),
     values: row?.point.values ?? {},

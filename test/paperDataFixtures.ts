@@ -8,6 +8,7 @@ import {
   type OperatingPoint,
   type PaperEnvironment,
   type PaperNow,
+  type Source,
   type PaperStep,
   type PaperStopReason,
   type PaperStore,
@@ -32,6 +33,7 @@ export const DATASET: DatasetBody & {
 } = {
   name: "Waveguides",
   fields: ["output-power"],
+  extract: ["output-power"],
   instructions: "One point per operating condition",
   chart: {
     x: "year",
@@ -41,6 +43,37 @@ export const DATASET: DatasetBody & {
     group: null,
   },
 };
+
+export const extractionBasics = ["operation-mode", "gain-medium"] as const;
+
+/** Complete a synthetic AI answer, retaining explicit values and source places. */
+export function readingPoint(
+  point: OperatingPoint,
+  fields: readonly string[] = [],
+): OperatingPoint {
+  const place =
+    Object.values(point.values).find((held) => held.place)?.place ?? null;
+  const absent = { value: { kind: "not-reported" }, place: null } as const;
+  const values: OperatingPoint["values"] = {
+    "operation-mode": place
+      ? { value: { kind: "choice", choice: "CW" }, place }
+      : absent,
+    "gain-medium": place
+      ? { value: { kind: "text", text: "Nd:YLF" }, place }
+      : absent,
+    ...point.values,
+  };
+  for (const field of fields) values[field] ??= absent;
+  return { ...point, values };
+}
+
+/** A manual result of the exact same experiment and values as a reading fixture. */
+export function handwrittenReading(point: OperatingPoint): OperatingPoint {
+  const recorded = readingPoint(point);
+  for (const [field, { value }] of Object.entries(recorded.values))
+    recorded.values[field] = { value, place: null };
+  return recorded;
+}
 
 export const ACT_STEPS = ["before-log", "after-log", "after-commit"] as const;
 export const REPAIR_STEPS = [
@@ -91,16 +124,26 @@ export function submission(
   points = [point()],
   run = "first",
   paper = A,
-): Submission {
-  return { paper, run, guide: "1", points };
+): Omit<Submission, "dataset"> {
+  return {
+    paper,
+    run,
+    guide: "1",
+    points: points.map((point) => readingPoint(point)),
+    additions: [],
+    seen: [PDF],
+    sources: [{ ...PDF, version: "published" }],
+  };
 }
 
 /** Synthetic pages for store tests. The inspector suite uses recorded Zotero blocks. */
 export function now(): PaperNow {
   return {
+    kind: "journalArticle",
     snapshot: { ...SNAPSHOT },
     twins: [],
     admitted: () => true,
+    pdfs: [PDF],
     pages: [
       {
         pdf: PDF,
@@ -339,21 +382,60 @@ export async function prepared(env: PaperEnvironment) {
   const store = await open(env);
   const dataset = await store.saveDataset(null, DATASET);
   await store.setMembers(dataset, [
-    { of: A, body: { state: "in", pdfs: [PDF] } },
-    { of: B, body: { state: "in", pdfs: [PDF] } },
+    { of: A, body: { state: "in" } },
+    { of: B, body: { state: "in" } },
   ]);
   return { store, dataset };
 }
 
 export async function submit(
   store: PaperStore,
-  draft = submission(),
+  draft: ReturnType<typeof submission> & { dataset?: string } = submission(),
   current = now(),
   client = "Claude",
 ) {
-  const answer = await store.readings(client).submit(draft, current);
+  const { dataset, ...reading } = draft;
+  const datasets = await store.datasets();
+  const chosen = dataset
+    ? datasets.find(({ object }) => object === dataset)
+    : datasets[0];
+  if (!chosen) throw new Error("Select a dataset for this reading fixture");
+  const fields = chosen.body.extract ?? chosen.body.fields;
+  const asked = new Set([...extractionBasics, ...fields]);
+  const points = reading.points.map((point) => {
+    for (const field of Object.keys(point.values))
+      assert.isTrue(
+        asked.has(field),
+        `Dataset ${chosen.body.name} must ask for ${field}`,
+      );
+    return readingPoint(point, fields);
+  });
+  const seen = current.pdfs;
+  const sources = current.pages.map(({ pdf }): Source => ({
+    ...pdf,
+    version: "published",
+  }));
+  const answer = await store
+    .readings(client)
+    .submit(
+      { ...reading, points, seen, sources, dataset: chosen.object },
+      current,
+    );
   if (answer.kind !== "taken") throw new Error(JSON.stringify(answer));
   return answer;
+}
+
+/** Choose extraction fields independently of columns before a scenario submits readings. */
+export async function askFor(
+  store: PaperStore,
+  dataset: string,
+  extract: string[],
+) {
+  const selected = (await store.datasets()).find(
+    ({ object }) => object === dataset,
+  );
+  assert.isDefined(selected);
+  await store.saveDataset(dataset, { ...selected!.body, extract });
 }
 
 export async function savePoint(

@@ -98,6 +98,9 @@ export function rowWith(
     by: { kind: "client", client: "Claude" },
     state: "not-checked",
     doubts: [],
+    added: [],
+    known: {},
+    versions: {},
     ...more,
   };
 }

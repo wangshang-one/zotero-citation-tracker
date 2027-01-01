@@ -1,5 +1,5 @@
 import { normalizeCitationDoi } from "../citationIdentifiers";
-import type { PaperPath } from "./contract";
+import { readBy, type PaperPath } from "./contract";
 import type { PaperLibrary, ZoteroPaper } from "./serviceContract";
 
 /** From what Zotero holds in memory; null if the item cannot be found there. */
@@ -70,28 +70,56 @@ export function zoteroPapers(): PaperLibrary {
       return {
         ...described(item),
         pdfs: attachments
-          .filter((attachment) => attachment.isPDFAttachment())
-          .map((pdf) => ({ key: pdf.key, name: pdf.getDisplayTitle() })),
+          .filter(
+            (attachment) =>
+              !attachment.deleted &&
+              attachment.parentItemID === item.id &&
+              attachment.isPDFAttachment(),
+          )
+          .map((pdf) => ({
+            key: pdf.key,
+            name: pdf.getDisplayTitle(),
+            added: pdf.dateAdded,
+          })),
         sameDoi,
       };
     },
-    still: (path, pdfs) =>
-      isPaper(itemAt(path)) && pdfs.every((key) => !!pdfAt(path, key)),
+    still(path, pdfs, rule) {
+      const item = itemAt(path);
+      return (
+        isPaper(item) &&
+        (!rule ||
+          readBy(
+            rule,
+            { kind: kindOf(item), doi: doiOf(item) || null },
+            false,
+          )) &&
+        pdfs.every((key) => !!pdfAt(path, key))
+      );
+    },
   };
 }
 
 const doiOf = (item: Zotero.Item) =>
   normalizeCitationDoi(String(item.getField("DOI") || ""));
 
-function described(
+function kindOf(item: Zotero.Item) {
+  try {
+    return Zotero.ItemTypes.getName(item.itemTypeID) || null;
+  } catch {
+    return null;
+  }
+}
+export function described(
   item: Zotero.Item,
-): Pick<ZoteroPaper, "snapshot" | "authors"> {
+): Pick<ZoteroPaper, "snapshot" | "authors" | "kind"> {
   const primary = Zotero.CreatorTypes.getPrimaryIDForType(item.itemTypeID);
   const authors = item
     .getCreators()
     .filter(({ creatorTypeID }) => creatorTypeID === primary);
   const year = parseInt(String(item.getField("year")), 10);
   return {
+    kind: kindOf(item),
     snapshot: {
       title: String(item.getField("title")),
       firstAuthor: authors[0]?.lastName || null,

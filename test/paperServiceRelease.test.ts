@@ -13,7 +13,6 @@ import {
   B,
   DATASET,
   PDF,
-  PDF2,
   logText,
   point,
   savePoint,
@@ -41,7 +40,7 @@ describe("Paper MCP: revocation at the release and in the act", function () {
   for (const stage of ["paper", "read", "last hash"] as const) {
     for (const change of [
       "member",
-      "entry hash",
+      "unchanged membership",
       "item",
       "PDF",
       "key",
@@ -51,6 +50,7 @@ describe("Paper MCP: revocation at the release and in the act", function () {
         "rechecks " + change + " after the " + stage + " answer was captured",
         async function () {
           const pause = gate();
+          let armed = false;
           let read = false;
           const f = await serviceFixture(({ parts, library, text }) => {
             parts.library = {
@@ -58,7 +58,8 @@ describe("Paper MCP: revocation at the release and in the act", function () {
               async paper(path) {
                 const paper = await library.paper(path);
                 const captured = paper && { ...paper, pdfs: [...paper.pdfs] };
-                if (stage === "paper" && path === A) await pause.hold();
+                if (armed && stage === "paper" && path === A)
+                  await pause.hold();
                 return captured;
               },
             };
@@ -66,19 +67,27 @@ describe("Paper MCP: revocation at the release and in the act", function () {
               async read(path, key) {
                 const captured = await text.read(path, key);
                 read = true;
-                if (stage === "read") await pause.hold();
+                if (armed && stage === "read") await pause.hold();
                 return captured;
               },
               async md5(path, key) {
                 const captured = await text.md5(path, key);
-                if (stage === "last hash" && read && path === A)
+                if (armed && stage === "last hash" && read && path === A)
                   await pause.hold();
                 return captured;
               },
             };
           });
           const canonical = unavailable(await f.send(pageRequest("UNKNOWN1")));
+          const released =
+            change === "unchanged membership"
+              ? await f.send(pageRequest())
+              : undefined;
+          if (released)
+            assert.equal(tool<PagesAnswer>(released).pages[0].state, "text");
           const before = await logText(f.env);
+          read = false;
+          armed = true;
           const pending = f.send(pageRequest());
           void pending.catch(() => {});
           let closing: Promise<unknown> | undefined;
@@ -90,13 +99,12 @@ describe("Paper MCP: revocation at the release and in the act", function () {
                   { of: A, body: { state: "out" } },
                 ]);
                 break;
-              case "entry hash":
+              case "unchanged membership":
                 await f.store.setMembers(f.dataset, [
                   {
                     of: A,
                     body: {
                       state: "in",
-                      pdfs: [{ ...PDF, md5: "c".repeat(32) }],
                     },
                   },
                 ]);
@@ -119,13 +127,17 @@ describe("Paper MCP: revocation at the release and in the act", function () {
             await Promise.allSettled([pending, closing]);
           }
           const answer = await pending;
+          if (released) {
+            assert.equal(answer.status, released.status);
+            assert.equal(answer.bodyBytes, released.bodyBytes);
+            return;
+          }
           if (change === "key" || change === "service") {
             assert.equal(answer.status, change === "key" ? 401 : 503);
             assert.equal(answer.body, "");
           } else assert.equal(unavailable(answer), canonical);
           assert.notInclude(answer.raw, "Output power");
-          if (change !== "member" && change !== "entry hash")
-            assert.equal(await logText(f.env), before);
+          if (change !== "member") assert.equal(await logText(f.env), before);
         },
       );
     }
@@ -243,9 +255,7 @@ describe("Paper MCP: revocation at the release and in the act", function () {
     });
     // Only B has a named PDF, so its final hash leaves A's cached
     // title and results to be checked at release.
-    await f.store.setMembers(f.dataset, [
-      { of: A, body: { state: "in", pdfs: [] } },
-    ]);
+    await f.store.setMembers(f.dataset, [{ of: A, body: { state: "in" } }]);
     const title = f.papers.get(A)!.snapshot.title;
     const result = "Trashed paper measurement";
     await savePoint(f.store, point("38", result, "output-power", null));
@@ -312,9 +322,7 @@ describe("Paper MCP: revocation at the release and in the act", function () {
     void pending.catch(() => {});
     try {
       await pause.entered();
-      await f.store.setMembers(target, [
-        { of: B, body: { state: "in", pdfs: [PDF] } },
-      ]);
+      await f.store.setMembers(target, [{ of: B, body: { state: "in" } }]);
     } finally {
       pause.release();
       await Promise.allSettled([pending]);
@@ -429,9 +437,7 @@ describe("Paper MCP: revocation at the release and in the act", function () {
           ...DATASET,
           name: "Second dataset",
         });
-        await f.store.setMembers(other, [
-          { of: A, body: { state: "in", pdfs: [PDF] } },
-        ]);
+        await f.store.setMembers(other, [{ of: A, body: { state: "in" } }]);
         const papersIn = (dataset: string) => call("list_papers", { dataset });
         const request =
           list === "papers" ? papersIn(f.dataset) : call("list_papers");
@@ -472,12 +478,17 @@ describe("Paper MCP: revocation at the release and in the act", function () {
     );
   }
 
-  for (const change of ["entry", "trash", "file bytes"] as const) {
+  for (const change of [
+    "membership removed",
+    "unchanged membership",
+    "trash",
+    "file bytes",
+  ] as const) {
     for (const expected of ["taken", "refused"] as const) {
       it(
         "releases a pending " +
           expected +
-          " submission after a change to the inspected PDF: " +
+          " submission against current authority: " +
           change,
         async function () {
           const pause = gate();
@@ -531,9 +542,17 @@ describe("Paper MCP: revocation at the release and in the act", function () {
               });
             committed = await rows();
             assert.lengthOf(committed, expected === "taken" ? 1 : 0);
-            if (change === "entry")
+            if (
+              change === "membership removed" ||
+              change === "unchanged membership"
+            )
               await f.store.setMembers(f.dataset, [
-                { of: A, body: { state: "in", pdfs: [PDF2] } },
+                {
+                  of: A,
+                  body: {
+                    state: change === "membership removed" ? "out" : "in",
+                  },
+                },
               ]);
             else if (change === "trash") f.papers.get(A)!.pdfs.length = 0;
             else replaced = true;
@@ -542,16 +561,20 @@ describe("Paper MCP: revocation at the release and in the act", function () {
             await Promise.allSettled([pending]);
           }
           const response = await pending;
-          if (change !== "file bytes")
+          if (change === "membership removed" || change === "trash")
             assert.equal(unavailable(response), canonical);
           else if (captured?.kind === "taken") {
-            assert.deepEqual(tool<TakenAnswer>(response), {
-              taken: captured.readings.map(({ entry: id, doubts }) => ({
-                id,
-                doubts,
-              })),
-              waits: captured.waits,
-            });
+            assert.deepEqual(
+              { additions: [], ...tool<TakenAnswer>(response) },
+              {
+                additions: [],
+                taken: captured.readings.map(({ entry: id, doubts }) => ({
+                  id,
+                  doubts,
+                })),
+                waits: captured.waits,
+              },
+            );
           } else if (captured?.kind === "refused") {
             assert.deepEqual(tool<Refusal>(response, true), {
               refused: "faults",
@@ -559,9 +582,11 @@ describe("Paper MCP: revocation at the release and in the act", function () {
             });
           } else assert.fail("Expected a store answer before release");
           assert.deepEqual(await rows(), committed);
-          assert.include(
-            (await f.store.papersOf(f.dataset)).map(({ paper }) => paper),
-            A,
+          assert.equal(
+            (await f.store.papersOf(f.dataset)).some(
+              ({ paper }) => paper === A,
+            ),
+            change !== "membership removed",
           );
         },
       );
@@ -737,11 +762,7 @@ describe("Paper MCP: revocation at the release and in the act", function () {
           parts.readings = (client) => {
             const port = original(client);
             return {
-              fields: () => port.fields(),
-              datasets: () => port.datasets(),
-              papers: (dataset) => port.papers(dataset),
-              members: () => port.members(),
-              isDuplicate: (paper, twins) => port.isDuplicate(paper, twins),
+              ...port,
               submit(input, current) {
                 currentPages.push(structuredClone(current.pages));
                 return port.submit(input, current);
@@ -791,30 +812,36 @@ describe("Paper MCP: revocation at the release and in the act", function () {
           ).version;
           const input = (value: string) =>
             call("submit_readings", draftAt(guide, nameOf(A), PDF, value));
-          const canonical = unavailable(await f.send(pageRequest("UNKNOWN1")));
           assert.equal(
             tool<PagesAnswer>(await f.send(pageRequest())).pages[0].state,
             "text",
           );
-          assert.lengthOf(
-            tool<TakenAnswer>(await f.send(input("102"))).taken,
-            1,
-          );
+          const first = tool<TakenAnswer>(await f.send(input("102")));
+          assert.lengthOf(first.taken, 1);
           currentPages.length = 0;
           const logBeforeRefusals = await logText(f.env);
           changed = true;
-          // Same JSON-RPC id and run. The sole difference is whether the number is in
-          // the unreleased replacement. The third request replays the old receipt.
-          const requests = [input("773"), input("774"), input("102")];
+          const requests = [input("773"), input("774")];
           const replies: Awaited<ReturnType<typeof f.send>>[] = [];
           const notesBeforeRefusals = f.notes.length;
           for (const request of requests) replies.push(await f.send(request));
           for (const reply of replies) {
-            if (problem === "unreadable")
-              assert.deepEqual(tool(reply, true), {
-                refused: "unreadable-pdf",
+            const answer = tool<Refusal>(reply, true);
+            if (problem === "lookup hash" || problem === "missing")
+              assert.deepEqual(answer, {
+                refused: "faults",
+                faults: [{ point: null, field: null, reason: "other-pdfs" }],
               });
-            else assert.equal(unavailable(reply), canonical);
+            else if (problem === "unreadable")
+              assert.deepEqual(answer, { refused: "unreadable-pdf" });
+            else {
+              if (answer.refused !== "faults")
+                assert.fail("Expected the extracted hash fault");
+              assert.include(
+                answer.faults.map(({ reason }) => reason),
+                "other-pdfs",
+              );
+            }
           }
           assert.isTrue(
             replies.every(
@@ -832,36 +859,15 @@ describe("Paper MCP: revocation at the release and in the act", function () {
               outcome: "refused",
             });
           }
-          const noResult = await f.send(
-            call(
-              "submit_readings",
-              draft(guide, {
-                run: "unavailable PDF",
-                points: [],
-                noLaserResult: true,
-              }),
-            ),
-          );
-          assert.deepEqual(tool<TakenAnswer>(noResult).taken[0].doubts, [
-            { field: null, reason: "unread-pages" },
-          ]);
-          assert.isNotEmpty(
-            currentPages,
-            "no-result submission reaches the real store",
-          );
-          for (const pages of currentPages) {
-            assert.isTrue(
-              pages.every(
-                ({ pages, given }) =>
-                  pages.every((page) => !page?.blocks.length) &&
-                  !given.some(Boolean),
-              ),
-              "no replacement text or credit reached the store",
+          if (problem === "lookup hash" || problem === "missing") {
+            assert.deepEqual(
+              tool<TakenAnswer>(await f.send(input("102"))),
+              first,
             );
+            assert.equal(await logText(f.env), logBeforeRefusals);
           }
           for (const evidence of [
             ...replies.map(({ raw }) => raw),
-            noResult.raw,
             JSON.stringify(currentPages),
             JSON.stringify(f.notes),
             JSON.stringify(diagnostics),
@@ -876,7 +882,7 @@ describe("Paper MCP: revocation at the release and in the act", function () {
     );
   }
 
-  it("reports other-pdf for the old place after the new hash has been released", async function () {
+  it("reports other-pdfs for a stale list before inspecting places", async function () {
     const replacement = { ...PDF, md5: "c".repeat(32) };
     const f = await serviceFixture(({ parts, text }) => {
       parts.text = {
@@ -895,9 +901,7 @@ describe("Paper MCP: revocation at the release and in the act", function () {
         },
       };
     });
-    await f.store.setMembers(f.dataset, [
-      { of: A, body: { state: "in", pdfs: [replacement] } },
-    ]);
+    await f.store.setMembers(f.dataset, [{ of: A, body: { state: "in" } }]);
     const guide = tool<GuideAnswer>(await f.send(call("get_guide"))).version;
     const before = await logText(f.env);
     const fault = tool<Refusal>(
@@ -908,7 +912,7 @@ describe("Paper MCP: revocation at the release and in the act", function () {
     );
     assert.deepEqual(fault, {
       refused: "faults",
-      faults: [{ point: 0, field: "output-power", reason: "other-pdf" }],
+      faults: [{ point: null, field: null, reason: "other-pdfs" }],
     });
     assert.equal(await logText(f.env), before);
     assert.lengthOf(

@@ -7,6 +7,7 @@ import {
   logText,
   num,
   point,
+  readingPoint,
   submission,
   submit,
 } from "./paperDataFixtures";
@@ -445,6 +446,7 @@ describe("The view of the data: acts on a card", function () {
       await ended(page, "saved");
       const view = await f.store.paper(A);
       assert.deepEqual(view.rows[0].point.values, {
+        ...readingPoint(point()).values,
         [power]: other.values[power],
       });
       assert.equal(view.rows[0].state, "not-checked");

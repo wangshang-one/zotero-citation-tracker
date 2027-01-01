@@ -7,10 +7,7 @@ import {
   PDF2,
   acts,
   logText,
-  now,
-  point,
   savePoint,
-  submission,
 } from "./paperDataFixtures";
 import {
   C,
@@ -19,259 +16,54 @@ import {
   deskFixture,
   libraryPaper,
 } from "./paperDeskFixtures";
-import { gate, latch, within } from "./paperServiceFixtures";
+import { gate, within } from "./paperServiceFixtures";
 
-const E = "users/7/items/GGGG7777";
-const F = "users/7/items/HHHH8888";
-const G = "users/7/items/JJJJ9999";
-const H = "users/7/items/KKKK2222";
 const extra = { key: "LLLL3333", md5: "c".repeat(32) };
 
-describe("Paper desk: release only the drawn membership and files", function () {
+describe("Paper desk: release only the drawn item membership", function () {
   this.timeout(60_000);
 
   afterEach(cleanupDesk);
 
-  it("writes one act for the exact checked proposal even when Zotero and the open dataset change", async function () {
+  it("writes the original paper selection to its dataset after the open dataset changes", async function () {
     const f = await deskFixture();
-    await savePoint(f.store);
     const second = await f.store.saveDataset(null, {
       ...DATASET,
-      name: "Second",
+      name: "Other dataset",
     });
-    await f.store.setMembers(second, [
-      { of: B, body: { state: "in", pdfs: [PDF] } },
-    ]);
-    await f.store.setMembers(f.dataset, [{ of: E, body: { state: "out" } }]);
-    f.papers.set(B, libraryPaper("Existing and unticked"));
-    f.papers.set(C, libraryPaper("New, one PDF"));
-    f.papers.set(D, libraryPaper("New, two PDFs", [PDF.key, PDF2.key]));
-    f.papers.set(E, libraryPaper("Previously out"));
-    f.papers.set(F, { ...libraryPaper("Duplicate"), sameDoi: [A] });
-    f.papers.set(G, libraryPaper("New PDF later trashed"));
-    f.papers.set(H, libraryPaper("No readable bytes", [extra.key]));
-    f.papers.set(
-      A,
-      libraryPaper("Existing with new ticks", [PDF.key, PDF2.key]),
-    );
-    f.hashes.set(PDF2.key, PDF2.md5);
-    const seen = [A, B, C, D, E, F, G, H];
-    f.partsForDesk.papersIn = async () => [...seen];
-    await f.settled();
-    const before = await logText(f.env);
-    const number = (await acts(f.env)).length;
-    const proposal = await f.desk.propose(f.displayed(), {
-      collection: { libraryID: 1, key: "Collection" },
-    });
-    if (!proposal) throw new Error("Expected a proposal");
-    assert.equal(await logText(f.env), before, "preview writes no entries");
-    assert.equal(
-      proposal.membership,
-      (await f.store.membership(f.dataset)).state,
-    );
+    f.papers.set(C, libraryPaper("No PDF", []));
+    f.papers.set(D, libraryPaper("Two PDFs", [PDF.key, PDF2.key]));
+    const proposal = (await f.desk.propose(f.displayed(), { papers: [C, D] }))!;
     assert.deepEqual(
-      proposal.papers.map(({ paper }) => paper),
-      seen,
+      proposal.papers.map(({ pdfs }) => pdfs),
+      [0, 2],
     );
-    const [a, b, c, d, e, duplicate, g, unreadable] = proposal.papers;
-    assert.deepInclude(a, { now: "in", ticked: true });
-    assert.deepEqual(
-      a.pdfs.map(({ ticked }) => ticked),
-      [true, false],
-    );
-    assert.deepInclude(c, { now: "new", ticked: true });
-    assert.deepInclude(c.pdfs[0], { ...PDF, ticked: true, otherFile: false });
-    assert.deepEqual(
-      d.pdfs.map(({ ticked }) => ticked),
-      [false, false],
-    );
-    assert.deepInclude(e, { now: "out", ticked: false });
-    assert.isFalse(e.pdfs[0].ticked);
-    assert.deepEqual(duplicate.duplicateOf, [A]);
-    assert.isFalse(duplicate.ticked);
-    assert.deepInclude(unreadable.pdfs[0], { md5: null, ticked: false });
-
-    a.pdfs[0].ticked = false;
-    a.pdfs[1].ticked = true;
-    b.ticked = false;
-    d.pdfs[1].ticked = true;
-    e.ticked = true;
-    unreadable.ticked = false;
-    assert.equal(g.pdfs[0].md5, PDF.md5);
-    // Library answers now describe a changed file, a newly attached file, and a trashed attachment.
-    f.hashes.set(PDF.key, extra.md5);
-    f.papers.get(C)!.pdfs.push({ key: extra.key, name: "Never shown" });
-    f.papers.get(G)!.pdfs = [];
-    seen.push("users/7/items/MMMM4444");
+    proposal.papers[0].ticked = true;
+    proposal.papers[1].ticked = false;
     f.desk.openDataset(second);
     await f.settled();
-    f.partsForDesk.library.paper = async () => {
-      throw new Error("Add must use the proposal");
-    };
-    f.partsForDesk.text.md5 = async () => {
-      throw new Error("Add must use the drawn MD5");
-    };
-
+    const before = (await acts(f.env)).length;
     assert.deepEqual(await f.desk.add(proposal), { kind: "saved" });
-    const expected = [
-      { paper: A, pdfs: [PDF2] },
-      { paper: B, pdfs: [PDF] },
-      { paper: C, pdfs: [PDF] },
-      { paper: D, pdfs: [PDF2] },
-      { paper: G, pdfs: [PDF] },
-      { paper: E, pdfs: [] },
-    ];
-    const members = await f.store.membership(f.dataset);
-    assert.sameDeepMembers(members.papers, expected);
-    assert.isEmpty(members.out.papers);
-    const port = f.store.readings("Claude");
-    assert.sameDeepMembers(port.members(f.dataset), expected);
-    assert.deepEqual(port.members(second), [{ paper: B, pdfs: [PDF] }]);
+    assert.lengthOf(await acts(f.env), before + 1);
+    assert.deepEqual(
+      (await acts(f.env)).at(-1)!.entries.map(({ body }) => body),
+      [{ state: "in" }],
+    );
     assert.sameMembers(
-      port.members().map(({ paper }) => paper),
-      expected.map(({ paper }) => paper),
+      (await f.store.papersOf(f.dataset)).map(({ paper }) => paper),
+      [A, B, C],
     );
-    assert.notEqual(
-      port.members(f.dataset).find(({ paper }) => paper === C)!.pdfs[0].md5,
-      f.hashes.get(PDF.key),
-    );
-    const after = await acts(f.env);
-    assert.lengthOf(after, number + 1);
-    assert.lengthOf(after.at(-1)!.entries, 5);
-    for (const entry of after.at(-1)!.entries)
-      assert.isTrue(
-        (await f.store.history(entry.object)).some(
-          (item) => "id" in item && item.id === entry.id,
-        ),
-      );
-    const grantLog = await logText(f.env);
-    for (const [paper, attempted, reason] of [
-      [C, { ...PDF, md5: extra.md5 }, "other-pdf"],
-      [C, extra, "other-pdf"],
-      [G, PDF, "not-a-member"],
-    ] as const) {
-      const value = point();
-      value.values["output-power"].place!.pdf = attempted;
-      const current = now();
-      current.pages[0].pdf = attempted;
-      current.admitted = () =>
-        f.partsForDesk.library.still(paper, [attempted.key]);
-      const answer = await port.submit(
-        submission([value], "file " + attempted.key, paper),
-        current,
-      );
-      if (answer.kind !== "refused")
-        assert.fail("A newly added, replaced or trashed file was admitted");
-      assert.include(
-        answer.faults.map((fault) => fault.reason),
-        reason,
-      );
-    }
-    assert.equal(await logText(f.env), grantLog);
-    await f.settled();
+    assert.isEmpty(await f.store.papersOf(second));
     assert.equal(f.displayed().object, second);
   });
 
-  it("refuses a tick without readable bytes and leaves identical grants unwritten", async function () {
+  it("adding an already selected item leaves the log unchanged", async function () {
     const f = await deskFixture();
-    f.papers.set(C, libraryPaper("Unreadable", [extra.key]));
-    const same = await f.desk.propose(f.displayed(), { papers: [A] });
+    const proposal = (await f.desk.propose(f.displayed(), { papers: [A] }))!;
+    assert.isTrue(proposal.papers[0].ticked);
     const before = await logText(f.env);
-    assert.deepEqual(await f.desk.add(same!), { kind: "saved" });
+    assert.deepEqual(await f.desk.add(proposal), { kind: "saved" });
     assert.equal(await logText(f.env), before);
-    const proposal = (await f.desk.propose(f.displayed(), { papers: [C] }))!;
-    proposal.papers[0].ticked = true;
-    proposal.papers[0].pdfs[0].ticked = true;
-    assert.deepEqual(await f.desk.add(proposal), { kind: "refused" });
-    assert.equal(await logText(f.env), before);
-    assert.deepEqual(f.store.readings("Claude").members(f.dataset), [
-      { paper: A, pdfs: [PDF] },
-      { paper: B, pdfs: [PDF] },
-    ]);
-  });
-
-  for (const tick of [false, true]) {
-    it(
-      "grants exactly what is ticked when the named PDF was replaced, tick = " +
-        tick,
-      async function () {
-        const f = await deskFixture();
-        const before = await acts(f.env);
-        const membership = await f.store.membership(f.dataset);
-        f.hashes.set(PDF.key, extra.md5);
-        const proposal = (await f.desk.propose(f.displayed(), {
-          papers: [A],
-        }))!;
-        const [paper] = proposal.papers;
-        assert.deepInclude(paper, { now: "in", ticked: true, duplicateOf: [] });
-        assert.deepInclude(paper.pdfs[0], {
-          key: PDF.key,
-          md5: extra.md5,
-          otherFile: true,
-          ticked: false,
-        });
-        if (tick) paper.pdfs[0].ticked = true;
-        assert.deepEqual(await f.desk.add(proposal), { kind: "saved" });
-        // Restoring the old bytes must not restore authority to read them.
-        f.hashes.set(PDF.key, PDF.md5);
-        const fromPort = f.store.readings("Claude").members(f.dataset);
-        const expected = [
-          { paper: A, pdfs: tick ? [{ ...PDF, md5: extra.md5 }] : [] },
-          { paper: B, pdfs: [PDF] },
-        ];
-        assert.deepEqual(fromPort, expected);
-        const after = await f.store.membership(f.dataset);
-        assert.deepEqual(after.papers, expected);
-        assert.notEqual(after.state, membership.state);
-        assert.lengthOf(await acts(f.env), before.length + 1);
-      },
-    );
-  }
-
-  it("returns every PDF in a proposal while hashing at most eight concurrently", async function () {
-    const f = await deskFixture({ limit: 5000 });
-    const keys = Array.from(
-      { length: 10 },
-      (_, index) => "ZZZZ" + (2222 + index),
-    );
-    f.papers.set(C, libraryPaper("Many PDFs", keys));
-    const reached = latch();
-    const resume = latch();
-    const started: string[] = [];
-    let inProgress = 0;
-    let peak = 0;
-    f.partsForDesk.text.md5 = async (_paper, key) => {
-      started.push(key);
-      peak = Math.max(peak, ++inProgress);
-      reached.release();
-      try {
-        await resume.pending;
-        return PDF.md5;
-      } finally {
-        inProgress--;
-      }
-    };
-    const pending = f.desk.propose(f.displayed(), { papers: [C] });
-    try {
-      await within(reached.pending, "first hash requested");
-      await new Promise<void>((resolve) =>
-        Services.tm.dispatchToMainThread(resolve),
-      );
-      assert.isAtMost(
-        started.length,
-        8,
-        "no ninth hash while requests are held",
-      );
-    } finally {
-      resume.release();
-      await Promise.allSettled([pending]);
-    }
-    assert.isAtMost(peak, 8);
-    assert.sameMembers(started, keys);
-    assert.deepEqual(
-      (await pending)?.papers[0].pdfs.map(({ key, md5 }) => ({ key, md5 })),
-      keys.map((key) => ({ key, md5: PDF.md5 })),
-    );
   });
 
   it("a proposal begun before a removal cannot bring the paper back", async function () {
@@ -305,7 +97,7 @@ describe("Paper desk: release only the drawn membership and files", function () 
     assert.equal(await logText(f.env), before);
     assert.deepEqual((await f.store.membership(f.dataset)).out.papers, [A]);
     assert.deepEqual(f.store.readings("Codex").members(), [
-      { paper: B, pdfs: [PDF] },
+      { paper: B, always: false },
     ]);
   });
 
@@ -340,7 +132,7 @@ describe("Paper desk: release only the drawn membership and files", function () 
     assert.isEmpty((await f.store.membership(second)).out.points);
   });
 
-  it("failed and hanging Zotero questions cannot approve a paper or a file", async function () {
+  it("failed and hanging Zotero questions cannot approve a paper and a hanging hash does not delay Add", async function () {
     const f = await deskFixture({ limit: 500 });
     const fail = "users/7/items/NNNN5555";
     const hang = "users/7/items/PPPP6666";
@@ -368,16 +160,28 @@ describe("Paper desk: release only the drawn membership and files", function () 
         ticked: false,
         duplicateOf: null,
       });
-      assert.isEmpty(unknown.pdfs);
+      assert.equal(unknown.pdfs, 0);
     }
     assert.isTrue(neighbour.ticked);
     for (const known of [neighbour, hashHang]) {
       assert.isNotNull(known.snapshot);
       assert.deepEqual(known.duplicateOf, []);
     }
-    assert.deepInclude(neighbour.pdfs[0], { md5: PDF.md5, ticked: true });
-    assert.deepInclude(hashHang.pdfs[0], { md5: null, ticked: false });
+    assert.equal(neighbour.pdfs, 1);
+    assert.equal(hashHang.pdfs, 1);
+    hashHang.ticked = true;
     assert.notInclude(JSON.stringify(proposal), "private Zotero path");
     assert.equal(await logText(f.env), before);
+    assert.deepEqual(await f.desk.add(proposal!), { kind: "saved" });
+    assert.deepEqual(
+      f.store
+        .readings("Claude")
+        .members(f.dataset)
+        .find(({ paper }) => paper === D),
+      {
+        paper: D,
+        always: false,
+      },
+    );
   });
 });

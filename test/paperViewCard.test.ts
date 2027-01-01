@@ -1,4 +1,5 @@
 import { assert } from "chai";
+import { config } from "../package.json";
 import type {
   Doubt,
   DoubtReason,
@@ -9,11 +10,23 @@ import {
   A,
   B,
   DATASET,
+  PDF,
+  PDF2,
   num,
   point,
+  savePoint,
   submission,
   submit,
 } from "./paperDataFixtures";
+import {
+  current,
+  duration,
+  energy,
+  held,
+  input,
+  laser,
+  taken,
+} from "./paperC1Fixtures";
 import { deskFixture, hidden, power, sourcePlace } from "./paperDeskFixtures";
 import {
   WAYS,
@@ -36,6 +49,122 @@ describe("The view of the data: the card of a result", function () {
   afterEach(cleanupViews);
 
   after(endWindow);
+
+  for (const language of ["en-US", "zh-CN"] as const)
+    for (const count of [1, 2] as const)
+      it(`shows a checked result with ${count} new values and checks it again in ${language}`, async function () {
+        const { data } = (
+          globalThis as unknown as {
+            addon: { data: { locale?: { current: Localization } } };
+          }
+        ).addon;
+        const { locale } = data;
+        data.locale = {
+          current: new Localization(
+            [`${config.addonRef}-addon.ftl`],
+            true,
+            undefined,
+            [language],
+          ),
+        };
+        try {
+          const f = await deskFixture();
+          const manual = laser();
+          for (const value of Object.values(manual.values)) value.place = null;
+          const {
+            rows: [{ object }],
+          } = await savePoint(f.store, manual);
+          taken(
+            await f.store
+              .readings("Claude")
+              .submit(
+                input(f.dataset, { run: "initial PDF inventory" }),
+                current(),
+              ),
+          );
+          const values = {
+            [duration]: held("8", "ns"),
+            ...(count === 2 ? { [energy]: held("7", "nJ") } : {}),
+          };
+          await f.store.saveDataset(f.dataset, {
+            ...DATASET,
+            extract: Object.keys(values),
+          });
+          taken(
+            await f.store.readings("Claude").submit(
+              input(f.dataset, {
+                run: "new measurements",
+                additions: [{ result: object, values }],
+              }),
+              current(),
+            ),
+          );
+          await f.settled();
+          const page = await openView(f.desk);
+          await page.openCard(object);
+          const label = () =>
+            page
+              .words(
+                page.one(".data-card-navigation > [data-state]", page.card!),
+              )
+              .replace(/^[✓○⚠]\s*/u, "");
+          if (language === "en-US")
+            assert.equal(
+              label(),
+              `Checked, ${count} new ${count === 1 ? "value" : "values"}`,
+            );
+          else
+            assert.match(
+              label(),
+              new RegExp(
+                `^已核对[，,]\\s*(?:${count}\\s*个新值|新增\\s*${count}\\s*个值)$`,
+              ),
+            );
+          page.press(page.act("check", page.card!));
+          await until(
+            () => page.card?.dataset.state === "checked",
+            "card to become checked",
+          );
+          assert.equal(label(), language === "en-US" ? "Checked" : "已核对");
+        } finally {
+          data.locale = locale;
+        }
+      });
+
+  it("labels a preprint row and identifies each value's own source on the card", async function () {
+    const f = await deskFixture();
+    await f.store.saveDataset(f.dataset, {
+      ...DATASET,
+      extract: [power, duration],
+    });
+    const now = current();
+    now.pdfs.push(PDF2);
+    now.pages.push({ ...now.pages[0], pdf: PDF2 });
+    const reported = laser();
+    reported.values[duration] = held("8", "ns", PDF2);
+    const [{ object }] = taken(
+      await f.store.readings("Claude").submit(
+        input(f.dataset, {
+          points: [reported],
+          seen: [PDF, PDF2],
+          sources: [
+            { ...PDF, version: "preprint" },
+            { ...PDF2, version: "published" },
+          ],
+        }),
+        now,
+      ),
+    ).readings;
+    await f.settled();
+    const page = await openView(f.desk);
+    assert.match(page.words(page.row(object)), /Preprint|预印本/i);
+    await page.openCard(object);
+    assert.match(page.words(page.field(power)), /Preprint|预印本/i);
+    assert.match(
+      page.words(page.field(duration)),
+      /Published|已发表|正式出版/i,
+    );
+  });
 
   /** Three results in the order of their power, and no other row. */
   async function three() {
@@ -95,7 +224,7 @@ describe("The view of the data: the card of a result", function () {
     const fields = page
       .all("[data-field]", card)
       .map(({ dataset }) => dataset.field!);
-    assert.deepEqual([...new Set(fields)], [power, hidden]);
+    assert.deepEqual([...new Set(fields)], [power, "operation-mode", hidden]);
     for (const [field, value] of [
       [power, "333 mW"],
       [hidden, "Nd:YAG"],
@@ -388,12 +517,14 @@ describe("The view of the data: the card of a result", function () {
   for (const by of WAYS)
     it(`renews a card that is not up to date by ${by}, with what was typed`, async function () {
       const f = await deskFixture();
+      const newField = "geometry";
       const [{ object }] = (await submit(f.store)).readings;
       const page = await openView(f.desk);
       await page.openCard(object);
       assert.isEmpty(page.acts("renew"));
       await page.correct(by);
       page.type(page.input(power), "120 mW");
+      assert.isEmpty(page.all(`[data-field="${newField}"]`, page.card!));
       // Another act on the same result, as from an AI or another window.
       const [row] = (await f.store.paper(A)).rows;
       const answer = await f.store.saveResult({
@@ -405,22 +536,29 @@ describe("The view of the data: the card of a result", function () {
           ...row.point,
           values: {
             ...row.point.values,
-            [hidden]: { value: { kind: "text", text: "Nd:YAG" }, place: null },
+            [newField]: {
+              value: { kind: "choice", choice: "waveguide" },
+              place: null,
+            },
           },
         },
       });
       assert.equal(answer.kind, "saved");
       const renew = await until(() => page.acts("renew")[0], "it says so");
       assert.isEmpty(
-        page.all(`[data-field="${hidden}"]`, page.card!),
+        page.all(`[data-field="${newField}"]`, page.card!),
         "it changes by itself in nothing",
       );
+      assert.equal(page.input(power).value, "120 mW");
       page.use(renew, by);
       await until(
-        () => page.all(`[data-field="${hidden}"]`, page.card!)[0],
+        () => page.all(`[data-field="${newField}"]`, page.card!)[0],
         "the present state",
       );
-      assert.include(page.words(page.field(hidden)), "Nd:YAG");
+      assert.equal(
+        (page.one("select", page.field(newField)) as HTMLSelectElement).value,
+        "waveguide",
+      );
       assert.include(page.words(page.field(power)), "120 mW");
       assert.isEmpty(page.acts("renew"));
     });

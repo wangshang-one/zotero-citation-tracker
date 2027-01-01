@@ -68,7 +68,7 @@ async function example(shortLastAct = false) {
   } else {
     await live.setMembers(dataset, [
       { of: A, body: { state: "out" } },
-      { of: B, body: { state: "in", pdfs: [] } },
+      { of: B, body: { state: "in" } },
     ]);
   }
   const complete = await acts(env);

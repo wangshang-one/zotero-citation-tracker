@@ -10,6 +10,7 @@
  * What the desk gives is a copy; changing it changes nothing.
  */
 import type {
+  Asks,
   Computed,
   DatasetBody,
   Doubt,
@@ -23,6 +24,7 @@ import type {
   PaperStopReason,
   Place,
   Quantity,
+  ReadRule,
   Row,
   RowState,
   Snapshot,
@@ -110,6 +112,8 @@ export interface DeskView {
 }
 
 export interface DatasetView {
+  reads: ReadRule;
+  extract: ObjectId[];
   object: ObjectId;
   /** `Membership.state` of the look from which `papers` and `out` come; the acts on the membership send it. */
   membership: string;
@@ -133,6 +137,8 @@ export interface ShownRow {
 }
 
 export interface ShownPaper {
+  kind: string | null;
+  read: "read" | "left-out" | "always" | "unknown";
   paper: PaperPath;
   /** From Zotero when it has answered, otherwise from a result or a reading that is still there; null: neither. */
   snapshot: Snapshot | null;
@@ -148,7 +154,7 @@ export interface ShownPaper {
     | "none-left";
   /** What it holds is in doubt, waits, or is a conflict. */
   toLookAt: boolean;
-  /** How many PDFs the entry names for the AI. */
+  /** How many PDFs the item has. */
   pdfs: number;
   /** Something of it is of another version of the program. */
   locked: boolean;
@@ -206,6 +212,8 @@ export type DraftField =
  * names, in the order of `fields`. For a point by hand the same, without a result.
  */
 export interface CardView {
+  added: ObjectId[];
+  checkedBefore?: true;
   /** Names this picture; another one after every change of it. */
   id: string;
   paper: PaperPath;
@@ -254,7 +262,6 @@ export type DeskAnswer =
   /** Nothing was written; the desk shows the present state, and the draft is there. */
   | { kind: "changed" }
   /** Nothing was written: something typed is not understood, or for a field that is not there any more, or there is nothing to save; fields of a reading that waits no longer; for a point by hand also no name, no value or no `snapshot`. */
-  | { kind: "not-ready" }
   /** Nothing was written: checking or removing what has a draft. */
   | { kind: "draft" }
   /**
@@ -264,6 +271,7 @@ export type DeskAnswer =
   | { kind: "refused" }
   /** Nothing was written, and nothing was begun: the part is not running, what the present opening holds is not shown yet, or the store has failed before. */
   | { kind: "not-now" }
+  | { kind: "not-ready" }
   /** This act has failed; it can be there after the next opening. */
   | { kind: "failed"; reason: PaperStopReason };
 
@@ -280,16 +288,48 @@ export type PlaceAnswer =
 export type AddSource =
   { collection: { libraryID: number; key: string } } | { papers: PaperPath[] };
 
+export interface ListedPaper {
+  paper: PaperPath;
+  title: string;
+  creator: string;
+  year: number | null;
+  kind: string;
+  doi: string | null;
+  pdfs: { key: string; name: string }[];
+}
+
+export interface LibraryTree {
+  libraryID: number;
+  name: string;
+  collections: {
+    key: string;
+    name: string;
+    depth: number;
+    papers: PaperPath[];
+  }[];
+  papers: ListedPaper[];
+  unfiled: PaperPath[];
+}
+
+export interface PaperSources {
+  tree(): Promise<LibraryTree[]>;
+  watch(listener: () => void): () => void;
+}
+
 /** What the user is shown before papers are added; what `add` writes comes from here alone. */
 export interface Proposal {
+  reads?: ReadRule;
+  extract?: ObjectId[];
   dataset: ObjectId;
   /** As in `DatasetView`. */
   membership: string;
   papers: ProposedPaper[];
 }
 export interface ProposedPaper {
+  kind: string | null;
+  always: boolean;
   paper: PaperPath;
-  /** null: no answer of Zotero; it cannot be ticked, and has no `pdfs`. */
+  /** null: no answer of Zotero, so the item cannot be ticked. */
   snapshot: Snapshot | null;
   /** "out": it was in the dataset and was taken out. */
   now: "new" | "in" | "out";
@@ -300,16 +340,8 @@ export interface ProposedPaper {
   duplicateOf: PaperPath[] | null;
   /** The user takes it; from the start true for one that is in, and for a new one that is no duplicate. Unticked, it stays as it is. */
   ticked: boolean;
-  pdfs: {
-    key: string;
-    name: string;
-    /** null: the file cannot be read, or not within the limit; the PDF cannot be ticked. */
-    md5: string | null;
-    /** Named by the entry of the paper, but with another file. */
-    otherFile: boolean;
-    /** From the start: for one that is in, what its entry names with this file; for a new one its only PDF. */
-    ticked: boolean;
-  }[];
+  /** How many PDFs the item has, without opening them. */
+  pdfs: number;
 }
 
 export interface DeskParts {
@@ -400,6 +432,8 @@ export interface DataDesk {
   putBack(seen: DatasetView, point: ObjectId): Promise<DeskAnswer>;
   /** For the dataset that was drawn, from one new look at its memberships, before Zotero is asked; writes nothing. null: the source or the store cannot be read. */
   propose(seen: DatasetView, source: AddSource): Promise<Proposal | null>;
+  setAsks(seen: DatasetView, asks: Asks): Promise<DeskAnswer>;
+  always(seen: DatasetView, paper: PaperPath, on: boolean): Promise<DeskAnswer>;
   /** The proposal with the ticks as the user left them; "refused" with one that cannot be ticked; "changed" on an older state of the memberships; "saved" when there is nothing to change. */
   add(proposal: Proposal): Promise<DeskAnswer>;
 
@@ -421,7 +455,9 @@ export interface FieldValue {
   computed: (Computed & { state: RowState }) | null;
 }
 export type ValueOf = (
-  row: Pick<Row, "state" | "doubts"> & { point: Pick<Row["point"], "values"> },
+  row: Pick<Row, "state" | "doubts" | "added" | "checkedBefore"> & {
+    point: Pick<Row["point"], "values">;
+  },
   field: ObjectId,
   fields: Record<ObjectId, FieldBody>,
 ) => FieldValue;

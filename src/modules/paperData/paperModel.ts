@@ -1,5 +1,11 @@
 import {
   FIRST_FIELDS,
+  DEFAULT_RULE,
+  extractOf,
+  missingOf,
+  type AdditionEntry,
+  type PaperMember,
+  type KnownField,
   type Act,
   type Author,
   type DatasetBody,
@@ -23,8 +29,9 @@ import {
   type UnknownEntry,
   type WaitingReading,
 } from "./contract";
+import { contradictions } from "./inspect";
 import { sha256Hex } from "../syncHash";
-import { same, unknownIn } from "./shapes";
+import { same, unknownIn, versionOf } from "./shapes";
 
 type Of<Kind extends Entry["kind"]> = Extract<Entry, { kind: Kind }>;
 export type Reading = Of<"reading">;
@@ -32,6 +39,10 @@ export type Result = Of<"result">;
 export type StandingResult = Result & {
   body: Extract<ResultBody, { checked: boolean }>;
 };
+
+export const sameAsks = (a: DatasetBody, b: DatasetBody) =>
+  same(a.reads ?? DEFAULT_RULE, b.reads ?? DEFAULT_RULE) &&
+  same(extractOf(a), extractOf(b));
 
 export const memberOf = (dataset: ObjectId, of: PaperPath | ObjectId) =>
   `${dataset} ${of}`;
@@ -63,6 +74,7 @@ export class PaperModel {
   private readonly acts = new Map<EntryId, number>();
   /** The place of each entry in the order of the acts, then within its act. */
   private readonly order = new Map<EntryId, number>();
+  private readonly additions = new Map<ObjectId, AdditionEntry[]>();
   private readonly dismissed = new Set<EntryId>();
   private readonly used = new Set<EntryId>();
   /** Objects of the operating points of a paper, in the order in which they came. */
@@ -118,6 +130,12 @@ export class PaperModel {
     all.push(entry);
     if (entry.kind === "member" && entry.body.state === "in")
       this.included.add(entry.object);
+    if (entry.kind === "addition") {
+      const all = this.additions.get(entry.body.result) ?? [];
+      all.push(entry);
+      this.additions.set(entry.body.result, all);
+      this.addPoint(entry.body.paper, entry.object);
+    }
     if (entry.kind === "dismiss")
       for (const id of entry.body.readings) this.dismissed.add(id);
     if (entry.kind === "result")
@@ -161,8 +179,11 @@ export class PaperModel {
 
   fields(): Record<ObjectId, FieldBody> {
     const fields = { ...FIRST_FIELDS };
-    for (const object of this.objects("field"))
-      fields[object] = this.heads(object, "field").at(-1)!.body;
+    for (const object of this.objects("field")) {
+      const body = this.heads(object, "field").at(-1)!.body;
+      const group = FIRST_FIELDS[object]?.group;
+      fields[object] = group ? { ...body, group } : body;
+    }
     return fields;
   }
 
@@ -171,9 +192,11 @@ export class PaperModel {
       for (const entry of all)
         if (
           "kind" in entry &&
-          (entry.kind === "reading" || entry.kind === "result") &&
-          entry.body.point &&
-          Object.hasOwn(entry.body.point.values, id)
+          (entry.kind === "addition"
+            ? Object.hasOwn(entry.body.values, id)
+            : (entry.kind === "reading" || entry.kind === "result") &&
+              entry.body.point &&
+              Object.hasOwn(entry.body.point.values, id))
         )
           return true;
     return false;
@@ -195,15 +218,22 @@ export class PaperModel {
       : { state: "undecided" };
   }
 
-  papersOf(dataset: ObjectId): { paper: PaperPath; pdfs: PdfFile[] }[] {
+  dataset(id: ObjectId) {
+    return this.heads(id, "dataset").at(-1)?.body;
+  }
+  ruleOf(id: ObjectId) {
+    const body = this.dataset(id);
+    return body && !this.locked(id) ? (body.reads ?? DEFAULT_RULE) : null;
+  }
+  papersOf(dataset: ObjectId): PaperMember[] {
     const prefix = memberOf(dataset, "");
-    const papers: { paper: PaperPath; pdfs: PdfFile[] }[] = [];
+    const papers: PaperMember[] = [];
     for (const object of this.included) {
       if (!object.startsWith(prefix)) continue;
       const paper = object.slice(prefix.length);
       const body = this.member(dataset, paper);
       if (paper.includes("/") && body.state === "in")
-        papers.push({ paper, pdfs: body.pdfs });
+        papers.push({ paper, always: !!body.always });
     }
     return papers;
   }
@@ -211,6 +241,11 @@ export class PaperModel {
   /** The memberships of a dataset, with a name for all of them together. */
   membership(dataset: ObjectId): Membership {
     const entries = this.memberEntries.get(dataset) ?? [];
+    // A rename leaves the token alone. Changing a rule and changing it back does not.
+    const versions = this.of(dataset, "dataset");
+    const settings = versions.findLast(
+      (entry, i) => i === 0 || !sameAsks(entry.body, versions[i - 1].body),
+    );
     const papers = this.papersOf(dataset);
     const out = [...new Set(entries.map(({ object }) => object))].filter(
       (object) => {
@@ -227,7 +262,7 @@ export class PaperModel {
     );
     return {
       state: sha256Hex(
-        JSON.stringify([dataset, ...entries.map(({ id }) => id)]),
+        JSON.stringify([dataset, settings?.id, ...entries.map(({ id }) => id)]),
       ),
       papers,
       out: {
@@ -241,19 +276,17 @@ export class PaperModel {
     };
   }
 
-  /** The papers that are in this dataset, or in any, each with the PDFs that it names. */
-  members(dataset?: ObjectId): Map<PaperPath, PdfFile[]> {
-    const members = new Map<PaperPath, PdfFile[]>();
-    for (const { object } of this.datasets()) {
-      if (dataset !== undefined && object !== dataset) continue;
-      for (const { paper, pdfs } of this.papersOf(object)) {
-        const named = members.get(paper) ?? [];
-        members.set(paper, named);
-        for (const pdf of pdfs)
-          if (!named.some((other) => same(other, pdf))) named.push(pdf);
+  /** The papers that are in this dataset, or in any, each once. */
+  members(dataset?: ObjectId): PaperMember[] {
+    if (dataset !== undefined)
+      return this.dataset(dataset) ? this.papersOf(dataset) : [];
+    const members = new Map<PaperPath, PaperMember>();
+    for (const { object } of this.datasets())
+      for (const member of this.papersOf(object)) {
+        if (!members.has(member.paper) || member.always)
+          members.set(member.paper, member);
       }
-    }
-    return members;
+    return [...members.values()];
   }
 
   private readings(paper: PaperPath): Reading[] {
@@ -279,6 +312,62 @@ export class PaperModel {
       null
     );
   }
+  additionsOf(object: ObjectId) {
+    return this.additions.get(object) ?? [];
+  }
+  private submitted(paper: PaperPath): (Reading | AdditionEntry)[] {
+    return [
+      ...this.readings(paper),
+      ...[...(this.points.get(paper) ?? [])].flatMap((object) =>
+        this.of(object, "addition").filter(
+          (entry) => entry.body.paper === paper,
+        ),
+      ),
+    ];
+  }
+  isNew(paper: PaperPath, pdfs: readonly PdfFile[]): boolean {
+    const seen = new Set(
+      this.submitted(paper).flatMap(
+        ({ body }) => body.seen?.map((file) => file.md5) ?? [],
+      ),
+    );
+    return pdfs.some((file) => !seen.has(file.md5));
+  }
+
+  /** Only the currently counting readings may be named by a reread. */
+  replacements(paper: PaperPath, hasPoints: boolean): EntryId[] | null {
+    const objects = [...(this.points.get(paper) ?? [])];
+    const datasets = this.datasets();
+    if (
+      this.unclear.has(paper) ||
+      objects.some(
+        (object) =>
+          this.results(object, paper).length ||
+          datasets.some(
+            ({ object: dataset }) => !this.includes(dataset, object),
+          ),
+      ) ||
+      this.submitted(paper).some((one) => this.dismissed.has(one.id))
+    )
+      return null;
+    const { rows, nothing } = this.view(paper);
+    if (!hasPoints && rows.length) return null;
+    return [
+      ...rows.map((row) => row.entry),
+      ...(nothing ? [nothing.entry] : []),
+    ];
+  }
+
+  /** A dismissed intermediate passes on only the edges of a counting successor. */
+  private replaced(readings: Reading[]) {
+    const hidden = new Set<EntryId>();
+    for (const { id, body } of [...readings].reverse()) {
+      if (body.enters && (!this.dismissed.has(id) || hidden.has(id)))
+        for (const earlier of body.replaces ?? []) hidden.add(earlier);
+    }
+    return hidden;
+  }
+
   isDismissed(id: EntryId): boolean {
     return this.dismissed.has(id);
   }
@@ -304,16 +393,21 @@ export class PaperModel {
     dataset: ObjectId,
   ): { client: string; run: string; readings: EntryId[] }[] {
     const readings = this.papersOf(dataset)
-      .flatMap(({ paper }) => this.readings(paper))
-      .filter(
-        ({ id, object, body }) =>
-          !this.dismissed.has(id) &&
-          !this.used.has(id) &&
-          !this.results(object, body.paper).length &&
-          !this.locked(object) &&
-          this.includes(dataset, object),
-      )
-      .sort((a, b) => this.acts.get(a.id)! - this.acts.get(b.id)!);
+      .flatMap(({ paper }) => {
+        const { rows, waiting, nothing } = this.shown(dataset, paper);
+        const standing = new Set([...rows, ...waiting].map((one) => one.entry));
+        if (nothing) standing.add(nothing.entry);
+        for (const row of rows)
+          for (const addition of this.sources(row).values())
+            standing.add(addition.id);
+        return this.submitted(paper).filter(
+          ({ id, object }) =>
+            standing.has(id) &&
+            !this.locked(object) &&
+            this.includes(dataset, object),
+        );
+      })
+      .sort((a, b) => this.order.get(a.id)! - this.order.get(b.id)!);
     const runs = new Map<
       string,
       { client: string; run: string; readings: EntryId[] }
@@ -333,9 +427,9 @@ export class PaperModel {
   }
 
   /** The readings that one act of this client has brought for a paper, act by act. */
-  submissions(paper: PaperPath, client: string): Reading[][] {
-    const acts = new Map<number, Reading[]>();
-    for (const reading of this.readings(paper)) {
+  submissions(paper: PaperPath, client: string): (Reading | AdditionEntry)[][] {
+    const acts = new Map<number, (Reading | AdditionEntry)[]>();
+    for (const reading of this.submitted(paper)) {
       if (reading.by.kind !== "client" || reading.by.client !== client)
         continue;
       const act = this.acts.get(reading.id)!;
@@ -383,12 +477,15 @@ export class PaperModel {
     return counts ? { heads, results, reading } : null;
   }
 
-  private waits({ id, object, body }: Reading): boolean {
+  hasResult({ id, object, body }: Reading): boolean {
+    return this.used.has(id) || this.results(object, body.paper).length > 0;
+  }
+
+  private waits(reading: Reading): boolean {
     return (
-      !body.enters &&
-      !this.dismissed.has(id) &&
-      !this.used.has(id) &&
-      !this.results(object, body.paper).length
+      !reading.body.enters &&
+      !this.dismissed.has(reading.id) &&
+      !this.hasResult(reading)
     );
   }
 
@@ -400,10 +497,142 @@ export class PaperModel {
     return view;
   }
 
+  // Additions are independent entries. Keep the origin of each visible value
+  // to carry just the untouched ones across a correction.
+  private readonly origins = new WeakMap<Row, Map<ObjectId, AdditionEntry>>();
+  sources(row: Row) {
+    return this.origins.get(row)!;
+  }
+
+  private rowOf(entry: RowSource): Row {
+    const { body, object, id } = entry;
+    const checked = "checked" in body && body.checked;
+    const known: Record<string, KnownField> = Object.create(null);
+    // Follow previous, never readings taken from another operating point.
+    const chain = new Set([id]);
+    for (const one of [...this.history(object)].reverse()) {
+      if (
+        !("kind" in one) ||
+        !chain.has(one.id) ||
+        (one.kind !== "reading" && one.kind !== "result")
+      )
+        continue;
+      for (const previous of one.previous) chain.add(previous);
+      for (const field of Object.keys(one.body.point?.values ?? {}))
+        known[field] = "empty";
+      if (one.kind === "result" && stands(one))
+        for (const field of one.body.asked ?? []) known[field] = "empty";
+    }
+    const values = { ...body.point.values };
+    for (const [field, held] of Object.entries(values))
+      known[field] =
+        held.value.kind === "not-reported" ? "not-reported" : "found";
+    const origins = new Map<string, AdditionEntry>();
+    for (const one of this.additionsOf(object)) {
+      if (
+        one.body.paper !== body.paper ||
+        this.dismissed.has(one.id) ||
+        this.locked(one.object)
+      )
+        continue;
+      if (
+        this.order.get(one.id)! <= this.order.get(id)! &&
+        !("beside" in body && body.beside?.includes(one.id))
+      )
+        continue;
+      for (const [field, held] of Object.entries(one.body.values)) {
+        if (known[field]) continue;
+        origins.set(field, one);
+        values[field] = held;
+        known[field] =
+          held.value.kind === "not-reported" ? "not-reported" : "found";
+      }
+    }
+    const versions: Row["versions"] = {};
+    const readings =
+      "readings" in body
+        ? body.readings.map((id) => this.reading(id)).reverse()
+        : [entry];
+    // A check copies the value and its place. Dismissing the original run
+    // later must not change the version on that saved value.
+    const candidates = [
+      ...readings,
+      ...this.additionsOf(object).slice().reverse(),
+    ];
+    for (const [field, { place }] of Object.entries(values)) {
+      if (!place) continue;
+      const pdf = place.pdf;
+      const origin = origins.get(field);
+      for (const one of origin ? [origin] : candidates) {
+        if (!one || !("sources" in one.body)) continue;
+        const held = (
+          "values" in one.body ? one.body.values : one.body.point?.values
+        )?.[field];
+        if (!held?.place || !same(held.place.pdf, pdf)) continue;
+        const version = versionOf(one.body.sources, pdf);
+        if (version) {
+          versions[field] = version;
+          break;
+        }
+      }
+    }
+    const added = [...origins.keys()];
+    const doubts: Doubt[] = [];
+    const active = added.length ? contradictions(values, FIRST_FIELDS) : null;
+    const collect = (from: Doubt[], owns: (field: string) => boolean) => {
+      for (const doubt of from) {
+        if (doubt.field !== null) {
+          if (
+            !owns(doubt.field) ||
+            (doubt.reason === "contradiction" &&
+              active &&
+              !active.includes(doubt.field))
+          )
+            continue;
+        } else if (
+          doubt.reason === "unread-pages" &&
+          !Object.keys(values).some(
+            (field) =>
+              owns(field) && values[field].value.kind === "not-reported",
+          )
+        )
+          continue;
+        if (!doubts.some((other) => same(doubt, other))) doubts.push(doubt);
+      }
+    };
+    if (!checked) collect(body.doubts, (field) => !origins.has(field));
+    for (const one of new Set(origins.values()))
+      collect(one.body.doubts, (field) => origins.get(field) === one);
+    const row: Row = {
+      object,
+      ...(this.locked(object) && { locked: true as const }),
+      entry: id,
+      paper: body.paper,
+      snapshot: body.snapshot,
+      point: { ...body.point, values },
+      by: entry.by as Author,
+      known,
+      versions,
+      added,
+      ...(checked && added.length ? { checkedBefore: true as const } : {}),
+      state:
+        checked && !added.length
+          ? "checked"
+          : doubts.length
+            ? "doubtful"
+            : "not-checked",
+      doubts,
+    };
+    this.origins.set(row, origins);
+    return row;
+  }
+
   private viewOf(paper: PaperPath): PaperView {
     const rows: Row[] = [];
     const conflicts: PaperView["conflicts"] = [];
     const objects = [...(this.points.get(paper) ?? [])];
+    const readings = this.readings(paper);
+    const hidden = this.replaced(readings);
     for (const object of objects) {
       const standing = this.standing(object, paper);
       if (!standing) continue;
@@ -411,19 +640,23 @@ export class PaperModel {
       if (heads.length > 1)
         conflicts.push({
           object,
-          results: results.map(rowOf),
+          results: results.map((one) => this.rowOf(one)),
           removed: results.length < heads.length,
         });
-      else if (results.length) rows.push(rowOf(results[0]));
-      else if (reading!.body.enters) rows.push(rowOf(reading as RowSource));
+      else if (results.length) rows.push(this.rowOf(results[0]));
+      else if (reading!.body.enters && !hidden.has(reading!.id))
+        rows.push(this.rowOf(reading as RowSource));
     }
-    const readings = this.readings(paper);
     const waiting: WaitingReading[] = readings
       .filter((reading) => this.waits(reading))
       .map(({ id, object, body, by }) => ({ entry: id, object, body, by }));
     const none = readings
       .filter(
-        ({ id, body }) => !body.point && body.enters && !this.dismissed.has(id),
+        ({ id, body }) =>
+          !body.point &&
+          body.enters &&
+          !this.dismissed.has(id) &&
+          !hidden.has(id),
       )
       .at(-1);
     const locked = objects.filter((object) => this.locked(object));
@@ -506,16 +739,29 @@ export class PaperModel {
   progress(
     dataset: ObjectId,
     paper: PaperPath,
-  ): { state: "to-read" | "read" | "doubtful" | "checked"; rows: Row[] } {
+    pdfs?: readonly PdfFile[],
+  ): {
+    state:
+      "no-pdf" | "to-complete" | "to-read" | "read" | "doubtful" | "checked";
+    rows: Row[];
+  } {
     const view = this.shown(dataset, paper);
     const { rows } = view;
-    const state = isDoubtful(view)
-      ? "doubtful"
-      : rows.length && rows.every((row) => row.state === "checked")
-        ? "checked"
-        : this.isUntouched(paper)
+    const extract = extractOf(this.dataset(dataset)!);
+    const state =
+      pdfs && !pdfs.length
+        ? "no-pdf"
+        : pdfs && this.isNew(paper, pdfs)
           ? "to-read"
-          : "read";
+          : rows.some((row) => missingOf(row, extract).length)
+            ? "to-complete"
+            : isDoubtful(view)
+              ? "doubtful"
+              : rows.length && rows.every((row) => row.state === "checked")
+                ? "checked"
+                : this.isUntouched(paper)
+                  ? "to-read"
+                  : "read";
     return { state, rows };
   }
 }
@@ -528,19 +774,3 @@ const isDoubtful = ({ rows, conflicts, nothing }: PaperView) =>
 type RowSource =
   | StandingResult
   | (Reading & { body: ReadingBody & { point: OperatingPoint } });
-/** One entry as the row that it makes. */
-export function rowOf(entry: RowSource): Row {
-  const { body } = entry;
-  const checked = "checked" in body && body.checked;
-  const doubts: Doubt[] = checked ? [] : body.doubts;
-  return {
-    object: entry.object,
-    entry: entry.id,
-    paper: body.paper,
-    snapshot: body.snapshot,
-    point: body.point,
-    by: entry.by as Author,
-    state: checked ? "checked" : doubts.length ? "doubtful" : "not-checked",
-    doubts,
-  };
-}

@@ -190,12 +190,12 @@ async function sourcesInTwoPdfs() {
   await f.store.saveDataset(f.dataset, {
     ...DATASET,
     fields: [optical],
+    extract: [power, absorbed],
     chart: null,
   });
-  await f.store.setMembers(f.dataset, [
-    { of: A, body: { state: "in", pdfs: [PDF, PDF2] } },
-  ]);
+  await f.store.setMembers(f.dataset, [{ of: A, body: { state: "in" } }]);
   const current = now();
+  current.pdfs.push(PDF2);
   const paragraph = (said: string) => ({
     type: "paragraph" as const,
     text: said,
@@ -256,9 +256,7 @@ async function zoteroSays(f: Desk, snapshot: Snapshot) {
   await f.store.setMembers(f.dataset, [
     {
       of: C,
-      body: inside
-        ? { state: "out" as const }
-        : { state: "in" as const, pdfs: [] },
+      body: inside ? { state: "out" as const } : { state: "in" as const },
     },
   ]);
   await f.desk.settled();
@@ -2079,6 +2077,7 @@ describe("The view of the data: the chart", function () {
     await f.store.saveDataset(f.dataset, {
       ...DATASET,
       fields: [power, absorbed, optical],
+      extract: [power, absorbed, wavelength],
       chart: chartWith({ y: optical, unit: "%" }),
     });
     await f.store.setMembers(f.dataset, [{ of: B, body: { state: "out" } }]);

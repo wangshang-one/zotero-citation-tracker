@@ -309,7 +309,7 @@ describe("Paper data: user acts and heads", function () {
             ...previous,
             id: uuid(),
             previous: [previous.id],
-            body: { state: "in", pdfs: [PDF] },
+            body: { state: "in" },
           };
           return issue === "two heads"
             ? [first, { ...first, id: uuid(), body: { state: "out" } }]
@@ -319,20 +319,15 @@ describe("Paper data: user acts and heads", function () {
         await append(env, { number: log.at(-1)!.number + 1, entries: heads });
         const reopened = await open(env);
         const port = reopened.readings("Claude");
-        assert.isFalse(
-          port
-            .members()
-            .some(
-              ({ paper, pdfs }) =>
-                paper === A &&
-                pdfs.some(({ key, md5 }) => key === PDF.key && md5 === PDF.md5),
-            ),
-        );
+        assert.isFalse(port.members().some(({ paper }) => paper === A));
         assert.deepEqual(
           (await port.papers(dataset)).map(({ paper }) => paper),
           [B],
         );
-        assert.equal((await port.submit(submission(), now())).kind, "refused");
+        assert.equal(
+          (await port.submit({ ...submission(), dataset }, now())).kind,
+          "refused",
+        );
         assert.deepEqual(await reopened.rows(dataset), {
           rows: [],
           conflicts: [],
@@ -568,15 +563,11 @@ describe("Paper data: user acts and heads", function () {
     await store.setMembers(dataset, [
       { of: row.object, body: { state: "out" } },
     ]);
-    for (const body of [
-      { state: "out" },
-      { state: "in", pdfs: [PDF] },
-    ] as const) {
+    for (const body of [{ state: "out" }, { state: "in" }] as const) {
       await store.setMembers(dataset, [
         {
           of: A,
-          body:
-            body.state === "in" ? { state: "in", pdfs: [...body.pdfs] } : body,
+          body: body.state === "in" ? { state: "in" } : body,
         },
       ]);
       assert.isEmpty((await store.rows(dataset)).rows);

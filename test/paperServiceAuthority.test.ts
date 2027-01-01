@@ -50,6 +50,7 @@ describe("Paper MCP: release and authority properties", function () {
     const unknown = "GGGG7777";
     const hidden = new Set([outside, hiddenTwin, group]);
     const privatePaper: ZoteroPaper = {
+      kind: "journalArticle",
       snapshot: {
         ...SNAPSHOT,
         title,
@@ -57,7 +58,7 @@ describe("Paper MCP: release and authority properties", function () {
         doi: "10.1234/" + doi,
       },
       authors: [author],
-      pdfs: [{ key: PDF.key, name: pdfName }],
+      pdfs: [{ key: PDF.key, name: pdfName, added: "2027-01-01" }],
       sameDoi: [],
     };
     const lookups: PaperPath[] = [];
@@ -83,7 +84,7 @@ describe("Paper MCP: release and authority properties", function () {
         for (const path of hidden) papers.set(path, privatePaper);
         const paper = papers.get(A)!;
         paper.sameDoi = [hiddenTwin];
-        paper.pdfs.push({ key: PDF2.key, name: pdfName });
+        paper.pdfs.push({ key: PDF2.key, name: pdfName, added: "2027-01-01" });
         parts.library = {
           ...library,
           async paper(path) {
@@ -138,9 +139,11 @@ describe("Paper MCP: release and authority properties", function () {
       assert.isNotEmpty(guide.guide);
       assert.isNotEmpty(guide.version);
       assert.deepInclude(guide.dataset, { id: f.dataset });
-      assert.isTrue(
-        guide.fields.some(({ id, wanted }) => id === "output-power" && wanted),
+      assert.sameMembers(
+        guide.fields.map(({ id }) => id),
+        ["operation-mode", "gain-medium", "output-power"],
       );
+      for (const field of guide.fields) assert.notProperty(field, "wanted");
       const listed = tool<PapersAnswer>(
         await send(call("list_papers", { dataset: f.dataset })),
       );
@@ -150,7 +153,14 @@ describe("Paper MCP: release and authority properties", function () {
       );
       assert.deepEqual(
         listed.papers.find(({ paper }) => paper === nameOf(A))!.pdfs,
-        [{ key: PDF.key, name: "Released PDF", md5: PDF.md5 }],
+        [
+          {
+            key: PDF.key,
+            name: "Released PDF",
+            md5: PDF.md5,
+            added: "2027-01-01",
+          },
+        ],
       );
       const canonical = unavailable(await send(pageRequest(unknown)));
       for (const paper of [...hidden].map(nameOf)) {

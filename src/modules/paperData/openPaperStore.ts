@@ -1,5 +1,11 @@
 import {
   ENTRY_FORMAT,
+  FIRST_FIELDS,
+  extractOf,
+  missingOf,
+  readBy,
+  type AdditionEntry,
+  type Fault,
   LABEL_LENGTH,
   PaperInputError,
   PaperStoreStopped,
@@ -32,12 +38,14 @@ import { contradictions, inspect, valueFault } from "./inspect";
 import { openPaperFiles, stoppedBy, type PaperFiles } from "./paperFiles";
 import {
   memberOf,
+  sameAsks,
   PaperModel,
   type Reading,
   type StandingResult,
 } from "./paperModel";
 import {
   copy,
+  isAsks,
   isDatasetBody,
   isFieldBody,
   isMemberBody,
@@ -45,6 +53,8 @@ import {
   isPoint,
   isSnapshot,
   isSubmission,
+  isSource,
+  sameFile,
   same,
 } from "./shapes";
 import { COMPUTED_WITH, convert, unitFactor } from "./values";
@@ -115,18 +125,25 @@ function createStore(
       }
   }
 
-  async function write(by: Author, drafts: Draft[]): Promise<StoredEntry[]> {
+  async function write(
+    by: Author,
+    drafts: Draft[],
+    dataset?: ObjectId,
+  ): Promise<StoredEntry[]> {
     const at = new Date(env.now()).toISOString();
     const entries = drafts.map(({ kind, object, previous = [], body }) => {
       const id = env.randomId();
       return copy({
         id,
         kind,
-        // A dismissal is about nothing that lasts; its object is itself.
-        object: object ?? (kind === "dismiss" ? id : env.randomId()),
+        // Dismissals and additions each stand on their own.
+        object:
+          object ??
+          (kind === "dismiss" || kind === "addition" ? id : env.randomId()),
         previous,
         at,
         by,
+        ...(dataset && { dataset }),
         format: ENTRY_FORMAT,
         body,
       });
@@ -185,8 +202,10 @@ function createStore(
           if (!Object.hasOwn(fields, object)) wrong("Not a field");
           free(object);
           if (
-            (COMPUTED_WITH.includes(object) || model.usesField(object)) &&
-            !keepsMeaning(fields[object], body)
+            (Object.hasOwn(FIRST_FIELDS, object) &&
+              fields[object].group !== body.group) ||
+            ((COMPUTED_WITH.includes(object) || model.usesField(object)) &&
+              !keepsMeaning(fields[object], body))
           )
             wrong("A field that is used keeps its meaning");
         }
@@ -197,11 +216,22 @@ function createStore(
       }),
 
     datasets: () => read(() => model.datasets()),
-    saveDataset: (object, body) =>
+    saveDataset: (object, body, keepAsks = false) =>
       act(async () => {
+        if (object !== null) {
+          knownDataset(object);
+          if (keepAsks) {
+            const current = model.dataset(object)!;
+            const { reads: _reads, extract: _extract, ...editable } = body;
+            body = {
+              ...editable,
+              ...(current.reads && { reads: current.reads }),
+              extract: current.extract ?? extractOf(current),
+            };
+          }
+        }
         if (!isDatasetBody(body)) wrong("Not a dataset");
         checkDataset(body, model.fields());
-        if (object !== null) knownDataset(object);
         const previous =
           object === null ? [] : ids(model.heads(object, "dataset"));
         const [entry] = await byUser({
@@ -212,7 +242,7 @@ function createStore(
         });
         return entry.object;
       }),
-    setMembers: (dataset, members, seen) =>
+    setMembers: (dataset, members, seen, asks) =>
       act(async () => {
         knownDataset(dataset);
         const drafts = members.map(({ of, body }): Draft => {
@@ -222,12 +252,33 @@ function createStore(
           const object = memberOf(dataset, of);
           free(object);
           const previous = ids(model.heads(object, "member"));
-          return { kind: "member", object, previous, body };
+          return {
+            kind: "member",
+            object,
+            previous,
+            body:
+              body.state === "in"
+                ? { state: "in", ...(body.always && { always: true }) }
+                : body,
+          };
         });
         if (new Set(members.map(({ of }) => of)).size !== members.length)
           wrong("The same one twice");
         if (seen !== undefined && seen !== model.membership(dataset).state)
           return "changed" as const;
+        if (asks !== undefined) {
+          if (!isAsks(asks)) wrong("Invalid reading choices");
+          const current = model.dataset(dataset)!;
+          const body = { ...current, ...asks };
+          checkDataset(body, model.fields());
+          if (!sameAsks(current, body))
+            drafts.unshift({
+              kind: "dataset",
+              object: dataset,
+              previous: ids(model.heads(dataset, "dataset")),
+              body,
+            });
+        }
         if (drafts.length) await byUser(...drafts);
         return "saved" as const;
       }),
@@ -280,6 +331,7 @@ function createStore(
             paper,
             snapshot: row.snapshot,
             point: row.point,
+            asked: Object.keys(row.known),
             checked: true,
             doubts: [],
             readings: results.length ? results[0].body.readings : [reading!.id],
@@ -288,14 +340,15 @@ function createStore(
       }),
     dismiss: (readings) =>
       act(async () => {
-        for (const id of readings) {
+        const open = [...new Set(readings)].filter((id) => {
           const reading = model.reading(id);
-          if (reading) free(reading.object);
+          if (reading) {
+            if (model.hasResult(reading)) return false;
+            free(reading.object);
+          } else if (model.heads(id, "addition").length) free(id);
           else wrong("Not a reading");
-        }
-        const open = [...new Set(readings)].filter(
-          (id) => !model.isDismissed(id),
-        );
+          return !model.isDismissed(id);
+        });
         if (open.length)
           await byUser({
             kind: "dismiss",
@@ -318,17 +371,24 @@ function createStore(
     return {
       fields: () => read(() => model.fields()),
       datasets: () => read(() => model.datasets()),
-      papers: (dataset) =>
+      papers: (dataset, inventory) =>
         read(() =>
-          model
-            .papersOf(dataset)
-            .map(({ paper }) => ({ paper, ...model.progress(dataset, paper) })),
+          model.papersOf(dataset).map(({ paper }) => ({
+            paper,
+            ...model.progress(
+              dataset,
+              paper,
+              inventory?.get(paper) ?? (inventory ? [] : undefined),
+            ),
+          })),
         ),
       members: (dataset) => {
         open();
-        return [...model.members(dataset)].map(([paper, pdfs]) =>
-          copy({ paper, pdfs }),
-        );
+        return copy(model.members(dataset));
+      },
+      ruleOf: (dataset) => {
+        open();
+        return copy(model.ruleOf(dataset));
       },
       isDuplicate: (paper, twins) => read(() => isDuplicate(paper, twins)),
       submit: async (submission, now) => {
@@ -348,39 +408,75 @@ function createStore(
     submission: Submission,
     now: PaperNow,
   ): Promise<SubmitAnswer> {
-    const { paper, run, guide, points } = submission;
+    const { dataset, paper, run, guide, points, additions } = submission;
     const refusal = (reason: FaultReason): SubmitAnswer => ({
       kind: "refused",
       faults: [{ point: null, field: null, reason }],
     });
-    const named = model.members().get(paper);
-    if (!named) return refusal("not-a-member");
+    const member = model.member(dataset, paper);
+    const rule = model.ruleOf(dataset);
+    if (
+      !rule ||
+      member.state !== "in" ||
+      !readBy(rule, { kind: now.kind, doi: now.snapshot.doi }, !!member.always)
+    )
+      return refusal("not-a-member");
     const first = model
       .submissions(paper, client)
-      .find((readings) => isSame(submission, readings));
-    if (first)
-      return copy({
-        kind: "taken",
-        readings: first.map(answered),
-        waits: !first[0].body.enters,
-      });
+      .find((entries) => isSame(submission, entries));
+    if (first) return now.admitted() ? receipt(first) : refusal("not-a-member");
 
     if (isDuplicate(paper, now.twins)) return refusal("duplicate");
 
+    const { seen, sources } = submission;
+    if (
+      seen.length !== now.pdfs.length ||
+      !now.pdfs.every((pdf) => seen.some((file) => sameFile(file, pdf))) ||
+      (!sources.length && (points.length || additions.length)) ||
+      !sources.every(
+        (source) =>
+          isSource(source) && seen.some((file) => sameFile(file, source)),
+      ) ||
+      new Set(sources.map((file) => file.key)).size !== sources.length
+    )
+      return refusal("other-pdfs");
+    const fresh = model.isNew(paper, seen);
+    if (fresh && additions.length) return refusal("read-again");
     const fields = model.fields();
-    const pages = named.map(
-      (pdf): PdfPages =>
-        now.pages.find((one) => same(one.pdf, pdf)) ?? {
-          pdf,
+    const pages = sources.map(
+      ({ key, md5 }): PdfPages =>
+        now.pages.find((one) => sameFile(one.pdf, { key, md5 })) ?? {
+          pdf: { key, md5 },
           pages: [],
           given: [],
         },
     );
     const { faults, doubts } = inspect(points, pages, fields);
+    const asked = extractOf(model.dataset(dataset)!);
+    const checkAnswers = (
+      values: Values,
+      wanted: string[],
+      where: Pick<Fault, "point" | "addition">,
+    ) => {
+      for (const field of Object.keys(values)) {
+        if (!Object.hasOwn(fields, field)) continue;
+        if (!wanted.includes(field))
+          faults.push({
+            ...where,
+            field,
+            reason: asked.includes(field) ? "already-there" : "not-asked",
+          });
+      }
+      for (const field of wanted)
+        if (!Object.hasOwn(values, field))
+          faults.push({ ...where, field, reason: "unanswered" });
+    };
+    for (const [point, { values }] of points.entries())
+      checkAnswers(values, asked, { point });
     if (run.length > LABEL_LENGTH || guide.length > LABEL_LENGTH)
       faults.push({ point: null, field: null, reason: "too-long" });
     const refused = model.refused(paper);
-    if (!points.length && refused.includes(null))
+    if (!points.length && !additions.length && refused.includes(null))
       faults.push({ point: null, field: null, reason: "refused-by-user" });
     for (const [point, { values }] of points.entries())
       if (
@@ -389,64 +485,163 @@ function createStore(
         )
       )
         faults.push({ point, field: null, reason: "refused-by-user" });
-    if (faults.length) return { kind: "refused", faults };
 
-    const enters = model.isUntouched(paper);
-    const drafts = (points.length ? points : [null]).map(
+    const drafts: Draft[] = [];
+    const targets = new Set<ObjectId>();
+    for (const [addition, { result, values }] of additions.entries()) {
+      const where = { point: null, addition };
+      const row = model
+        .shown(dataset, paper)
+        .rows.find((one) => one.object === result);
+      if (!row || row.locked) {
+        faults.push({ ...where, field: null, reason: "no-such-result" });
+        continue;
+      }
+      const wanted = targets.has(result) ? [] : missingOf(row, asked);
+      targets.add(result);
+      if (!wanted.length && !Object.keys(values).length)
+        faults.push({ ...where, field: null, reason: "already-there" });
+      checkAnswers(values, wanted, where);
+      const checked = inspect(
+        [{ name: "", why: "other", values }],
+        pages,
+        fields,
+        row.point.values,
+      );
+      faults.push(...checked.faults.map((fault) => ({ ...fault, ...where })));
+      for (const [field, held] of Object.entries(values)) {
+        if (
+          Object.hasOwn(fields, field) &&
+          model
+            .additionsOf(result)
+            .some(
+              (one) =>
+                model.isDismissed(one.id) &&
+                Object.hasOwn(one.body.values, field) &&
+                sameValue(
+                  one.body.values[field].value,
+                  held.value,
+                  fields[field],
+                ),
+            )
+        )
+          faults.push({ ...where, field, reason: "refused-by-user" });
+      }
+      drafts.push({
+        kind: "addition",
+        object: null,
+        body: {
+          paper,
+          result,
+          values,
+          asked: wanted,
+          sources,
+          seen,
+          doubts: checked.doubts[0],
+          run,
+          guide,
+        },
+      });
+    }
+    if (faults.length) return { kind: "refused", faults };
+    const replaces =
+      fresh && sources.length
+        ? model.replacements(paper, !!points.length)
+        : null;
+    const enters = model.isUntouched(paper) || replaces !== null;
+    const readings = (points.length || additions.length ? points : [null]).map(
       (point, index): Draft => ({
         kind: "reading",
         object: null,
         body: {
           paper,
           snapshot: now.snapshot,
+          asked,
+          sources,
+          seen,
           point,
           doubts: doubts[index],
           run,
           guide,
           enters,
+          ...(replaces?.length && { replaces }),
         },
       }),
     );
     if (!now.admitted()) return refusal("not-a-member");
-    const entries = await write({ kind: "client", client }, drafts);
-    return copy({
-      kind: "taken",
-      readings: (entries as Reading[]).map(answered),
-      waits: !enters,
-    });
+    return receipt(
+      (await write(
+        { kind: "client", client },
+        [...readings, ...drafts],
+        dataset,
+      )) as Submitted[],
+    );
   }
 }
 
-const answered = ({ id, object, body: { doubts } }: Reading) => ({
-  entry: id,
-  object,
-  doubts,
-});
+type Submitted = Reading | AdditionEntry;
+function receipt(entries: Submitted[]): SubmitAnswer {
+  const readings = entries.filter(
+    (one): one is Reading => one.kind === "reading",
+  );
+  return copy({
+    kind: "taken",
+    readings: readings.map(({ id: entry, object, body }) => ({
+      entry,
+      object,
+      doubts: body.doubts,
+    })),
+    additions: entries
+      .filter((one) => one.kind === "addition")
+      .map(({ id: entry, body }) => ({ entry, doubts: body.doubts })),
+    waits: readings.some((one) => !one.body.enters),
+  });
+}
 
-/** The client does not send the printed labels, and a file that has gone gives none. */
-const withoutLabels = (point: OperatingPoint | null) =>
-  point && {
-    ...point,
+/** Printed page labels are supplied by the service, never the client. */
+function isSame(
+  { dataset, run, guide, points, additions, seen, sources }: Submission,
+  entries: Submitted[],
+): boolean {
+  const withoutLabels = ({
+    values,
+    ...rest
+  }: OperatingPoint | Submission["additions"][number]) => ({
+    ...rest,
     values: Object.fromEntries(
-      Object.entries(point.values).map(([id, held]) => [
+      Object.entries(values).map(([id, held]) => [
         id,
         { ...held, place: held.place && { ...held.place, label: null } },
       ]),
     ),
-  };
-function isSame(
-  { run, guide, points }: Submission,
-  readings: Reading[],
-): boolean {
-  const { body } = readings[0];
-  return (
-    body.run === run &&
-    body.guide === guide &&
-    same(
-      (points.length ? points : [null]).map(withoutLabels),
-      readings.map((reading) => withoutLabels(reading.body.point)),
+  });
+  const none = !points.length && !additions.length;
+  if (entries.length !== (none ? 1 : points.length + additions.length))
+    return false;
+  return entries.every(({ body, dataset: original }, i) => {
+    if (original !== undefined && original !== dataset) return false;
+    if (
+      body.run !== run ||
+      body.guide !== guide ||
+      !same(body.seen, seen) ||
+      !same(body.sources, sources)
     )
-  );
+      return false;
+    if ("point" in body)
+      return none
+        ? body.point === null
+        : !!body.point &&
+            !!points[i] &&
+            same(withoutLabels(body.point), withoutLabels(points[i]));
+    const addition = additions[i - points.length];
+    return (
+      !!addition &&
+      same(
+        withoutLabels({ result: body.result, values: body.values }),
+        withoutLabels(addition),
+      )
+    );
+  });
 }
 
 /* ----------------------------------------------- what the user may save --- */
@@ -463,12 +658,17 @@ function keepsMeaning(before: FieldBody, after: FieldBody): boolean {
 }
 
 function checkDataset(
-  { fields: columns, chart }: DatasetBody,
+  { fields: columns, chart, extract }: DatasetBody,
   fields: Record<ObjectId, FieldBody>,
 ): void {
   const known = (id: ObjectId) => Object.hasOwn(fields, id);
   if (!columns.every(known) || new Set(columns).size !== columns.length)
     wrong("A column that is no field, or twice");
+  if (
+    extract &&
+    (!extract.every(known) || new Set(extract).size !== extract.length)
+  )
+    wrong("Invalid extraction fields");
   if (!chart) return;
   if (
     (chart.x !== "year" &&
@@ -516,6 +716,7 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
     if (view.locked.includes(id))
       wrong("Something of it is of another version of the program");
   };
+  const row = view.rows.find((one) => one.object === object);
   const used = view.waiting.find(({ entry }) => entry === uses);
   if (uses !== undefined && (!used?.body.point || used.object === object))
     wrong("Not a reading that waits");
@@ -562,6 +763,8 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
       before = [{ point: read!, doubts, checked: false }];
     }
   }
+  // Compare the whole row, but leave untouched additions' doubts with them.
+  if (row) before = [{ ...before[0], point: row.point }];
   if (uses !== undefined) readings = [...readings, uses];
   readings = [...new Set(readings)];
 
@@ -581,15 +784,7 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
       return wrong("Not a result of this contradiction as it stands");
     // That one entry as it stands, and nothing of another one with the same point. The
     // readings of the others wait no more either: their own entries have used them.
-    const { checked, doubts } = selected;
-    return save({
-      paper,
-      snapshot,
-      point: selected.point,
-      checked,
-      doubts,
-      readings: selected.readings,
-    });
+    return save({ ...selected, paper, snapshot });
   }
   if (point === "removed") {
     const removed = before.at(-1);
@@ -612,7 +807,24 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
   const values: Values = {};
   const doubts: Doubt[] = [];
   const open = contradictions(point.values, fields);
+  let unread = false;
+  const beside = new Set<EntryId>();
+  const asked = new Set(
+    Object.keys(row?.known ?? before[0]?.point.values ?? {}),
+  );
+  const sourcesOf = row && model.sources(row);
   for (const [id, held] of Object.entries(point.values)) {
+    const addition = sourcesOf?.get(id);
+    if (
+      addition &&
+      same(held, addition.body.values[id]) &&
+      !taken?.includes(id)
+    ) {
+      beside.add(addition.id);
+      asked.delete(id);
+      continue;
+    }
+    asked.add(id);
     const sources = !reading
       ? before
       : !taken
@@ -639,6 +851,11 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
     // What becomes of its place changes nothing that was found about a value.
     const kept = untouched ?? equal[0];
     if (checked || !kept) continue;
+    if (
+      held.value.kind === "not-reported" &&
+      kept.source.doubts.some((doubt) => doubt.reason === "unread-pages")
+    )
+      unread = true;
     // A contradiction is between two values: it goes when the other one was corrected.
     doubts.push(
       ...kept.source.doubts.filter(
@@ -647,10 +864,13 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
       ),
     );
   }
+  if (unread) doubts.push({ field: null, reason: "unread-pages" });
   return save({
     paper,
     snapshot,
     point: { ...point, values },
+    asked: [...asked],
+    beside: [...beside],
     checked,
     doubts,
     readings,

@@ -52,7 +52,7 @@ const operations: [string, Change][] = [
     (store, dataset) =>
       store.setMembers(dataset, [
         { of: A, body: { state: "out" } },
-        { of: B, body: { state: "in", pdfs: [] } },
+        { of: B, body: { state: "in" } },
       ]),
   ],
   [
@@ -218,14 +218,23 @@ describe("Paper data: act durability", function () {
           "failed",
         );
         await rejection(() =>
-          store.readings("Claude").submit(run, {
-            snapshot: SNAPSHOT,
-            twins: [],
-            admitted: () => true,
-            pages: [
-              { pdf: PDF, pages: [{ label: "1", blocks: [] }], given: [false] },
-            ],
-          }),
+          store.readings("Claude").submit(
+            { ...run, dataset },
+            {
+              kind: "journalArticle",
+              snapshot: SNAPSHOT,
+              twins: [],
+              pdfs: [PDF],
+              admitted: () => true,
+              pages: [
+                {
+                  pdf: PDF,
+                  pages: [{ label: "1", blocks: [] }],
+                  given: [false],
+                },
+              ],
+            },
+          ),
         );
         assert.isTrue(reached);
         delete env.onStep;

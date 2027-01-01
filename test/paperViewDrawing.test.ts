@@ -245,6 +245,7 @@ describe("The view of the data: drawing and words", function () {
     await f.store.saveDataset(f.dataset, {
       ...body,
       fields: [...body.fields, mode],
+      extract: [power, "absorbed-pump-power"],
     });
     const doubted = point("300", "Doubtful");
     doubted.values[mode] = {

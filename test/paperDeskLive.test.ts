@@ -244,7 +244,7 @@ describe("Paper desk: drafts and live views", function () {
                   name: "Newer",
                 });
           await f.store.setMembers(newDataset, [
-            { of: A, body: { state: "in", pdfs: [] } },
+            { of: A, body: { state: "in" } },
           ]);
           if (scope === "another dataset") f.desk.openDataset(newDataset);
           await f.settled();
@@ -294,7 +294,7 @@ describe("Paper desk: drafts and live views", function () {
         f.dataset,
         [fail, hang, late, C, D, goneWithoutData].map((of) => ({
           of,
-          body: { state: "in", pdfs: [] },
+          body: { state: "in" },
         })),
       );
       f.desk.openDataset(f.dataset);

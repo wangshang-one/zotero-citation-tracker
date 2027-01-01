@@ -14,13 +14,18 @@ import type {
   YearOf,
 } from "./viewContract";
 
+export function fieldState(
+  row: Parameters<ValueOf>[0],
+  id: ObjectId,
+): RowState {
+  if (row.checkedBefore && !row.added.includes(id)) return "checked";
+  if (row.doubts.some(({ field }) => field === id || field === null))
+    return "doubtful";
+  return row.state === "doubtful" ? "not-checked" : row.state;
+}
 export const valueOf: ValueOf = (row, field, fields) => {
   const { values } = row.point;
-  const stateOf = (id: ObjectId): RowState => {
-    if (row.doubts.some(({ field }) => field === id || field === null))
-      return "doubtful";
-    return row.state === "doubtful" ? "not-checked" : row.state;
-  };
+  const stateOf = (id: ObjectId) => fieldState(row, id);
   const value = Object.hasOwn(values, field) ? values[field].value : null;
   const calculated = compute(values, fields).find((one) => one.field === field);
   let computed = null;
