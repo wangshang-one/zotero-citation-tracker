@@ -31,8 +31,8 @@ other choice in a design is ordinary design, also where the text names the user.
 
 | #   | Item                                            | What the user gets                                                    | State                  |
 | --- | ----------------------------------------------- | --------------------------------------------------------------------- | ---------------------- |
-| 1   | [`choose-data`](#choose-data)                   | Choosing papers, kinds of papers and data; nothing is extracted twice | **Current**            |
-| 2   | [`paper-reading`](#paper-reading)               | Several models read and check each other                              | Designed               |
+| 1   | [`choose-data`](#choose-data)                   | Choosing papers, kinds of papers and data; nothing is extracted twice | Tried; second round    |
+| 2   | [`paper-reading`](#paper-reading)               | Several models read and check each other                              | **Current**            |
 | 3   | [`paper-data`](#paper-data)                     | Datasets and charts in the daily Zotero                               | In trial, off          |
 | 4   | [`ai-access`](#ai-access)                       | Claude and Codex fill a dataset; citations readable for them          | Built, off             |
 | 5   | [`storage-sync`](#storage-sync)                 | Synchronization that may be called validated                          | In use; scenarios open |
@@ -50,9 +50,8 @@ what the goal needs before what supports it, what waits keeps its place.
   extracted again. Papers deleted or merged in Zotero are followed.
 - **Decided by the user:** `choose-papers` ([the window](doc/design/PAPER_DATA_VIEW_DESIGN.md#decided-by-the-user)); `choose-kinds`,
   `choose-fields`, `bound-to-item`, `item-with-its-files`, `version-label`, `linked-collections`, `once-then-add`, `deleted`, `merged`, `duplicate`, `bases` ([the data](doc/design/PAPER_DATA_DESIGN.md#decided-by-the-user)).
-- **Left.** The user's trial; everything is built. Design: [decisions 26 to 31](doc/design/PAPER_DATA_DESIGN.md),
+- **Left.** The user has chosen and added papers in the trial Zotero (2027-01-02). That a second round extracts only what was missing shows with the first readings of [`paper-reading`](#paper-reading). Design: [decisions 26 to 31](doc/design/PAPER_DATA_DESIGN.md),
   [the window](doc/design/PAPER_DATA_VIEW_DESIGN.md#part-c-choosing-papers-and-which-kinds-an-ai-reads).
-- **Limit.** No more papers are read before that trial.
 - **Ends when** the user has chosen papers, kinds and data in the window of the trial Zotero, and a second round extracts only what was missing.
 - **Function:** core.
 

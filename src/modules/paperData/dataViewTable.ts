@@ -1,7 +1,7 @@
 import { htmlElement } from "../windowDom";
 import { snapshotOf, valueOf } from "./chartModel";
 import type { FieldBody, Snapshot } from "./contract";
-import type { DatasetView, ShownRow } from "./viewContract";
+import type { DatasetView, ShownPaper, ShownRow } from "./viewContract";
 import { convert } from "./values";
 import {
   authorYear,
@@ -24,6 +24,32 @@ export interface Sort {
 function paperLabel(snapshot: Snapshot | null) {
   return authorYear(snapshot) || paperName(snapshot);
 }
+/** Beside its title a paper is named by author and year alone. */
+const besideTitle = (snapshot: Snapshot | null) =>
+  snapshot ? authorYear(snapshot) || "—" : "";
+
+const paperState = (paper: ShownPaper) =>
+  paper.library === "gone"
+    ? "gone"
+    : paper.twins?.duplicate
+      ? "duplicate"
+      : paper.state;
+
+type Key = string | number | null;
+/** In the order of the keys; what has none stands last, whatever the direction. */
+const byKey = <T>(list: T[], keyOf: (one: T) => Key, descending: boolean) =>
+  list
+    .map((one) => ({ one, key: keyOf(one) }))
+    .sort((a, b) => {
+      if (a.key === null) return b.key === null ? 0 : 1;
+      if (b.key === null) return -1;
+      const order =
+        typeof a.key === "number" && typeof b.key === "number"
+          ? a.key - b.key
+          : String(a.key).localeCompare(String(b.key));
+      return descending ? -order : order;
+    })
+    .map(({ one }) => one);
 export const filledColumns = (
   seen: DatasetView,
   fields: Record<string, FieldBody>,
@@ -46,7 +72,7 @@ export function sortedRows(
   if (!sort) return seen.rows;
   const { column, descending } = sort;
   const papers =
-    column === "@paper"
+    column === "@paper" || column === "@title"
       ? new Map(seen.papers.map((paper) => [paper.paper, paper]))
       : null;
   const field = drawing.view.fields[column];
@@ -54,7 +80,10 @@ export function sortedRows(
     if (column === "@state") return words(`state-${row.state}`);
     if (papers) {
       const item = papers.get(row.paper);
-      return paperLabel(snapshotOf(row, item ? [item] : []));
+      const snapshot = snapshotOf(row, item ? [item] : []);
+      return column === "@title"
+        ? snapshot.title || null
+        : authorYear(snapshot) || null;
     }
     const { reported, computed } = valueOf(row, column, drawing.view.fields);
     const value = reported?.value;
@@ -63,18 +92,18 @@ export function sortedRows(
       ? (convert(value, field)?.value ?? null)
       : displayedValue(column, value);
   };
-  return seen.rows
-    .map((row) => ({ row, key: key(row) }))
-    .sort((a, b) => {
-      if (a.key === null) return b.key === null ? 0 : 1;
-      if (b.key === null) return -1;
-      const order =
-        typeof a.key === "number" && typeof b.key === "number"
-          ? a.key - b.key
-          : String(a.key).localeCompare(String(b.key));
-      return descending ? -order : order;
-    })
-    .map(({ row }) => row);
+  return byKey(seen.rows, key, descending);
+}
+
+/** The papers without a result follow the heads that say something of them. */
+function sortedPapers(papers: ShownPaper[], sort?: Sort) {
+  const keys: Record<string, (paper: ShownPaper) => Key> = {
+    "@state": (paper) => words(`state-${paperState(paper)}`),
+    "@paper": ({ snapshot }) => authorYear(snapshot) || null,
+    "@title": ({ snapshot }) => snapshot?.title || null,
+  };
+  const key = sort && keys[sort.column];
+  return key ? byKey(papers, key, sort.descending) : papers;
 }
 
 export function drawTable(
@@ -94,7 +123,14 @@ export function drawTable(
   const body = htmlElement(document, "tbody");
   head.append(header);
   table.append(head, body);
-  for (const column of ["@state", "@paper", ...fields]) {
+  // Without a column of values the titles take their room.
+  const titled = !fields.length;
+  if (titled) table.classList.add("data-titled");
+  for (const column of [
+    "@state",
+    "@paper",
+    ...(titled ? ["@title"] : fields),
+  ]) {
     const cell = htmlElement(document, "th");
     const active = sort?.column === column;
     const sortWord = sort?.descending ? "descending" : "ascending";
@@ -153,7 +189,11 @@ export function drawTable(
     if (draft) state.append(htmlElement(document, "div", words("unsaved")));
     if (item?.locked) state.append(stateMark(document, "locked"));
     const snapshot = snapshotOf(row, item ? [item] : []);
-    const paper = htmlElement(document, "td", paperLabel(snapshot));
+    const paper = htmlElement(
+      document,
+      "td",
+      titled ? besideTitle(snapshot) : paperLabel(snapshot),
+    );
     if (authorYear(snapshot)) paper.classList.add("data-paper-column");
     paper.title = snapshot.title;
     const operation = row.point.values["operation-mode"]?.value;
@@ -165,6 +205,11 @@ export function drawTable(
     if (item?.twins?.papers.length)
       paper.append(twins(drawing, seen, rows, item.twins.papers, focusPaper));
     tr.append(state, paper);
+    if (titled) {
+      const cell = htmlElement(document, "td");
+      cell.append(titleLine(document, snapshot));
+      tr.append(cell);
+    }
     for (const field of fields) {
       const value = row.point.values[field]?.value;
       const { reported, computed } = valueOf(row, field, view.fields);
@@ -196,7 +241,7 @@ export function drawTable(
     }
     body.append(tr);
   }
-  for (const paper of seen.papers) {
+  for (const paper of sortedPapers(seen.papers, sort)) {
     const handDraft = handDrafts.has(paper.paper);
     if (represented.has(paper.paper) && paper.library !== "gone" && !handDraft)
       continue;
@@ -209,31 +254,20 @@ export function drawTable(
     );
     row.tabIndex = -1;
     const state = htmlElement(document, "td");
-    state.append(
-      stateMark(
-        document,
-        paper.library === "gone"
-          ? "gone"
-          : paper.twins?.duplicate
-            ? "duplicate"
-            : paper.state,
-      ),
-    );
+    state.append(stateMark(document, paperState(paper)));
     if (paper.library === "there" && !paper.pdfs)
       state.append(htmlElement(document, "div", words("no-pdf")));
     if (paper.locked) state.append(" ", stateMark(document, "locked"));
     if (handDraft) state.append(htmlElement(document, "div", words("unsaved")));
-    const title = htmlElement(
-      document,
-      "td",
-      paper.snapshot ? paperLabel(paper.snapshot) : "",
-    );
+    const title = htmlElement(document, "td", besideTitle(paper.snapshot));
     if (paper.snapshot) title.title = paper.snapshot.title;
     if (authorYear(paper.snapshot)) title.classList.add("data-paper-column");
     const controls = htmlElement(document, "td");
+    const line = titleLine(document, paper.snapshot);
     const actions = htmlElement(document, "div");
     actions.className = "data-actions";
-    controls.append(actions);
+    line.append(actions);
+    controls.append(line);
     controls.colSpan = Math.max(fields.length, 1);
     if (!paper.locked) {
       if (
@@ -256,13 +290,27 @@ export function drawTable(
       );
     }
     if (paper.twins?.papers.length)
-      actions.append(
+      controls.append(
         twins(drawing, seen, rows, paper.twins.papers, focusPaper),
       );
     row.append(state, title, controls);
     body.append(row);
   }
   return table;
+}
+
+/** The title of a paper on one line, in full under the pointer, with room behind it. */
+function titleLine(document: Document, snapshot: Snapshot | null) {
+  const line = htmlElement(document, "div");
+  line.className = "data-title-line";
+  const title = htmlElement(
+    document,
+    "span",
+    snapshot ? paperName(snapshot) : "",
+  );
+  title.title = title.textContent!;
+  line.append(title);
+  return line;
 }
 
 function twins(

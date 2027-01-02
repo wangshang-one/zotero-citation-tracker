@@ -65,6 +65,41 @@ describe("C2 Choose papers layout in Zotero", function () {
     assert.isNull(await answer);
   });
 
+  it("draws one ring around the search and nothing of Zotero's own field in it", async function () {
+    await needWindowManager(this);
+    const f = await fx.setup();
+    const { page, answer } = await f.choose();
+    const field = search(page);
+    Services.focus.setFocus(field, Services.focus.FLAG_BYKEY!);
+    await until(() => field.matches(":focus-visible"), "the focus by keys");
+    await page.frames();
+    const inner = page.css(field);
+    assert.equal(inner.outlineStyle, "none");
+    assert.equal(inner.backgroundImage, "none");
+    assert.equal(color(inner.backgroundColor)[3], 0);
+    const outer = page.css(field.parentElement!);
+    assert.equal(outer.outlineStyle, "solid");
+    assert.equal(outer.outlineWidth, "2px");
+
+    for (const head of page.all('[role="columnheader"]', grid(page)).slice(1)) {
+      const button = head.querySelector<HTMLElement>("button")!;
+      const style = page.css(button);
+      assert.equal(color(style.backgroundColor)[3], 0, "a word, no button");
+      button.focus();
+      const ring =
+        parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      assert.equal(style.outlineStyle, "solid");
+      assert.equal(style.outlineOffset, "2px");
+      assert.equal(page.css(head).overflow, "visible", "the ring is not cut");
+      const { top, bottom } = button.getBoundingClientRect();
+      const row = head.closest(".choose-head")!.getBoundingClientRect();
+      assert.isAtLeast(top - ring, row.top - 1);
+      assert.isAtMost(bottom + ring, row.bottom + 1);
+    }
+    page.press(page.act("cancel"));
+    assert.isNull(await answer);
+  });
+
   it("reaches a visible sort control by arrow at narrow width after sorting by year", async function () {
     // Without a window manager the window is not the active one and gets no focus.
     await needWindowManager(this);

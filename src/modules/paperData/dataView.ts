@@ -410,7 +410,23 @@ export function createDataView(
     const chartShown = !!seen && chartDatasets.has(seen.object);
     scroll.dataset.scroll = chartShown ? "chart" : looking ? "look" : "table";
     body.append(scroll);
-    const sort = seen ? sorts.get(seen.object) : undefined;
+    const filled =
+      seen && !chartShown
+        ? filledColumns(seen, view.fields)
+        : new Set<string>();
+    const fields = (seen?.body.fields ?? []).filter(
+      (field) =>
+        filled.has(field) && !hiddenColumns.get(seen!.object)?.has(field),
+    );
+    const sorted = seen ? sorts.get(seen.object) : undefined;
+    // Only a head that is drawn can say the order.
+    const sort =
+      sorted &&
+      (["@state", "@paper", ...(fields.length ? fields : ["@title"])].includes(
+        sorted.column,
+      )
+        ? sorted
+        : undefined);
     const rows = seen && !chartShown ? sortedRows(drawing, seen, sort) : [];
     const chart =
       seen && chartShown
@@ -433,13 +449,7 @@ export function createDataView(
         : null;
     if (seen) {
       content.append(toolbar(drawing, seen, chartShown));
-      const filled = chartShown
-        ? new Set<string>()
-        : filledColumns(seen, view.fields);
-      const fields = seen.body.fields.filter(
-        (field) =>
-          filled.has(field) && !hiddenColumns.get(seen.object)?.has(field),
-      );
+
       if (chart) {
         content.append(chart.bar);
         scroll.append(chart.element);
@@ -639,9 +649,14 @@ export function createDataView(
         ? []
         : [
             filter,
-            button("columns", () =>
-              sheet === "columns" ? closeSheet() : showSheet("columns"),
-            ),
+            // A column without a value is not drawn, so there is none to choose yet.
+            ...(filledColumns(seen, drawing.view.fields).size
+              ? [
+                  button("columns", () =>
+                    sheet === "columns" ? closeSheet() : showSheet("columns"),
+                  ),
+                ]
+              : []),
           ]),
       ...(drawing.view.drafts.length
         ? [button("drafts", () => showSheet("drafts"))]
@@ -871,7 +886,7 @@ export function createDataView(
         document,
         "div",
         service.state === "running"
-          ? words("service-running", { port: service.port })
+          ? words("service-running", { port: String(service.port) })
           : words(
               service.state === "stopped"
                 ? `service-${service.reason}`

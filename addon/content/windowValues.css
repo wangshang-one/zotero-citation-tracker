@@ -54,6 +54,7 @@
   --ct-data-sidebar: min(22%, 300px);
   --ct-data-stripe: 3px;
   --ct-data-row: 32px;
+  --ct-data-title-least: 160px;
   --ct-choose-indent: 20px;
   --ct-choose-year: 64px;
   --ct-choose-kind: 112px;

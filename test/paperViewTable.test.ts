@@ -1,4 +1,5 @@
 import { assert } from "chai";
+import { needWindowManager } from "./windowManager";
 import { chartOf } from "../src/modules/paperData/chartModel";
 import type { PaperNotices, Value } from "../src/modules/paperData/contract";
 import type { DeskView } from "../src/modules/paperData/viewContract";
@@ -350,6 +351,155 @@ describe("The view of the data: datasets and table", function () {
     }
   });
 
+  it("names each paper with its title under whole heads while no result has a value, and sorts them", async function () {
+    const f = await deskFixture();
+    const papers = [
+      [A, "Zinc guides", "Calmano", 2011],
+      [B, "Any guide", "Calmano", 2011],
+      [C, "A long title about guides ".repeat(20).trim(), "Bae", 2021],
+    ] as const;
+    for (const [path, title, firstAuthor, year] of papers) {
+      const paper = libraryPaper(title);
+      f.papers.set(path, {
+        ...paper,
+        snapshot: { ...paper.snapshot, firstAuthor, year },
+      });
+    }
+    await f.store.setMembers(f.dataset, [{ of: C, body: { state: "in" } }]);
+    const page = await openView(f.desk);
+    await until(() => page.rows.length === 3, "the papers");
+    await page.frames();
+    assert.isEmpty(page.acts("columns"), "there is no column to choose");
+    assert.isEmpty(page.heads);
+
+    const box = (one: Element) => one.getBoundingClientRect();
+    const heads = page.all("th", page.table);
+    assert.lengthOf(heads, 3);
+    assert.closeTo(box(heads[2]).right, box(page.table).right, 1);
+    for (const [path, title] of papers) {
+      const row = page.paperRow(path);
+      assert.include(page.words(row), title);
+      const [, , last] = (row as HTMLTableRowElement).cells;
+      assert.closeTo(box(last).left, box(heads[2]).left, 1, "one edge");
+      const acts = ["by-hand", "take-out"].map((act) => page.act(act, row));
+      assert.closeTo(box(acts[0]).top, box(acts[1]).top, 1, "one line");
+      assert.closeTo(
+        box(acts[1]).right,
+        box(page.act("take-out", page.paperRow(A))).right,
+        1,
+        "the actions stand in one column",
+      );
+      assert.isAtMost(box(acts[1]).right, box(page.table).right);
+    }
+    assert.closeTo(
+      box(page.paperRow(C)).height,
+      box(page.paperRow(B)).height,
+      1,
+      "a long title is cut, not wrapped",
+    );
+    assert.isBelow(box(heads[2]).left, box(page.table).left + 400);
+
+    const order = () => page.rows.map(({ dataset }) => dataset.paper);
+    const sort = (n: number) =>
+      page.press(
+        page.all("th", page.table)[n].querySelector<HTMLElement>("button")!,
+      );
+    sort(2);
+    await until(() => order().join() === [C, B, A].join(), "by title");
+    sort(2);
+    await until(() => order().join() === [A, B, C].join(), "the other way");
+    sort(1);
+    await until(() => order()[0] === C, "by author and year");
+    sort(2);
+    await until(() => order().join() === [C, B, A].join(), "by title again");
+
+    const object = await byHand(f.store, "one", { [power]: num("38", "mW") });
+    await until(() => page.heads.length === 1, "it has a value now");
+    assert.lengthOf(page.acts("columns"), 1);
+    assert.lengthOf(page.all("th", page.table), 3);
+    assert.include(page.words(page.paperRow(B)), "Any guide");
+    assert.include(page.words(page.cell(object, power)), "38 mW");
+    assert.isEmpty(page.all("[aria-sort]", page.table));
+    assert.deepEqual(
+      page.rows.flatMap(({ dataset }) =>
+        dataset.object ? [] : dataset.paper!,
+      ),
+      f
+        .displayed()
+        .papers.map(({ paper }) => paper)
+        .filter((paper) => page.rows.some((row) => row.dataset.paper === paper))
+        .filter((paper) => paper !== page.row(object).dataset.paper),
+      "no order without a head that names it",
+    );
+  });
+
+  it("cuts the long title of a paper without author and year as any other, and sorts by it", async function () {
+    const f = await deskFixture();
+    const long = libraryPaper("B long title about guides ".repeat(20).trim());
+    f.papers.set(A, {
+      ...long,
+      snapshot: { ...long.snapshot, firstAuthor: "", year: null },
+    });
+    f.papers.set(B, libraryPaper("A short title"));
+    f.papers.set(C, libraryPaper("C short title"));
+    // Zotero is asked again when a membership has changed.
+    await f.store.setMembers(f.dataset, [{ of: C, body: { state: "in" } }]);
+    const page = await openView(f.desk);
+    await until(
+      () => page.words(page.paperRow(A)).includes("B long title"),
+      "the titles",
+    );
+    await page.frames();
+    const box = (one: Element) => one.getBoundingClientRect();
+    const [row, other] = [A, B].map((paper) => page.paperRow(paper));
+    assert.closeTo(box(row).height, box(other).height, 1);
+    assert.isAtMost(
+      box(page.table).width,
+      page.one(".data-scroll").clientWidth + 1,
+      "the table is as wide as its pane",
+    );
+    const title = page
+      .all("th", page.table)[2]
+      .querySelector<HTMLElement>("button")!;
+    page.press(title);
+    const order = () => page.rows.map(({ dataset }) => dataset.paper).join();
+    await until(() => order() === [B, A, C].join(), "by title");
+    page.press(
+      page.all("th", page.table)[2].querySelector<HTMLElement>("button")!,
+    );
+    await until(() => order() === [C, A, B].join(), "the other way");
+
+    // Also for results: no author and no year is no key, so it stands last both ways.
+    for (const paper of [A, B, C])
+      await byHand(f.store, "one", { [power]: num("38", "mW") }, paper);
+    await until(() => page.objects.length === 3, "the results");
+    await page.drawn();
+    for (const sorted of ["ascending", "descending"]) {
+      page.press(
+        page.all("th", page.table)[1].querySelector<HTMLElement>("button")!,
+      );
+      await until(
+        () =>
+          page.all("th", page.table)[1].getAttribute("aria-sort") === sorted,
+        sorted,
+      );
+      assert.equal(page.rows.at(-1)!.dataset.paper, A, sorted);
+    }
+  });
+
+  it("draws nothing of Zotero's own field into the name of a dataset", async function () {
+    await needWindowManager(this);
+    const page = await openView(await emptyDesk());
+    page.press(page.act("new-dataset"));
+    const field = await until(
+      () => page.all('[data-input="dataset-name"]')[0],
+      "the field",
+    );
+    Services.focus.setFocus(field, Services.focus.FLAG_BYKEY!);
+    await until(() => field.matches(":focus-visible"), "the focus by keys");
+    assert.equal(page.css(field).backgroundImage, "none");
+  });
+
   it("gives every state and every doubtful value a sign and a word", async function () {
     const f = await tableOf([power, hidden]);
     const page = await openView(f.desk);
@@ -565,5 +715,6 @@ describe("The view of the data: datasets and table", function () {
       await had({ notUnderstood: 8 }),
     ];
     assert.lengthOf([...new Set(said)], said.length, said.join("\n"));
+    assert.include(said[1], "23127", "a port is no amount");
   });
 });

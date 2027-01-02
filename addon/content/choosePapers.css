@@ -44,7 +44,9 @@
 .choose-search:focus-within {
   outline: 2px solid var(--ct-focus);
 }
-.choose-tools input {
+/* The host counts here: with the focus Zotero draws a line of its own into the field, and the
+ * window its ring; the ring of .choose-search is the one. */
+#citation-center-host .choose-search input {
   box-sizing: border-box;
   appearance: none;
   flex: 1;
@@ -58,7 +60,7 @@
   font: inherit;
   color: inherit;
 }
-.choose-tools input::placeholder {
+#citation-center-host .choose-search input::placeholder {
   color: var(--ct-text-secondary);
   opacity: 1;
 }
@@ -210,6 +212,19 @@
 }
 .choose-head {
   flex: none;
+}
+/* Words, as over the table of the data, and a ground under the pointer. They are low
+ * enough for the ring and its gap in the row, and the cell does not cut it. */
+.choose-head > :not(:first-child) {
+  overflow: visible;
+}
+.choose-head button {
+  height: auto;
+  min-height: 0;
+  margin-inline-start: calc(-1 * var(--ct-space-1));
+  padding: 0 var(--ct-space-1);
+  border-color: transparent;
+  background-color: transparent;
 }
 #citation-center-host .choose-head button {
   font-size: var(--ct-type-detail);
