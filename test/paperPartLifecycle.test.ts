@@ -14,8 +14,10 @@ import { createPaperPart } from "../src/modules/paperData/paperPart";
 import {
   paperDesk,
   papers,
+  quitting,
   startPapers,
   stopPapers,
+  type QuitStep,
 } from "../src/modules/paperData/paperPlugin";
 import {
   A,
@@ -41,6 +43,17 @@ import {
   within,
   wire,
 } from "./paperServiceFixtures";
+
+const { AsyncShutdown } = ChromeUtils.importESModule(
+  "resource://gre/modules/AsyncShutdown.sys.mjs",
+) as unknown as {
+  AsyncShutdown: {
+    Barrier: new (name: string) => {
+      client: QuitStep;
+      wait(): Promise<void>;
+    };
+  };
+};
 
 const parts = new Set<PaperPart>();
 const listeners = new Set<PaperService>();
@@ -215,6 +228,79 @@ describe("Paper part: independent store and service lifetime", function () {
     }
     assert.isNull(paperDesk());
     assert.isNull(papers());
+  });
+
+  // A test cannot quit the Zotero in which it runs. It uses a barrier of Zotero's own module in
+  // place of the step of the quit; that Zotero ends in time then was measured with real quits.
+  describe("when Zotero quits", function () {
+    const { step } = quitting;
+    let barrier: InstanceType<typeof AsyncShutdown.Barrier>;
+
+    beforeEach(function () {
+      barrier = new AsyncShutdown.Barrier("Zotero Craft test: quit");
+      quitting.step = barrier.client;
+    });
+
+    afterEach(async function () {
+      await stopPapers();
+      quitting.step = step;
+    });
+
+    it("gives back the store and the port", async function () {
+      const { env, part, settings } = await partFixture();
+      settings.enabled = settings.service = true;
+      startPapers(() => part);
+      await part.apply();
+      const state = part.state();
+      assert(state.state === "running" && state.service.state === "running");
+      const { port } = state.service;
+      assert.deepEqual(await listeningAddresses(port), ["127.0.0.1"]);
+      await within(barrier.wait(), "quit", 5000);
+      assert.isNull(papers());
+      assert.deepEqual(part.state(), { state: "off" });
+      assert.isEmpty(await listeningAddresses(port));
+      await storeFree(env);
+    });
+
+    it("waits for a store that is being opened, also when an end under way has given up", async function () {
+      const { env, part, settings } = await partFixture();
+      const pause = gate();
+      const seed = await environment();
+      await close((await prepared(seed)).store);
+      await copyDirectory(seed.directory, env.directory);
+      await IOUtils.remove(file(env, "database"));
+      env.onStep = async (at) => {
+        if (at === "before-repair") await pause.hold();
+      };
+      settings.enabled = true;
+      startPapers(() => part);
+      await pause.entered();
+      const disabled = stopPapers();
+      let quit = false;
+      const waiting = barrier.wait().then(() => {
+        quit = true;
+      });
+      await disabled;
+      assert.isFalse(quit, "the store is still being opened");
+      pause.release();
+      await within(waiting, "quit", 5000);
+      await storeFree(env);
+    });
+
+    it("asks nothing any more of a part that has ended", async function () {
+      const first = await partFixture();
+      const second = await partFixture();
+      second.settings.enabled = true;
+      startPapers(() => first.part);
+      const ended = stopPapers();
+      startPapers(() => second.part);
+      await ended;
+      await second.part.apply();
+      assert.equal(second.part.state().state, "running");
+      await within(barrier.wait(), "quit", 5000);
+      assert.deepEqual(second.part.state(), { state: "off" });
+      await storeFree(second.env);
+    });
   });
 
   it("reopens a stopped part and notifies watchers even when one throws", async function () {

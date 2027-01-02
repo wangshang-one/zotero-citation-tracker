@@ -16,9 +16,27 @@ import { zoteroDesk, zoteroSources } from "./zoteroDesk";
 import { zoteroPapers } from "./zoteroPapers";
 import { zoteroText } from "./zoteroText";
 
+/** What Zotero waits for at one step of its quitting. */
+export interface QuitStep {
+  addBlocker(name: string, close: () => Promise<void>): void;
+  removeBlocker(close: () => Promise<void>): void;
+}
+const { AsyncShutdown } = ChromeUtils.importESModule(
+  "resource://gre/modules/AsyncShutdown.sys.mjs",
+) as unknown as { AsyncShutdown: { appShutdownConfirmed: QuitStep } };
+/**
+ * Zotero does not call the plugin when it quits. Later it takes the network down, after which
+ * a server never hears that it has stopped, then waits for every open database, and is ended
+ * by force after a minute. So the part is closed at the first step that is sure. Tests put a
+ * step of their own here.
+ */
+export const quitting = { step: AsyncShutdown.appShutdownConfirmed };
+
 let part: PaperPart | null = null;
 let desk: ReturnType<typeof ownDesk> | null = null;
 let stopWatchingPart: (() => void) | undefined;
+/** Takes back what the present start has asked of Zotero. */
+let forgetQuitting: (() => void) | undefined;
 const observers: symbol[] = [];
 const deskListeners = new Set<() => void>();
 
@@ -108,6 +126,14 @@ export const startPapers: StartPapers = (make = productionPart) => {
   if (part) return;
   try {
     const started = make();
+    const { step } = quitting;
+    // Until it is closed, also after an end that gave up: later Zotero would wait in vain.
+    const close = async () => {
+      await stopPapers();
+      while ((await started.close()) === "given-up");
+    };
+    step.addBlocker("Zotero Craft papers", close);
+    forgetQuitting = () => step.removeBlocker(close);
     part = started;
     const syncDesk = () => {
       try {
@@ -152,6 +178,8 @@ export const stopPapers: StopPapers = async () => {
   part = null;
   const unwatch = stopWatchingPart;
   stopWatchingPart = undefined;
+  const forget = forgetQuitting;
+  forgetQuitting = undefined;
   for (const end of [clearDesk, unwatch])
     try {
       end?.();
@@ -167,6 +195,7 @@ export const stopPapers: StopPapers = async () => {
   try {
     if ((await stopped?.close()) === "given-up")
       Zotero.logError(new Error("The data of papers did not close in time"));
+    else forget?.();
   } catch {
     Zotero.logError(new Error("The data of papers could not be closed"));
   }

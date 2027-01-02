@@ -173,7 +173,7 @@ Faults: a paper asked for again although no PDF is new; a new PDF that came duri
     - The same id with another body, an unknown kind or a higher format: kept, shown as such, never interpreted; the object concerned, with two bodies the objects of both, is not edited.
 
 19. One program holds the store at a time, by the claim that the citations use, under a name of its own, and by the lock of the database against another program. Two Zoteros never meet here: the second one on a data directory stops at its start, before it loads plugins, because the first one holds `zotero.sqlite` ("databaseInUse" in `zotero.js` of 11.0, read on 2026-12-31). So the lock is a second defence, and none is needed while `papers.sqlite` is missing or replaced. What an opening repairs and goes on from is what the files hold once the store is held; the look before that only decides whether it stops.
-20. **Start.** The part is off by default. It and the citations start from the same beginning of the plugin, neither waits for the other, and each says its own failure.
+20. **Start.** The part is off by default. It and the citations start from the same beginning of the plugin, neither waits for the other, and each says its own failure. Zotero does not call the plugin when it quits; it takes the network down, waits for every open database and is ended by force after a minute (measured on 2027-01-02). So this part asks at its start to be closed as soon as the quit is sure, before the network goes (`AsyncShutdown.appShutdownConfirmed`): a server that is stopped later never hears that it has.
 
 ## The service for the AI
 
