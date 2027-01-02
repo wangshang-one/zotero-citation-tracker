@@ -22,9 +22,6 @@ Updated 2027-01-03 (lead Claude Opus 5.6). Written anew at each breakpoint; earl
 - **Open findings:** over the papers of a dataset ("What the AI may read"), types that are not chosen are still listed, with "Read anyway"
   (decisions 24 and 26 of the window): told to the user. What the twenty papers of the trial showed waits for `paper-reading` and `paper-data`:
   `paper-data\package-5\cross-check\result.md` and `readings\notes.md` of the records.
-- **Open finding** (`paperLinksZotero`, seen twice): right after a paper had left a linked collection, the list of the dataset still had it. Zotero keeps the items of a collection
-  in memory (`getChildItems`) and can fill that list with rows read before the paper left. What goes to an AI asks the paper itself (`only` in `zoteroPapers.ts`), so nothing more is released.
-  Next, as a commit of its own before part 1 (normal): `linkedPapers` asks each paper whether it is in the collection, with a test that makes the memory stale.
 - **With the next reading:** the papers of the trial are read once more, and how large the data become is measured with them.
 
 ## State

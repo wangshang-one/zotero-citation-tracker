@@ -256,6 +256,37 @@ describe("D31 collection answers in Zotero 11", function () {
     );
   });
 
+  it("leaves out a paper that left its collection while Zotero still keeps it in the list of its items", async function () {
+    const { look } = zoteroPapers();
+    const collection = await live.collection(
+      "D31 stale list",
+      Zotero.Libraries.userLibraryID,
+    );
+    const link = collectionPath(collection);
+    const gone = await live.item("journalArticle", "D31 left");
+    const stays = await live.item("journalArticle", "D31 stays");
+    await fileIn(gone, collection);
+    await fileIn(stays, collection);
+    gone.removeFromCollection(collection.id);
+    await gone.saveTx();
+    // Zotero fills this list again with rows that it read before the paper left
+    // (`_loadChildItems`), when a load and the save overlap. That cannot be brought
+    // about at will, so the test leaves the list as such an overlap does.
+    const kept = (collection as unknown as { _childItems: Set<number> })
+      ._childItems;
+    kept.add(gone.id);
+    try {
+      assert.sameMembers(
+        collection.getChildItems().map(({ id }) => id),
+        [gone.id, stays.id],
+      );
+      assert.deepEqual(look([], [link]).linked.get(link), [pathOf(stays)]);
+      assert.deepEqual(look([], [link], [pathOf(gone)]).linked.get(link), []);
+    } finally {
+      kept.delete(gone.id);
+    }
+  });
+
   it("checks every trash-mark combination for links at each level of a three-collection chain", async function () {
     const look = zoteroPapers().look;
     const chain = await collectionChain();

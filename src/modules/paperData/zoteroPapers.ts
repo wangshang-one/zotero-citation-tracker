@@ -185,8 +185,13 @@ function linkedPapers(
       const papers = new Set<PaperPath>();
       visited.set(collection.id, papers);
       if (collection.deleted) return papers;
+      // Zotero can keep an item in this list that has left the collection: the item knows.
       for (const item of collection.getChildItems())
-        if (item.libraryID === libraryID && isPaper(item))
+        if (
+          item.libraryID === libraryID &&
+          isPaper(item) &&
+          item.inCollection(collection.id)
+        )
           papers.add(prefix + item.key);
       for (const child of collection.getChildCollections())
         for (const path of below(child)) papers.add(path);
