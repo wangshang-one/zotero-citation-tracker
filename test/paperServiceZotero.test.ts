@@ -618,12 +618,17 @@ describe("Paper MCP: Zotero 11 items and file identity", function () {
       pageRequest(twin.key, unattachedToMember.key, [1], dataset),
       pageRequest(other.key, selected.key, [1], dataset),
       pageRequest(paper.key, unattachedToMember.key, [1], dataset),
-      pageRequest(paper.key, selected.key, [2], dataset),
+      pageRequest(paper.key, unattachedToMember.key, [2], dataset),
     ]) {
       const response = await f.send(request);
       assert.equal(unavailable(response), baseline);
       assert.notInclude(response.raw, "PRIVATE_");
     }
+    const past = tool<PagesAnswer>(
+      await f.send(pageRequest(paper.key, selected.key, [2], dataset)),
+    );
+    assert.equal(past.count, 1);
+    assert.isEmpty(past.pages);
     paper.deleted = true;
     await paper.saveTx();
     assert.isFalse(library.still(path, []));

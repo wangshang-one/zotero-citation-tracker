@@ -2,6 +2,7 @@ import { assert } from "chai";
 import type { PaperPath } from "../src/modules/paperData/contract";
 import type {
   GuideAnswer,
+  PagesAnswer,
   PapersAnswer,
   TakenAnswer,
   ZoteroPaper,
@@ -176,11 +177,19 @@ describe("Paper MCP: release and authority properties", function () {
       }
       for (const message of [
         pageRequest(nameOf(A), PDF2.key),
-        pageRequest(nameOf(A), PDF.key, [2]),
+        pageRequest(nameOf(A), PDF2.key, [2]),
         call("list_papers", { dataset: "missing-dataset" }),
         call("get_guide", { dataset: "missing-dataset" }),
       ])
         assert.equal(unavailable(await send(message)), canonical);
+      assert.deepEqual(
+        tool<PagesAnswer>(await send(pageRequest(nameOf(A), PDF.key, [2]))),
+        {
+          pdf: PDF,
+          count: 1,
+          pages: [],
+        },
+      );
 
       // Deterministic argument product: shapes, overlong/outside names and unknown keys.
       for (const name of [

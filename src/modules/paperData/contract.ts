@@ -770,7 +770,7 @@ export type SubmitAnswer =
       kind: "taken";
       /** In the order of `Submission.points`; one for "no laser result". */
       readings: { entry: EntryId; object: ObjectId; doubts: Doubt[] }[];
-      additions: { entry: EntryId; doubts: Doubt[] }[];
+      additions: { entry: EntryId; result: ObjectId; doubts: Doubt[] }[];
       /** Not in the chart until the user decides (decision 9). */
       waits: boolean;
     }

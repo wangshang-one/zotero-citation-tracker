@@ -445,8 +445,9 @@ async function readPaper(
   if (file.state === "unreadable")
     return aboutPdf(dataset, paper, pdf, { refused: "unreadable-pdf" });
   const { pages } = file;
-  if (input.pages.some((page) => page > pages.length)) return notAvailable;
-  const asked = input.pages.map((page): PagesAnswer["pages"][number] => {
+  // A client does not know the number of pages before its first answer.
+  const there = input.pages.filter((page) => page <= pages.length);
+  const asked = there.map((page): PagesAnswer["pages"][number] => {
     const found = pages[page - 1];
     const readable = !!found && hasText(found.blocks);
     return {
@@ -627,11 +628,15 @@ async function submitReadings(
       dataset,
       paper,
       {
-        additions: answer.additions.map(({ entry: id, doubts }) => ({
+        additions: answer.additions.map(({ entry: id, ...rest }) => ({
           id,
+          ...rest,
+        })),
+        taken: answer.readings.map(({ entry: id, object: result, doubts }) => ({
+          id,
+          result,
           doubts,
         })),
-        taken: answer.readings.map(({ entry: id, doubts }) => ({ id, doubts })),
         waits: answer.waits,
       },
       inspected,

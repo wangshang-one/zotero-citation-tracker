@@ -264,7 +264,7 @@ export type Refusal =
    * One and the same for whatever is not there for the client: no such dataset or paper,
    * one that is in no dataset, in the trash, in another library or taken out while the
    * request ran; a PDF that the entry does not name, that is gone or whose file is another
-   * one now; a page that the PDF does not have.
+   * one now; for `see_page`, a page that the PDF does not have.
    */
   | { refused: "not-available" }
   /** Zotero cannot read this file, which the client may read. */
@@ -327,7 +327,8 @@ export interface PapersAnswer {
 
 /**
  * `read_paper { dataset, paper, pdf, pages }`: `pdf` is a key of `list_papers`; numbers from 1, at
- * most `PAGES_AT_ONCE`. A duplicate can be read like any other paper of a dataset.
+ * most `PAGES_AT_ONCE`. Numbers past the last page are left out of the answer. A duplicate can be
+ * read like any other paper of a dataset.
  */
 export interface PagesAnswer {
   pdf: { key: string; md5: string };
@@ -394,10 +395,13 @@ export interface SubmitInput {
 export interface TakenAnswer {
   additions?: {
     id: string;
+    result: ObjectId;
     doubts: { field: ObjectId | null; reason: string }[];
   }[];
   taken: {
     id: string;
+    /** As `list_papers` names it, and an addition. */
+    result: ObjectId;
     doubts: { field: ObjectId | null; reason: string }[];
   }[];
   waits: boolean;

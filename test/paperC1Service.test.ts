@@ -669,6 +669,7 @@ describe("C1 dataset read rule over HTTP", function () {
     const winner = isRefusal.indexOf(false);
     const accepted = tool<TakenAnswer>(responses[winner]);
     assert.lengthOf(accepted.additions!, 1);
+    assert.deepInclude(accepted.additions![0], { result: object });
     assert.notDeepEqual(accepted, initial);
     const faults = tool<{ faults: unknown[] }>(
       responses[1 - winner],

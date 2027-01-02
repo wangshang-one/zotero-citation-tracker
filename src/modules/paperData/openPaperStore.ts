@@ -734,7 +734,11 @@ function receipt(entries: Submitted[]): SubmitAnswer {
     })),
     additions: entries
       .filter((one) => one.kind === "addition")
-      .map(({ id: entry, body }) => ({ entry, doubts: body.doubts })),
+      .map(({ id: entry, body: { result, doubts } }) => ({
+        entry,
+        result,
+        doubts,
+      })),
     waits: readings.some((one) => !one.body.enters),
   });
 }

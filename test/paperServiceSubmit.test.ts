@@ -134,7 +134,7 @@ describe("Paper MCP: submissions and previously released text", function () {
     assert.isNotEmpty(pages[2].blocks);
   });
 
-  it("uses one-based pages, returning up to twenty with labels, and rejects a mixed out-of-range request", async function () {
+  it("uses one-based pages, returning up to twenty with labels, and leaves out a number past the last page", async function () {
     const f = await serviceFixture(({ parts, text }) => {
       parts.text = {
         ...text,
@@ -174,11 +174,10 @@ describe("Paper MCP: submissions and previously released text", function () {
         .error.code,
       -32602,
     );
-    const invalid = await f.send(
-      pageRequest(nameOf(A), PDF.key, [1, PAGES_AT_ONCE + 2]),
+    const mixed = tool<PagesAnswer>(
+      await f.send(pageRequest(nameOf(A), PDF.key, [1, PAGES_AT_ONCE + 2])),
     );
-    assert.deepEqual(tool(invalid, true), { refused: "not-available" });
-    assert.notInclude(invalid.body, "Optical power");
+    assert.deepEqual(mixed, { ...answer, pages: [answer.pages[0]] });
   });
 
   it("decides same-DOI submissions in the act and replays an earlier receipt before checking for a twin", async function () {

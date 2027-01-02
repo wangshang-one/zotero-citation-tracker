@@ -568,10 +568,13 @@ describe("Paper MCP: revocation at the release and in the act", function () {
               { additions: [], ...tool<TakenAnswer>(response) },
               {
                 additions: [],
-                taken: captured.readings.map(({ entry: id, doubts }) => ({
-                  id,
-                  doubts,
-                })),
+                taken: captured.readings.map(
+                  ({ entry: id, object: result, doubts }) => ({
+                    id,
+                    result,
+                    doubts,
+                  }),
+                ),
                 waits: captured.waits,
               },
             );
