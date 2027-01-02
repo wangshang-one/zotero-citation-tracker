@@ -556,7 +556,15 @@ describe("C1 additions and human decisions", function () {
               snapshot: SNAPSHOT,
               state: (await store.paper(B)).state,
               object: null,
-              point: { ...row.point },
+              point: {
+                ...row.point,
+                values: Object.fromEntries(
+                  Object.entries(row.point.values).map(([id, { value }]) => [
+                    id,
+                    { value, place: null },
+                  ]),
+                ),
+              },
             })
           ).view.rows[0].object;
         }

@@ -60,7 +60,8 @@ const paper: Is = (value) =>
   );
 export const isPaperPath = (value: unknown): value is string => paper(value);
 
-export const isValue = either(
+/** A number, a choice or a text: what an answer of an open value can be. */
+export const isDefinite = either(
   record(
     {
       kind: only("number"),
@@ -72,8 +73,26 @@ export const isValue = either(
   ),
   record({ kind: only("choice"), choice: text }),
   record({ kind: only("text"), text }),
-  record({ kind: only("not-reported") }),
 );
+const MOST_ANSWERS = 8;
+/** An open value, whose places have the form `place`. */
+const openWith = (place: Is) => {
+  const some =
+    (form: Is, least: number): Is =>
+    (value) =>
+      list(form)(value) &&
+      (value as unknown[]).length >= least &&
+      (value as unknown[]).length <= MOST_ANSWERS;
+  return record(
+    {
+      kind: only("open"),
+      answers: some(record({ value: isDefinite, place }), 1),
+    },
+    { against: some(place, 0) },
+  );
+};
+export const isValueWith = (place: Is) =>
+  either(isDefinite, record({ kind: only("not-reported") }), openWith(place));
 const file: Record<string, Is> = {
   key: (key) => text(key) && /^[A-Z0-9]{8}$/.test(key as string),
   md5: (md5) => text(md5) && /^[0-9a-f]{32}$/.test(md5 as string),
@@ -96,7 +115,7 @@ const place = record(
   },
   { part: text },
 );
-const held = { value: isValue, place: either(place, nothing) };
+const held = { value: isValueWith(place), place: either(place, nothing) };
 const pointOf = (values: Is) =>
   record({
     name: text,
@@ -105,7 +124,16 @@ const pointOf = (values: Is) =>
   });
 /** What a client sends cannot say that a place is that of an earlier value. */
 const sentPoint = pointOf(record(held));
-const point = pointOf(record(held, { placeOfEarlier: only(true) }));
+/** In an entry; from a client the program tells it as a fault of the field. */
+const open = record({ value: openWith(place), place: nothing });
+const definite = {
+  ...held,
+  value: either(isDefinite, record({ kind: only("not-reported") })),
+};
+const logged = either(open, record(definite));
+const point = pointOf(
+  either(open, record(definite, { placeOfEarlier: only(true) })),
+);
 const snapshot = record({
   title: text,
   firstAuthor: either(text, nothing),
@@ -113,18 +141,22 @@ const snapshot = record({
   doi: either(text, nothing),
 });
 const doubts = list(
-  record({
-    field: either(text, nothing),
-    reason: only(
-      "not-on-page",
-      "other-quantity",
-      "from-figure",
-      "page-without-text",
-      "outside-limits",
-      "contradiction",
-      "unread-pages",
-    ),
-  }),
+  record(
+    {
+      field: either(text, nothing),
+      reason: only(
+        "not-on-page",
+        "other-quantity",
+        "from-figure",
+        "page-without-text",
+        "outside-limits",
+        "contradiction",
+        "to-verify",
+        "unread-pages",
+      ),
+    },
+    { answer: count },
+  ),
 );
 const field = record(
   {
@@ -199,7 +231,7 @@ const BODIES: Record<Entry["kind"], Is> = {
     {
       paper,
       snapshot,
-      point: either(sentPoint, nothing),
+      point: either(pointOf(logged), nothing),
       doubts,
       run: text,
       guide: text,
@@ -215,7 +247,7 @@ const BODIES: Record<Entry["kind"], Is> = {
   addition: record({
     paper,
     result: text,
-    values: each(record(held)),
+    values: each(logged),
     asked: list(text),
     sources: list(isSource),
     seen: list(isPdfFile),
@@ -226,7 +258,7 @@ const BODIES: Record<Entry["kind"], Is> = {
   result: either(
     record(
       { ...result, checked: flag, doubts },
-      { asked: list(text), beside: list(text) },
+      { asked: list(text), beside: list(text), from: each(text) },
     ),
     record({ ...result, removed: only(true) }),
   ),

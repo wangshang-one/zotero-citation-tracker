@@ -12,7 +12,13 @@ import type {
   TextBlock,
   Value,
 } from "./contract";
-import { LABEL_LENGTH, extractOf, missingOf, readBy } from "./contract";
+import {
+  LABEL_LENGTH,
+  extractOf,
+  fromPreprint,
+  missingOf,
+  readBy,
+} from "./contract";
 import { GUIDE, GUIDE_VERSION } from "./paperGuide";
 import {
   PAGES_AT_ONCE,
@@ -356,7 +362,7 @@ async function listPapers(
         results: rows.map((row) => ({
           id: row.object,
           missing: missingOf(row, extract),
-          ...(Object.values(row.versions).includes("preprint") && {
+          ...(fromPreprint(row) && {
             preprint: true as const,
           }),
           name: row.point.name,
@@ -424,6 +430,14 @@ function shown(value: Value): string {
       return value.text;
     case "not-reported":
       return "not reported";
+    case "open":
+      return (
+        "open: " +
+        [
+          ...value.answers.map((answer) => shown(answer.value)),
+          ...(value.against?.length ? ["conflicting evidence"] : []),
+        ].join("; ")
+      );
   }
 }
 
@@ -667,42 +681,64 @@ const isPage = (value: unknown) =>
   Number.isSafeInteger(value) && Number(value) > 0;
 const optional = (value: unknown) => value === undefined || isText(value);
 
+const definite = {
+  sign: { enum: ["=", "<", ">", "~"] },
+  number: text,
+  to: text,
+  unit: { type: ["string", "null"] },
+  choice: text,
+  text,
+};
+const placeSchema = object(
+  {
+    pdf: object({ key: text, md5: text }, ["key", "md5"]),
+    page: { type: "integer", minimum: 1 },
+    source: { enum: ["text", "table", "caption", "figure"] },
+    part: text,
+  },
+  ["pdf", "page", "source"],
+);
 const valueSchema = {
   type: "object",
   description: "By the id of the field",
   additionalProperties: object(
     {
       value: {
-        type: "object",
-        description:
-          "number (number, unit, sign, to), choice, text or not-reported, told apart by kind",
-        properties: {
-          kind: {
-            enum: ["number", "choice", "text", "not-reported"],
+        ...object(
+          {
+            kind: {
+              enum: ["number", "choice", "text", "not-reported", "open"],
+            },
+            ...definite,
+            answers: {
+              type: "array",
+              minItems: 1,
+              maxItems: 8,
+              items: object(
+                {
+                  value: object(
+                    {
+                      kind: { enum: ["number", "choice", "text"] },
+                      ...definite,
+                    },
+                    ["kind"],
+                  ),
+                  place: placeSchema,
+                },
+                ["value", "place"],
+              ),
+            },
+            against: { type: "array", maxItems: 8, items: placeSchema },
           },
-          sign: { enum: ["=", "<", ">", "~"] },
-          number: text,
-          to: text,
-          unit: { type: ["string", "null"] },
-          choice: text,
-          text,
-        },
-        required: ["kind"],
-        additionalProperties: false,
+          ["kind"],
+        ),
+        description:
+          "number (number, unit, sign, to), choice, text, not-reported or open (answers, against), told apart by kind",
       },
       place: {
+        ...placeSchema,
         type: ["object", "null"],
-        description: "null only for not-reported",
-        properties: {
-          pdf: object({ key: text, md5: text }, ["key", "md5"]),
-          page: { type: "integer", minimum: 1 },
-          source: {
-            enum: ["text", "table", "caption", "figure"],
-          },
-          part: text,
-        },
-        required: ["pdf", "page", "source"],
-        additionalProperties: false,
+        description: "null only for not-reported and open",
       },
     },
     ["value", "place"],

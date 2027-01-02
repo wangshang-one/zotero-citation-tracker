@@ -26,6 +26,12 @@ import { boundsOf, convert, plainNumber, unitFactor } from "./values";
 export function valueFault(value: Value, field: FieldBody): FaultReason | null {
   const { type } = field;
   if (value.kind === "not-reported") return null;
+  if (value.kind === "open")
+    return (
+      value.answers
+        .map((answer) => valueFault(answer.value, field))
+        .find((fault) => fault) ?? null
+    );
   if (value.kind !== type.kind) return "wrong-type";
   if (value.kind === "text")
     return value.text.length > LABEL_LENGTH ? "too-long" : null;
@@ -160,23 +166,37 @@ export const inspect: Inspect = (points, pages, fields, base) => {
     for (const [id, held] of Object.entries(values)) {
       const refuse = (reason: FaultReason) =>
         faults.push({ point, field: id, reason });
-      const doubt = (reason: DoubtReason) => found.push({ field: id, reason });
       if (!Object.hasOwn(fields, id)) {
         refuse("unknown-field");
         continue;
       }
-      const wrong = valueFault(held.value, fields[id]);
-      if (wrong) refuse(wrong);
-      const page = placed(held, pages, refuse);
-      if (wrong || page === undefined || held.value.kind === "not-reported")
+      const look = ({ value, place }: Held, which: Pick<Doubt, "answer">) => {
+        const doubt = (reason: DoubtReason) =>
+          found.push({ field: id, reason, ...which });
+        const wrong = valueFault(value, fields[id]);
+        if (wrong) refuse(wrong);
+        const page = placed(place, value, pages, refuse);
+        if (wrong || page === undefined || value.kind === "not-reported")
+          return;
+        if (place?.source === "figure") doubt("from-figure");
+        else if (!hasText(page)) doubt("page-without-text");
+        else if (value.kind === "number") {
+          const reason = numberDoubt(id, value, page, fields);
+          if (reason) doubt(reason);
+        }
+        if (outsideLimits(value, fields[id])) doubt("outside-limits");
+      };
+      const { value, place } = held;
+      if (value.kind !== "open") {
+        look(held, {});
         continue;
-      if (held.place?.source === "figure") doubt("from-figure");
-      else if (!hasText(page)) doubt("page-without-text");
-      else if (held.value.kind === "number") {
-        const reason = numberDoubt(id, held.value, page, fields);
-        if (reason) doubt(reason);
       }
-      if (outsideLimits(held.value, fields[id])) doubt("outside-limits");
+      if (place) refuse("bad-answers");
+      found.push({ field: id, reason: "to-verify" });
+      for (const [answer, one] of value.answers.entries())
+        look(one, { answer });
+      for (const against of value.against ?? [])
+        placed(against, value, pages, refuse);
     }
     for (const field of contradictions(
       base ? { ...base, ...values } : values,
@@ -196,7 +216,8 @@ export const inspect: Inspect = (points, pages, fields, base) => {
 
 /** The page that is named; undefined: none, and why was said if that is a fault. */
 function placed(
-  { value, place }: Held,
+  place: Held["place"],
+  value: Value,
   pages: PdfPages[],
   refuse: (reason: FaultReason) => void,
 ): Page | undefined {

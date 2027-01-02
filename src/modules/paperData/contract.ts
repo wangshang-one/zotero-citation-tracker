@@ -160,7 +160,15 @@ export type Value =
     }
   | { kind: "choice"; choice: string }
   | { kind: "text"; text: string }
-  | { kind: "not-reported" };
+  | { kind: "not-reported" }
+  /** The paper leaves its answers unresolved. */
+  | { kind: "open"; answers: OpenAnswer[]; against?: Place[] };
+
+/** One possible answer and its evidence. */
+export interface OpenAnswer {
+  value: Exclude<Value, { kind: "not-reported" } | { kind: "open" }>;
+  place: Place;
+}
 
 /** A PDF as it was read. */
 export interface PdfFile {
@@ -235,6 +243,8 @@ export type DoubtReason =
   | "outside-limits"
   /** It cannot be true together with another value of the same result. */
   | "contradiction"
+  /** The user has yet to resolve the open value. */
+  | "to-verify"
   /**
    * "No laser result", although the client was not given readable text of every page of
    * every PDF that the entry of the paper names; also when it names none.
@@ -245,6 +255,8 @@ export interface Doubt {
   /** null: the whole reading. */
   field: ObjectId | null;
   reason: DoubtReason;
+  /** Zero-based answer index within the open value of `field`. */
+  answer?: number;
 }
 
 export interface ReadingBody {
@@ -283,6 +295,12 @@ export type ResultBody =
   | {
       asked?: ObjectId[];
       beside?: EntryId[];
+      /**
+       * The reading or addition each value with a place, and each open value, came from: two
+       * can have the same value and name one file by different versions. Without it, in
+       * entries of before, the source is inferred.
+       */
+      from?: Record<ObjectId, EntryId>;
       paper: PaperPath;
       snapshot: Snapshot;
       point: OperatingPoint;
@@ -444,7 +462,12 @@ export interface PaperNotices {
 }
 
 export type RowState = "checked" | "not-checked" | "doubtful";
-export type KnownField = "found" | "not-reported" | "empty";
+export type KnownField =
+  | "found"
+  | "not-reported"
+  | "empty"
+  /** An unresolved value of this field. */
+  | "open";
 
 /** One operating point that counts. */
 export interface Row {
@@ -453,6 +476,8 @@ export interface Row {
   known: Record<ObjectId, KnownField>;
   /** The version of the source at each value's place. */
   versions: Partial<Record<ObjectId, Source["version"]>>;
+  /** Of each answer of each open value; such a field stands in `versions` when all are the same. */
+  answerVersions?: Partial<Record<ObjectId, AnswerVersions>>;
   checkedBefore?: true;
   /** The object of the `reading` and `result` entries. */
   object: ObjectId;
@@ -465,6 +490,50 @@ export interface Row {
   /** Of the values that still stand as an AI gave them; none in a row that is checked. */
   doubts: Doubt[];
 }
+
+export type AnswerVersions = (Source["version"] | null)[];
+
+/** Also when only an answer of an open value comes from one. */
+export const fromPreprint = ({
+  versions,
+  answerVersions = {},
+}: Pick<Row, "versions" | "answerVersions">) =>
+  [
+    ...Object.values(versions),
+    ...Object.values(answerVersions).flatMap((some) => some ?? []),
+  ].includes("preprint");
+
+/** Of the value, or of each answer of an open one. */
+export const placesOf = ({ value, place }: Held): Place[] =>
+  value.kind === "open"
+    ? value.answers.map((answer) => answer.place)
+    : place
+      ? [place]
+      : [];
+
+/** The value with each of its places, those in an open one too, changed in this way. */
+export const withPlaces = (
+  { value, place, ...rest }: Held,
+  to: (place: Place) => Place,
+): Held => ({
+  ...rest,
+  value:
+    value.kind === "open"
+      ? {
+          ...value,
+          answers: value.answers.map((one) => ({
+            ...one,
+            place: to(one.place),
+          })),
+          ...(value.against && { against: value.against.map(to) }),
+        }
+      : value,
+  place: place && to(place),
+});
+
+/** What was found for one answer of an open value, as it is said of a value. */
+export const doubtsOf = (doubts: Doubt[], answer: number): Doubt[] =>
+  doubts.flatMap(({ answer: of, ...doubt }) => (of === answer ? [doubt] : []));
 
 /** Only fields that nobody has looked for. */
 export function missingOf(row: Row, extract: ObjectId[]): ObjectId[] {
@@ -517,6 +586,8 @@ export interface PaperView {
 
 export type ActAnswer =
   | { kind: "saved"; view: PaperView }
+  /** An open value prevents checking; nothing was written. */
+  | { kind: "open"; view: PaperView }
   /** Something of this paper has changed since; nothing was written. */
   | { kind: "changed"; view: PaperView };
 
@@ -526,18 +597,18 @@ export interface SaveResult {
   /** Of the view that the user saw. */
   state: string;
   /**
-   * null: a new operating point, entered by hand. The object of a row: it is
+   * null: a new operating point, entered by hand or with fields taken from `uses`. The object of a row: it is
    * replaced. The object of a waiting reading: it becomes a point of its own. For a
    * conflict the object replaces all its results.
    */
   object: ObjectId | null;
-  /** A waiting reading that the user has used for `object`; it waits no longer. */
+  /** A waiting reading that the user has used for `object`; it waits no longer. Not for a removal. */
   uses?: EntryId;
   /**
-   * Fields whose value, place and doubts are those of `uses`, also where the result has the
-   * same value; each stands in `point` exactly as in the reading, otherwise `PaperInputError`.
-   * With `taken`, every other field is compared with the result alone. Left out: as equal
-   * values and places tell.
+   * Required with `uses`: the fields that the user took from it, maybe none. Their value,
+   * place and doubts are those of the reading, also where the result has the same value; each
+   * stands in `point` exactly as in the reading. Every other field is compared with the result
+   * alone. Otherwise `PaperInputError`.
    */
   taken?: ObjectId[];
   /**
@@ -548,14 +619,17 @@ export interface SaveResult {
   confirmed?: ObjectId[];
   /**
    * Required when keeping a result from a contradiction: the entry of the standing result
-   * to keep. `point` is
-   * exactly its point, and `uses`, `taken` and `confirmed` name nothing; otherwise
-   * `PaperInputError`. Point, check, doubts and readings are then those of this entry, and nothing is
-   * taken from another one, also when that has the same point.
+   * to keep. `point` is exactly that of its row in `PaperView.conflicts`, and `uses`, `taken` and
+   * `confirmed` name nothing; otherwise `PaperInputError`. Values, check, doubts and readings are
+   * then those of this entry, what additions gave the row stays beside it, and nothing is taken
+   * from another one, also when that has the same point.
    */
   chosen?: EntryId;
   snapshot: Snapshot;
-  /** Exactly the row that was shown; "removed" takes the point out, and all that it replaces is refused if an AI brings it again (decision 12). */
+  /**
+   * Exactly the row that was shown. An answer of an open value with its place is a value from a
+   * reading: it keeps what was found for it, and the result is not checked. A place is the one that the result has for the field, that of such an answer, or that of the reading it is taken from; otherwise `PaperInputError`. "removed" takes the point out, and all that it replaces is refused if an AI brings it again (decision 12).
+   */
   point: OperatingPoint | "removed";
 }
 
@@ -738,6 +812,8 @@ export interface PaperNow {
 export type FaultReason =
   | "unknown-field"
   | "wrong-type"
+  /** A place was given beside the open value. */
+  | "bad-answers"
   | "unknown-choice"
   | "bad-number"
   | "no-unit"

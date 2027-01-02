@@ -16,6 +16,7 @@ import {
   type PaperStore,
   type PaperView,
   type SaveResult,
+  doubtsOf,
 } from "./contract";
 import {
   askWithin,
@@ -37,6 +38,7 @@ import {
   type Draft,
   type Picture,
   type Target,
+  answersOf,
 } from "./deskCard";
 import type { DatasetRows } from "./paperModel";
 import type { ZoteroPaper } from "./serviceContract";
@@ -825,6 +827,21 @@ export const createDataDesk: CreateDataDesk = (parts) => {
             doubts: doubts.filter((doubt) => doubt.field === field),
           });
         }
+      });
+      return true;
+    },
+    takeAnswer(given, field, answer) {
+      const drawn = copy(given);
+      const shown = drawn.fields.find((one) => one.field === field);
+      const held = answersOf(shown?.value ?? null)[answer];
+      if (!shown || !held || drawn.locked || drawn.gone) return false;
+      draftOf(drawn, (draft) => {
+        draft.settled.delete(field);
+        draft.fields.set(field, {
+          kind: "answer",
+          held,
+          doubts: doubtsOf(shown.doubts, answer),
+        });
       });
       return true;
     },

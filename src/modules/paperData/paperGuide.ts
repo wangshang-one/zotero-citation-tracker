@@ -26,11 +26,11 @@ Values
 - "sign" is "=" when left out, otherwise "<", ">" or "~". A range that the paper gives has its other end in "to", in the same unit.
 - { "kind": "choice", "choice": "CW" }: one of the choices of the field. { "kind": "text", "text": "Yb:YAG" }.
 - Keep the sign of an approximation of the paper. Never estimate a value yourself.
-- When two places contradict each other, answer "not-reported" and give the value and both places in your last message.
+- When two places contradict each other, do not choose: { "kind": "open", "answers": [{ "value": ..., "place": ... }, ...] } gives every answer of the paper for this field, each a number, choice or text with its own place, and the "place" beside it is null. "against" holds places that speak against the answers without giving one for this field. The researcher decides. It is for a contradiction alone, never for a value that you did not find or are not sure of.
 - What is printed in a figure as words or numbers is said by the paper: enter it with the source "figure". A value that only the position of a curve or a point shows is not: do not estimate it.
 
 Place
-- pdf (key and md5), page as read_paper counts them, from 1, and "source": "text", "table", "caption" or "figure"; "part": "Fig. 2", "Table 1". It is the page where the number stands with its unit. For "not-reported" the place is null.
+- pdf (key and md5), page as read_paper counts them, from 1, and "source": "text", "table", "caption" or "figure"; "part": "Fig. 2", "Table 1". It is the page where the number stands with its unit. For "not-reported" and "open" the place is null.
 
 Names
 - name tells the results of a paper apart by sample, output coupler, pump and operation, sizes with their unit, for example "sample 2, R = 80 mm, 10 % OC, CW". run names this working session; use one for all its papers.
@@ -51,7 +51,7 @@ Lasers: what belongs together
 
 Lasers: what the paper has to say
 - "CW" only when it says that the laser runs continuously. A continuous pump does not say so.
-- Incident (in front of the coupling optics or the medium), launched (coupled in) and absorbed pump power are three quantities. A basis counts when words, caption, table head or axis give it for this value. Where the paper gives more than one, fill each. An axis gives the basis of a number in the text only when both are the same measurement. When two places call the same power by different bases, they contradict each other: do not enter it twice. "Pump power" alone is no basis: use the fields "basis not stated". The same holds for threshold, slope and optical efficiency.
+- Incident (in front of the coupling optics or the medium), launched (coupled in) and absorbed pump power are three quantities. A basis counts when words, caption, table head or axis give it for this value. Where the paper gives more than one, fill each. An axis gives the basis of a number in the text only when both are the same measurement. When two places call the same power by different bases, they contradict each other: the value is "open" in the field of each basis that is asked for, with the place that gives this basis in "answers" and the other place in "against". "Pump power" alone is no basis: use the fields "basis not stated". The same holds for threshold, slope and optical efficiency.
 - In the legend of a figure the row with its mark decides what a value belongs to. Name an index that contradicts it in your last message.
 - The gain medium with its doping when the paper states it for this sample, as printed: "Yb(7%):YAG".
 - Average and peak power are different fields.`;

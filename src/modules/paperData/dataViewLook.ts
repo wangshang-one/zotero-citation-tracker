@@ -1,11 +1,12 @@
 import { htmlElement } from "../windowDom";
-import type {
-  Doubt,
-  OperatingPoint,
-  PaperPath,
-  Place,
-  Row,
-  Snapshot,
+import {
+  placesOf,
+  type Doubt,
+  type OperatingPoint,
+  type PaperPath,
+  type Place,
+  type Row,
+  type Snapshot,
 } from "./contract";
 import type { DatasetView } from "./viewContract";
 import {
@@ -258,7 +259,7 @@ function actionBar(document: Document, owner: HTMLElement) {
 function pointHeading(snapshot: Snapshot, point: OperatingPoint) {
   const values = ["gain-medium", "operation-mode"].flatMap((field) => {
     const value = point.values[field]?.value;
-    return value && value.kind !== "not-reported"
+    return value && value.kind !== "not-reported" && value.kind !== "open"
       ? [displayedValue(field, value)]
       : [];
   });
@@ -287,7 +288,8 @@ function drawPoint(
 ) {
   const { document } = drawing;
   const noticed = new Set(doubts.map(({ field }) => field));
-  for (const { field, reason } of doubts) {
+  for (const { field, reason, answer } of doubts) {
+    if (answer !== undefined) continue;
     const line = htmlElement(document, "p");
     line.className = "data-doubt";
     line.append("⚠ ");
@@ -334,8 +336,13 @@ function drawPlaces(
     { place: Place; file: number; earlier: boolean }
   >();
   const files = new Map<string, number>();
-  for (const held of Object.values(point.values)) {
-    if (!held.place) continue;
+  const places = Object.values(point.values).flatMap((held) =>
+    [
+      ...placesOf(held),
+      ...((held.value.kind === "open" && held.value.against) || []),
+    ].map((place) => ({ place, placeOfEarlier: held.placeOfEarlier })),
+  );
+  for (const held of places) {
     const { pdf, page } = held.place;
     const fileKey = JSON.stringify([pdf.key, pdf.md5]);
     const file = files.get(fileKey) ?? files.size + 1;

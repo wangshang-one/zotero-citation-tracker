@@ -1,11 +1,14 @@
 import {
   LABEL_LENGTH,
+  type OpenAnswer,
   type Source,
   type PdfFile,
+  type Place,
   type Submission,
+  type Value,
 } from "./contract";
 import type { ToolFault } from "./serviceContract";
-import { sameFile, isPdfFile, isSource, isValue, plain } from "./shapes";
+import { sameFile, isPdfFile, isSource, isValueWith, plain } from "./shapes";
 
 /** Of a page with its number from 1; null: it has none, or there is no such page. */
 export type LabelOf = (pdf: PdfFile, page: number) => string | null;
@@ -18,6 +21,18 @@ export type ReadInput = {
   /** The name of the paper as the client gave it. */
   paper: string;
   submission(dataset: string, paper: string, label: LabelOf): Submission;
+};
+
+type SentPlace = Omit<Place, "label">;
+type OpenWith<P> = {
+  kind: "open";
+  answers: { value: OpenAnswer["value"]; place: P }[];
+  against?: P[];
+};
+type Sent = {
+  field: string;
+  value: Exclude<Value, { kind: "open" }> | OpenWith<SentPlace> | undefined;
+  place: SentPlace | null;
 };
 
 const WHY = ["highest-power", "shortest-pulse", "both", "other"];
@@ -89,36 +104,41 @@ export function readSubmitInput(
   )
     wrong(top, "noLaserResult");
 
-  function answers(values: unknown, location: Where) {
+  /** A place as it was sent, with its page from 1. */
+  function placeOf(sent: unknown, where: Where): SentPlace {
+    const { pdf, page, source, part } = parts(sent, where, {
+      pdf: isPdfFile,
+      page: (one) => Number.isSafeInteger(one) && Number(one) > 0,
+      source: (one) => SOURCE.includes(one as string),
+      part: (one) => one === undefined || isText(one),
+    });
+    const file = pdf as PdfFile;
+    if (pdf && !cited.some((other) => sameFile(other, file))) cited.push(file);
+    return {
+      pdf: file,
+      page: Number(page),
+      source: source as Place["source"],
+      ...(part === undefined ? {} : { part: part as string }),
+    };
+  }
+  function answers(values: unknown, location: Where): Sent[] {
     return Object.entries((values ?? {}) as object).map(([field, sent]) => {
       const where = { ...location, field, at: `${location.at}.values` };
       const { value, place } = parts(sent, where, {
-        value: (one) => isValue(signed(one)),
+        value: (one) => isSentValue(signed(one)),
         place: (one) => one === null || plain(one),
       });
-      if (!place) return { field, value: signed(value), place: null };
-      const { pdf, page, source, part } = parts(
-        place,
-        { ...where, at: `${where.at}.place` },
-        {
-          pdf: isPdfFile,
-          page: (one) => Number.isSafeInteger(one) && Number(one) > 0,
-          source: (one) => SOURCE.includes(one as string),
-          part: (one) => one === undefined || isText(one),
-        },
-      );
-      const file = pdf as PdfFile;
-      if (pdf && !cited.some((other) => sameFile(other, file)))
-        cited.push(file);
+      const at = (path: string) => ({ ...where, at: `${where.at}.${path}` });
+      const given = signed(value) as Value | undefined;
       return {
         field,
-        value: signed(value),
-        place: {
-          pdf: file,
-          page: Number(page),
-          source,
-          ...(part === undefined ? {} : { part }),
-        },
+        value:
+          given?.kind === "open"
+            ? withPlaces(given, (one, path) =>
+                placeOf(one, at(`value.${path}`)),
+              )
+            : given,
+        place: place ? placeOf(place, at("place")) : null,
       };
     });
   }
@@ -154,17 +174,19 @@ export function readSubmitInput(
       cited,
       sources: sources as Source[],
       submission: (dataset, path, label) => {
-        const valuesOf = (held: ReturnType<typeof answers>) =>
+        const stored = (place: SentPlace): Place => ({
+          ...place,
+          page: place.page - 1,
+          label: label(place.pdf, place.page),
+        });
+        const valuesOf = (held: Sent[]) =>
           Object.fromEntries(
             held.map(({ field, value, place }) => [
               field,
               {
-                value,
-                place: place && {
-                  ...place,
-                  page: place.page - 1,
-                  label: label(place.pdf, place.page),
-                },
+                value:
+                  value?.kind === "open" ? withPlaces(value, stored) : value,
+                place: place && stored(place),
               },
             ]),
           );
@@ -194,4 +216,32 @@ const isText = (value: unknown) => typeof value === "string";
 
 /** A number without a sign is meant as it stands. */
 const signed = (value: unknown): unknown =>
-  plain(value) && value.kind === "number" ? { sign: "=", ...value } : value;
+  !plain(value)
+    ? value
+    : value.kind === "number"
+      ? { sign: "=", ...value }
+      : value.kind === "open" && Array.isArray(value.answers)
+        ? {
+            ...value,
+            answers: value.answers.map((one) =>
+              plain(one) ? { ...one, value: signed(one.value) } : one,
+            ),
+          }
+        : value;
+/** The places in it are read one by one. */
+const isSentValue = isValueWith(plain);
+
+/** An open value with other places. */
+const withPlaces = <From, To>(
+  { answers, against, ...value }: OpenWith<From>,
+  to: (place: From, path: string) => To,
+): OpenWith<To> => ({
+  ...value,
+  answers: answers.map((one, index) => ({
+    ...one,
+    place: to(one.place, `answers[${index}].place`),
+  })),
+  ...(against && {
+    against: against.map((place, index) => to(place, `against[${index}]`)),
+  }),
+});

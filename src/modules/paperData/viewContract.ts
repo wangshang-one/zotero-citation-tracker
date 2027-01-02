@@ -67,7 +67,7 @@ export type ReadTyped = (text: string, field: FieldBody) => Typed;
  * gives the same value. "not-reported" has no text and is not asked for.
  */
 export type ShowValue = (
-  value: Exclude<Value, { kind: "not-reported" }>,
+  value: Exclude<Value, { kind: "not-reported" } | { kind: "open" }>,
 ) => string;
 
 /* ----------------------------------------------------------- what is shown --- */
@@ -201,7 +201,7 @@ export interface CardField {
   draft: DraftField | null;
   /**
    * What the user has said of the place of an earlier value, for the value that would be
-   * saved; null: nothing. It falls with the next `type` or `takeFields` for the field, and
+   * saved; null: nothing. It falls with the next `type`, `takeFields` or `takeAnswer` for the field, and
    * with a renewal that brings another `value` or `place` for it.
    */
   settled: "confirmed" | "removed" | null;
@@ -212,7 +212,9 @@ export type DraftField =
   | { kind: "text"; text: string; typed: Typed }
   | { kind: "not-reported" }
   /** From the waiting reading `CardView.uses`, as it has it. */
-  | { kind: "taken"; held: Held; doubts: Doubt[] };
+  | { kind: "taken"; held: Held; doubts: Doubt[] }
+  /** One of the answers of the open value that stands in the result. */
+  | { kind: "answer"; held: Held; doubts: Doubt[] };
 
 /**
  * A picture of one moment (decision 1). It holds the whole result: the columns of the open
@@ -269,6 +271,8 @@ export type DeskAnswer =
   | { kind: "saved" }
   /** Nothing was written; the desk shows the present state, and the draft is there. */
   | { kind: "changed" }
+  /** Nothing was checked: a value is open. */
+  | { kind: "open" }
   /** Nothing was written: something typed is not understood, or for a field that is not there any more, or there is nothing to save; fields of a reading that waits no longer; for a point by hand also no name, no value or no `snapshot`. */
   /** Nothing was written: checking or removing what has a draft. */
   | { kind: "draft" }
@@ -439,6 +443,8 @@ export interface DataDesk {
    * fields of another reading.
    */
   takeFields(card: CardView, entry: EntryId, fields: ObjectId[]): boolean;
+  /** Which answer of the open value of this field is put into the draft; false: there is none. */
+  takeAnswer(card: CardView, field: ObjectId, answer: number): boolean;
   giveUp(card: CardView): void;
   /** The present state of the paper, with the draft. */
   renew(card: CardView): Promise<void>;
@@ -485,13 +491,13 @@ export type CreateDataDesk = (parts: DeskParts) => DataDesk;
 
 /** One field of a row, as table, card and chart show it. */
 export interface FieldValue {
-  /** null: nobody has looked, or "not reported". */
+  /** null: nobody has looked, "not reported", or open. */
   reported: { value: Value; state: RowState } | null;
-  /** Also beside a reported one. */
+  /** Also beside a reported one; null beside an open one and in a locked row. */
   computed: (Computed & { state: RowState }) | null;
 }
 export type ValueOf = (
-  row: Pick<Row, "state" | "doubts" | "added" | "checkedBefore"> & {
+  row: Pick<Row, "state" | "doubts" | "added" | "checkedBefore" | "locked"> & {
     point: Pick<Row["point"], "values">;
   },
   field: ObjectId,

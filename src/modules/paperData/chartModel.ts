@@ -29,7 +29,8 @@ export const valueOf: ValueOf = (row, field, fields) => {
   const value = Object.hasOwn(values, field) ? values[field].value : null;
   const calculated = compute(values, fields).find((one) => one.field === field);
   let computed = null;
-  if (calculated) {
+  // Nothing stands for what the paper leaves open, or for what is not understood.
+  if (calculated && !row.locked && value?.kind !== "open") {
     const states = calculated.from.map(stateOf);
     const state: RowState = states.includes("doubtful")
       ? "doubtful"
@@ -40,7 +41,7 @@ export const valueOf: ValueOf = (row, field, fields) => {
   }
   return {
     reported:
-      value && value.kind !== "not-reported"
+      value && value.kind !== "not-reported" && value.kind !== "open"
         ? { value, state: stateOf(field) }
         : null,
     computed,

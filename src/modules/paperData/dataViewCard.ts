@@ -1,9 +1,20 @@
-import { versionOf } from "./shapes";
+import { same, versionOf } from "./shapes";
 import { htmlElement } from "../windowDom";
 import { fieldState, snapshotOf, valueOf } from "./chartModel";
-import type { Values } from "./contract";
+import {
+  doubtsOf,
+  placesOf,
+  type AnswerVersions,
+  type Doubt,
+  type Held,
+  type Source,
+  type PaperPath,
+  type Place,
+  type Value,
+  type Values,
+} from "./contract";
 import type { CardField, CardView, DatasetView } from "./viewContract";
-import { hasEarlierPlace, type Picture } from "./deskCard";
+import { answersOf, hasEarlierPlace, type Picture } from "./deskCard";
 import {
   actionSign,
   choiceText,
@@ -127,6 +138,7 @@ export function drawCard(
   );
   const saved = card.rowState && {
     state: card.rowState,
+    ...(card.locked && { locked: true as const }),
     added: card.added,
     checkedBefore: card.checkedBefore,
     doubts: [...card.doubts, ...card.fields.flatMap(({ doubts }) => doubts)],
@@ -212,10 +224,12 @@ export function drawCard(
           " ",
           fieldName(drawing.view.fields, field),
           " · ",
-          displayedValue(field, held.value),
+          held.value.kind === "open"
+            ? words("open")
+            : displayedValue(field, held.value),
         );
-        const version =
-          held.place && versionOf(waiting.body.sources, held.place.pdf);
+        const versions = versionsOf(held, waiting.body.sources);
+        const version = agreed(versions);
         if (version) label.append(" · ", words("version-" + version));
         line.append(label);
         if (held.place)
@@ -231,6 +245,15 @@ export function drawCard(
           line,
           waiting.body.doubts.filter((doubt) => doubt.field === field),
         );
+        if (held.value.kind === "open")
+          drawAnswers(
+            drawing,
+            line,
+            { paper: card.paper, field, key: waiting.entry },
+            held.value,
+            waiting.body.doubts.filter((doubt) => doubt.field === field),
+            version ? [] : versions,
+          );
         entry.append(line);
       }
       entry.append(
@@ -331,7 +354,7 @@ export function drawCard(
 
 function drawField(
   drawing: DataDrawing,
-  card: CardView & Partial<Pick<Picture, "versions">>,
+  card: CardView & Partial<Pick<Picture, "versions" | "answerVersions">>,
   field: CardField,
   editing: boolean,
   usedAsSource: boolean,
@@ -345,18 +368,30 @@ function drawField(
   const name = fieldName(drawing.view.fields, field.field);
   const label = htmlElement(document, "span", name);
   label.className = "data-field-label";
-  const version =
-    draft?.kind === "taken" && draft.held.place
-      ? versionOf(
+  const ofAnswers = card.answerVersions?.[field.field] ?? [];
+  const versions: AnswerVersions =
+    draft?.kind === "taken"
+      ? versionsOf(
+          draft.held,
           card.waiting.find((one) => one.entry === card.uses)?.body.sources,
-          draft.held.place.pdf,
         )
-      : !draft && card.versions?.[field.field];
+      : draft?.kind === "answer"
+        ? [
+            ofAnswers[
+              answersOf(value).findIndex((one) => same(one, draft.held))
+            ] ?? null,
+          ]
+        : draft
+          ? []
+          : value?.kind === "open"
+            ? ofAnswers
+            : [card.versions?.[field.field] ?? null];
+  const version = agreed(versions);
   if (version) label.append(" · ", words("version-" + version));
   if (state) label.append(" · ", stateMark(document, state));
   line.append(label);
   const typed = draft?.kind === "text" ? draft.typed : null;
-  const held = draft?.kind === "taken" ? draft.held : null;
+  const held = draft && "held" in draft ? draft.held : null;
   const shown =
     draft?.kind === "not-reported"
       ? ({ kind: "not-reported" } as const)
@@ -372,7 +407,7 @@ function drawField(
     const text =
       draft?.kind === "text"
         ? draft.text
-        : !shown || shown.kind === "not-reported"
+        : !shown || shown.kind === "not-reported" || shown.kind === "open"
           ? ""
           : valueText(shown);
     const fieldType = drawing.view.fields[field.field]?.type;
@@ -408,12 +443,16 @@ function drawField(
     const value = htmlElement(
       document,
       empty ? "span" : "strong",
-      invalid ? draft.text : displayedValue(field.field, shown),
+      invalid
+        ? draft.text
+        : shown?.kind === "open"
+          ? words("open")
+          : displayedValue(field.field, shown),
     );
     if (empty) value.className = "data-secondary";
     line.append(value);
   }
-  const place = draft?.kind === "taken" ? draft.held.place : field.place;
+  const place = held ? held.place : field.place;
   const source = htmlElement(document, "div");
   source.className = "data-field-place";
   if (place) {
@@ -426,21 +465,16 @@ function drawField(
     if (settled === "removed") source.dataset.place = placeKey;
     else placeControl(drawing, source, placeKey, card.paper, place);
     line.append(source);
-  } else if (!mayEdit && shown) {
+  } else if (!mayEdit && shown && shown.kind !== "open") {
     source.textContent = "—";
     line.append(source);
   }
-  if (
-    draft &&
-    (mayEdit || (draft.kind === "taken" && !card.locked && !card.gone))
-  ) {
+  if (draft && (mayEdit || (held && !card.locked && !card.gone))) {
     if (!place) line.append(source);
     source.append(button("take-back", () => type(null)));
   }
   const savedPlace =
-    usedAsSource && (draft?.kind === "taken" || settled === "removed")
-      ? field.place
-      : null;
+    usedAsSource && (held || settled === "removed") ? field.place : null;
   if ((draft || savedPlace) && card.object !== null) {
     const current = htmlElement(
       document,
@@ -497,9 +531,89 @@ function drawField(
       );
   }
   const doubts =
-    draft?.kind === "taken" ? draft.doubts : draft ? [] : field.doubts;
+    draft && "held" in draft ? draft.doubts : draft ? [] : field.doubts;
   drawDoubts(document, line, doubts);
+  if (shown?.kind === "open")
+    drawAnswers(
+      drawing,
+      line,
+      { paper: card.paper, field: field.field, key: card.object },
+      shown,
+      doubts,
+      version ? [] : versions,
+      draft || card.locked || card.gone
+        ? undefined
+        : (answer) => desk.takeAnswer(card, field.field, answer),
+    );
   return line;
+}
+
+const versionsOf = (held: Held, sources: Source[] | undefined) =>
+  placesOf(held).map(({ pdf }) => versionOf(sources, pdf) ?? null);
+const agreed = ([first = null, ...rest]: AnswerVersions) =>
+  rest.every((one) => one === first) ? first : null;
+
+/** The possible answers of an open value, each with the way to its page. */
+function drawAnswers(
+  drawing: DataDrawing,
+  line: HTMLElement,
+  {
+    paper,
+    field,
+    key,
+  }: { paper: PaperPath; field: string; key: string | null },
+  { answers, against = [] }: Extract<Value, { kind: "open" }>,
+  doubts: Doubt[],
+  /** Where they are not all the same. */
+  versions: AnswerVersions,
+  /** Without it none can be taken: an open value of a reading is used whole first. */
+  take?: (answer: number) => boolean,
+) {
+  const { document, button } = drawing;
+  const list = htmlElement(document, "ul");
+  list.className = "data-answers";
+  const entry = (places: Place[], name: string, text: HTMLElement) => {
+    const one = htmlElement(document, "li");
+    one.append(text);
+    for (const [index, place] of places.entries()) {
+      const page = htmlElement(document, "span");
+      placeControl(
+        drawing,
+        page,
+        JSON.stringify([paper, key, field, name, index, place]),
+        paper,
+        place,
+      );
+      one.append(page);
+    }
+    list.append(one);
+    return one;
+  };
+  for (const [index, { value, place }] of answers.entries()) {
+    const one = entry(
+      [place],
+      `answer ${index}`,
+      htmlElement(document, "strong", displayedValue(field, value)),
+    );
+    const version = versions[index];
+    if (version)
+      one.append(htmlElement(document, "span", words("version-" + version)));
+    if (take) {
+      const press = button("take-answer", () => {
+        if (!take(index)) drawing.tell(words("answer-changed"));
+      });
+      press.dataset.answer = String(index);
+      one.append(press);
+    }
+    drawDoubts(document, one, doubtsOf(doubts, index));
+  }
+  if (against.length)
+    entry(
+      against,
+      "against",
+      htmlElement(document, "span", words("conflicting-evidence")),
+    );
+  line.append(list);
 }
 
 function choiceInput(

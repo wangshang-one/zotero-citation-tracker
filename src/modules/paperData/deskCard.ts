@@ -5,6 +5,7 @@ import {
   type FieldBody,
   type Held,
   type ObjectId,
+  type OpenAnswer,
   type OperatingPoint,
   type PaperPath,
   type PaperView,
@@ -54,6 +55,7 @@ export interface Picture extends Target {
   snapshot: Snapshot | null;
   rowState: RowState | null;
   versions: Row["versions"];
+  answerVersions?: Row["answerVersions"];
   added: ObjectId[];
   checkedBefore?: true;
   name: string;
@@ -81,6 +83,7 @@ export function pictureOf(
     snapshot: row?.snapshot ?? null,
     rowState: row?.state ?? null,
     versions: row?.versions ?? {},
+    answerVersions: row?.answerVersions,
     added: row?.added ?? [],
     checkedBefore: row?.checkedBefore,
     name: row?.point.name ?? (object === null ? "" : (last?.name ?? "")),
@@ -189,11 +192,14 @@ export function cardOf(
   };
 }
 
+export const answersOf = (value: Value | null): OpenAnswer[] =>
+  value?.kind === "open" ? value.answers : [];
+
 /** What stands for a field after the draft; "fault": it is not understood. */
 function valueAfter({ value, draft }: CardField): Value | null | "fault" {
   if (!draft) return value;
   if (draft.kind === "not-reported") return { kind: "not-reported" };
-  if (draft.kind === "taken") return draft.held.value;
+  if ("held" in draft) return draft.held.value;
   const { typed } = draft;
   return typed.kind === "value"
     ? typed.value
@@ -204,7 +210,7 @@ function valueAfter({ value, draft }: CardField): Value | null | "fault" {
 
 /** The place of this field is, or would be, that of an earlier value (decision 6). */
 export function hasEarlierPlace(field: CardField): boolean {
-  if (!field.place || field.draft?.kind === "taken") return false;
+  if (!field.place || (field.draft && "held" in field.draft)) return false;
   const value = valueAfter(field);
   return (
     value !== null &&
@@ -226,6 +232,15 @@ export function changeOf(card: CardView): SaveResult | "not-ready" | "refused" {
     if (field.draft?.kind === "taken") {
       values[id] = field.draft.held;
       taken.push(id);
+      changed = true;
+      continue;
+    }
+    if (field.draft?.kind === "answer") {
+      const { held } = field.draft;
+      // The result can have changed since.
+      if (!answersOf(field.value).some((one) => same(one, held)))
+        return "not-ready";
+      values[id] = held;
       changed = true;
       continue;
     }

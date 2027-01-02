@@ -708,7 +708,7 @@ describe("C1 extraction and coverage", function () {
             snapshot: SNAPSHOT,
             object: fields ? object : null,
             uses,
-            ...(fields && { taken: fields }),
+            taken: fields ?? Object.keys(point.values),
             point: fields
               ? {
                   ...row.point,
@@ -899,7 +899,15 @@ describe("C1 extraction and coverage", function () {
         state: view.state,
         snapshot: SNAPSHOT,
         object: null,
-        point: laser("38", "Editable result"),
+        point: {
+          ...laser("38", "Editable result"),
+          values: Object.fromEntries(
+            Object.entries(laser("38").values).map(([id, { value }]) => [
+              id,
+              { value, place: null },
+            ]),
+          ),
+        },
       });
       assert.equal(saved.kind, "saved");
       const editable = saved.view.rows.find(

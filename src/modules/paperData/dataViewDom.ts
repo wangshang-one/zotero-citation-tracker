@@ -64,12 +64,25 @@ export function fieldName(fields: Record<string, FieldBody>, field: string) {
   return name === FIRST_FIELDS[field]?.name ? words(`field-${field}`) : name;
 }
 
-export const valueText = (value: Value | null) =>
+export const valueText = (value: Value | null): string =>
   !value
     ? words("unread-value")
     : value.kind === "not-reported"
       ? words("unreported-value")
-      : showValue(value);
+      : value.kind === "open"
+        ? openText(value, valueText)
+        : showValue(value);
+
+const openText = (
+  { answers, against }: Extract<Value, { kind: "open" }>,
+  text: (value: Value) => string,
+) =>
+  words("open-value", {
+    answers: [
+      answers.map(({ value }) => text(value)).join(" / "),
+      ...(against?.length ? [words("conflicting-evidence")] : []),
+    ].join(" · "),
+  });
 
 export function choiceText(field: string, choice: string) {
   const type = FIRST_FIELDS[field]?.type;
@@ -78,8 +91,12 @@ export function choiceText(field: string, choice: string) {
     : choice;
 }
 
-export const displayedValue = (field: string, value: Value | null) =>
-  value?.kind === "choice" ? choiceText(field, value.choice) : valueText(value);
+export const displayedValue = (field: string, value: Value | null): string =>
+  value?.kind === "choice"
+    ? choiceText(field, value.choice)
+    : value?.kind === "open"
+      ? openText(value, (answer) => displayedValue(field, answer))
+      : valueText(value);
 
 export const computedText = (computed: Computed, field: FieldBody) =>
   `${showComputed(computed, field)} · ${words("computed")}`;
@@ -155,7 +172,10 @@ export function drawDoubts(
   owner: HTMLElement,
   doubts: Doubt[],
 ) {
-  for (const { reason } of doubts) {
+  // What was found for an answer of an open value stands with that answer.
+  for (const { reason } of doubts.filter(
+    ({ answer }) => answer === undefined,
+  )) {
     const line = htmlElement(document, "div", `⚠ ${words(`doubt-${reason}`)}`);
     line.className = "data-doubt";
     owner.append(line);

@@ -1,6 +1,9 @@
 import {
   ENTRY_FORMAT,
   FIRST_FIELDS,
+  doubtsOf,
+  placesOf,
+  withPlaces,
   extractOf,
   missingOf,
   readBy,
@@ -201,6 +204,7 @@ function createStore(
       dataset,
     }: { paper: PaperPath; state: string; dataset?: ObjectId },
     lookup: PaperLooks | undefined,
+    /** "open": nothing was written, because a value of the result is. */
     work: (look: PaperModel, save: typeof byUser) => Promise<unknown>,
   ): Promise<ActAnswer> {
     return act(async () => {
@@ -212,7 +216,7 @@ function createStore(
       const view = look.view(paper);
       if (look.destination(paper) !== paper || view.state !== state)
         return copy({ kind: "changed", view });
-      await work(look, (...drafts) => {
+      const answered = await work(look, (...drafts) => {
         if (
           dataset &&
           look
@@ -222,6 +226,7 @@ function createStore(
           drafts.push(...kept(dataset, drafts));
         return byUser(...drafts);
       });
+      if (answered === "open") return copy({ kind: "open", view });
       return copy({ kind: "saved", view: model.project(answer).view(paper) });
     });
   }
@@ -426,7 +431,9 @@ function createStore(
             .equals(change.paper, row)
             .map((other) =>
               resultOf(
-                other === row ? change : correction(change, row, other),
+                other === row
+                  ? change
+                  : correction(change, row, other, look.fields()),
                 look,
               ),
             ),
@@ -439,6 +446,7 @@ function createStore(
         const row = look.all(paper).rows.find((one) => one.object === object);
         if (!row) return wrong("Not a point of this paper");
         if (row.state === "checked") return;
+        if (Object.values(row.point.values).some(isOpen)) return "open";
         const { heads, results, reading } = look.standing(object, paper)!;
         await save({
           kind: "result",
@@ -452,6 +460,7 @@ function createStore(
             checked: true,
             doubts: [],
             readings: results.length ? results[0].body.readings : [reading!.id],
+            from: look.sourcesOf(row),
           },
         });
       }),
@@ -756,7 +765,7 @@ function isSame(
     values: Object.fromEntries(
       Object.entries(values).map(([id, held]) => [
         id,
-        { ...held, place: held.place && { ...held.place, label: null } },
+        withPlaces(held, (place) => ({ ...place, label: null })),
       ]),
     ),
   });
@@ -837,22 +846,34 @@ function checkDataset(
 }
 
 /** Apply only the user's changes to a hidden equal result. */
-function correction(change: SaveResult, shown: Row, other: Row): SaveResult {
+function correction(
+  change: SaveResult,
+  shown: Row,
+  other: Row,
+  fields: Record<ObjectId, FieldBody>,
+): SaveResult {
   const next = { ...change, object: other.object, snapshot: other.snapshot };
   if (change.point === "removed") return next;
   const values: Values = {};
   for (const [id, held] of Object.entries(change.point.values)) {
+    if (change.taken?.includes(id)) {
+      values[id] = held;
+      continue;
+    }
     const before = shown.point.values[id];
     const own = other.point.values[id];
+    // An answer that was taken is here the equal one of its own open value.
+    const answer =
+      before && answerIn(before, held) >= 0 && own?.value.kind === "open"
+        ? own.value.answers.find(({ value }) =>
+            sameValue(value, held.value, fields[id]),
+          )
+        : undefined;
+    const kept =
+      own && [before?.value, own.value].some((one) => same(one, held.value));
+    // What was said of a place is about the one that was shown.
     values[id] =
-      before &&
-      own &&
-      !change.taken?.includes(id) &&
-      same(before.place, held.place)
-        ? same(before.value, held.value)
-          ? own
-          : { ...held, place: own.place }
-        : held;
+      answer ?? (kept ? own : { value: held.value, place: own?.place ?? null });
   }
   return {
     ...next,
@@ -891,9 +912,14 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
   if (uses !== undefined && (!used?.body.point || used.object === object))
     wrong("Not a reading that waits");
   if (used) free(used.object);
-  if (point === "removed" ? taken || confirmed.length : taken && !used)
+  if (
+    point === "removed"
+      ? uses !== undefined || taken || confirmed.length
+      : taken && !used
+  )
     wrong("Nothing that fields could be taken for");
   if (point !== "removed") {
+    if (used && !taken) wrong("Without the fields that were taken");
     for (const id of taken ?? [])
       if (
         !Object.hasOwn(point.values, id) ||
@@ -907,8 +933,20 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
   }
   let previous: EntryId[] = [];
   let readings: EntryId[] = [];
-  let before: { point: OperatingPoint; doubts: Doubt[]; checked: boolean }[] =
-    [];
+  let before: {
+    point: OperatingPoint;
+    doubts: Doubt[];
+    checked: boolean;
+    from?: Record<ObjectId, EntryId>;
+  }[] = [];
+  const readingAsSource = ({ id, body: { point, doubts } }: Reading) => ({
+    point: point!,
+    doubts,
+    checked: false,
+    from: Object.fromEntries(
+      Object.keys(point!.values).map((field) => [field, id]),
+    ),
+  });
   let original = paper;
   let selected: StandingResult["body"] | undefined;
   if (object !== null) {
@@ -930,13 +968,20 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
       if (heads.length > 1)
         selected = results.find(({ id }) => id === chosen)?.body;
     } else {
-      const { point: read, doubts } = reading!.body;
       previous = readings = [reading!.id];
-      before = [{ point: read!, doubts, checked: false }];
+      before = [readingAsSource(reading!)];
     }
   }
   // Compare the whole row, but leave untouched additions' doubts with them.
-  if (row) before = [{ ...before[0], point: row.point }];
+  if (row)
+    before = [
+      {
+        ...before[0],
+        point: row.point,
+        doubts: row.doubts,
+        from: model.sourcesOf(row),
+      },
+    ];
   if (uses !== undefined) readings = [...readings, uses];
   readings = [...new Set(readings)];
 
@@ -947,16 +992,31 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
     body: { ...body, paper: original },
   });
   if (chosen !== undefined) {
+    const shown = view.conflicts
+      .find((conflict) => conflict.object === object)
+      ?.results.find(({ entry }) => entry === chosen);
     if (
       !selected ||
+      !shown ||
       uses !== undefined ||
       confirmed.length ||
-      !same(selected.point, point)
+      !same(shown.point, point)
     )
       return wrong("Not a result of this contradiction as it stands");
+    const additions = new Set(model.sources(shown).values());
+    const from = Object.entries(model.sourcesOf(shown)).filter(
+      ([id]) => !shown.added.includes(id),
+    );
     // That one entry as it stands, and nothing of another one with the same point. The
     // readings of the others wait no more either: their own entries have used them.
-    return save({ ...selected, paper, snapshot });
+    return save({
+      ...selected,
+      paper,
+      snapshot,
+      asked: Object.keys(shown.known).filter((id) => !shown.added.includes(id)),
+      from: Object.fromEntries(from),
+      ...(additions.size && { beside: [...additions].map(({ id }) => id) }),
+    });
   }
   if (point === "removed") {
     const removed = before.at(-1);
@@ -969,27 +1029,46 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
       readings,
     });
   }
-  const reading = used && {
-    point: used.body.point!,
-    doubts: used.body.doubts,
-    checked: false,
+  const reading = used && readingAsSource(model.reading(used.entry)!);
+  // Equal values do not tell which source was meant: the user has said it (O6).
+  const sourceOf = (id: ObjectId) => {
+    const source = taken?.includes(id) ? reading : before.at(0);
+    return source && Object.hasOwn(source.point.values, id)
+      ? { source, held: source.point.values[id] }
+      : undefined;
   };
+  const added = row && model.sources(row);
   const checked =
-    !used && (object === null || before.every((source) => source.checked));
+    !used &&
+    (object === null || before.every((source) => source.checked)) &&
+    !Object.entries(point.values).some(([id, held]) => {
+      const from = sourceOf(id);
+      // What nobody checked: an answer, and a value of an addition that goes over.
+      return (
+        from &&
+        (answerIn(from.held, held) >= 0 ||
+          (added?.has(id) &&
+            same(from.held.value, held.value) &&
+            !asItIs(from.held, held)))
+      );
+    });
   const values: Values = {};
+  const origins: Record<ObjectId, EntryId> = {};
   const doubts: Doubt[] = [];
+  const add = (doubt: Doubt) => {
+    if (!doubts.some((other) => same(other, doubt))) doubts.push(doubt);
+  };
   const open = contradictions(point.values, fields);
   let unread = false;
   const beside = new Set<EntryId>();
   const asked = new Set(
     Object.keys(row?.known ?? before[0]?.point.values ?? {}),
   );
-  const sourcesOf = row && model.sources(row);
   for (const [id, held] of Object.entries(point.values)) {
-    const addition = sourcesOf?.get(id);
+    const addition = added?.get(id);
     if (
       addition &&
-      same(held, addition.body.values[id]) &&
+      asItIs(addition.body.values[id], held) &&
       !taken?.includes(id)
     ) {
       beside.add(addition.id);
@@ -997,44 +1076,49 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
       continue;
     }
     asked.add(id);
-    const sources = !reading
-      ? before
-      : !taken
-        ? [...before, reading]
-        : taken.includes(id)
-          ? [reading]
-          : before;
-    const from = sources.flatMap((source) =>
-      Object.hasOwn(source.point.values, id)
-        ? [{ held: source.point.values[id], source }]
-        : [],
-    );
-    const equal = from.filter((one) => same(one.held.value, held.value));
-    const untouched = equal.find((one) => same(one.held.place, held.place));
+    const from = sourceOf(id);
+    const untouched = !!from && asItIs(from.held, held);
+    const answer = from ? answerIn(from.held, held) : -1;
+    const samePlace = !!held.place && same(from?.held.place, held.place);
+    if (isOpen(held) && !untouched) wrong("An open value of no reading");
+    if (held.place && !untouched && answer < 0 && !samePlace)
+      wrong(`A place of no source: ${id}`);
     // The mark of a place changes only by `confirmed`, whatever the caller says of it.
-    values[id] = confirmed.includes(id)
-      ? { value: held.value, place: held.place }
-      : untouched
-        ? untouched.held
-        : withPlace(
-            held,
-            from.map((one) => one.held),
-          );
+    values[id] =
+      untouched && !confirmed.includes(id)
+        ? from.held
+        : {
+            value: held.value,
+            place: held.place,
+            ...(samePlace &&
+              !confirmed.includes(id) && { placeOfEarlier: true as const }),
+          };
+    const origin = from?.source.from?.[id];
+    if (
+      origin !== undefined &&
+      placesOf(held).length &&
+      (untouched || answer >= 0 || samePlace)
+    )
+      origins[id] = origin;
+    if (from && answer >= 0)
+      doubtsOf(
+        from.source.doubts.filter(({ field }) => field === id),
+        answer,
+      ).forEach(add);
     // What becomes of its place changes nothing that was found about a value.
-    const kept = untouched ?? equal[0];
-    if (checked || !kept) continue;
+    if (checked || !from || !same(from.held.value, held.value)) continue;
     if (
       held.value.kind === "not-reported" &&
-      kept.source.doubts.some((doubt) => doubt.reason === "unread-pages")
+      from.source.doubts.some((doubt) => doubt.reason === "unread-pages")
     )
       unread = true;
     // A contradiction is between two values: it goes when the other one was corrected.
-    doubts.push(
-      ...kept.source.doubts.filter(
+    from.source.doubts
+      .filter(
         ({ field, reason }) =>
           field === id && (reason !== "contradiction" || open.includes(id)),
-      ),
-    );
+      )
+      .forEach(add);
   }
   if (unread) doubts.push({ field: null, reason: "unread-pages" });
   return save({
@@ -1046,12 +1130,17 @@ function resultOf(change: SaveResult, model: PaperModel): Draft {
     checked,
     doubts,
     readings,
+    from: origins,
   });
 }
 
-/** The place of a value that the user has changed is still that of the earlier one. */
-function withPlace({ value, place }: Held, earlier: Held[]): Held {
-  return place && earlier.some((held) => same(held.place, place))
-    ? { value, place, placeOfEarlier: true }
-    : { value, place };
-}
+const isOpen = ({ value }: Held) => value.kind === "open";
+
+const asItIs = (a: Omit<Held, "placeOfEarlier">, b: Held) =>
+  same(a.value, b.value) && same(a.place, b.place);
+
+/** Which answer of this open value the other one is, with its place; -1: none. */
+const answerIn = ({ value }: Held, held: Held) =>
+  value.kind === "open"
+    ? value.answers.findIndex((answer) => asItIs(answer, held))
+    : -1;

@@ -1,6 +1,6 @@
 import { htmlElement } from "../windowDom";
 import { snapshotOf, valueOf } from "./chartModel";
-import type { FieldBody, Snapshot } from "./contract";
+import { fromPreprint, type FieldBody, type Snapshot } from "./contract";
 import type { DatasetView, ShownPaper, ShownRow } from "./viewContract";
 import { convert } from "./values";
 import {
@@ -184,7 +184,7 @@ export function drawTable(
           : undefined,
       ),
     );
-    if (Object.values(row.versions).includes("preprint"))
+    if (fromPreprint(row))
       state.append(htmlElement(document, "div", words("version-preprint")));
     if (draft) state.append(htmlElement(document, "div", words("unsaved")));
     if (item?.locked) state.append(stateMark(document, "locked"));

@@ -3,6 +3,7 @@ import {
   DEFAULT_RULE,
   extractOf,
   missingOf,
+  placesOf,
   type AdditionEntry,
   type PaperMember,
   type KnownField,
@@ -13,9 +14,11 @@ import {
   type Entry,
   type EntryId,
   type FieldBody,
+  type Held,
   type MemberBody,
   type Membership,
   type ObjectId,
+  type OpenAnswer,
   type OperatingPoint,
   type PaperPath,
   type PaperLook,
@@ -24,11 +27,13 @@ import {
   type Value,
   type PaperView,
   type PdfFile,
+  type Place,
   type ReadingBody,
   type ResultBody,
   type Row,
   type Rows,
   type Snapshot,
+  type Source,
   type StoredEntry,
   type UnknownEntry,
   type WaitingReading,
@@ -191,11 +196,21 @@ export class PaperModel {
       if (before && before.object !== stored.object)
         this.entries.get(before.object)!.push({ unknown, stored });
       this.notUnderstood++;
-      for (const { object, body } of before ? [before, stored] : [stored]) {
-        const paper = (body as { paper?: unknown } | null)?.paper;
+      for (const { kind, object, body } of before
+        ? [before, stored]
+        : [stored]) {
+        const { paper, result } = (body ?? {}) as Record<string, unknown>;
+        // It may hold what is missing in the result that it was made for.
+        const target =
+          kind === "addition" && typeof result === "string" ? result : null;
+        if (target !== null)
+          this.entries.set(target, [
+            ...this.history(target),
+            { unknown, stored },
+          ]);
         if (typeof paper !== "string") continue;
         this.unclear.add(paper);
-        this.addPoint(paper, object);
+        this.addPoint(paper, target ?? object);
       }
       return;
     }
@@ -670,6 +685,49 @@ export class PaperModel {
     return this.origins.get(row)!;
   }
 
+  /** The reading or addition each value of the row came from. */
+  private readonly from = new WeakMap<Row, Record<ObjectId, EntryId>>();
+  sourcesOf(row: Row) {
+    return this.from.get(row)!;
+  }
+
+  private sourcesIn(id: EntryId): Source[] | undefined {
+    const object = this.bodies.get(id)?.object;
+    const entry = this.history(object ?? "").find(
+      (one): one is Reading | AdditionEntry =>
+        "kind" in one &&
+        one.id === id &&
+        (one.kind === "reading" || one.kind === "addition"),
+    );
+    return entry?.body.sources;
+  }
+
+  /** For an entry that does not name it: the newest that has the field on this file. */
+  private inferredSource(
+    { body, object, id }: RowSource,
+    field: ObjectId,
+    { pdf }: Place,
+  ): EntryId | undefined {
+    const readings = "readings" in body ? [...body.readings].reverse() : [id];
+    // A check copies the value and its place. Dismissing the original run
+    // later must not change the version on that saved value.
+    const candidates = [
+      ...readings.map((id) => this.reading(id)),
+      ...this.additionsOf(object).slice().reverse(),
+    ];
+    return candidates.find((one) => {
+      const held = (one &&
+        ("values" in one.body ? one.body.values : one.body.point?.values))?.[
+        field
+      ];
+      return (
+        held &&
+        placesOf(held).some((place) => same(place.pdf, pdf)) &&
+        versionOf(one!.body.sources, pdf)
+      );
+    })?.id;
+  }
+
   private rowOf(entry: RowSource): Row {
     const { body, object, id } = entry;
     const checked = "checked" in body && body.checked;
@@ -683,16 +741,17 @@ export class PaperModel {
         (one.kind !== "reading" && one.kind !== "result")
       )
         continue;
-      for (const previous of one.previous) chain.add(previous);
+      // A conflict was settled by one of its results, and the other says nothing of this one.
+      if (one.previous.length < 2 || one.kind !== "result" || !askedOf(one))
+        for (const previous of one.previous) chain.add(previous);
       for (const field of Object.keys(one.body.point?.values ?? {}))
         known[field] = "empty";
-      if (one.kind === "result" && stands(one))
-        for (const field of one.body.asked ?? []) known[field] = "empty";
+      if (one.kind === "result")
+        for (const field of askedOf(one) ?? []) known[field] = "empty";
     }
     const values = { ...body.point.values };
     for (const [field, held] of Object.entries(values))
-      known[field] =
-        held.value.kind === "not-reported" ? "not-reported" : "found";
+      known[field] = knownAs(held);
     const origins = new Map<string, AdditionEntry>();
     for (const one of this.additionsOf(object)) {
       if (
@@ -701,46 +760,39 @@ export class PaperModel {
         this.locked(one.object)
       )
         continue;
-      if (
-        this.order.get(one.id)! <= this.order.get(id)! &&
-        !("beside" in body && body.beside?.includes(one.id))
-      )
-        continue;
+      const beside = "beside" in body && !!body.beside?.includes(one.id);
+      if (this.order.get(one.id)! <= this.order.get(id)! && !beside) continue;
       for (const [field, held] of Object.entries(one.body.values)) {
-        if (known[field]) continue;
+        // Kept beside this entry, it gives way to nothing but the entry itself.
+        if (
+          beside
+            ? Object.hasOwn(values, field) || body.asked?.includes(field)
+            : known[field]
+        )
+          continue;
         origins.set(field, one);
         values[field] = held;
-        known[field] =
-          held.value.kind === "not-reported" ? "not-reported" : "found";
+        known[field] = knownAs(held);
       }
     }
+    const from: Record<ObjectId, EntryId> = {};
     const versions: Row["versions"] = {};
-    const readings =
-      "readings" in body
-        ? body.readings.map((id) => this.reading(id)).reverse()
-        : [entry];
-    // A check copies the value and its place. Dismissing the original run
-    // later must not change the version on that saved value.
-    const candidates = [
-      ...readings,
-      ...this.additionsOf(object).slice().reverse(),
-    ];
-    for (const [field, { place }] of Object.entries(values)) {
-      if (!place) continue;
-      const pdf = place.pdf;
-      const origin = origins.get(field);
-      for (const one of origin ? [origin] : candidates) {
-        if (!one || !("sources" in one.body)) continue;
-        const held = (
-          "values" in one.body ? one.body.values : one.body.point?.values
-        )?.[field];
-        if (!held?.place || !same(held.place.pdf, pdf)) continue;
-        const version = versionOf(one.body.sources, pdf);
-        if (version) {
-          versions[field] = version;
-          break;
-        }
-      }
+    const answerVersions: NonNullable<Row["answerVersions"]> = {};
+    for (const [field, held] of Object.entries(values)) {
+      const places = placesOf(held);
+      if (!places.length) continue;
+      const source =
+        origins.get(field)?.id ??
+        ("from" in body && body.from
+          ? body.from[field]
+          : this.inferredSource(entry, field, places[0]));
+      if (source === undefined) continue;
+      from[field] = source;
+      const sources = this.sourcesIn(source);
+      const found = places.map(({ pdf }) => versionOf(sources, pdf) ?? null);
+      if (found[0] && found.every((version) => version === found[0]))
+        versions[field] = found[0];
+      if (held.value.kind === "open") answerVersions[field] = found;
     }
     const added = [...origins.keys()];
     const doubts: Doubt[] = [];
@@ -779,6 +831,7 @@ export class PaperModel {
       by: entry.by as Author,
       known,
       versions,
+      ...(Object.keys(answerVersions).length && { answerVersions }),
       added,
       ...(checked && added.length ? { checkedBefore: true as const } : {}),
       state:
@@ -790,6 +843,7 @@ export class PaperModel {
       doubts,
     };
     this.origins.set(row, origins);
+    this.from.set(row, from);
     return row;
   }
 
@@ -992,6 +1046,11 @@ type RowSource =
   | StandingResult
   | (Reading & { body: ReadingBody & { point: OperatingPoint } });
 
+const askedOf = (one: Result) => (stands(one) ? one.body.asked : undefined);
+
+const knownAs = ({ value: { kind } }: Held): KnownField =>
+  kind === "not-reported" || kind === "open" ? kind : "found";
+
 /** Equal but for the client, the run and the spelling of units (decision 12). */
 export function sameValues(
   a: Values,
@@ -1010,6 +1069,13 @@ export function sameValues(
   );
 }
 export function sameValue(a: Value, b: Value, field: FieldBody): boolean {
+  if (a.kind === "open" && b.kind === "open") {
+    const within = (some: OpenAnswer[], all: OpenAnswer[]) =>
+      some.every((one) =>
+        all.some((other) => sameValue(one.value, other.value, field)),
+      );
+    return within(a.answers, b.answers) && within(b.answers, a.answers);
+  }
   const [one, other] = [convert(a, field), convert(b, field)];
   if (!one || !other) return same(a, b);
   const near = (x?: number, y?: number) =>

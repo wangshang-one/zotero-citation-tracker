@@ -2544,6 +2544,24 @@
   font-size: var(--ct-type-detail);
 }
 
+.data-answers {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.data-answers > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ct-space-1) var(--ct-space-2);
+}
+
+.data-answers .data-doubt {
+  flex-basis: 100%;
+}
+
 .data-field-place:empty {
   display: none;
 }

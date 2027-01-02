@@ -3,7 +3,6 @@ import {
   FIRST_FIELDS,
   LABEL_LENGTH,
   type FieldBody,
-  type Value,
 } from "../src/modules/paperData/contract";
 import { readTyped, showValue } from "../src/modules/paperData/typedValue";
 import type {
@@ -16,7 +15,7 @@ import { num } from "./paperDataFixtures";
 const read: ReadTyped = readTyped;
 const show: ShowValue = showValue;
 const firstFields = Object.entries(FIRST_FIELDS);
-type PrintedValue = Exclude<Value, { kind: "not-reported" }>;
+type PrintedValue = Parameters<ShowValue>[0];
 const power = FIRST_FIELDS["output-power"];
 const choice = FIRST_FIELDS["operation-mode"];
 const text = FIRST_FIELDS["gain-medium"];
@@ -176,7 +175,7 @@ describe("Paper typed values: what is printed is what is read", function () {
   for (const [object, field] of firstFields) {
     it("round-trips generated values of " + object, function () {
       const type = field.type;
-      const samples: Exclude<Value, { kind: "not-reported" }>[] = [];
+      const samples: PrintedValue[] = [];
       if (type.kind === "choice") {
         samples.push(
           ...type.choices.map((choice) => ({
