@@ -920,6 +920,34 @@ const choice = (
   choices: string[],
 ): FieldBody => ({ group, name, meaning, type: { kind: "choice", choices } });
 
+/** Names that say nothing of the basis, so they stand beside a value of any. */
+const PUMP = ["pump power", "pumping power"];
+/** A threshold is a pump power, and papers name it so. */
+const threshold = (
+  name: string,
+  meaning: string,
+  basis?: "incident" | "launched" | "absorbed",
+) =>
+  number("efficiency", name, meaning, "power", "W", 1e-6, 1e5, [
+    "threshold",
+    "threshold power",
+    "threshold pump power",
+    "pump power threshold",
+    ...PUMP,
+    // Each as one name, or it would be read as that of an operating power too.
+    ...(basis
+      ? [
+          `${basis} pump power`,
+          `${basis} threshold`,
+          `${basis} threshold power`,
+          `${basis} threshold pump power`,
+          `${basis} pump power threshold`,
+          `threshold ${basis} power`,
+          `threshold ${basis} pump power`,
+        ]
+      : []),
+  ]);
+
 /** For lasers. A field that the user saves under the same id takes its place. */
 export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
   "operation-mode": choice("output", "Operation mode", "Temporal operation", [
@@ -983,7 +1011,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     "W",
     1e-6,
     1e6,
-    ["incident pump power", "pump power", "pumping power"],
+    [...PUMP, "incident pump power", "incident pumping power"],
   ),
   "launched-pump-power": number(
     "efficiency",
@@ -993,7 +1021,7 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     "W",
     1e-6,
     1e6,
-    ["launched pump power", "launched pumping power"],
+    [...PUMP, "launched pump power", "launched pumping power"],
   ),
   "absorbed-pump-power": number(
     "efficiency",
@@ -1003,17 +1031,41 @@ export const FIRST_FIELDS: Record<ObjectId, FieldBody> = {
     "W",
     1e-6,
     1e6,
-    ["absorbed pump power", "absorbed pumping power", "absorbed power"],
+    [
+      ...PUMP,
+      "absorbed pump power",
+      "absorbed pumping power",
+      "absorbed power",
+    ],
   ),
-  "threshold-power": number(
+  "pump-power": number(
     "efficiency",
-    "Threshold",
-    "Pump power at which the laser starts",
+    "Pump power, basis not stated",
+    "The paper does not say whether it is incident, launched or absorbed",
     "power",
     "W",
     1e-6,
-    1e5,
-    ["threshold"],
+    1e6,
+    PUMP,
+  ),
+  "threshold-power-incident": threshold(
+    "Threshold, incident pump power",
+    "Incident pump power at which the laser starts",
+    "incident",
+  ),
+  "threshold-power-launched": threshold(
+    "Threshold, launched pump power",
+    "Launched pump power at which the laser starts",
+    "launched",
+  ),
+  "threshold-power-absorbed": threshold(
+    "Threshold, absorbed pump power",
+    "Absorbed pump power at which the laser starts",
+    "absorbed",
+  ),
+  "threshold-power": threshold(
+    "Threshold, basis not stated",
+    "Pump power at which the laser starts; the paper does not say which",
   ),
   "slope-efficiency-incident": number(
     "efficiency",

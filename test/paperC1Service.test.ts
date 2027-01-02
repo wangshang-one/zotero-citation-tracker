@@ -138,7 +138,10 @@ describe("C1 dataset read rule over HTTP", function () {
       guide.fields.map(({ group }) => group),
       ["output", "material", "output"],
     );
-    for (const field of guide.fields) assert.notProperty(field, "wanted");
+    for (const field of guide.fields) {
+      assert.notProperty(field, "wanted");
+      assert.notProperty(field.type, "labels");
+    }
     const refused = unavailable(
       await f.send("get_guide", { dataset: "a · Café" }),
     );

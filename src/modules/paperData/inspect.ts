@@ -57,6 +57,7 @@ const NEVER_MORE: [ObjectId, ObjectId][] = [
   ["output-power", "launched-pump-power"],
   ["absorbed-pump-power", "launched-pump-power"],
   ["launched-pump-power", "incident-pump-power"],
+  ["output-power", "pump-power"],
   ["output-power", "peak-power"],
 ];
 

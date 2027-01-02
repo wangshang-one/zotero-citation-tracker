@@ -1,4 +1,5 @@
 import { assert } from "chai";
+import { FIRST_FIELDS } from "../src/modules/paperData/contract";
 import { pathOf } from "./paperC1LiveFixtures";
 import {
   chooseFixtures,
@@ -177,10 +178,11 @@ describe("C2 list controls and native selectors", function () {
 
     const extract = page.act("data");
     assert.match(extract.textContent!.trim(), /^(?:Data Type|数据类型)$/);
+    const count = Object.keys(FIRST_FIELDS).length;
     assert.exists(extract.querySelector(".data-sign-data-type"));
     assert.match(
       extract.title,
-      /\d+.*24.*(?:gain medium|增益介质)/i,
+      new RegExp(`\\b3\\b.*\\b${count}\\b.*(?:gain medium|增益介质)`, "i"),
       "the chosen data stand under the pointer",
     );
     const data = await menu(page, "data");

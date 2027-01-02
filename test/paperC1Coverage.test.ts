@@ -163,6 +163,10 @@ describe("C1 extraction and coverage", function () {
         "incident-pump-power",
         "launched-pump-power",
         "absorbed-pump-power",
+        "pump-power",
+        "threshold-power-incident",
+        "threshold-power-launched",
+        "threshold-power-absorbed",
         "threshold-power",
         slope,
         "slope-efficiency-launched",
@@ -213,6 +217,14 @@ describe("C1 extraction and coverage", function () {
       assert.equal(computed?.value.value, value);
       assert.sameMembers(computed!.from, [power, basis + "-pump-power"]);
     }
+
+    assert.isEmpty(
+      compute(
+        { [power]: held("20", "W"), "pump-power": held("100", "W") },
+        FIRST_FIELDS,
+      ),
+      "an efficiency needs a basis",
+    );
 
     const { env, dataset, store, port } = await setup();
     const good = laser();

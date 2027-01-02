@@ -245,7 +245,10 @@ async function getGuide(
     guide: GUIDE,
     fields: (dataset ? extractOf(dataset.body) : Object.keys(fields)).map(
       (id) => {
-        const { name, meaning, type, group } = fields[id];
+        const { name, meaning, type: whole, group } = fields[id];
+        // The names are for the check of the program. "pump power" beside "incident" would
+        // tell a reader that the one means the other.
+        const { labels: _, ...type } = { labels: null, ...whole };
         return { id, name, meaning, type, group };
       },
     ),

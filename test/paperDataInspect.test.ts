@@ -208,7 +208,7 @@ describe("Paper data: Zotero page blocks and field checks", function () {
     ]);
   });
 
-  it("uses the last preceding label of the same quantity and accepts a name shared by two fields", function () {
+  it("uses the last preceding label of the same quantity and keeps a threshold from an operating pump power", function () {
     const source = "2110.06515";
     const points = [
       reading("threshold-power", num("400", "mW"), 3, source),
@@ -221,7 +221,7 @@ describe("Paper data: Zotero page blocks and field checks", function () {
       faults: [],
       doubts: [
         [],
-        [],
+        [{ field: "incident-pump-power", reason: "other-quantity" }],
         [{ field: "output-power", reason: "other-quantity" }],
         [],
       ],
@@ -237,6 +237,98 @@ describe("Paper data: Zotero page blocks and field checks", function () {
     assert.deepEqual(pumping, {
       faults: [],
       doubts: [[], [{ field: "output-power", reason: "other-quantity" }]],
+    });
+  });
+
+  // Sentences made after those of the trial of 2027-01-01, whose papers are not ours to keep here.
+  for (const [text, number, fits] of [
+    [
+      "An output power of 765 mW was reached at 1240 mW of launched pump power.",
+      "1240",
+      ["launched-pump-power", "threshold-power-launched"],
+    ],
+    [
+      "The laser started at a pump power of 89 mW.",
+      "89",
+      [
+        "pump-power",
+        "incident-pump-power",
+        "launched-pump-power",
+        "absorbed-pump-power",
+        "threshold-power",
+        "threshold-power-incident",
+        "threshold-power-launched",
+        "threshold-power-absorbed",
+      ],
+    ],
+    [
+      "The threshold pump power was 400 mW.",
+      "400",
+      [
+        "threshold-power",
+        "threshold-power-incident",
+        "threshold-power-launched",
+        "threshold-power-absorbed",
+      ],
+    ],
+    [
+      "The threshold launched pump power was 400 mW.",
+      "400",
+      ["threshold-power-launched"],
+    ],
+    [
+      "An absorbed threshold power of 46 mW was found.",
+      "46",
+      ["threshold-power-absorbed"],
+    ],
+  ] as const)
+    it(`takes only what the name can mean: ${text}`, function () {
+      const source = "made-comma";
+      const pages = input(source);
+      pages[0].pages[0]!.blocks = [{ type: "paragraph", text }];
+      const powers = Object.keys(FIRST_FIELDS).filter((id) => {
+        const { type } = FIRST_FIELDS[id];
+        return type.kind === "number" && type.quantity === "power";
+      });
+      const { doubts, faults } = inspect(
+        powers.map((id) => reading(id, num(number, "mW"), 0, source)),
+        pages,
+        FIRST_FIELDS,
+      );
+      assert.isEmpty(faults);
+      const doubted = (field: string) => [
+        { field, reason: "other-quantity" as const },
+      ];
+      assert.deepEqual(
+        doubts,
+        powers.map((id) =>
+          (fits as readonly string[]).includes(id) ? [] : doubted(id),
+        ),
+      );
+    });
+
+  it("takes a threshold on two bases in one result", function () {
+    const source = "made-comma";
+    const pages = input(source);
+    pages[0].pages[0]!.blocks = [
+      {
+        type: "paragraph",
+        text: "The threshold was 102 mW of incident pump power and 89 mW of launched pump power.",
+      },
+    ];
+    const both = reading(
+      "threshold-power-incident",
+      num("102", "mW"),
+      0,
+      source,
+    );
+    Object.assign(
+      both.values,
+      reading("threshold-power-launched", num("89", "mW"), 0, source).values,
+    );
+    assert.deepEqual(inspect([both], pages, FIRST_FIELDS), {
+      faults: [],
+      doubts: [[]],
     });
   });
 
@@ -597,6 +689,7 @@ describe("Paper data: Zotero page blocks and field checks", function () {
     ["output-power", "launched-pump-power"],
     ["absorbed-pump-power", "launched-pump-power"],
     ["launched-pump-power", "incident-pump-power"],
+    ["output-power", "pump-power"],
   ])
     it(`finds a contradiction when ${lower} exceeds ${higher}`, function () {
       const source = "made-comma";

@@ -67,6 +67,19 @@ Both readings and the decisions stay as they were entered; the result names them
 - **A run keeps** the version of the rules, the fields and the instructions of the dataset that it began with.
 - **From the present guide goes on to hold:** which operating points are taken (D13) and that the instructions of the dataset come first; only what the paper itself measured; digits, unit, sign and range as printed; "not reported" is something else than a field that was not looked for; "no laser result" only after every page of every PDF. The list asks for experiments, not for every point of a curve.
 
+## The rules for a reader of papers about lasers
+
+Agreed between Claude Opus 5.6 (lead) and Codex Sol high on 2027-01-02, first answers independent. From Sol: a threshold on every basis as a field, a contradicting value is withheld, the name "threshold pump power" proves no operating power, the shorter guide. From the lead: a field for a pump power without a basis, `why` for the best of the paper. The text is `paperGuide.ts`: one part for the role, one for the subject; a role becomes an argument of `get_guide` when the checker has its tools. What the trial of 2027-01-01 showed decides each:
+
+- **R1. What is entered.** A series is what was measured with one sample, output coupler, resonator, pump and way of operation. Each series the paper measured has one result, its point of the highest output power, or the best that the text gives; Q-switched and mode-locked operation also the shortest pulse of the paper (D13). (Left out by both readers: other couplers, a Q-switched regime.)
+- **R2. `why`** marks the best of the whole paper in each way of operation (`results`), so that a chart of the best can be drawn; the others are "other". A mark is given only when the text settles it, each by itself.
+- **R3. What belongs together.** One point. A value of the series (slope efficiency, threshold, wavelength, material) goes with it only where the paper shows that it holds there. M² at another stated point is a result of its own; of two axes the larger counts, and the axis is named with its place. A lasing threshold is not that of mode locking; one that belongs to no result is a result without a stated mode.
+- **R4. Said by the paper** is what words, caption, table head or axis give for this value. "CW" needs such words; a continuous pump is none (`not-said`).
+- **R5. Bases.** Pump power, threshold, slope and optical efficiency each have a field for incident, launched, absorbed, and for "basis not stated". More than one given: fill each. Nothing is computed from a pump power without a basis.
+- **R6. Two places contradict each other:** "not reported", and both places stand in the reader's last message, until the checker has a way to keep an open point.
+
+`threshold-power` was the only field of a threshold and now means "basis not stated". No user has old values: the trial begins with an empty store.
+
 ## Parts
 
 - **In the plugin,** given by `get_guide` for a role and a dataset, in one version: the procedure of that role, and the rules of the subject (`laser`: which results count, three bases 入射, 耦合, 吸收, every output coupler and regime on its own, continuous wave only when it is written; others later), then the user's instructions of the dataset.
@@ -82,4 +95,4 @@ The papers of the trial with settled values are the test set: kept outside the r
 
 ## Order
 
-After the choice of papers and kinds. First the rules and the three bases, then the picture of a page, the tools of the checker, the skill, the trial.
+After the choice of papers and kinds. First the rules and the three bases (built: R1 to R6), then the picture of a page, the tools of the checker, the skill, the trial.

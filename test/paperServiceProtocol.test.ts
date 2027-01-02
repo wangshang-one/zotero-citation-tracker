@@ -25,21 +25,22 @@ describe("Paper MCP: keys and wire protocol", function () {
 
   afterEach(cleanupService);
 
-  it("gives the client the indexing, receipt and field instructions in the current guide", async function () {
+  it("names in the current guide what a reader sends and what comes back", async function () {
     const f = await serviceFixture();
     const { guide, version } = tool<GuideAnswer>(
       await f.send(call("get_guide")),
     );
     assert.equal(version, hash(guide).slice(0, 12));
-    for (const instruction of [
-      'read_paper gives the total page count in "count"',
-      'A fault\'s "point" is a zero-based index',
-      '"waits": true means something is waiting for the researcher, and "waits": false means nothing is waiting. Both mean you are done.',
-      'A "not-checked" result or a doubt needs no further work from you',
-      "returns the same receipt, with the same IDs",
-      "Follow the dataset's instructions about which results to take",
+    // Every word of the service that a reader has to send or to understand.
+    for (const word of [
+      ...["get_guide", "list_papers", "read_paper", "submit_readings"],
+      ...["count", "seen", "sources", "points", "additions", "noLaserResult"],
+      ...["published", "accepted", "preprint", "supplement"],
+      ...["highest-power", "shortest-pulse", "both", "other"],
+      ...["text", "table", "caption", "figure", "not-reported", "sign", "to"],
+      ...["taken", "waits", "other-pdfs", "read-again", "basis not stated"],
     ])
-      assert.include(guide, instruction);
+      assert.match(guide, new RegExp(`\\b${word}\\b`));
   });
 
   it("explains dataset-scoped calls, additions, to-complete and excluded papers in the guide", async function () {

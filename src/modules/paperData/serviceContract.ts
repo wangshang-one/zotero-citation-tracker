@@ -223,13 +223,16 @@ export type Refusal =
   | { refused: "unreadable-pdf" }
   | { refused: "faults"; faults: ToolFault[] };
 
+type Unlabelled<T> = T extends unknown ? Omit<T, "labels"> : never;
+export type GuideType = Unlabelled<FieldBody["type"]>;
 /** `get_guide { dataset? }` */
 export interface GuideAnswer {
   version: string;
   guide: string;
-  fields: ({ id: ObjectId } & Pick<
+  /** Without the names that the program looks for on a page. */
+  fields: ({ id: ObjectId; type: GuideType } & Pick<
     FieldBody,
-    "name" | "meaning" | "type" | "group"
+    "name" | "meaning" | "group"
   >)[];
   /** Of the dataset that was asked for; only its extracted fields are listed. */
   dataset?: { id: ObjectId; name: string; instructions: string };

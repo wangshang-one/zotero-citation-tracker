@@ -59,8 +59,8 @@ what the goal needs before what supports it, what waits keeps its place.
 
 - **Purpose.** Values are right without the user checking them one by one.
 - **Decided by the user:** `who-checks`, `not-said`, `rules-for-ais` ([the design](doc/design/PAPER_READING_DESIGN.md#decided-by-the-user)).
-- **Remaining.** The rules by role, the picture of a page, the tools of the checker, one
-  skill, and the comparison of two ways on papers of the trial.
+- **Remaining.** The picture of a page, the tools and rules of the checker, one skill, and the
+  comparison of two ways on papers of the trial.
   [Design](doc/design/PAPER_READING_DESIGN.md).
 - **Order.** After `choose-data`, on which its tools build.
 - **Ends when** two models and a checker have read papers of the trial, and the user is asked only what they could not settle.
