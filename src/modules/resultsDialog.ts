@@ -4008,7 +4008,7 @@ async function openCitationCenterDialog(
   try {
     dialog.open(
       // Fixed product name: paper identity lives in the window content, not the
-      // native title bar, and sidebar navigation must not retitle the window.
+      // title bar, and sidebar navigation must not retitle the window.
       getString("citation-center-title"),
       size,
       owner,

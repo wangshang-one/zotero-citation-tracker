@@ -314,7 +314,7 @@ export interface Asks {
 }
 
 export const DEFAULT_RULE: ReadRule = {
-  kinds: ["journalArticle", "conferencePaper"],
+  kinds: ["journalArticle", "conferencePaper", "preprint"],
   withDoi: false,
 };
 export const ALWAYS_FIELDS: ObjectId[] = ["operation-mode", "gain-medium"];

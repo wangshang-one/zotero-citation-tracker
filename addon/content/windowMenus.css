@@ -54,7 +54,11 @@
     color: var(--ct-text);
   }
   /* A menu of choices keeps a column for the mark of the chosen one. */
-  :is(menulist > menupopup, menupopup:has(> [type="radio"], > [checked]))
+  :is(
+      menulist > menupopup,
+      menupopup:has(> [type="radio"], > [checked]),
+      menupopup[data-paper-menu] menupopup
+    )
     > :is(menu, menuitem, menucaption)::before {
     content: "";
     flex: none;
@@ -87,7 +91,8 @@
     color: inherit;
   }
   /* The toolkit and Zotero draw their marks where an entry has its symbol. */
-  menupopup > menuitem:not([image]) html|img.menu-icon {
+  menupopup > menuitem:not([image]) html|img.menu-icon,
+  menupopup[data-paper-menu] > menu:not([image]) html|img.menu-icon {
     display: none !important;
   }
 }

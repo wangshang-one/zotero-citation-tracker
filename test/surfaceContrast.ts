@@ -37,7 +37,7 @@ export function ratio(foreground: Color, background: Color): number {
  * runs from neutral to the most saturated color at the specified lightness.
  * This is the design's Mica model, independent of the test desktop's wallpaper.
  */
-function micaGrounds(dark: boolean): Color[] {
+export function micaGrounds(dark: boolean): Color[] {
   const lightness = dark ? 32 : 243;
   const neutral: Color = [lightness, lightness, lightness, 1];
   const tint = dark ? 0.8 : 0.5;

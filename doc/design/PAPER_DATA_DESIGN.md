@@ -33,6 +33,8 @@ That there is one plugin with three parts is `one-plugin` in the [roadmap](../..
   article, conference paper, thesis, patent and so on, also whether they have a DOI. Journal articles and conference
   papers are the default, because their data are worth something; theses, patents and the like are left alone even when
   they were chosen with the others, and cost no AI time. The user asks for a careful design of it.
+  On 2027-01-02: preprints are chosen by default too; the choice by DOI goes; in "Choose papers" a type that is not chosen
+  is not listed, what is in the dataset is greyed with its tick, and what has no PDF is greyed, empty and cannot be ticked.
 - **`choose-fields`** (2027-01-01). Which data are extracted is the third filter. The data (power, energy, pulse duration
   and so on) are ticked and arranged in groups, so that the AI has a direction and does not extract everything. What was
   extracted once is on record for the paper; when other data are wanted later, the AI sees what has been done and does not
@@ -58,7 +60,9 @@ That there is one plugin with three parts is `one-plugin` in the [roadmap](../..
   that were not asked for before. Read again as a whole is only a paper of which a PDF is new.
 - **`deleted`** (2027-01-01). The data of a paper deleted in Zotero need not be kept. In the trash they are gone from
   everything that is shown and read, restored they are back; only a sure answer of Zotero counts as deleted.
-- **`merged`** (2027-01-01). When items are merged in Zotero, the data follow to the item that stays, by themselves.
+- **`merged`** (2027-01-01, added to 2027-01-02). When items are merged in Zotero, the data follow to the item that stays, by themselves.
+  After a merge there are only the merged data: also where one of the items had been taken out of a dataset and the other was in it,
+  the paper is one and stays in.
 - **`bases`** (2027-01-01). Slope efficiency (斜效率) has three columns: incident (入射), launched (耦合) and absorbed (吸收).
 
 ## Dissection

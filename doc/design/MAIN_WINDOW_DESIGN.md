@@ -281,7 +281,13 @@ No second word stands in the 64 px.
 ## 9. Content
 
 **Title bar.** It shows the plugin's icon and its name, Zotero Craft, in every view and never
-the open work (user). [windowIdentity.ts](../../src/modules/windowIdentity.ts) sets the icon for our window
+the open work (user). On Windows the window draws it itself
+([windowTitleBar.ts](../../src/modules/windowTitleBar.ts)), 35 high as in VS Code (user, 2027-01-02), the same in every
+state of the window; that of the system is about 23 high in a maximized window and cannot be changed. Its buttons have the
+sizes, signs and colours of Windows, and Windows opens its choice of layouts over the middle one. They have
+their names for a screen reader and are no stop of the Tab key, as the keys and the menu of the system do the same.
+The icon is a part of the bar: a press of the other mouse button on it opens the menu of the window, a plain one does nothing. Other systems
+keep their own bar. [windowIdentity.ts](../../src/modules/windowIdentity.ts) sets the icon for our window
 alone, from the files of the sizes that Windows asks for, and gives the window a taskbar button of its own
 by a group id. Windows names that button Zotero, which a plugin cannot change.
 The titles of works stand as published.

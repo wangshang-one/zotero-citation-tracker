@@ -20,14 +20,7 @@ import {
   type ResultSubject,
   type Target,
 } from "./dataViewDom";
-import {
-  drawDatasets,
-  drawDrafts,
-  drawProposal,
-  drawSources,
-  keepProposalChoices,
-  proposalWithTicks,
-} from "./dataViewLists";
+import { drawDatasets, drawDrafts, drawAllowed } from "./dataViewLists";
 import { drawLook } from "./dataViewLook";
 import {
   drawTable,
@@ -36,7 +29,6 @@ import {
   type Sort,
 } from "./dataViewTable";
 import type {
-  AddSource,
   CardView,
   DataDesk,
   DatasetView,
@@ -44,9 +36,10 @@ import type {
   DeskView,
   FigureOutput,
   PlaceAnswer,
-  Proposal,
 } from "./viewContract";
 import { zoteroSources, type PaperSources } from "./zoteroDesk";
+import { openChooseWindow, closeChooseWindow } from "./chooseWindow";
+import { closeSelector } from "./chooseMenus";
 import { zoteroFigureOutput } from "./zoteroFigure";
 
 export interface DataView {
@@ -68,14 +61,7 @@ const FIRST_COLUMNS = [
   "repetition-rate",
 ];
 
-type Sheet =
-  | "new-dataset"
-  | "columns"
-  | "drafts"
-  | "add-papers"
-  | "allowed"
-  | "proposal"
-  | ChartSheet;
+type Sheet = "new-dataset" | "columns" | "drafts" | "allowed" | ChartSheet;
 
 const answerText = (text: string, subject?: string) =>
   subject ? words("answer-for-result", { subject, text }) : text;
@@ -121,16 +107,9 @@ export function createDataView(
   let savingDataset = false;
   let question: { text: string; yes(): void } | null = null;
   let datasetName = "";
-  let collections = false;
-  let proposal: Proposal | null = null;
-  const proposalChoices = new Map<string, boolean>();
-  let proposalSource: AddSource | null = null;
-  let accepting: Proposal | null = null;
-  let proposalFrom: "allowed" | "add-papers" = "add-papers";
-  let sourceNotice = "";
+  let coverage = "";
   let viewNotice = "";
   let exportEnds: { text: string; shown: boolean }[] = [];
-  let request: symbol | null = null;
   let answer: { result: DeskAnswer; subject?: string } | null = null;
   let lastActMayBeThere = false;
   let actNumber = 0;
@@ -228,23 +207,18 @@ export function createDataView(
           : ".data-scroll"
         : sheet === "chart-choice"
           ? ".data-chart"
-          : `[data-act="${sheet === "proposal" ? proposalFrom : sheet}"]`;
+          : `[data-act="${sheet}"]`;
     sheet = null;
     choices = [];
     sheetTurn++;
-    request = null;
-    proposal = null;
-    proposalSource = null;
-    proposalChoices.clear();
     redraw();
   }
 
   function showSheet(next: Sheet) {
     sheet = next;
+    coverage = "";
     sheetTurn++;
     datasetName = "";
-    collections = false;
-    sourceNotice = "";
     if (
       next !== "export" &&
       next !== "chart-notes" &&
@@ -253,10 +227,6 @@ export function createDataView(
       viewNotice = "";
       clearShownExportEnds();
     }
-    request = null;
-    proposal = null;
-    proposalSource = null;
-    proposalChoices.clear();
     promptFocus =
       next === "new-dataset"
         ? '[data-input="dataset-name"]'
@@ -264,58 +234,16 @@ export function createDataView(
     redraw();
   }
 
-  async function propose(
-    seen: DatasetView,
-    source: AddSource,
-    afterAct = false,
-  ) {
-    const requested: AddSource =
-      "papers" in source
-        ? { papers: [...source.papers] }
-        : { collection: { ...source.collection } };
-    const token = Symbol();
-    request = token;
-    sourceNotice = words("getting-papers");
-    redraw();
-    let result: Proposal | "changed" | null;
-    try {
-      result = await desk.propose(seen, requested);
-    } catch {
-      result = null;
-    }
-    if (closed || request !== token) return;
-    request = null;
-    if (result === "changed") {
-      sourceNotice = "";
-      answer = { result: { kind: "changed" } };
-      viewNotice = "";
-      redraw();
-      return;
-    }
-    if (!result?.papers.length) {
-      sourceNotice = words(
-        sheet === "allowed"
-          ? result
-            ? "allowed-empty"
-            : "allowed-unavailable"
-          : result
-            ? "no-source-papers"
-            : "source-unavailable",
-      );
-      redraw();
-      return;
-    }
-    proposalFrom = sheet === "allowed" ? "allowed" : "add-papers";
-    sheet = "proposal";
-    proposalSource = requested;
-    proposal = result;
-    keepProposalChoices(result, proposalChoices);
-    promptFocus = afterAct
-      ? ".data-sheet"
-      : ".data-sheet input:not(:disabled), .data-sheet button:not(:disabled)";
-    redraw();
+  function choose(seen: DatasetView) {
+    void openChooseWindow(window, desk, seen, sources)
+      .then((result) => {
+        if (result && !closed) {
+          answer = { result };
+          redraw();
+        }
+      })
+      .catch(() => drawingFor(desk.shown()).tell(words("choose-unavailable")));
   }
-
   async function act(
     run: () => Promise<DeskAnswer>,
     subject?: ResultSubject,
@@ -515,13 +443,7 @@ export function createDataView(
       if (chart) {
         content.append(chart.bar);
         scroll.append(chart.element);
-      } else if (looking)
-        scroll.append(
-          drawLook(drawing, seen, (paper) => {
-            showSheet("allowed");
-            void propose(seen, { papers: [paper] });
-          }),
-        );
+      } else if (looking) scroll.append(drawLook(drawing, seen));
       else
         scroll.append(
           drawTable(
@@ -706,7 +628,7 @@ export function createDataView(
       option.setAttribute("aria-pressed", String(looking === look));
       filter.append(option);
     }
-    const add = button("add-papers", () => showSheet("add-papers"), {
+    const add = button("add-papers", () => choose(seen), {
       needsWrite: true,
     });
     add.dataset.dataMain = "";
@@ -729,7 +651,6 @@ export function createDataView(
         "allowed",
         () => {
           showSheet("allowed");
-          void propose(seen, { papers: seen.papers.map(({ paper }) => paper) });
         },
         { needsWrite: true },
       ),
@@ -771,13 +692,10 @@ export function createDataView(
     }
     const box = panel(
       "dialog",
-      sheet === "chart-notes"
-        ? chart!.notes
-        : words(sheet === "proposal" ? proposalFrom : sheet),
+      sheet === "chart-notes" ? chart!.notes : words(sheet),
     );
     box.dataset.scroll = "sheet";
-    if (sheet === "add-papers" || sheet === "allowed" || sheet === "proposal")
-      box.classList.add("data-paper-sheet");
+    if (sheet === "allowed") box.classList.add("data-paper-sheet");
     if (sheet === "chart-choice") {
       box.classList.add("data-chart-choice");
       choices = listed.map(({ mark }) => mark.object);
@@ -834,41 +752,48 @@ export function createDataView(
         datasetName = input.value;
       });
       const turn = sheetTurn;
-      const accept = button(
-        "accept",
-        () => {
-          if (savingDataset) return;
-          if (!datasetName.trim()) {
-            drawing.tell(words("name-required"));
-            return;
-          }
-          savingDataset = true;
-          redraw();
-          void act(async () => {
-            const result = await desk.saveDataset(null, {
-              name: datasetName.trim(),
-              fields: FIRST_COLUMNS.filter((field) =>
-                Object.hasOwn(view.fields, field),
-              ),
-              instructions: "",
-              chart: null,
-            });
-            if (!closed && result.object && sheetTurn === turn) {
-              closeSheet(true);
-              desk.openDataset(result.object);
-            }
-            return result;
-          }).finally(() => {
-            savingDataset = false;
-            redraw();
+      const save = (withPapers: boolean) => {
+        if (savingDataset) return;
+        if (!datasetName.trim()) {
+          drawing.tell(words("name-required"));
+          return;
+        }
+        savingDataset = true;
+        redraw();
+        void act(async () => {
+          const result = await desk.saveDataset(null, {
+            name: datasetName.trim(),
+            fields: FIRST_COLUMNS.filter((field) =>
+              Object.hasOwn(view.fields, field),
+            ),
+            instructions: "",
+            chart: null,
           });
-        },
-        { writes: true, disabled: savingDataset },
-      );
+          if (!closed && result.object && sheetTurn === turn) {
+            closeSheet(true);
+            desk.openDataset(result.object);
+            if (withPapers) {
+              await desk.settled();
+              const opened = desk.shown().open;
+              if (!closed && opened?.object === result.object) choose(opened);
+            }
+          }
+          return result;
+        }).finally(() => {
+          savingDataset = false;
+          redraw();
+        });
+      };
+      const options = { writes: true, disabled: savingDataset };
+      const accept = button("accept", () => save(false), options);
       input.addEventListener("keydown", (event) => {
         if ((event as KeyboardEvent).key === "Enter") accept.click();
       });
-      box.append(input, accept);
+      box.append(
+        input,
+        button("choose-papers", () => save(true), options),
+        accept,
+      );
     } else if (sheet === "drafts") {
       box.append(
         drawDrafts(drawing, view.drafts, (draft) => {
@@ -896,87 +821,22 @@ export function createDataView(
         });
         box.append(label);
       }
-    } else if (seen && sheet === "add-papers") {
-      box.append(
-        drawSources(
-          drawing,
-          sources,
-          collections,
-          () => {
-            collections = true;
-            sourceNotice = "";
-            redraw();
-          },
-          () => {
-            try {
-              const papers = sources.selected();
-              if (papers.length) {
-                void propose(seen, { papers });
-                return;
-              }
-              sourceNotice = words("no-selection");
-            } catch {
-              sourceNotice = words("source-unavailable");
-            }
-            redraw();
-          },
-          (collection) => void propose(seen, { collection }),
-          sourceNotice,
-          request !== null,
-        ),
-      );
-    } else if (sheet === "proposal" && proposal) {
-      const original = proposal;
-      const pending = accepting === original;
-      const canAccept = (list: Proposal) =>
-        list.papers.some(({ ticked, now }) => ticked || now === "in");
-      box.append(
-        drawProposal(drawing, original, proposalFrom, proposalChoices, pending),
-        button(
-          "accept",
-          () => {
-            const drawn = proposalWithTicks(original, proposalChoices);
-            if (
-              proposal !== original ||
-              accepting === original ||
-              !canAccept(drawn)
-            )
-              return;
-            accepting = original;
-            redraw();
-            void act(async () => {
-              const result = await desk.add(drawn);
-              if (proposal === original) {
-                if (result.kind === "saved") closeSheet(true);
-                if (result.kind === "changed" && proposalSource) {
-                  const current = desk.shown().open;
-                  if (current?.object !== original.dataset) return result;
-                  const source = proposalSource;
-                  sheet = proposalFrom;
-                  proposal = null;
-                  void propose(current, source, true);
-                }
-              }
-              return result;
-            }).finally(() => {
-              if (accepting === original) accepting = null;
-              redraw();
-            });
-          },
-          {
-            writes: true,
-            disabled:
-              pending ||
-              !canAccept(proposalWithTicks(original, proposalChoices)),
-          },
-        ),
-      );
-    } else if (sourceNotice) box.append(statusLine(document, sourceNotice));
+    } else if (seen && sheet === "allowed") {
+      const turn = sheetTurn;
+      drawAllowed(drawing, box, seen, coverage, (text) => {
+        if (turn === sheetTurn) {
+          coverage = text;
+          redraw();
+        }
+      });
+    }
     const cancel = button("cancel", () => closeSheet());
     const accept = box.querySelector('[data-act="accept"]');
     if (accept) {
       const actions = htmlElement(document, "div");
       actions.className = "data-actions";
+      const choose = box.querySelector('[data-act="choose-papers"]');
+      if (choose) actions.append(choose);
       actions.append(accept, cancel);
       box.append(actions);
     } else box.append(cancel);
@@ -1110,6 +970,7 @@ export function createDataView(
   function draw() {
     frame = null;
     if (!shown || closed || composing) return;
+    if (document.querySelector("menupopup[data-paper-menu]")) return;
     const focus = captureFocus(element, document.activeElement);
     rememberScroll();
     ground?.dispose();
@@ -1132,6 +993,12 @@ export function createDataView(
     element.replaceChildren(...next.children);
     if (element.querySelector(".data-footer"))
       for (const end of exportEnds) end.shown = true;
+    footObserver?.disconnect();
+    const foot = element.querySelector(".data-footer");
+    if (foot) {
+      reserve(foot);
+      footObserver?.observe(foot);
+    }
     headObserver?.disconnect();
     const head = element.querySelector(".data-scroll thead");
     if (head && element.querySelector(".data-card-place, .data-paper-sheet")) {
@@ -1188,6 +1055,18 @@ export function createDataView(
   const { ResizeObserver: HeadObserver } = window as unknown as {
     ResizeObserver?: typeof ResizeObserver;
   };
+  function reserve(foot: Element) {
+    element.style.setProperty(
+      "--data-foot-height",
+      foot.getBoundingClientRect().height + "px",
+    );
+  }
+  const footObserver =
+    HeadObserver &&
+    new HeadObserver(([entry]) => {
+      reserve(entry.target);
+      ground?.update();
+    });
   const headObserver =
     HeadObserver &&
     new HeadObserver(([entry]) => {
@@ -1225,6 +1104,10 @@ export function createDataView(
       event.isComposing
     )
       return;
+    if (closeSelector(document)) {
+      event.preventDefault();
+      return;
+    }
     if (question) cancelQuestion();
     else if (sheet) closeSheet();
     else if (displayedCard) closeCard();
@@ -1239,6 +1122,8 @@ export function createDataView(
     ground?.dispose();
     ground = undefined;
     headObserver?.disconnect();
+    footObserver?.disconnect();
+    closeSelector(document);
     shown = false;
     element.hidden = true;
     if (frame !== null) window.cancelAnimationFrame(frame);
@@ -1257,6 +1142,7 @@ export function createDataView(
       if (closed) return;
       closed = true;
       hide();
+      closeChooseWindow(window);
       unwatch();
       document.removeEventListener("keydown", escape);
       element.remove();

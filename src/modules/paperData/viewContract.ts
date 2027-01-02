@@ -20,6 +20,7 @@ import type {
   Held,
   ObjectId,
   OperatingPoint,
+  PaperMember,
   PaperNotices,
   PaperPath,
   PaperStopReason,
@@ -139,6 +140,8 @@ export interface ShownRow {
 }
 
 export interface ShownPaper {
+  /** Supplied when the desk projects membership in c2. */
+  by?: PaperMember["by"];
   shown: string;
   kind: string | null;
   read: "read" | "left-out" | "always" | "unknown";
@@ -293,6 +296,8 @@ export type PlaceAnswer =
 export type AddSource = (
   { collection: { libraryID: number; key: string } } | { papers: PaperPath[] }
 ) & {
+  /** One inventory for the whole window, replaced on a library change. */
+  inventory?: ListedPaper[];
   /** The links to project for this proposal. Omitted uses the links on record. */
   collections?: CollectionPath[];
 };
@@ -324,6 +329,16 @@ export interface PaperSources {
   tree(): Promise<LibraryTree[]>;
   watch(listener: () => void): () => void;
 }
+
+/* ------------------------------------------------------- choose papers --- */
+
+/** Resolves with the Add answer, or null when closed without adding. */
+export type OpenChooseWindow = (
+  owner: Window,
+  desk: DataDesk,
+  dataset: DatasetView,
+  sources: PaperSources,
+) => Promise<DeskAnswer | null>;
 
 /** What the user is shown before papers are added; what `add` writes comes from here alone. */
 export interface Proposal {
@@ -360,7 +375,10 @@ export interface ProposedPaper {
 }
 
 export interface DeskParts {
+  /** Production uses the bulk Zotero inventory for proposals. */
+  fromInventory?: boolean;
   part: PaperPart;
+  watch?: PaperSources["watch"];
   library: PaperLibrary;
   text: Pick<PaperText, "md5">;
   /** Regular items of a collection as it is now, without those in the trash; [] when it is gone. */
@@ -443,8 +461,8 @@ export interface DataDesk {
 
   /** A paper of the dataset that was drawn, or a point by its object. */
   takeOut(seen: DatasetView, of: PaperPath | ObjectId): Promise<DeskAnswer>;
-  /** A point; a paper comes back through `propose`. */
-  putBack(seen: DatasetView, point: ObjectId): Promise<DeskAnswer>;
+  /** What `takeOut` takes. A paper is in by itself again; "refused" while Zotero does not know it. */
+  putBack(seen: DatasetView, of: PaperPath | ObjectId): Promise<DeskAnswer>;
   /** For the dataset that was drawn, from one new look at its memberships, before Zotero is asked; writes nothing. null: the source or the store cannot be read. */
   propose(
     seen: DatasetView,

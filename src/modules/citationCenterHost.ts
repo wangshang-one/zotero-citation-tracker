@@ -4,6 +4,7 @@ import type { TagElementProps } from "zotero-plugin-toolkit";
 import { getPref, setPref } from "../utils/prefs";
 import { closingSize, centerWindowGeometry } from "./featureWindowGeometry";
 import { registerNativeTypography } from "./nativeTypography";
+import { buildWindowTitleBar } from "./windowTitleBar";
 import { setWindowIdentity } from "./windowIdentity";
 import { followChosenTheme } from "./windowTheme";
 import { holdWindowMaterial, releaseWindowMaterial } from "./windowMaterial";
@@ -67,6 +68,7 @@ export class CitationCenterHost {
         void setWindowIdentity(window).catch((error) =>
           Zotero.logError(error as Error),
         );
+        buildWindowTitleBar(window, title);
         const host = window.document.getElementById("citation-center-host")!;
         registerNativeTypography(host);
         // The menus stand outside the host and follow the same size.

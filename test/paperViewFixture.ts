@@ -51,6 +51,7 @@ type View = ReturnType<typeof createDataView>;
 type Chrome = Window & typeof globalThis;
 
 const KEYS = {
+  Tab: 9,
   Enter: 13,
   Escape: 27,
   " ": 32,
@@ -162,13 +163,13 @@ export function staged(real: DataDesk) {
 }
 
 /** One view that is drawn in the window. */
-export class Page {
+export class Page<V extends Pick<View, "element"> = View> {
   private readonly strike: ReturnType<typeof keyboard>;
   readonly document: Document;
 
   constructor(
     readonly win: Chrome,
-    readonly view: View,
+    readonly view: V,
     private readonly desk: DataDesk,
   ) {
     this.document = win.document;
@@ -581,19 +582,6 @@ export class Page {
     );
   }
 
-  /** The papers in the list of papers: their entries have the ticks. */
-  get listed(): string[] {
-    return this.all("[data-paper]")
-      .filter((one) => this.ticks(one).length > 0)
-      .map(({ dataset }) => dataset.paper!);
-  }
-  proposed(paper: PaperPath): HTMLElement {
-    const found = this.all(`[data-paper="${paper}"]`).filter(
-      (one) => this.ticks(one).length > 0,
-    );
-    assert.lengthOf(found, 1, `${paper} in the list of papers`);
-    return found[0];
-  }
   ticks = (root: Element) =>
     this.all('input[type="checkbox"]', root) as HTMLInputElement[];
   /** What scrolls an element. */
@@ -642,7 +630,9 @@ export class Page {
   }
   /** The mouse comes to a place of the figure, and nothing is pressed. */
   async pointAt(place: { x: number; y: number }): Promise<void> {
-    const [clientX, clientY] = this.inWindow(place);
+    await this.pointAtClient(...this.inWindow(place));
+  }
+  async pointAtClient(clientX: number, clientY: number): Promise<void> {
     const target = this.document.elementFromPoint(clientX, clientY);
     assert.exists(target, "the place is seen");
     const { MouseEvent, PointerEvent } = this.win;

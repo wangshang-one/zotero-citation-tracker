@@ -766,10 +766,11 @@ Open of a citation has Official Page and OpenAlex; in References it has four mor
 
 These are carried-forward acceptance cases, not new passed results. The [store protocol](../plans/STORAGE_SYNC_REDESIGN_PLAN.md#sync-protocol) describes how records are shared.
 
-## What the user has still to look at
+## What only the daily use shows
 
-Points that tests cannot show, for the item [`desktop-acceptance`](../../ROADMAP.md#desktop-acceptance). Open since 0.20.1
-and the work after it; the pictures of the Map were accepted on 2026-12-26.
+Points that tests cannot show. They are no item of the plan: the user reports what disturbs them in daily use, and it is
+corrected then (the user, 2027-01-02). They accepted for now the moving light in the Maps with its comet as the default,
+Clusters, and the surfaces on Mica (2027-01-02). Open since 0.20.1 and the work after it; the pictures of the Map were accepted on 2026-12-26.
 
 - the native dropdowns for View, Filter, Year and Level: the user's look at all four, a
   screen reader, choosing the same entry again by keyboard, and fast switching while a

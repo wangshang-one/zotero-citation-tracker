@@ -139,7 +139,15 @@ export function drawTable(
       }
     });
     const state = htmlElement(document, "td");
-    state.append(stateMark(document, row.state));
+    state.append(
+      stateMark(
+        document,
+        row.state,
+        row.checkedBefore
+          ? words("state-checked-added", { count: row.added.length })
+          : undefined,
+      ),
+    );
     if (Object.values(row.versions).includes("preprint"))
       state.append(htmlElement(document, "div", words("version-preprint")));
     if (draft) state.append(htmlElement(document, "div", words("unsaved")));

@@ -44,9 +44,23 @@
   --ct-space-2: 8px;
   --ct-space-3: 12px;
   --ct-space-4: 16px;
+  /* The title bar that the window draws itself, as high as that of VS Code. */
+  --ct-title-bar: 35px;
+  /* The buttons of the window as Windows draws them. */
+  --ct-type-window-sign: 10px;
+  --ct-window-close: #c42b1c;
+  --ct-window-close-pressed: rgba(196, 43, 28, 0.9);
+  --ct-on-window-close: #ffffff;
   --ct-data-sidebar: min(22%, 300px);
   --ct-data-stripe: 3px;
   --ct-data-row: 32px;
+  --ct-choose-indent: 20px;
+  --ct-choose-year: 64px;
+  --ct-choose-kind: 112px;
+  --ct-choose-read: 176px;
+  --ct-choose-search: 300px;
+  --ct-choose-search-least: 128px;
+  --ct-choose-tools: 48px;
   --ct-data-card-width: 820px;
   --ct-data-field-width: 320px;
   --ct-data-footer-height: 25%;
@@ -335,6 +349,9 @@
     --ct-frame-pointed: Highlight;
     --ct-pointer: Canvas;
     --ct-pressed: Canvas;
+    --ct-window-close: Highlight;
+    --ct-window-close-pressed: Highlight;
+    --ct-on-window-close: HighlightText;
     --ct-ground: Canvas;
     --ct-content: Canvas;
     --ct-overlay-solid: Canvas;

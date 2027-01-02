@@ -100,7 +100,8 @@ export function liveFixtures() {
       return collection;
     },
     async item(
-      kind: "journalArticle" | "conferencePaper" | "thesis" | "patent",
+      kind:
+        "journalArticle" | "conferencePaper" | "preprint" | "thesis" | "patent",
       title: string,
       doi?: string,
       libraryID = Zotero.Libraries.userLibraryID,
@@ -111,6 +112,12 @@ export function liveFixtures() {
       if (doi) item.setField("DOI", doi);
       await item.saveTx();
       made.push(item);
+      return item;
+    },
+    /** Papers that a user can tick need a PDF. */
+    async withPdf(...of: Parameters<typeof this.item>) {
+      const item = await this.item(...of);
+      await this.pdf(item);
       return item;
     },
     async pdf(item: Zotero.Item, words = "Output power 102 mW") {

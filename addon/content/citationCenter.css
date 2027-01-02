@@ -7,6 +7,83 @@
 :root {
   background: var(--ct-ground) !important;
 }
+/* The title bar that the window draws itself on Windows (windowTitleBar.ts):
+ * as high in every state of the window, where that of the system is lower in
+ * a maximized one. */
+#citation-center-title-bar {
+  display: none;
+}
+:root[customtitlebar] > #citation-center-title-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--ct-title-bar);
+  color: var(--ct-text);
+  font-size: var(--ct-type-detail);
+  line-height: var(--ct-line-detail);
+  white-space: nowrap;
+  user-select: none;
+  -moz-window-dragging: drag;
+}
+.cc-title-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-inline: var(--ct-space-3) var(--ct-space-2);
+}
+.cc-title-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+/* The three buttons have the sizes and signs of Windows. */
+.cc-title-button {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 46px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets";
+  font-size: var(--ct-type-window-sign);
+  line-height: 1;
+  -moz-window-dragging: no-drag;
+}
+/* Gecko then tells Windows where the button is, and its choice of layouts
+ * opens over it. */
+.cc-title-button[data-window-act="size"] {
+  appearance: auto;
+  -moz-default-appearance: -moz-window-button-maximize;
+}
+.cc-title-button:hover {
+  background: var(--ct-pointer);
+}
+.cc-title-button:active {
+  background: var(--ct-pressed);
+}
+.cc-title-button[data-window-act="close"]:hover {
+  background: var(--ct-window-close);
+  color: var(--ct-on-window-close);
+}
+.cc-title-button[data-window-act="close"]:active {
+  background: var(--ct-window-close-pressed);
+}
+@media (forced-colors) {
+  .cc-title-button:is(:hover, :active) {
+    background: var(--ct-window-close);
+    color: var(--ct-on-window-close);
+  }
+}
+#citation-center-title-bar:-moz-window-inactive
+  > :is(.cc-title-name, .cc-title-button:not(:hover)) {
+  color: var(--ct-text-secondary);
+}
+
 #citation-center-host {
   display: flex;
   flex: 1;
@@ -527,6 +604,8 @@
   background-color: var(--ct-pressed);
 }
 /* The arrow of the menu Open in, as a selector has it; its column has room for it. */
+.data-selector::after,
+.choose-node[aria-expanded] .choose-arrow::before,
 .cc-card-actions button[data-card-action="views"]::after {
   content: url("chrome://global/skin/icons/arrow-down-12.svg");
   flex: none;
@@ -2283,7 +2362,10 @@
   inset-block-start: calc(var(--data-head-height) + var(--ct-space-4));
   inset-block-end: var(--ct-space-4);
   margin-block: 0;
-  max-height: calc(100% - var(--data-head-height) - 2 * var(--ct-space-4));
+  max-height: calc(
+    100% - var(--data-head-height, 0px) - var(--data-foot-height, 0px) - 2 *
+      var(--ct-space-4)
+  );
 }
 
 #citation-center-host .data-card-place > .data-card {
@@ -2298,7 +2380,10 @@
   transform: translateX(-50%);
   width: fit-content;
   max-width: calc(100% - 2 * var(--ct-space-4));
-  max-height: calc(100% - 2 * var(--ct-space-4));
+  max-height: calc(
+    100% - var(--data-foot-height, 0px) - 2 * var(--ct-space-4) -
+      var(--data-head-height, 0px)
+  );
   overflow: auto;
   z-index: 4;
   display: flex;
@@ -2314,13 +2399,6 @@
 
 #citation-center-host .data-body > .data-paper-sheet {
   inset-block-start: calc(var(--data-head-height) + var(--ct-space-4));
-  max-height: calc(100% - var(--data-head-height) - 2 * var(--ct-space-4));
-}
-
-.data-source-choices {
-  display: grid;
-  justify-items: start;
-  gap: var(--ct-space-2);
 }
 
 #citation-center-host .data-body > .data-question {
@@ -2481,6 +2559,14 @@
   background: url("icons/papers.svg") center / contain no-repeat;
 }
 
+.data-sign-item-type {
+  background-image: url("icons/item-type.svg");
+}
+
+.data-sign-data-type {
+  background-image: url("icons/data-type.svg");
+}
+
 .data-sign-previous {
   background-image: url("chrome://global/skin/icons/arrow-left.svg");
 }
@@ -2515,27 +2601,10 @@
   display: flex;
 }
 
-.data-proposed-title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--ct-space-2);
+.data-allowed {
+  align-self: stretch;
 }
-
-.data-proposed-title > small {
-  flex: none;
-}
-
-.data-proposed-title > label {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.data-proposed-pdf {
-  margin-inline-start: var(--ct-space-4);
-  margin-block-end: var(--ct-space-2);
-}
-
-.data-proposed,
+.data-allowed,
 .data-look-paper,
 .data-card > section {
   padding-block: var(--ct-space-3);
@@ -2553,11 +2622,6 @@
 .data-look-paper :is(h3, p) + :is(p, .data-actions),
 .data-look-paper > h3 + :is(article, .data-actions) {
   margin-block-start: var(--ct-space-2);
-}
-
-.data-collection {
-  margin-inline-start: calc(var(--data-depth, 0) * var(--ct-space-4));
-  margin-block: var(--ct-space-1);
 }
 
 .data-footer-lines {
@@ -2579,7 +2643,21 @@
   flex-basis: 100%;
 }
 
+.data-scroll::after {
+  content: "";
+  display: block;
+  height: var(--data-foot-height, 0px);
+  flex: none;
+}
+.data-scroll {
+  scroll-padding-bottom: var(--data-foot-height, 0px);
+}
+
 .data-footer {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 6;
   max-height: var(--ct-data-footer-height);
 }
 
@@ -2598,4 +2676,14 @@
   #citation-center-host .data-view [data-data-main]:not(:disabled) {
     forced-color-adjust: none;
   }
+}
+
+#citation-center-host .data-selector {
+  gap: var(--ct-space-2);
+  max-width: 100%;
+}
+.data-selector span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

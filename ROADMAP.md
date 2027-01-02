@@ -36,11 +36,9 @@ other choice in a design is ordinary design, also where the text names the user.
 | 3   | [`paper-data`](#paper-data)                     | Datasets and charts in the daily Zotero                               | In trial, off          |
 | 4   | [`ai-access`](#ai-access)                       | Claude and Codex fill a dataset; citations readable for them          | Built, off             |
 | 5   | [`storage-sync`](#storage-sync)                 | Synchronization that may be called validated                          | In use; scenarios open |
-| 6   | [`map-acceptance`](#map-acceptance)             | The Map as the user wants it                                          | Waits for the user     |
-| 7   | [`desktop-acceptance`](#desktop-acceptance)     | The window judged where tests cannot                                  | Waits for the user     |
-| 8   | [`map-details`](#map-details)                   | What the Map still lacks                                              | After 6                |
-| 9   | [`maintenance`](#maintenance)                   | Current dependencies, two small faults                                | Open                   |
-| 10  | [`center-decomposition`](#center-decomposition) | Code of the window that is easier to change                           | Deferred               |
+| 6   | [`map-details`](#map-details)                   | What the Map still lacks                                              | Open                   |
+| 7   | [`maintenance`](#maintenance)                   | Current dependencies, two small faults                                | Open                   |
+| 8   | [`center-decomposition`](#center-decomposition) | Code of the window that is easier to change                           | Deferred               |
 
 The data of papers come first (the user, 2026-12-29). The rest of the order is the lead's:
 what the goal needs before what supports it, what waits keeps its place.
@@ -52,14 +50,9 @@ what the goal needs before what supports it, what waits keeps its place.
   extracted again. Papers deleted or merged in Zotero are followed.
 - **Decided by the user:** `choose-papers` ([the window](doc/design/PAPER_DATA_VIEW_DESIGN.md#decided-by-the-user)); `choose-kinds`,
   `choose-fields`, `bound-to-item`, `item-with-its-files`, `version-label`, `linked-collections`, `once-then-add`, `deleted`, `merged`, `duplicate`, `bases` ([the data](doc/design/PAPER_DATA_DESIGN.md#decided-by-the-user)).
-- **Left.** The window, in one piece with the main window, in which papers, collections, kinds
-  and data are chosen; what it stands on is built, linked collections too. With it the
-  table says how many new values a checked result got, the window hears of a changed kind or
-  DOI, and the footer of the data view lies over the content.
-  Waits for the user, before the trial of it: two items of one paper, one taken out of the dataset and one in it, are
-  merged; built is that the paper stays in with all its PDFs (decision 30).
-  Design: [decisions 26 to 31](doc/design/PAPER_DATA_DESIGN.md), [the window](doc/design/PAPER_DATA_VIEW_DESIGN.md#part-c-choosing-papers-and-which-kinds-an-ai-reads).
-- **Limit.** No more papers are read before it is built.
+- **Left.** The user's trial; everything is built. Design: [decisions 26 to 31](doc/design/PAPER_DATA_DESIGN.md),
+  [the window](doc/design/PAPER_DATA_VIEW_DESIGN.md#part-c-choosing-papers-and-which-kinds-an-ai-reads).
+- **Limit.** No more papers are read before that trial.
 - **Ends when** the user has chosen papers, kinds and data in the window of the trial Zotero, and a second round extracts only what was missing.
 - **Function:** core.
 
@@ -123,26 +116,6 @@ what the goal needs before what supports it, what waits keeps its place.
 - **Ends when** the criteria of stage 2 in the plan are met and the user works with it on two computers.
 - **Function:** core.
 
-### `map-acceptance`
-
-- **Purpose.** The user judges on real data what is built and not accepted: the moving light
-  with the glow and breathing of unread works, whether the comet stays the default, the
-  choice In Library, and the free layout (Clusters).
-- **Known.** With 200 works a few overlap in the free layout, and about one frame in six is
-  late while the canvas is moved; the user knows. If it disturbs, the finished drawing could be shifted as one layer. Not tested: a real library, a screen reader, forced colours by eye.
-- **Waits for** the user.
-- **Ends when** each part is accepted, or a correction has its item.
-- **Function:** core.
-
-### `desktop-acceptance`
-
-- **Purpose.** What tests cannot show is looked at in the user's Zotero. An open point is no
-  known defect and holds up no release beyond the release checklist.
-- **The points:** [what the user has still to look at](doc/validation/CITATION_CENTER_TEST_CHECKLIST.md#what-the-user-has-still-to-look-at), with the measurements that are missing.
-- **Waits for** the user, who looks; the lead prepares an export and the points.
-- **Ends when** each point is accepted, fails with an item of its own, or the user drops it.
-- **Function:** support.
-
 ### `map-details`
 
 - **Purpose.** What the Map still lacks.
@@ -152,7 +125,8 @@ what the goal needs before what supports it, what waits keeps its place.
     action is not offered, a command that brings the focus into a large overview, bodies
     that collide, the contour of a branch, limits for large graphs shown by measurement.
   - Every Map keeps its works a little off the year marks, as the Map of both directions does.
-- **Order.** After `map-acceptance`, because it can change the same drawing.
+- **Known, and accepted by the user for now** (2027-01-02): with 200 works a few overlap in Clusters, and about one frame in six is
+  late while the canvas is moved. If it disturbs, the finished drawing could be shifted as one layer. Not tested: a real library, a screen reader, forced colours by eye.
 - **Ends when** each point is built, or dropped by the user.
 - **Function:** support.
 
@@ -178,12 +152,6 @@ what the goal needs before what supports it, what waits keeps its place.
 - **Deferred** until a change needs it.
 - **Ends when** the plan's criteria are met.
 - **Function:** edge.
-
-### `with-the-user`
-
-Points that wait for the user's word or hand. None holds up other work.
-
-- Their word on the pictures of the surfaces on Mica, at any time.
 
 ## Not scheduled
 

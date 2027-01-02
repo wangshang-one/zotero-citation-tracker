@@ -2329,7 +2329,7 @@ describe("Citation Center native resize", function () {
         wa.document.documentElement?.getAttribute("data-citation-selected-key"),
         `${c.libraryID}:${c.key}`,
       );
-      // Sidebar navigation must not retitle the window: the native title bar
+      // Sidebar navigation must not retitle the window: the title bar
       // shows the fixed product name, not the selected paper.
       assert.equal(wa.document.title, getString("citation-center-title"));
       const pressedSidebarFilter = (window: Window) =>

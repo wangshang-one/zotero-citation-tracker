@@ -15,6 +15,8 @@ import {
 /** What the layout needs from the window around it. */
 export interface CenterLayoutHost {
   readonly window: Window;
+  /** A separate split with its own floor and no Center preference. */
+  readonly picker?: { floor: number; ratio: number };
   readonly document: Document;
   /** While the Map fills the window the columns give way to it. */
   isMapFullscreen(): boolean;
@@ -147,6 +149,7 @@ export class CenterLayout {
     // width rather than the outer window width (which includes its frame).
     const legacyWidth = getPref("citationCenterSidebarWidth");
     if (
+      !host.picker &&
       this.preferredRatio === undefined &&
       Number.isFinite(legacyWidth) &&
       legacyWidth > 0
@@ -166,6 +169,13 @@ export class CenterLayout {
     // scrolls sideways, owned by the stylesheet's #citation-center-host
     // overflow-x rule.
     this.headWidth = this.measureHead();
+    if (this.host.picker) {
+      this.applySidebarWidth(
+        this.layout.clientWidth *
+          (this.preferredRatio ?? this.host.picker.ratio),
+      );
+      return;
+    }
     this.applySidebarWidth(
       this.preferredRatio === undefined
         ? defaultCitationCenterSidebarWidth(
@@ -218,7 +228,15 @@ export class CenterLayout {
   }
 
   private maximumWidth(): number {
-    return maximumCitationCenterSidebarWidth(this.layout.clientWidth);
+    const picker = this.host.picker;
+    return picker
+      ? Math.max(
+          picker.floor,
+          this.layout.clientWidth -
+            CITATION_CENTER_DETAIL_MIN_WIDTH -
+            CITATION_CENTER_SPLITTER_WIDTH,
+        )
+      : maximumCitationCenterSidebarWidth(this.layout.clientWidth);
   }
 
   /** The natural width of the head with every word in it. It is not measured
@@ -246,25 +264,35 @@ export class CenterLayout {
     // Finish geometry reads before writing the grid. Reading the header
     // again after each write forces layout during every divider movement.
     const layoutWidth = this.layout.clientWidth;
-    this.sidebarWidth = clampCitationCenterSidebarWidth(width, layoutWidth);
+    const picker = this.host.picker;
+    this.sidebarWidth = picker
+      ? Math.max(picker.floor, Math.min(this.maximumWidth(), Math.round(width)))
+      : clampCitationCenterSidebarWidth(width, layoutWidth);
     this.layout.style.gridTemplateColumns = fullscreen
       ? "0px 0px minmax(0, 1fr)"
       : `${this.sidebarWidth}px ${CITATION_CENTER_SPLITTER_WIDTH}px minmax(0, 1fr)`;
     this.layout.style.minWidth = `${
-      fullscreen ? CITATION_CENTER_DETAIL_MIN_WIDTH : CITATION_CENTER_MIN_WIDTH
+      picker
+        ? picker.floor +
+          CITATION_CENTER_DETAIL_MIN_WIDTH +
+          CITATION_CENTER_SPLITTER_WIDTH
+        : fullscreen
+          ? CITATION_CENTER_DETAIL_MIN_WIDTH
+          : CITATION_CENTER_MIN_WIDTH
     }px`;
     this.host.document
       .querySelector(".cc-sidebar-header")
       ?.toggleAttribute("data-narrow", this.sidebarWidth < this.headWidth);
     this.splitter.setAttribute(
       "aria-valuemin",
-      String(CITATION_CENTER_SIDEBAR_MIN_WIDTH),
+      String(picker?.floor ?? CITATION_CENTER_SIDEBAR_MIN_WIDTH),
     );
     this.splitter.setAttribute("aria-valuenow", String(this.sidebarWidth));
-    this.splitter.setAttribute(
-      "aria-valuemax",
-      String(maximumCitationCenterSidebarWidth(layoutWidth)),
-    );
+    this.splitter.setAttribute("aria-valuemax", String(this.maximumWidth()));
+    if (persist && picker) {
+      this.preferredRatio = this.sidebarWidth / layoutWidth;
+      return;
+    }
     if (persist) {
       this.preferredRatio = citationCenterRatioFromSidebarWidth(
         this.sidebarWidth,
@@ -379,7 +407,10 @@ export class CenterLayout {
     else if (event.key === "ArrowRight")
       this.applySidebarWidth(this.sidebarWidth + step, true);
     else if (event.key === "Home")
-      this.applySidebarWidth(CITATION_CENTER_SIDEBAR_MIN_WIDTH, true);
+      this.applySidebarWidth(
+        this.host.picker?.floor ?? CITATION_CENTER_SIDEBAR_MIN_WIDTH,
+        true,
+      );
     else if (event.key === "End")
       this.applySidebarWidth(this.maximumWidth(), true);
     else return;
@@ -389,6 +420,10 @@ export class CenterLayout {
   private readonly resetWidth = (): void => {
     this.endResize(false);
     this.preferredRatio = undefined;
+    if (this.host.picker) {
+      this.relayout();
+      return;
+    }
     try {
       clearPref("citationCenterSidebarWidth");
       clearPref("citationCenterSidebarRatio");

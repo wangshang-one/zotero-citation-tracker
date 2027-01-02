@@ -4137,6 +4137,8 @@ describe("The toolbar and the content of the main window", function () {
       if (!hasMaterial(win)) this.skip();
       await until(() => footer().hidden && !main().disabled, "all is read");
       await widen(480);
+      // The room that the card had before the window drew its title bar itself.
+      win.resizeBy(0, $("#citation-center-title-bar").clientHeight);
       const pane = $<HTMLElement>(".cc-detail-pane");
       const foot = paneFooterFor($(map))!;
       const legend = $(`${map} .map-legend`);

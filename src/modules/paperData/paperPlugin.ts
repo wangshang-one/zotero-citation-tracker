@@ -12,7 +12,7 @@ import type {
   StopPapers,
 } from "./serviceContract";
 import type { DataDesk } from "./viewContract";
-import { zoteroDesk } from "./zoteroDesk";
+import { zoteroDesk, zoteroSources } from "./zoteroDesk";
 import { zoteroPapers } from "./zoteroPapers";
 import { zoteroText } from "./zoteroText";
 
@@ -90,6 +90,8 @@ function ownDesk(started: PaperPart) {
     library: zoteroPapers(),
     text: zoteroText(),
     ...zoteroDesk(),
+    watch: zoteroSources().watch,
+    fromInventory: true,
   });
   return {
     data,

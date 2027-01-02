@@ -22,7 +22,11 @@ href="citationCenter.css" type="text/css"?>
       "chrome://zotero/content/customElements.js",
       this,
     );
+    // Before the window takes its size, as in Zotero's own windows.
+    if (Zotero.isWin)
+      document.documentElement.setAttribute("customtitlebar", "true");
   </script>
+  <html:div id="citation-center-title-bar" />
   <html:div id="citation-center-host" flex="1" />
   <popupset id="citation-center-popupset" />
 </window>

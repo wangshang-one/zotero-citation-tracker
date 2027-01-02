@@ -1,8 +1,7 @@
 import { assert } from "chai";
 import { zoteroSources } from "../src/modules/paperData/zoteroDesk";
-import { paneOf } from "./libraryTabs";
 
-/** What `add-papers` offers, from the collections and the main window of the real Zotero. */
+/** The collection directory that Choose papers gets from Zotero. */
 describe("The view of the data: where papers come from", function () {
   this.timeout(60_000);
   const made: { eraseTx(): Promise<unknown> }[] = [];
@@ -23,16 +22,6 @@ describe("The view of the data: where papers come from", function () {
     if (!parent) made.push(one);
     return one;
   }
-  async function item(type: "journalArticle" | "note", title: string) {
-    const one = new Zotero.Item(type);
-    if (type === "note") one.setNote(title);
-    else one.setField("title", title);
-    await one.saveTx();
-    made.push(one);
-    return one;
-  }
-  const pathOf = ({ libraryID, key }: Zotero.Item) =>
-    `${Zotero.URI.getLibraryPath(libraryID)}/items/${key}`;
 
   it("gives the collections with their depth in the order of Zotero, without those in the trash", async function () {
     // Made in another order than that of their names.
@@ -49,10 +38,13 @@ describe("The view of the data: where papers come from", function () {
     );
     const library = Zotero.Libraries.get(first.libraryID);
     if (!library) throw new Error("The test library is unavailable");
+    const tree = await zoteroSources().tree();
+    const personal = tree.find(
+      ({ libraryID }) => libraryID === first.libraryID,
+    )!;
+    assert.equal(personal.name, library.name);
     assert.deepEqual(
-      zoteroSources()
-        .collections()
-        .filter(({ key }) => mine.has(key)),
+      personal.collections.filter(({ key }) => mine.has(key)),
       (
         [
           [first, 0],
@@ -61,34 +53,12 @@ describe("The view of the data: where papers come from", function () {
           [inner, 1],
           [deepest, 2],
         ] as const
-      ).map(([{ libraryID, key, name }, depth]) => ({
-        libraryID,
-        library: library.name,
+      ).map(([{ key, name }, depth]) => ({
         key,
         name,
         depth,
+        papers: [],
       })),
     );
-  });
-
-  it("gives the regular items that are chosen in the main window now", async function () {
-    const papers = [
-      await item("journalArticle", "Source fixture one"),
-      await item("journalArticle", "Source fixture two"),
-    ];
-    const note = await item("note", "Source fixture note");
-    const { libraryView } = paneOf(Zotero.getMainWindow());
-    const sources = zoteroSources();
-    const selected = () => sources.selected();
-    try {
-      await libraryView.selectItems([...papers, note].map(({ id }) => id));
-      assert.lengthOf(libraryView.itemsView.getSelectedItems(), 3);
-      assert.sameMembers(selected(), papers.map(pathOf));
-      await libraryView.selectItems([papers[1].id]);
-      assert.deepEqual(selected(), [pathOf(papers[1])]);
-    } finally {
-      libraryView.itemsView.selection.clearSelection();
-    }
-    assert.isEmpty(selected());
   });
 });

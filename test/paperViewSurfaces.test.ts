@@ -1,5 +1,5 @@
 import { assert } from "chai";
-import { A, submit } from "./paperDataFixtures";
+import { submit } from "./paperDataFixtures";
 import { deskFixture } from "./paperDeskFixtures";
 import {
   cleanupViews,
@@ -34,19 +34,11 @@ describe("Data surfaces over the table", function () {
   async function fixture() {
     const f = await deskFixture();
     const [{ object }] = (await submit(f.store)).readings;
-    const page = await openView(f.desk, {
-      collections: () => [],
-      selected: () => [A],
-    });
+    const page = await openView(f.desk);
     return { page, object };
   }
 
-  for (const action of [
-    "new-dataset",
-    "columns",
-    "add-papers",
-    "allowed",
-  ] as const)
+  for (const action of ["new-dataset", "columns", "allowed"] as const)
     it(`cuts the table under ${action} and restores the table when it closes`, async function () {
       const { page } = await fixture();
       page.press(page.act(action));
@@ -70,16 +62,6 @@ describe("Data surfaces over the table", function () {
         assert.isBelow(restored, 0.8, "the table or its pane tint is back");
       }
     });
-
-  it("cuts the table when the selected papers become a proposal", async function () {
-    const { page } = await fixture();
-    page.press(page.act("add-papers"));
-    await sheet(page);
-    page.press(page.act("source-selected"));
-    await until(() => page.listed.includes(A), "the proposed paper");
-    await page.frames(1);
-    await checkPaint(page.win, await sheet(page), hasMaterial(page.win));
-  });
 
   it("cuts the table under the result card and the card under its question", async function () {
     const { page, object } = await fixture();
@@ -174,7 +156,7 @@ describe("Data surfaces over the table", function () {
         check(page.card!);
         page.press(page.act("close", page.card!));
         await until(() => !page.card, "the card closed");
-        for (const action of ["columns", "add-papers", "new-dataset"]) {
+        for (const action of ["columns", "allowed", "new-dataset"]) {
           page.press(page.act(action));
           const panel = await sheet(page);
           check(panel);

@@ -1314,6 +1314,129 @@ describe("Language of the main window", function () {
   });
 
   describe("title bar", function () {
+    it("is the window's own on Windows, 35 high in every state, and the system's elsewhere", async function () {
+      const window = await openCenter();
+      const { document } = window;
+      const bar = document.getElementById("citation-center-title-bar")!;
+      const host = document.getElementById("citation-center-host")!;
+      if (!Zotero.isWin) {
+        assert.isFalse(
+          document.documentElement!.hasAttribute("customtitlebar"),
+        );
+        assert.equal(css(bar).display, "none");
+        assert.equal(host.getBoundingClientRect().top, 0);
+        return;
+      }
+      const middle = () =>
+        bar.querySelector<HTMLElement>('[data-window-act="size"]')!;
+      const looks = (state: string) => {
+        const { top, height, width } = bar.getBoundingClientRect();
+        assert.deepEqual([top, height], [0, 35], state);
+        assert.closeTo(width, window.innerWidth, 1, state);
+        assert.equal(host.getBoundingClientRect().top, 35, state);
+        assert.closeTo(
+          host.getBoundingClientRect().bottom,
+          window.innerHeight,
+          1,
+          state,
+        );
+        return [middle().textContent, middle().title];
+      };
+      // A window without a screen changes its state without this event.
+      const changed = () =>
+        window.dispatchEvent(new window.Event("sizemodechange"));
+      const wide = ["\ue922", getString("citation-center-window-maximize")];
+      const back = ["\ue923", getString("citation-center-window-restore")];
+      assert.deepEqual(looks("as opened"), wide);
+      middle().click();
+      await until(
+        () => window.windowState === window.STATE_MAXIMIZED,
+        "a press maximizes",
+      );
+      changed();
+      await until(() => middle().textContent === back[0], "the sign follows");
+      assert.deepEqual(looks("maximized"), back);
+      middle().click();
+      await until(
+        () => window.windowState === window.STATE_NORMAL,
+        "a press restores",
+      );
+      changed();
+      await until(() => middle().textContent === wide[0], "the sign is back");
+      assert.deepEqual(looks("restored"), wide);
+    });
+
+    it("shows the icon and the name, moves the window, and its buttons take neither focus nor the Tab key", async function () {
+      if (!Zotero.isWin) this.skip();
+      const window = await openCenter();
+      const { document } = window;
+      const bar = document.getElementById("citation-center-title-bar")!;
+      assert.equal(
+        bar.querySelector(".cc-title-name")!.textContent,
+        getString("citation-center-title"),
+      );
+      const icon = bar.querySelector("img")!;
+      await icon.decode();
+      assert.deepEqual([icon.width, icon.height], [16, 16]);
+      // Gecko tells no script what these two come to, so the sheet is read.
+      const sheet = await (
+        await window.fetch(
+          `chrome://${config.addonRef}/content/citationCenter.css`,
+        )
+      ).text();
+      const blocks = [
+        ...sheet
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+      ].filter(([, selector]) => /title-bar|cc-title/.test(selector));
+      const ruled = (element: Element, property: string) =>
+        blocks
+          .filter(([, selector]) => element.matches(selector.trim()))
+          .map(([, , body]) => new RegExp(`${property}: ([^;]+);`).exec(body))
+          .filter(Boolean)
+          .at(-1)?.[1];
+      assert.equal(ruled(bar, "-moz-window-dragging"), "drag");
+      const buttons = [...bar.querySelectorAll<HTMLElement>("button")];
+      assert.deepEqual(
+        buttons.map(({ dataset }) => dataset.windowAct),
+        ["minimize", "size", "close"],
+      );
+      for (const button of buttons) {
+        assert.equal(ruled(button, "-moz-window-dragging"), "no-drag");
+        assert.deepEqual(
+          [button.offsetWidth, button.offsetHeight, button.tabIndex],
+          [46, 35, -1],
+        );
+        assert.isNotEmpty(button.title);
+        assert.equal(button.getAttribute("aria-label"), button.title);
+        assert.isFalse(
+          button.dispatchEvent(
+            new window.MouseEvent("mousedown", {
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+          "a press leaves the focus where it is",
+        );
+      }
+      // Windows finds the button for its choice of layouts by this appearance.
+      assert.equal(
+        ruled(buttons[1], "-moz-default-appearance"),
+        "-moz-window-button-maximize",
+      );
+      const pointed = blocks.filter(([, selector]) =>
+        /\.cc-title-button:is\(:hover, :active\)$/.test(selector.trim()),
+      );
+      assert.lengthOf(pointed, 1, "a colour of its own in high contrast");
+      assert.include(pointed[0][2], "background: var(--ct-window-close)");
+      let minimized = 0;
+      window.minimize = () => void minimized++;
+      buttons[0].click();
+      assert.equal(minimized, 1);
+      buttons[2].click();
+      await until(() => window.closed, "the last one closes the window");
+    });
+
     it("takes the image of the size Windows asks for, else the next larger, each drawn at its size", async function () {
       assert.deepEqual([16, 20, 32, 40, 48, 64, 128].map(windowIconFile), [
         "favicon@0.5x.png",

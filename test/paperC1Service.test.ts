@@ -72,7 +72,7 @@ describe("C1 dataset read rule over HTTP", function () {
 
   it("applies defaults to each real kind, omits excluded metadata, and recognizes only unambiguous dataset names", async function () {
     assert.deepEqual(DEFAULT_RULE, {
-      kinds: ["journalArticle", "conferencePaper"],
+      kinds: ["journalArticle", "conferencePaper", "preprint"],
       withDoi: false,
     });
     const lib = zoteroPapers();
@@ -80,6 +80,7 @@ describe("C1 dataset read rule over HTTP", function () {
     const kinds = [
       "journalArticle",
       "conferencePaper",
+      "preprint", // the user, 2027-01-02
       "thesis",
       "patent",
     ] as const;
@@ -98,12 +99,12 @@ describe("C1 dataset read rule over HTTP", function () {
       const kind = kinds[i];
       assert.equal(paper?.kind, kind);
       const descriptor = { kind: paper!.kind!, doi: paper!.snapshot.doi };
-      assert.equal(readBy(DEFAULT_RULE, descriptor, false), i < 2);
+      assert.equal(readBy(DEFAULT_RULE, descriptor, false), i < 3);
       assert.isFalse(
         readBy({ ...DEFAULT_RULE, withDoi: true }, descriptor, false),
       );
       assert.isTrue(readBy(DEFAULT_RULE, descriptor, true));
-      assert.equal(lib.still(pathOf(item), [], DEFAULT_RULE), i < 2);
+      assert.equal(lib.still(pathOf(item), [], DEFAULT_RULE), i < 3);
     }
     assert.isFalse(
       readBy(DEFAULT_RULE, { kind: null, doi: "10.9999/c1" }, false),
@@ -114,7 +115,7 @@ describe("C1 dataset read rule over HTTP", function () {
       const listed = await list(name);
       assert.sameMembers(
         listed.papers.map(({ paper }) => paper),
-        items.slice(0, 2).map(({ key }) => key),
+        items.slice(0, 3).map(({ key }) => key),
       );
       assert.equal(listed.leftOut, 2);
       assert.notInclude(JSON.stringify(listed), "C1 distinct thesis");
@@ -124,7 +125,7 @@ describe("C1 dataset read rule over HTTP", function () {
     assert.deepInclude(counts.datasets, {
       id: f.dataset,
       name: "A · Café",
-      papers: 2,
+      papers: 3,
     });
     const guide = tool<GuideAnswer>(
       await f.send("get_guide", { dataset: f.dataset }),

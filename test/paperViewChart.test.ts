@@ -814,10 +814,10 @@ const TAKINGS: [string, Taking][] = [
     },
   ],
   [
-    'the sheet "Add papers"',
+    'the sheet "What the AI may read"',
     {
       ready: nothing,
-      act: (page) => page.press(page.act("add-papers")),
+      act: (page) => page.press(page.act("allowed")),
       there: aSheet,
     },
   ],

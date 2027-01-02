@@ -265,18 +265,7 @@ describe("The view of the data: drawing and words", function () {
     await submit(f.store, submission([point("38", "Waits")], "2", B));
     await submit(f.store, submission([], "3", B), { ...now(), pages: [] });
     const stage = staged(f.desk);
-    const page = await openView(stage.desk, {
-      collections: () => [
-        {
-          libraryID: 1,
-          library: "Library",
-          key: "PPPP1111",
-          name: "Lasers",
-          depth: 0,
-        },
-      ],
-      selected: () => [A],
-    });
+    const page = await openView(stage.desk);
     const texts: string[] = [];
     const looked = async (what: string) => {
       await page.drawn();
@@ -333,14 +322,11 @@ describe("The view of the data: drawing and words", function () {
     await until(() => page.acts("accept").length, "the name of a dataset");
     await looked("a new dataset");
     page.press(page.act("cancel"));
-    page.press(page.act("add-papers"));
-    page.press(
-      await until(() => page.acts("source-collection")[0], "the sources"),
+    page.press(page.act("allowed"));
+    await until(
+      () => page.all(".data-sheet [data-paper]")[0],
+      "the allowed papers",
     );
-    await until(() => page.all("[data-collection]").length, "the collections");
-    await looked("the collections");
-    page.press(page.one("[data-collection]"));
-    await until(() => page.listed.length, "the list of papers");
     await looked("what the AI may read");
     page.press(page.act("cancel"));
     stage.show((view) => ({ ...view, loading: true }));

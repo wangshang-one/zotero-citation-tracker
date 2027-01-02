@@ -1,30 +1,15 @@
 import type { PaperPath } from "./contract";
-import type {
-  DeskParts,
-  PaperSources as TreeSources,
-  LibraryTree,
-} from "./viewContract";
+import type { DeskParts, PaperSources, LibraryTree } from "./viewContract";
 import { described, loadPaperItems, pdfAt } from "./zoteroPapers";
 
-export interface PaperSources {
-  collections(): {
-    libraryID: number;
-    library: string;
-    key: string;
-    name: string;
-    depth: number;
-  }[];
-  selected(): PaperPath[];
-}
-
+export type { PaperSources } from "./viewContract";
 const pathOf = ({ libraryID, key }: Zotero.Item) =>
   `${Zotero.URI.getLibraryPath(libraryID)}/items/${key}`;
 
-export function zoteroSources(): PaperSources & TreeSources {
-  const sources: PaperSources & TreeSources = {
+export function zoteroSources(): PaperSources {
+  const sources: PaperSources = {
     async tree() {
       const tree: LibraryTree[] = [];
-      const collections = sources.collections();
       for (const {
         libraryID,
         name,
@@ -34,21 +19,20 @@ export function zoteroSources(): PaperSources & TreeSources {
           continue;
         // The citation index folds subcollections and omits unfiled papers without a DOI.
         const itemsByPath = new Map<string, Zotero.Item>();
-        const folders = collections
-          .filter((one) => one.libraryID === libraryID)
-          .map(({ key, name, depth }) => {
-            const collection = Zotero.Collections.getByLibraryAndKey(
-              libraryID,
-              key,
-            );
+        const folders: LibraryTree["collections"] = [];
+        function descend(collections: Zotero.Collection[], depth: number) {
+          for (const collection of collections) {
+            if (collection.deleted) continue;
+            const { id, key, name } = collection;
             const direct = collection
-              ? collection
-                  .getChildItems()
-                  .filter((item) => item.isRegularItem() && !item.deleted)
-              : [];
+              .getChildItems()
+              .filter((item) => item.isRegularItem() && !item.deleted);
             for (const item of direct) itemsByPath.set(pathOf(item), item);
-            return { key, name, depth, papers: direct.map(pathOf) };
-          });
+            folders.push({ key, name, depth, papers: direct.map(pathOf) });
+            descend(Zotero.Collections.getByParent(id), depth + 1);
+          }
+        }
+        descend(Zotero.Collections.getByLibrary(libraryID), 0);
         const search = new Zotero.Search({ libraryID });
         search.addCondition("unfiled", "true");
         const unfiled: PaperPath[] = [];
@@ -96,29 +80,6 @@ export function zoteroSources(): PaperSources & TreeSources {
         "zotero-craft-paper-sources",
       );
       return () => Zotero.Notifier.unregisterObserver(id);
-    },
-    collections() {
-      return Zotero.Libraries.getAll()
-        .filter(({ libraryType }) => libraryType !== "feed")
-        .flatMap(({ libraryID, name: library }) => {
-          function descend(
-            collections: Zotero.Collection[],
-            depth: number,
-          ): ReturnType<PaperSources["collections"]> {
-            return collections
-              .filter(({ deleted }) => !deleted)
-              .flatMap(({ id, key, name }) => [
-                { libraryID, library, key, name, depth },
-                ...descend(Zotero.Collections.getByParent(id), depth + 1),
-              ]);
-          }
-          return descend(Zotero.Collections.getByLibrary(libraryID), 0);
-        });
-    },
-    selected() {
-      return (Zotero.getMainWindow()?.ZoteroPane.getSelectedItems() ?? [])
-        .filter((item) => item.isRegularItem() && !item.deleted)
-        .map(pathOf);
     },
   };
   return sources;

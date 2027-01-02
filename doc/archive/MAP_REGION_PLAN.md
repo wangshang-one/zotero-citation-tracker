@@ -3,7 +3,7 @@
 > **Record, not instruction.** Stages 1 and 2 were carried out on
 > 2026-09-23 (validation is in [the changelog](../../CHANGELOG.md#unreleased));
 > stage 3, the desktop acceptance, is open and tracked in
-> [the roadmap](../../ROADMAP.md#desktop-acceptance). For current behaviour read
+> [the roadmap](../validation/CITATION_CENTER_TEST_CHECKLIST.md#what-only-the-daily-use-shows). For current behaviour read
 > [the product design](../design/CITATION_MAP_DESIGN.md#map-views-and-reads).
 > The user's first desktop look found the rings unreadably small with 50
 > direct citations and, once readable, too thin in information; the same

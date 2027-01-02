@@ -3,12 +3,12 @@ import {
   identify,
   missingResultText,
   paperName,
-  statusLine,
   words,
   type DataDrawing,
 } from "./dataViewDom";
-import type { DeskView, Proposal, ProposedPaper } from "./viewContract";
-import type { PaperSources } from "./zoteroDesk";
+import type { DeskView, DatasetView } from "./viewContract";
+import { selectorButton, selectorMenu, kindName } from "./chooseMenus";
+import { moreData } from "./ticks";
 
 export function drawDatasets(
   drawing: DataDrawing,
@@ -72,152 +72,139 @@ export function drawDatasets(
   return sidebar;
 }
 
-export function drawSources(
+export function drawAllowed(
   drawing: DataDrawing,
-  sources: PaperSources,
-  collections: boolean,
-  chooseCollection: () => void,
-  chooseSelected: () => void,
-  propose: (collection: { libraryID: number; key: string }) => void,
-  message: string,
-  pending: boolean,
+  box: HTMLElement,
+  seen: DatasetView,
+  report: string,
+  announce: (text: string) => void,
 ) {
-  const { document, button } = drawing;
-  const group = htmlElement(document, "div");
-  const choices = htmlElement(document, "div");
-  choices.className = "data-source-choices";
-  choices.append(
-    button("source-collection", chooseCollection, { disabled: pending }),
-    button("source-selected", chooseSelected, { disabled: pending }),
-  );
-  group.append(choices);
-  if (message) group.append(statusLine(document, message));
-  if (!collections) return group;
-  let previous = -1;
-  let libraryGroup: HTMLElement = group;
-  let listed: ReturnType<PaperSources["collections"]>;
-  try {
-    listed = sources.collections();
-  } catch {
-    group.append(statusLine(document, words("collections-unavailable")));
-    return group;
+  const { document, desk, view, act, button } = drawing;
+  const actions = htmlElement(document, "div");
+  actions.className = "data-actions";
+  for (const which of ["rule", "data"] as const) {
+    const selector = selectorButton(document, which, seen, view.fields);
+    selector.disabled =
+      view.loading || view.part.state !== "running" || !!view.part.failed;
+    selector.addEventListener("click", () => {
+      // Serialize successive checks in one menu. Never carry an old selection over a competing edit.
+      let base: DatasetView | null = seen;
+      let pending = Promise.resolve();
+      const popup = selectorMenu(
+        selector,
+        which,
+        seen,
+        view.fields,
+        seen.papers.map((p) => p.kind),
+        (choice) => {
+          pending = pending.then(async () => {
+            if (!base) return;
+            const current = base;
+            const result = await act(() =>
+              desk.setAsks(
+                current,
+                which === "rule"
+                  ? { reads: choice.reads }
+                  : { extract: choice.extract },
+              ),
+            );
+            base = null;
+            if (result?.kind === "saved") await desk.settled();
+            const now = result?.kind === "saved" ? desk.shown().open : null;
+            if (
+              !now ||
+              now.object !== seen.object ||
+              JSON.stringify(now.reads) !== JSON.stringify(choice.reads) ||
+              JSON.stringify(now.extract) !== JSON.stringify(choice.extract)
+            ) {
+              announce("");
+              if (popup.isConnected) popup.hidePopup();
+              return;
+            }
+            base = now;
+            if (which === "rule") announce("");
+            if (which === "data") {
+              const counts = moreData(
+                seen.extract,
+                choice.extract,
+                new Set(
+                  now.papers
+                    .filter(
+                      (p) =>
+                        p.pdfs && (p.read === "read" || p.read === "always"),
+                    )
+                    .map((p) => p.paper),
+                ),
+                { papers: now.papers, rows: now.rows.map((r) => r.row) },
+              );
+              announce(counts.more ? words("more-data", counts) : "");
+            }
+          });
+        },
+        drawing.redraw,
+      );
+    });
+    actions.append(selector);
   }
-  if (!listed.length)
-    group.append(statusLine(document, words("no-collections")));
-  for (const collection of listed) {
-    const { libraryID, library, key, name, depth } = collection;
-    if (previous !== libraryID) {
-      libraryGroup = htmlElement(document, "section");
-      libraryGroup.setAttribute("role", "group");
-      libraryGroup.setAttribute("aria-label", library);
-      libraryGroup.append(htmlElement(document, "h4", library));
-      group.append(libraryGroup);
-    }
-    previous = libraryID;
-    const row = htmlElement(document, "div");
-    row.className = "data-collection";
-    row.style.setProperty("--data-depth", String(depth));
-    const entry = button(
-      "choose-collection",
-      () => propose({ libraryID, key }),
-      { text: name, disabled: pending },
-    );
-    entry.dataset.collection = `${libraryID}/${key}`;
-    row.append(entry);
-    libraryGroup.append(row);
-  }
-  return group;
-}
-
-const canTick = (entry: ProposedPaper) =>
-  !!entry.snapshot || entry.by === "link";
-
-export function drawProposal(
-  drawing: DataDrawing,
-  proposal: Proposal,
-  from: "allowed" | "add-papers",
-  choices: Map<string, boolean>,
-  pending: boolean,
-) {
-  const { document } = drawing;
-  const group = htmlElement(document, "div");
-  for (const entry of proposal.papers) {
-    const { paper, snapshot, now, duplicateOf, pdfs } = entry;
+  box.append(actions, htmlElement(document, "small", words("rule-note")));
+  if (report) box.append(htmlElement(document, "p", report));
+  if (!seen.papers.length)
+    box.append(htmlElement(document, "p", words("allowed-empty")));
+  for (const p of seen.papers) {
     const section = htmlElement(document, "section");
-    section.className = "data-proposed";
-    identify(section, { paper, object: null });
-    const title = htmlElement(document, "div");
-    title.className = "data-proposed-title";
-    const paperTick = tick(
-      document,
-      "proposal-paper",
-      paperName(snapshot),
-      (checked) => {
-        choices.set(paper, checked);
-        drawing.redraw();
-      },
+    section.className = "data-allowed";
+    identify(section, { paper: p.paper, object: null });
+    section.append(htmlElement(document, "h4", paperName(p.snapshot)));
+    const row = htmlElement(document, "div");
+    row.className = "data-actions";
+    const state =
+      p.library === "gone"
+        ? words("state-gone")
+        : p.read === "unknown"
+          ? words("unknown-paper")
+          : p.read === "left-out"
+            ? words("left-out") + " · " + kindName(p.kind)
+            : p.read === "always"
+              ? words("read-anyway")
+              : p.pdfs
+                ? words("read")
+                : "";
+    row.append(
+      [
+        state,
+        p.library === "there" && !p.pdfs && words("no-pdf"),
+        p.by === "link" && words("linked"),
+        p.twins?.duplicate && words("state-duplicate"),
+      ]
+        .filter(Boolean)
+        .join(" · "),
     );
-    title.append(paperTick.label);
-    if (from === "add-papers" || now !== "in")
-      title.append(htmlElement(document, "small", words(`proposal-${now}`)));
-    section.append(title);
-    if (snapshot && !pdfs)
-      title.append(htmlElement(document, "small", words("no-pdf")));
-    if (duplicateOf?.length)
-      section.append(htmlElement(document, "p", words("duplicate-grant")));
-    paperTick.input.checked = paperWithTicks(entry, choices).ticked;
-    paperTick.input.disabled = pending || !canTick(entry);
-    group.append(section);
+    if (p.read === "always" || p.read === "left-out")
+      row.append(
+        button(
+          p.read === "always" ? "use-rule" : "read-anyway",
+          () => {
+            announce("");
+            void act(() => desk.always(seen, p.paper, p.read !== "always"));
+          },
+          { writes: true },
+        ),
+      );
+    row.append(
+      button(
+        "take-out",
+        () => {
+          announce("");
+          void act(() => desk.takeOut(seen, p.paper));
+        },
+        {
+          writes: true,
+        },
+      ),
+    );
+    section.append(row);
+    box.append(section);
   }
-  group.append(htmlElement(document, "p", words("grant")));
-  return group;
-}
-
-export function keepProposalChoices(
-  proposal: Proposal,
-  choices: Map<string, boolean>,
-) {
-  const keys = new Set(
-    proposal.papers.filter(canTick).map((entry) => entry.paper),
-  );
-  for (const key of choices.keys()) if (!keys.has(key)) choices.delete(key);
-}
-
-export function proposalWithTicks(
-  proposal: Proposal,
-  choices: Map<string, boolean>,
-): Proposal {
-  return {
-    ...proposal,
-    papers: proposal.papers.map((paper) => paperWithTicks(paper, choices)),
-  };
-}
-
-function paperWithTicks(
-  entry: ProposedPaper,
-  choices: Map<string, boolean>,
-): ProposedPaper {
-  return {
-    ...entry,
-    ticked: canTick(entry) && (choices.get(entry.paper) ?? entry.ticked),
-  };
-}
-
-function tick(
-  document: Document,
-  key: string,
-  name: string,
-  change: (checked: boolean) => void,
-) {
-  const label = htmlElement(document, "label");
-  const input = htmlElement(document, "input");
-  input.type = "checkbox";
-  input.dataset.input = key;
-  input.addEventListener("change", () => {
-    if (!input.disabled) change(input.checked);
-  });
-  label.append(input, " ", name);
-  return { label, input };
 }
 
 export function drawDrafts(

@@ -44,6 +44,7 @@ import { copy, isPaperPath, same } from "./shapes";
 import type {
   CardView,
   CreateDataDesk,
+  DataDesk,
   DatasetView,
   DeskAnswer,
   DeskView,
@@ -374,9 +375,10 @@ export const createDataDesk: CreateDataDesk = (parts) => {
       extract: extractOf(body),
       body,
       rows: rows.rows.map((row) => ({ row, draft: drafts.has(keyOf(row)) })),
-      papers: membership.papers.map(({ paper, always, shown }) =>
-        shownPaper(paper, always, shown, open, all),
-      ),
+      papers: membership.papers.map(({ paper, always, shown, by }) => ({
+        ...shownPaper(paper, always, shown, open, all),
+        by,
+      })),
       toLookAt: toLookAt.map((paper) => lookAt(paper, open, all)),
       out: {
         papers: membership.out.papers.map((paper) => ({
@@ -657,7 +659,28 @@ export const createDataDesk: CreateDataDesk = (parts) => {
     });
   }
 
+  let stopLibrary: (() => void) | undefined;
+  let batch: ReturnType<typeof setTimeout> | undefined;
+  function watchLibrary() {
+    if (!present()) {
+      stopLibrary?.();
+      stopLibrary = undefined;
+      clearTimeout(batch);
+      batch = undefined;
+    } else if (!stopLibrary && parts.watch) {
+      stopLibrary = parts.watch(() => {
+        if (batch !== undefined || !openId) return;
+        batch = setTimeout(() => {
+          batch = undefined;
+          askedFor = null;
+          void refresh();
+        }, 250);
+      });
+    }
+  }
+  watchLibrary();
   part.watch(() => {
+    watchLibrary();
     attach();
     tell();
     void refresh();
@@ -665,7 +688,7 @@ export const createDataDesk: CreateDataDesk = (parts) => {
   attach();
   void refresh();
 
-  return {
+  const desk: DataDesk = {
     shown() {
       const shown = shownPart();
       const off = shown.state === "off";
@@ -919,7 +942,18 @@ export const createDataDesk: CreateDataDesk = (parts) => {
     },
 
     takeOut: (seen, of) => changeMember(seen, of, "out"),
-    putBack: (seen, of) => changeMember(seen, of, "undecided"),
+    async putBack(seen, of) {
+      if (!isPaperPath(of)) return changeMember(seen, of, "undecided");
+      // In by itself again, as the item is in Zotero now, whatever its type and PDFs are.
+      const proposal = await desk.propose(seen, { papers: [of] });
+      if (proposal === "changed") return { kind: "changed" };
+      const paper = proposal?.papers[0];
+      if (!paper?.snapshot) return { kind: "refused" };
+      return desk.add({
+        ...proposal!,
+        papers: [{ ...paper, ticked: true, own: true }],
+      });
+    },
     async propose(seen, source) {
       const store = attach();
       if (!store) return null;
@@ -1021,6 +1055,7 @@ export const createDataDesk: CreateDataDesk = (parts) => {
       await refresh();
     },
   };
+  return desk;
 };
 
 /** What was typed or taken, without how it is understood. */

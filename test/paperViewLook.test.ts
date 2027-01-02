@@ -12,6 +12,7 @@ import {
   submit,
 } from "./paperDataFixtures";
 import { deskFixture, power, sourcePlace } from "./paperDeskFixtures";
+import { chooseWindows } from "./paperChooseFixture";
 import {
   WAYS,
   byHand,
@@ -31,7 +32,10 @@ describe("The view of the data: what is to be looked at", function () {
 
   before(startWindow);
 
-  afterEach(cleanupViews);
+  afterEach(async function () {
+    for (const win of chooseWindows()) win.close();
+    await cleanupViews();
+  });
 
   after(endWindow);
   type Desk = Awaited<ReturnType<typeof deskFixture>>;
@@ -223,35 +227,50 @@ describe("The view of the data: what is to be looked at", function () {
     assert.equal(saved.name, "Typed");
   });
 
-  it("brings a paper that was taken out back through the list of papers", async function () {
-    const f = await nothingInDoubt();
-    const [{ object }] = (
-      await submit(f.store, submission([point("333", "doubtful")]))
-    ).readings;
-    await f.store.setMembers(f.dataset, [{ of: B, body: { state: "out" } }]);
-    const page = await look(f);
-    const back = page.actOf("put-back", "paper", B);
-    const [doubtful] = shown(page, object);
-    assert.equal(
-      back.compareDocumentPosition(doubtful),
-      page.win.Node.DOCUMENT_POSITION_PRECEDING,
-      "what was taken out stands at the end",
-    );
-    const before = await logText(f.env);
-    page.press(back);
-    await until(() => page.listed.length, "the list of papers");
-    assert.deepEqual(page.listed, [B]);
-    assert.equal(await logText(f.env), before, "the list writes nothing");
-    const [tick] = page.ticks(page.proposed(B));
-    assert.isFalse(tick.checked, "it was taken out before");
-    page.press(tick);
-    await page.drawn();
-    page.press(page.act("accept"));
-    await until(
-      async () => !(await f.store.membership(f.dataset)).out.papers.length,
-      "it is in again",
-    );
-  });
+  // "Put back" undoes "Take out" at once, for a paper as for a result: the types and
+  // PDFs that "Choose papers" goes by do not matter.
+  for (const known of [true, false])
+    it(`${known ? "puts a paper back that was taken out, a thesis without a PDF too" : "writes nothing for a paper to be put back that Zotero does not give"}`, async function () {
+      const f = await nothingInDoubt();
+      const [{ object }] = (
+        await submit(f.store, submission([point("333", "doubtful")]))
+      ).readings;
+      await f.store.setMembers(f.dataset, [{ of: B, body: { state: "out" } }]);
+      f.papers.set(B, { ...f.papers.get(B)!, kind: "thesis", pdfs: [] });
+      const page = await look(f);
+      const back = page.actOf("put-back", "paper", B);
+      const [doubtful] = shown(page, object);
+      assert.equal(
+        back.compareDocumentPosition(doubtful),
+        page.win.Node.DOCUMENT_POSITION_PRECEDING,
+        "what was taken out stands at the end",
+      );
+      const before = await logText(f.env);
+      const asked = { ...(await f.store.membership(f.dataset)) };
+      if (!known) f.partsForDesk.library.paper = async () => null;
+      page.press(back);
+      if (!known) {
+        await until(
+          () => /could not accept|无法应用/.test(page.words(page.view.element)),
+          "it says that nothing was done",
+        );
+        assert.equal(await logText(f.env), before);
+        return;
+      }
+      await until(
+        async () => !(await f.store.membership(f.dataset)).out.papers.length,
+        "it is in again",
+      );
+      const { papers } = await f.store.membership(f.dataset);
+      assert.sameMembers(
+        papers.map(({ paper, by }) => `${by} ${paper}`),
+        [
+          ...asked.papers.map(({ paper, by }) => `${by} ${paper}`),
+          `itself ${B}`,
+        ],
+      );
+      assert.isEmpty(chooseWindows(), "no window opens for it");
+    });
 
   for (const act of ["dismiss", "take-out"] as const)
     it(`settles "no laser result" in doubt with ${act}`, async function () {

@@ -44,7 +44,7 @@ export function askWithin(limit: number): Ask {
 
 /** The list that the user is shown before papers are added (decision 10). */
 export async function proposalOf(
-  { library, papersIn }: DeskParts,
+  { library, papersIn, fromInventory }: DeskParts,
   store: PaperStore,
   {
     object: dataset,
@@ -87,12 +87,17 @@ export async function proposalOf(
       ? []
       : [place?.kind === "merged" ? place.into : path];
   });
-  const papers = await Promise.all(
-    [...new Set(selectedPaths)].map(async (paper) => {
-      const known = (await ask(() => library.paper(paper)))?.answer ?? null;
-      return { paper, known };
-    }),
-  );
+
+  const selected = [...new Set(selectedPaths)];
+  const inventory = fromInventory && source.inventory;
+  const papers = inventory
+    ? listedAnswers(inventory, selected)
+    : await Promise.all(
+        selected.map(async (paper) => {
+          const known = (await ask(() => library.paper(paper)))?.answer ?? null;
+          return { paper, known };
+        }),
+      );
   const all = [
     ...new Set(
       papers.flatMap(({ paper, known }) => [paper, ...(known?.sameDoi ?? [])]),
@@ -118,9 +123,39 @@ export async function proposalOf(
   };
 }
 
+type Metadata = Pick<ZoteroPaper, "snapshot" | "kind" | "sameDoi"> & {
+  pdfs: readonly unknown[];
+};
+/** Same DOI is scoped to one library. Never issue a search per item. */
+function listedAnswers(
+  inventory: NonNullable<AddSource["inventory"]>,
+  selected: string[],
+) {
+  const key = (p: (typeof inventory)[number]) =>
+    p.paper.split("/items/")[0] + "/" + p.doi;
+  const groups = Map.groupBy(
+    inventory.filter((p) => p.doi),
+    key,
+  );
+  const byPath = new Map(inventory.map((p) => [p.paper, p]));
+  return selected.map((paper) => {
+    const p = byPath.get(paper);
+    if (!p) return { paper, known: null };
+    const { title, year, doi, creator, kind, pdfs } = p;
+    const known: Metadata = {
+      snapshot: { title, year, doi, firstAuthor: creator || null },
+      kind: kind || null,
+      pdfs,
+      sameDoi: (groups.get(key(p)) ?? [])
+        .filter((other) => other !== p)
+        .map((other) => other.paper),
+    };
+    return { paper, known };
+  });
+}
 function proposed(
   paper: PaperPath,
-  known: ZoteroPaper | null,
+  known: Metadata | null,
   entry: PaperMember | undefined,
   out: boolean,
   old: PaperPath[],
@@ -147,7 +182,7 @@ function proposed(
 
 /** Other items with the DOI that hold data (D16). */
 export function twinsOf(
-  { sameDoi }: ZoteroPaper,
+  { sameDoi }: Pick<ZoteroPaper, "sameDoi">,
   holdings: Awaited<ReturnType<PaperStore["holdings"]>>,
   hasData: boolean,
 ): { papers: PaperPath[]; duplicateOf: PaperPath[] } {

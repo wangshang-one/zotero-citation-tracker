@@ -22,11 +22,7 @@ import {
   type DataDrawing,
 } from "./dataViewDom";
 
-export function drawLook(
-  drawing: DataDrawing,
-  seen: DatasetView,
-  putBack: (paper: PaperPath) => void,
-) {
+export function drawLook(drawing: DataDrawing, seen: DatasetView) {
   const { document, desk, button, act, ask } = drawing;
   const list = htmlElement(document, "div");
   if (!seen.toLookAt.length)
@@ -220,7 +216,11 @@ export function drawLook(
       const entry = htmlElement(document, "article", paperName(paper.snapshot));
       identify(entry, { ...paper, object: null });
       actionBar(document, entry).append(
-        button("put-back", () => putBack(paper.paper), { needsWrite: true }),
+        button(
+          "put-back",
+          () => void act(() => desk.putBack(seen, paper.paper)),
+          { writes: true },
+        ),
       );
       out.append(entry);
     }
