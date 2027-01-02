@@ -27,8 +27,10 @@ const store = [
 const ownSigns = [
   "check-failed.svg",
   "checking-arrows.svg",
+  "data-type.svg",
   "document-sign.svg",
   "folder-sign.svg",
+  "item-type.svg",
   "map-free.svg",
   "map-rings.svg",
   "state-unreadable.svg",
