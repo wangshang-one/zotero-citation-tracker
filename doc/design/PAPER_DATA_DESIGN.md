@@ -27,8 +27,9 @@ That there is one plugin with three parts is `one-plugin` in the [roadmap](../..
 - **`who-gets-text`** (2026-12-30). The full text of a paper may go to Claude and Codex only when the user has put the
   paper into a dataset, one by one or by collection. Once a collection is linked to a dataset, a paper that is added to
   the collection later goes to them too, without a question.
-- **`trial`** (2026-12-30 and 2027-01-01). Twenty papers that the user named. Claude Code and Codex may use the four tools
-  of the service (`get_guide`, `list_papers`, `read_paper`, `submit_readings`) in the copies of the trial Zotero alone.
+- **`trial`** (2026-12-30, 2027-01-01 and 2027-01-02). Twenty papers that the user named. Claude Code and Codex may use the
+  tools of the service (`get_guide`, `list_papers`, `read_paper`, `submit_readings`, and since 2027-01-02 `see_page`, the
+  picture of a page) in the copies of the trial Zotero alone.
 - **`choose-kinds`** (2027-01-01). Choosing papers is the first filter, and their kind in Zotero the second: journal
   article, conference paper, thesis, patent and so on, also whether they have a DOI. Journal articles and conference
   papers are the default, because their data are worth something; theses, patents and the like are left alone even when
@@ -179,11 +180,12 @@ Faults: a paper asked for again although no PDF is new; a new PDF that came duri
 
 21. Off by default, only while the part runs. An HTTP server of its own on `127.0.0.1` at a fixed port that can be set; a port in use is said, no other one is taken. Whether it is in use is asked with a connection before the start: on Windows a second listener starts beside some others without an error, and then either may get a request (measured on 2026-12-31). MCP with the handshake, versions 2025-03-26 to 2025-11-25; another version gets 400, after which Claude Code falls back (shown).
 22. **Every request:** exact `Host`, no `Origin`, a key. One key for each client, made in the settings, shown once, stored as a hash on this computer only; taking it back ends the access of that client at once. Requests larger than 256 KB are refused. The log holds the time, the client, the tool and the outcome, never a key or content. An error of the store, of Zotero or of the plugin reaches neither the client nor the log with its own words, because they can hold a title or a path.
-23. **Four tools.**
+23. **Five tools.**
 
     - `get_guide`: the guide of the plugin with its version, the fields, the instructions of the dataset.
     - `list_papers`: the datasets, or for one dataset its papers with title, authors, year, DOI its PDFs with title, date added and MD5, the newest first, state (28) and results.
     - `read_paper`: pages of the PDF, by numbers, at most 20 at a time, as blocks with the page's label and the MD5 of the file, taken from the file as it is now; a page without text and a file that Zotero cannot read are named as such, and there is no second way to the text; the names of the PDFs when there are several.
+    - `see_page`: one page of the PDF as a picture ([V1 to V7](PAPER_READING_DESIGN.md#the-picture-of-a-page)), released like its text.
     - `submit_readings`: all results of a paper at once, or "no laser result". With one fault nothing is taken. Checked as in decision 8, and the version of the guide. Title, author, year and DOI come from Zotero, never from the client. It answers with the ids, what is doubtful and whether they wait, or with every fault by field. The same submission again gives the same ids.
 
 24. **P4.** A tool answers only for papers that are in a dataset now. What a client names is looked up among these papers and nowhere else. The plugin asks at each call and once more before the answer leaves: item in the library and not in the trash, membership, the PDF belongs to the item and is not in the trash, and the text comes from a file with the MD5 that the answer names. The last look waits for nothing: membership, library and key are asked in one step with the sending. The store asks the same directly before it writes a submission. A submission is compared with a file that has the MD5 of its place and with no other; when it is another one now, the fault is `other-pdfs` and says nothing of its content. A key of Zotero that is unknown, not a member, or in another library, an attachment that is no PDF of the paper and a page that is not there get one and the same answer. No collection, search or other item can be asked for. Zotero reads the bytes of a PDF and its MD5 one directly after the other for the text that it makes (`xpcom/pdfWorker/manager.js` and `xpcom/sdt.js` of 11.0, read on 2026-12-31), and takes a file with the same place, size and time as unchanged. So the plugin takes the MD5 from the bytes of the file itself, before the text is read, after it, and before an answer that names the file leaves. A file that is exchanged and put back within one of these moments is beyond this.

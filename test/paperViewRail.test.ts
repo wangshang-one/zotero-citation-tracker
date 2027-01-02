@@ -21,6 +21,7 @@ import { cleanupDesk, deskFixture } from "./paperDeskFixtures";
 import {
   fixturePlaces,
   keyStorage,
+  noPictures,
   stopPaperOpening,
 } from "./paperServiceFixtures";
 import { until } from "./paperViewFixture";
@@ -366,6 +367,7 @@ describe("The view of the data: the rail and the citations", function () {
         look: (paths) => addressLook(fixturePlaces(paths, () => false)),
       },
       text: { md5: async () => null, read: async () => null },
+      pictures: noPictures,
       startService: async () => {
         throw new Error("No service belongs to this case");
       },

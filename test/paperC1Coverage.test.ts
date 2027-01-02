@@ -11,7 +11,7 @@ import {
 } from "../src/modules/paperData/contract";
 import { GivenPages, PAPER_TOOLS } from "../src/modules/paperData/paperTools";
 import { compute } from "../src/modules/paperData/values";
-import { fixturePlaces } from "./paperServiceFixtures";
+import { fixturePlaces, noPictures } from "./paperServiceFixtures";
 import {
   A,
   B,
@@ -69,6 +69,7 @@ async function listFromTool(store: PaperStore, dataset: string) {
   const ready = await tool.run({ dataset } as never, {
     client: "Claude",
     port: store.readings("Claude"),
+    pictures: noPictures,
     given: new GivenPages(),
     admitted: () => true,
     library: {

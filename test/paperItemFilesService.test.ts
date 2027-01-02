@@ -20,6 +20,7 @@ import {
 import { pathOf, specimen } from "./paperC1LiveFixtures";
 import { duration, medium, mode, power } from "./paperC1Fixtures";
 import {
+  noPictures,
   call,
   gate,
   keyStorage,
@@ -687,6 +688,7 @@ describe("Paper items over HTTP: inventory, sources and release", function () {
         readings: (client) => store.readings(client),
         library: zoteroPapers(),
         text: zoteroText(),
+        pictures: noPictures,
         note() {},
       });
       try {

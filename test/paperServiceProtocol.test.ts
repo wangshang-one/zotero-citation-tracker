@@ -33,7 +33,13 @@ describe("Paper MCP: keys and wire protocol", function () {
     assert.equal(version, hash(guide).slice(0, 12));
     // Every word of the service that a reader has to send or to understand.
     for (const word of [
-      ...["get_guide", "list_papers", "read_paper", "submit_readings"],
+      ...[
+        "get_guide",
+        "list_papers",
+        "read_paper",
+        "submit_readings",
+        "see_page",
+      ],
       ...["count", "seen", "sources", "points", "additions", "noLaserResult"],
       ...["published", "accepted", "preprint", "supplement"],
       ...["highest-power", "shortest-pulse", "both", "other"],
@@ -367,7 +373,13 @@ describe("Paper MCP: keys and wire protocol", function () {
       assert.equal(reply.id, 1);
       assert.sameMembers(
         reply.result.tools.map(({ name }: { name: string }) => name),
-        ["get_guide", "list_papers", "read_paper", "submit_readings"],
+        [
+          "get_guide",
+          "list_papers",
+          "read_paper",
+          "submit_readings",
+          "see_page",
+        ],
       );
       assert.sameMembers(
         reply.result.tools
@@ -376,7 +388,7 @@ describe("Paper MCP: keys and wire protocol", function () {
               entry.annotations?.readOnlyHint,
           )
           .map(({ name }: { name: string }) => name),
-        ["get_guide", "list_papers", "read_paper"],
+        ["get_guide", "list_papers", "read_paper", "see_page"],
       );
     });
   }

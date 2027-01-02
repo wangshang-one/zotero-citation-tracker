@@ -5,8 +5,8 @@
  * Entry points, each in its own module beside this one:
  * - `startPaperService(parts)` in `paperService.ts`
  * - `createPaperKeys(storage)` in `paperKeys.ts`
- * - `zoteroPapers()` in `zoteroPapers.ts` and `zoteroText()` in `zoteroText.ts`: the only
- *   ways of the service to Zotero
+ * - `zoteroPapers()` in `zoteroPapers.ts`, `zoteroText()` in `zoteroText.ts` and
+ *   `zoteroPictures(options?)` in `zoteroPictures.ts`: the only ways of the service to Zotero
  * - `createPaperPart(parts)` in `paperPart.ts`
  * - `startPapers`, `stopPapers` and `papers` in `paperPlugin.ts`
  */
@@ -96,6 +96,45 @@ export interface PaperText {
   } | null>;
 }
 
+/**
+ * One page as Zotero's reader shows it, without the annotations in the file
+ * (`PAPER_READING_DESIGN.md`, V1 to V7). `md5` is that of the bytes that were drawn.
+ */
+export interface PagePicture {
+  md5: string;
+  /** Pages of the whole PDF. */
+  count: number;
+  width: number;
+  height: number;
+  /** JPEG when the PNG is larger than `PICTURE_BYTES`. */
+  type: "image/png" | "image/jpeg";
+  bytes: Uint8Array;
+}
+export type Drawn =
+  | PagePicture
+  /** The file cannot be opened as a PDF. */
+  | { md5: string; failed: "file" }
+  | { md5: string; failed: "no-such-page"; count: number }
+  /** The page cannot be drawn, may lack a part, took too long or is too large. */
+  | { md5: string; failed: "page" };
+export interface PaperPictures {
+  /**
+   * Of the PDF as it is now, from bytes that are read once, when its turn comes; one after
+   * the other. `page` from 1. null: no such PDF of this paper, or no file. Rejects when the
+   * program for drawing cannot start or breaks, when the time ended before the file was read, and when
+   * `stop` was called.
+   */
+  draw(paper: PaperPath, key: string, page: number): Promise<Drawn | null>;
+  /** Ends the drawing at once; each call under way or waiting rejects. Later calls work. */
+  stop(): void;
+}
+export type ZoteroPictures = (options?: {
+  /** Milliseconds for one page from its turn on, the reading of its file included. */
+  limit?: number;
+  /** The address of the module that draws, for tests of one that hangs or cannot start. */
+  script?: string;
+}) => PaperPictures;
+
 /* ----------------------------------------------------------- the service --- */
 
 export const SERVICE_PORT = 23127;
@@ -103,6 +142,12 @@ export const SERVICE_PATH = "/mcp";
 export const MCP_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 export const REQUEST_BYTES = 256 * 1024;
 export const PAGES_AT_ONCE = 20;
+/** The longest side of a picture, and the squares of 28 pixels, each side rounded up: what Claude takes as it is. */
+export const PICTURE_SIDE = 2576;
+export const PICTURE_SQUARES = 4784;
+/** The largest picture, as PNG and as JPEG. */
+export const PICTURE_BYTES = 4 * 1024 * 1024;
+export const PICTURE_TIME = 30_000;
 
 export interface PaperServiceParts {
   /** 0: any that is free, for tests. */
@@ -111,6 +156,8 @@ export interface PaperServiceParts {
   readings(client: string): ReadingPort;
   library: PaperLibrary;
   text: PaperText;
+  /** The service calls its `stop` at the close. */
+  pictures: PaperPictures;
   /**
    * One for each request with a valid key that Gecko hands over (it refuses some with a wrong
    * host itself). Never a key, a title or a text.
@@ -163,19 +210,20 @@ export class PaperServiceStopped extends Error {
  * `initialize` (a version that is not known is answered with the first of `MCP_VERSIONS`),
  * `ping`, `tools/list`, `tools/call`; any other method is error -32601, no JSON -32700 with
  * status 400, an unknown tool or arguments of a wrong form, a property
- * that the tool does not have included, -32602 (of `submit_readings` the fault "bad-form"). No session, no stream. `tools/list` marks the first three tools
- * with `readOnlyHint`.
+ * that the tool does not have included, -32602 (of `submit_readings` the fault "bad-form"). No session, no stream. `tools/list` marks all tools
+ * but `submit_readings` with `readOnlyHint`.
  *
  * The answer of a tool is one content of the type `text` with JSON, one of the types below;
- * `isError` for `Refusal`. An error of the store, of Zotero or of the plugin becomes
+ * after that of `see_page` stands the picture, `{ type: "image", data, mimeType }` with the
+ * bytes as base64. `isError` for `Refusal`, which has no picture. An error of the store, of Zotero or of the plugin becomes
  * -32603 "Internal error" and the outcome "failed"; its own message goes nowhere, because
  * it can hold a title or the path of a file.
  *
  * The release. When an answer is ready, the service asks for the MD5 of every PDF that it
  * names once more. Then, without waiting for anything again, it asks `members()`,
  * `library.still` and `clientOf`, and the answer leaves. A paper that does not hold any
- * more is left out of a list (also of `sameAs`), a PDF out of `pdfs`; for `read_paper` it
- * is the refusal; no client any more is 401. The same holds for a refusal and for faults.
+ * more is left out of a list (also of `sameAs`), a PDF out of `pdfs`; for `read_paper`
+ * and `see_page` it is the refusal; no client any more is 401. The same holds for a refusal and for faults.
  * What is said of one dataset, its list and the number of its papers, holds only papers that
  * are in this one. What `submit_readings` answers after it has looked into PDFs also needs
  * that the entries still name them and the library still has them in the paper.
@@ -221,6 +269,8 @@ export type Refusal =
   | { refused: "not-available" }
   /** Zotero cannot read this file, which the client may read. */
   | { refused: "unreadable-pdf" }
+  /** `see_page`: this page cannot be shown whole; its text may be there. */
+  | { refused: "not-drawn" }
   | { refused: "faults"; faults: ToolFault[] };
 
 type Unlabelled<T> = T extends unknown ? Omit<T, "labels"> : never;
@@ -290,6 +340,19 @@ export interface PagesAnswer {
     state: "text" | "no-text" | "unreadable";
     blocks: TextBlock[];
   }[];
+}
+
+/**
+ * `see_page { dataset, paper, pdf, page }`: one page, from 1, released as `read_paper` does.
+ * It does not count as a page that was given.
+ */
+export interface PictureAnswer {
+  pdf: { key: string; md5: string };
+  /** Of the whole PDF. */
+  count: number;
+  page: number;
+  width: number;
+  height: number;
 }
 
 /**
@@ -363,6 +426,7 @@ export interface PaperPartParts {
   keys: PaperKeys;
   library: PaperLibrary;
   text: PaperText;
+  pictures: PaperPictures;
   /** `startPaperService`; a test can let it hang. */
   startService: StartPaperService;
 }

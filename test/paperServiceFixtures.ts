@@ -8,6 +8,7 @@ import type {
 } from "../src/modules/paperData/contract";
 import {
   type PaperLibrary,
+  type PaperPictures,
   type PaperService,
   type PaperServiceParts,
   type PaperText,
@@ -35,6 +36,13 @@ import {
 } from "./paperDataFixtures";
 
 export const start: StartPaperService = startPaperService;
+
+export const noPictures: PaperPictures = {
+  async draw() {
+    throw new Error("This fixture does not draw pictures");
+  },
+  stop() {},
+};
 
 export function fixturePlaces(
   paths: PaperPath[],
@@ -415,6 +423,7 @@ export async function serviceFixture(
     keys,
     library,
     text,
+    pictures: noPictures,
     readings: (client): ReadingPort => store.readings(client),
     note: (line) => notes.push(line),
   };

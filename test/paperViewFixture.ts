@@ -34,7 +34,12 @@ import { windowAddress } from "../src/modules/windowAddress";
 import { keyboard } from "./keyboard";
 import { A, environment, savePoint, addressLook } from "./paperDataFixtures";
 import { cleanupDesk } from "./paperDeskFixtures";
-import { fixturePlaces, keyStorage, within } from "./paperServiceFixtures";
+import {
+  noPictures,
+  fixturePlaces,
+  keyStorage,
+  within,
+} from "./paperServiceFixtures";
 import { pluginInstance } from "./pluginInstance";
 import { forgetWindowSize } from "./settingsPage";
 import { cleanupRuntime, startEmptyStore } from "./trackerStore/fixtures";
@@ -802,6 +807,7 @@ export async function emptyDesk(): Promise<DataDesk> {
     keys: createPaperKeys(keyStorage()),
     library,
     text,
+    pictures: noPictures,
     startService: async () => {
       throw new Error("No service belongs to these cases");
     },

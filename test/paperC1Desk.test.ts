@@ -30,6 +30,7 @@ import {
 } from "./paperDataFixtures";
 import { liveFixtures, pathOf } from "./paperC1LiveFixtures";
 import {
+  noPictures,
   keyStorage,
   start,
   tool,
@@ -107,6 +108,7 @@ describe("C1 desk and ticked file identity", function () {
       keys,
       library,
       text,
+      pictures: noPictures,
       startService: start,
     });
     close.push(() => part.close());
@@ -141,6 +143,7 @@ describe("C1 desk and ticked file identity", function () {
         readings: (client) => store.readings(client),
         library,
         text,
+        pictures: noPictures,
         note() {},
       });
       try {

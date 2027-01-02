@@ -119,7 +119,7 @@ export const createPaperPart: CreatePaperPart = (parts) => {
     const abort = createZoteroAbortController();
     mine.start = { port, abort };
     try {
-      const { keys, library, text } = parts;
+      const { keys, library, pictures, text } = parts;
       const { store } = running;
       const service = await parts.startService(
         {
@@ -127,6 +127,7 @@ export const createPaperPart: CreatePaperPart = (parts) => {
           keys,
           library,
           text,
+          pictures,
           readings: (client) => store.readings(client),
           note: (line) =>
             Zotero.debug(`Zotero Craft, papers: ${JSON.stringify(line)}`),

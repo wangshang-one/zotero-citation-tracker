@@ -32,6 +32,7 @@ import {
 } from "./paperC1Fixtures";
 import { liveFixtures, pathOf } from "./paperC1LiveFixtures";
 import {
+  noPictures,
   call,
   gate,
   keyStorage,
@@ -457,6 +458,7 @@ describe("C1 dataset read rule over HTTP", function () {
       keys,
       library: zoteroPapers(),
       text: zoteroText(),
+      pictures: noPictures,
       readings: (client) => reopened.readings(client),
       note() {},
     });

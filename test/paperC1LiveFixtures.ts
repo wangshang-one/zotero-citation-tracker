@@ -9,7 +9,13 @@ import { createPaperKeys } from "../src/modules/paperData/paperKeys";
 import { zoteroPapers } from "../src/modules/paperData/zoteroPapers";
 import { zoteroText } from "../src/modules/paperData/zoteroText";
 import { DATASET, cleanup, environment, open } from "./paperDataFixtures";
-import { call, keyStorage, start, wire } from "./paperServiceFixtures";
+import {
+  noPictures,
+  call,
+  keyStorage,
+  start,
+  wire,
+} from "./paperServiceFixtures";
 
 /** Small author-made ASCII PDF. Zotero reads the actual file, including the replacement. */
 export function specimen(words: string) {
@@ -156,6 +162,7 @@ export function liveFixtures() {
         keys,
         library,
         text,
+        pictures: noPictures,
         readings: (client) => observePort(store.readings(client)),
         note: (line) => notes.push(line),
       });

@@ -32,6 +32,7 @@ import {
   addressLook,
 } from "./paperDataFixtures";
 import {
+  noPictures,
   cleanupService,
   fixturePlaces,
   gate,
@@ -77,6 +78,7 @@ async function partFixture(startService: StartPaperService = start) {
       look: (paths) => addressLook(fixturePlaces(paths, () => false)),
     },
     text: { md5: async () => null, read: async () => null },
+    pictures: noPictures,
     startService,
   };
   const make: CreatePaperPart = createPaperPart;
@@ -489,6 +491,7 @@ describe("Paper part: independent store and service lifetime", function () {
             look: (paths) => addressLook(fixturePlaces(paths, () => false)),
           },
           text: { md5: async () => null, read: async () => null },
+          pictures: noPictures,
           note() {},
         },
         abort.signal,

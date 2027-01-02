@@ -35,6 +35,7 @@ import {
   fixturePlaces,
   gate,
   keyStorage,
+  noPictures,
   start,
   stopPaperOpening,
   within,
@@ -113,6 +114,7 @@ function makePart(
       look: (paths) => addressLook(fixturePlaces(paths, () => false)),
     },
     text: { md5: async () => null, read: async () => null },
+    pictures: noPictures,
     startService: start,
   });
 }

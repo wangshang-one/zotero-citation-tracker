@@ -13,7 +13,7 @@ import { liveFixtures, pathOf } from "./paperC1LiveFixtures";
 import { openChooseWindow } from "./paperChooseEntries";
 import { DATASET, environment } from "./paperDataFixtures";
 import { runningStore } from "./paperDeskFixtures";
-import { keyStorage, within } from "./paperServiceFixtures";
+import { noPictures, keyStorage, within } from "./paperServiceFixtures";
 import {
   Page,
   cleanupViews,
@@ -217,6 +217,7 @@ export function chooseFixtures() {
       environment: env,
       library,
       text,
+      pictures: noPictures,
       keys: createPaperKeys(keyStorage()),
       settings: { enabled: () => true, service: () => false, port: () => 0 },
       async startService() {

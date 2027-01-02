@@ -27,7 +27,14 @@ import { acts, logText, savePoint } from "./paperDataFixtures";
 import { keyboard } from "./keyboard";
 import { zoteroText } from "../src/modules/paperData/zoteroText";
 import { createPaperKeys } from "../src/modules/paperData/paperKeys";
-import { call, keyStorage, start, tool, wire } from "./paperServiceFixtures";
+import {
+  noPictures,
+  call,
+  keyStorage,
+  start,
+  tool,
+  wire,
+} from "./paperServiceFixtures";
 import { paneOf } from "./libraryTabs";
 import { until, WAYS } from "./paperViewFixture";
 import { needWindowManager } from "./windowManager";
@@ -504,6 +511,7 @@ describe("C2 Choose papers in Zotero", function () {
       keys,
       library: f.library,
       text: zoteroText(),
+      pictures: noPictures,
       readings: (client) => f.store.readings(client),
       note() {},
     });

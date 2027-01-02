@@ -14,6 +14,7 @@ import type {
 import type { DataDesk } from "./viewContract";
 import { zoteroDesk, zoteroSources } from "./zoteroDesk";
 import { zoteroPapers } from "./zoteroPapers";
+import { zoteroPictures } from "./zoteroPictures";
 import { zoteroText } from "./zoteroText";
 
 /** What Zotero waits for at one step of its quitting. */
@@ -212,6 +213,7 @@ function productionPart(): PaperPart {
     keys: paperKeys(),
     library: zoteroPapers(),
     text: zoteroText(),
+    pictures: zoteroPictures(),
     startService: startPaperService,
   });
 }

@@ -36,7 +36,12 @@ import {
   submit,
   addressLook,
 } from "./paperDataFixtures";
-import { fixturePlaces, keyStorage, within } from "./paperServiceFixtures";
+import {
+  noPictures,
+  fixturePlaces,
+  keyStorage,
+  within,
+} from "./paperServiceFixtures";
 
 export const C = "users/7/items/EEEE5555";
 export const D = "users/7/items/FFFF6666";
@@ -177,6 +182,7 @@ export async function deskFixture(
     keys: createPaperKeys(keyStorage()),
     library,
     text,
+    pictures: noPictures,
     startService: async () => {
       throw new Error("Desk fixture must not start a listener");
     },
