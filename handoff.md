@@ -8,8 +8,11 @@ Updated 2027-01-02 (lead Claude Opus 5.6). Written anew at each breakpoint; earl
 - **Current item:** [`paper-reading`](ROADMAP.md#paper-reading). [Its design](doc/design/PAPER_READING_DESIGN.md) stands. Built: the rules for a reader and
   the bases (R1 to R6), and the picture of a page (V1 to V7, critical; its stages are done, its findings closed:
   `paper-data\page-picture\findings.md` of the records).
-- **Next step:** the tools of the checker (the differences of two readings, its list, its decisions; "Course" and "With the present design" of the design):
-  say their risk class, then discuss the interface with Codex, tests before the code.
+- **Next step:** the first trial, before the tools of the checker ("First trial" of the design, and what it has to answer). Choose a few papers, those with known
+  omissions (`paper-data\package-5\cross-check\result.md`, "Left out by both") and one that no rule was written from; two readers on copies (`package-5\serve.ps1`), a script that compares,
+  two checkers in fresh contexts. Then the interface of the tools, from the two first answers (`paper-data\checker\lead-first.md`, `sol-1.md` of the records; Sol's thread `paper-checker-sol`):
+  they agree on a run with a code for each role, drafts apart from readings, a list before the differences, one submission under D9 at the end; both hold critical what writes the store and what
+  releases; Sol also what lets a value pass, which is open.
 - **The trial:** the user allowed `see_page` for the twenty papers on 2027-01-02 ([`trial`](doc/design/PAPER_DATA_DESIGN.md#decided-by-the-user)); so far it was tried with a made paper alone.
   The trial Zotero has the plugin of cb286b5; in a copy of it the first page of each paper of both datasets was drawn (no AI saw them).
 - **Of `choose-data`** the second round is left, which comes with the first readings.
