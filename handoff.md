@@ -9,13 +9,12 @@ Updated 2027-01-02 (lead Claude Opus 5.6). Written anew at each breakpoint; earl
   what is left is the user's own trial.
 - **Counts already:** decisions 23 to 32 with the interface of c2 in [the design of the window](doc/design/PAPER_DATA_VIEW_DESIGN.md), and
   decision 31 with its interface in [that of the data](doc/design/PAPER_DATA_DESIGN.md).
-- **Next step:** bring the trial Zotero to this state (the script and its paths are in the `README.md` of the records folder), then the user chooses
-  papers, kinds and data in it. Then `paper-reading`.
+- **Next step:** the user chooses papers, kinds and data in the trial Zotero, which has this state since 2027-01-02 and was told to them with what to
+  know before. What they find is settled first; then `paper-reading`. No model reads papers before that.
 - **Open findings:** over the papers of a dataset ("What the AI may read"), types that are not chosen are still listed, with "Read anyway"
   (decisions 24 and 26 of the window): told to the user. What the twenty papers of the trial showed waits for `paper-reading` and `paper-data`:
   `paper-data\package-5\cross-check\result.md` and `readings\notes.md` of the records.
-- **To say to the user once more with the trial:** every PDF of a ticked paper is released now, also where single PDFs were chosen before; the papers
-  of the trial are read once more; runs by schedule cost quota of the AI. How large the data become is measured with the papers of the trial.
+- **With the next reading:** the papers of the trial are read once more, and how large the data become is measured with them.
 
 ## State
 
