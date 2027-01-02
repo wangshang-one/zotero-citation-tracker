@@ -11,7 +11,7 @@ Updated 2027-01-02 (lead Claude Opus 5.6). Written anew at each breakpoint; earl
 - **Next step:** the tools of the checker (the differences of two readings, its list, its decisions; "Course" and "With the present design" of the design):
   say their risk class, then discuss the interface with Codex, tests before the code.
 - **The trial:** the user allowed `see_page` for the twenty papers on 2027-01-02 ([`trial`](doc/design/PAPER_DATA_DESIGN.md#decided-by-the-user)); so far it was tried with a made paper alone.
-  The trial Zotero has the plugin of d2a769a: it is renewed with `paper-data\package-5\setup.ps1` of the records when the user has closed it.
+  The trial Zotero has the plugin of cb286b5; in a copy of it the first page of each paper of both datasets was drawn (no AI saw them).
 - **Of `choose-data`** the second round is left, which comes with the first readings.
 - **Not shown yet:** how a reader keeps to the new rules (which results, contradictions, M²), and when it asks for a picture. The next readings of the trial show it; its own store holds no reading.
 - **For the table of misses of agent-craft** (not entered yet): the hang at every quit was seen by no test, and the scripts of the trial always ended Zotero by force; the user's closing showed it (7d44639).
